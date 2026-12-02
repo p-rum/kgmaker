@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 import sys
 
-from .analysis_model import AnalysisError, canonical
+from .analysis_model import AnalysisError, canonical, decode_json
 from .architecture_cli import (
     ArchitectureCLIError, SafeParser, _MAX_INPUT_BYTES, _MAX_OUTPUT_CHARS, _fail, _preflight,
     _read, _readonly_git, _safe_output, _selectors,
@@ -13,7 +13,7 @@ from .process_model import ProcessView
 from .process_paths import ProcessPathError, build_local_process
 from .process_triggers import TriggerInventoryError, discover_process_triggers
 from .remote_mapping import SCOPES, _bounded
-from .view_store import ViewExportError
+from .view_store import ViewExportError, read_export_snapshot
 from .workspace import snapshot_workspace
 
 
@@ -38,6 +38,17 @@ def _configure(parser):
     render.add_argument('--format', choices=('json',), default='json')
     render.add_argument('--expected-fingerprint', help='exact canonical ProcessView SHA-256')
     render.add_argument('--strict', action='store_true', help='emit incomplete JSON with exit status 4')
+    prepare = actions.add_parser('prepare', help='prepare a labeling packet from an explicit ProcessView',
+                                 allow_abbrev=False)
+    validate = actions.add_parser('validate', help='validate proposed annotations against explicit files',
+                                  allow_abbrev=False)
+    for command in (prepare, validate):
+        command.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator path root')
+        command.add_argument('--process-view', type=Path, required=True, help='explicit ProcessView JSON')
+    prepare.add_argument('--process', required=True, help='exact process ID in the supplied view')
+    prepare.add_argument('--token-budget', type=int, default=8000, help='approximate token budget for the packet')
+    validate.add_argument('--packet', type=Path, required=True, help='packet JSON from process prepare')
+    validate.add_argument('--candidate', type=Path, required=True, help='candidate annotations JSON')
     export = actions.add_parser('export', help='publish JSON, Markdown and Mermaid from an explicit ProcessView',
                                 allow_abbrev=False)
     export.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator path root')
@@ -50,7 +61,7 @@ def _configure(parser):
 
 
 def register(subparsers):
-    _configure(subparsers.add_parser('process', help='local technical process catalog, rendering and artifact export'))
+    _configure(subparsers.add_parser('process', help='technical process views, annotation preparation and artifact export'))
 
 
 def _capture_current_triggers(args):
@@ -154,6 +165,42 @@ def _render(args):
     return 4 if args.strict and view.technical_status != 'COMPLETE_WITHIN_SELECTED_SCOPE' else 0
 
 
+def _read_process_input(root, path):
+    raw, _ = read_export_snapshot(root, path, _MAX_INPUT_BYTES)
+    return decode_json(raw.decode('utf-8'), 'process input')
+
+
+def _write_report(report):
+    sys.stdout.write(_output_payload(report))
+    sys.stdout.flush()
+    return 0
+
+
+def _prepare(args):
+    from .process_semantics import ProcessLabelPacketError, prepare_process_label_packet
+
+    process = _read_process_input(args.root, args.process_view)
+    try:
+        result = prepare_process_label_packet(process, token_budget=args.token_budget)
+    except ProcessLabelPacketError as error:
+        _fail(error.diagnostic['code'])
+    if result['packet']['identity']['process_id'] != args.process:
+        _fail('PROCESS_ID_MISMATCH')
+    return _write_report(result)
+
+
+def _validate(args):
+    from .process_semantics import validate_process_annotations
+
+    process = _read_process_input(args.root, args.process_view)
+    packet = _read_process_input(args.root, args.packet)
+    candidate = _read_process_input(args.root, args.candidate)
+    report = validate_process_annotations(process, packet, candidate)
+    if not report['valid']:
+        _fail(report['diagnostics'][0]['code'])
+    return _write_report(report)
+
+
 def _export(args):
     from ._view_export_cli import export_snapshot_artifacts
     from .process_render import ProcessMarkdownError, ProcessMermaidError, render_process_artifacts
@@ -181,7 +228,8 @@ def run(argv):
         expected_fingerprint = getattr(args, 'expected_fingerprint', None)
         if expected_fingerprint is not None and re.fullmatch(r'[0-9a-f]{64}', expected_fingerprint) is None:
             _fail('INVALID_EXPECTED_FINGERPRINT')
-        return {'list': _list, 'render': _render, 'export': _export}[args.process_command](args)
+        return {'list': _list, 'render': _render, 'prepare': _prepare, 'validate': _validate,
+                'export': _export}[args.process_command](args)
     except (ArchitectureCLIError, ViewExportError) as error:
         code, exit_code = error.code, error.exit_code
     except KeyboardInterrupt:
