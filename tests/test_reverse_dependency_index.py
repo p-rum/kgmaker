@@ -1278,6 +1278,210 @@ def test_public_impact_requires_proven_owned_flyway_constraint(tmp_path, monkeyp
         }
 
 
+@pytest.mark.parametrize('variant', [
+    'exact', 'same-line', 'later-constraint-change', 'schema-rename', 'ordinary-alter',
+    'unchanged', 'repeatable', 'crlf', 'partial', 'legacy',
+    'hash-mismatch', 'scope-mismatch', 'origin-mismatch', 'missing-target', 'missing-parent', 'prior-ordinal',
+    'removed-later-edge',
+])
+def test_public_impact_requires_exact_captured_table_rename(tmp_path, monkeypatch, capsys, variant):
+    migrations = 'src/main/resources/db/migration/'
+    origin = migrations + 'V1__tables.sql'
+    declaration = migrations + 'V2__customer_constraint.sql'
+    original_table = 'initial.customer' if variant == 'schema-rename' else 'customer'
+    prelude = 'CREATE SCHEMA initial;\n' if variant == 'schema-rename' else ''
+    _write(tmp_path, origin,
+           f'{prelude}CREATE TABLE {original_table} (id INTEGER);\nCREATE TABLE supplier (id INTEGER);\n')
+    _write(tmp_path, declaration,
+           f'ALTER TABLE {original_table} ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    _write(tmp_path, migrations + 'V3__supplier_constraint.sql',
+           'ALTER TABLE supplier ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    changed = migrations + ('R__first_rename.sql' if variant == 'repeatable' else 'V4__customer.sql')
+    sql = 'ALTER TABLE customer RENAME TO account;'
+    table_name, column_name, ordinal = 'public.account', 'id', 1
+    if variant in {'same-line', 'later-constraint-change', 'prior-ordinal'}:
+        sql += ' ALTER TABLE account RENAME TO customer;'
+        table_name, ordinal = 'public.customer', 2
+    if variant == 'later-constraint-change':
+        sql += ' ALTER TABLE customer RENAME COLUMN id TO next_id;'
+        column_name = 'next_id'
+    elif variant == 'schema-rename':
+        sql, table_name = 'ALTER SCHEMA initial RENAME TO later;', 'later.customer'
+    elif variant == 'ordinary-alter':
+        sql, table_name = 'ALTER TABLE customer ALTER COLUMN id SET DEFAULT 1;', 'public.customer'
+    separator = '\r\n' if variant == 'crlf' else '\n'
+    changed_file = _write(tmp_path, changed, sql + separator)
+    independent = migrations + 'V5__supplier_column.sql'
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 1;\n')
+    if variant == 'partial':
+        _write(tmp_path, migrations + 'V6__unsupported.sql',
+               'ALTER TABLE account ALTER COLUMN id TYPE BIGINT USING id;\n')
+    view_source = migrations + 'R__view.sql'
+    _write(tmp_path, view_source,
+           f'CREATE VIEW customer_ids AS SELECT {column_name} AS id FROM {table_name};\n')
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+    graph_path = tmp_path / GRAPH_FILE
+    graph = read_json(graph_path)
+    prior_proof = None
+    if variant == 'removed-later-edge':
+        prior, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation' and node['path'] == changed]
+        prior_proof = prior['metadata']['table_rename_operation_targets']
+        _write(tmp_path, changed, sql + ' ALTER TABLE account RENAME COLUMN id TO next_id;\n')
+        _write(tmp_path, view_source, f'CREATE VIEW customer_ids AS SELECT next_id AS id FROM {table_name};\n')
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            assert scan(tmp_path, generate_docs=False) == 0
+        graph = read_json(graph_path)
+    table, = [node for node in graph['nodes'] if node['kind'] == 'db_table' and node['name'] == table_name]
+    owned, = [node for node in graph['nodes'] if node['name'] == table_name + '.unique_id']
+    supplier, = [node for node in graph['nodes'] if node['name'] == 'public.supplier.unique_id']
+    view, = [node for node in graph['nodes'] if node['kind'] == 'db_view_field']
+    operation, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation'
+                  and node['path'] == changed and node['id'].endswith(f':{ordinal}')]
+    if variant == 'exact':
+        from kgmaker.schema_replay import reconstruct
+
+        schema = reconstruct(tmp_path)
+        assert schema['checkpoints'][-1]['reused']
+        public, = [item for item in schema['operations'] if item['id'] == operation['id']]
+        assert set(public) == {'id', 'kind', 'evidence', 'targets', 'unresolved', 'data_effect_only'}
+        capsys.readouterr()
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json'])
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        schema = json.loads(capsys.readouterr().out)
+        public, = [item for item in schema['operations'] if item['id'] == operation['id']]
+        assert set(public) == {'id', 'kind', 'evidence', 'targets', 'unresolved', 'data_effect_only'}
+    if variant == 'legacy':
+        operation['metadata'].pop('table_rename_operation_targets')
+        write_json(graph_path, graph)
+    elif variant in {'hash-mismatch', 'scope-mismatch', 'origin-mismatch', 'missing-target', 'missing-parent', 'prior-ordinal'}:
+        proof = operation['metadata']['table_rename_operation_targets']
+        if variant == 'hash-mismatch':
+            proof['evidence']['sha256'] = 'f' * 64
+        elif variant == 'scope-mismatch':
+            owned['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+        elif variant == 'origin-mismatch':
+            identity = owned['metadata']['schema_identity']
+            identity['origin']['sha256'] = 'f' * 64
+            identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+        elif variant == 'missing-target':
+            graph['edges'] = [edge for edge in graph['edges'] if (edge['source'], edge['kind'], edge['target'])
+                              != (operation['id'], 'operation_targets', owned['id'])]
+        elif variant == 'missing-parent':
+            graph['edges'] = [edge for edge in graph['edges'] if (edge['kind'], edge['target'])
+                              != ('migration_changes', operation['id'])]
+        elif variant == 'prior-ordinal':
+            original_operation, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation'
+                                   and node['path'] == changed and node['id'].endswith(':1')]
+            proof['operation_id'], proof['evidence']['statement'] = original_operation['id'], 1
+            original_operation['metadata']['table_rename_operation_targets'] = operation['metadata'].pop(
+                'table_rename_operation_targets')
+            original_operation['metadata']['schema_snapshot_fingerprint'] = proof['schema_snapshot_fingerprint']
+        proof['proof_hash'] = digest({key: value for key, value in proof.items() if key != 'proof_hash'})
+        write_json(graph_path, graph)
+    elif variant == 'removed-later-edge':
+        assert prior_proof is not None
+        assert 'table_rename_operation_targets' not in operation['metadata']
+        prior_proof['evidence']['sha256'] = graph['files'][changed]
+        prior_proof['schema_snapshot_fingerprint'] = owned['metadata']['schema_snapshot_fingerprint']
+        prior_proof['proof_hash'] = digest({key: value for key, value in prior_proof.items() if key != 'proof_hash'})
+        operation['metadata']['schema_snapshot_fingerprint'] = prior_proof['schema_snapshot_fingerprint']
+        operation['metadata']['table_rename_operation_targets'] = prior_proof
+        later = (operation['id'].removesuffix(':1') + ':2', 'operation_targets', owned['id'])
+        retained = [edge for edge in graph['edges'] if (edge['source'], edge['kind'], edge['target']) != later]
+        assert len(retained) == len(graph['edges']) - 1
+        graph['edges'] = retained
+        write_json(graph_path, graph)
+    if variant != 'unchanged':
+        with changed_file.open('ab') as stream:
+            stream.write(b'-- changed migration\n')
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 2;\n')
+    before_store = _store_bytes(tmp_path)
+    witness_files = [tmp_path / name for name in (changed, independent, origin, declaration)]
+    before_sources = [path.read_bytes() for path in witness_files]
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                   '--format', 'json', changed, independent])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    report = json.loads(output.out)
+    expected_changes = [independent] if variant == 'unchanged' else sorted((changed, independent))
+    assert report['coverage'] == 'PARTIAL'
+    assert [row['path'] for row in report['changed_sources']] == expected_changes
+    assert report['graph_sha256'] == hashlib.sha256(before_store[Path(GRAPH_FILE)]).hexdigest()
+    assert _store_bytes(tmp_path) == before_store
+    assert [path.read_bytes() for path in witness_files] == before_sources
+    affected = {row['id']: row for row in report['affected']}
+    assert supplier['id'] not in affected
+    if variant != 'unchanged':
+        assert view['id'] in affected
+    if variant not in {'exact', 'same-line'}:
+        assert owned['id'] not in affected
+        return
+    assert affected[owned['id']] == {
+        'kind': 'SCHEMA_DEPENDENT', 'id': owned['id'], 'path': changed, 'status': 'RECHECK',
+        'reasons': [{'dependency_path': changed, 'before_sha256': graph['files'][changed],
+                     'relation': 'contains_constraint', 'source_line': operation['line'],
+                     'evidence_kind': 'MIGRATION_DERIVED', 'dependency_id': table['id'],
+                     'operation_id': operation['id'], 'operation_line': operation['line']}],
+    }
+
+
+@pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
+def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeypatch, warm):
+    from kgmaker.schema_replay import migration_plan, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql', 'CREATE TABLE customer (id INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__constraint.sql', 'ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    changed = migrations + 'V3__rename.sql'
+    sql = 'ALTER TABLE customer RENAME TO account;\n'
+    _write(tmp_path, changed, sql)
+    later = migrations + 'V4__view.sql'
+    _write(tmp_path, later, 'CREATE VIEW customer_ids AS SELECT id FROM account;\n')
+    if warm:
+        assert reconstruct(tmp_path)['status'] == 'COMPLETE'
+        stable = reconstruct(tmp_path)
+        assert stable['status'] == 'COMPLETE' and all(item['reused'] for item in stable['checkpoints'])
+
+    def mutate_after_plan(root, config):
+        plan = migration_plan(root, config)
+        _write(root, changed, 'ALTER TABLE customer RENAME TO unforeseen;\n')
+        return plan
+
+    with monkeypatch.context() as scoped, patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        scoped.setattr('kgmaker.schema_replay.migration_plan', mutate_after_plan)
+        assert scan(tmp_path, generate_docs=False) == 0
+    partial = read_json(tmp_path / GRAPH_FILE)
+    assert {node['name'] for node in partial['nodes'] if node['kind'] == 'db_table'} == {'public.customer'}
+    assert not any(node['path'] in {changed, later} and
+                   (node['kind'].startswith('db_') or node['kind'] == 'migration_operation')
+                   for node in partial['nodes'])
+    stored = _store_bytes(tmp_path)
+    with patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+        report = dependency_impact(tmp_path, [changed])
+    assert [row['path'] for row in report['changed_sources']] == [changed]
+    assert report['coverage'] == 'PARTIAL' and report['affected'] == []
+    assert _store_bytes(tmp_path) == stored
+
+    _write(tmp_path, changed, sql)
+    recovered = reconstruct(tmp_path, capture_table_renames=True)
+    assert recovered['status'] == 'COMPLETE'
+    assert [item['reused'] for item in recovered['checkpoints']] == [True, True, warm, warm]
+    operation, = [item for item in recovered['operations'] if item['evidence']['path'] == changed]
+    assert operation['renamed_table_id'] == 'schema:default:main:table:public.customer'
+
+
 def test_explicit_composite_fk_columns_join_historical_migration_operations(tmp_path):
     migrations = 'src/main/resources/db/migration/'
     _write(tmp_path, migrations + 'V1__tables.sql',

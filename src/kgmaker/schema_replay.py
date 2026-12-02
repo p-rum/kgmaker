@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import re
+from hashlib import sha256
 from pathlib import Path
 from urllib.parse import quote
 
@@ -17,6 +18,8 @@ from .model import Edge, Node
 
 PARSER_VERSION = 'postgres-ddl-4-creation-identity'
 FK_COLUMN_RELATION = 'foreign_key_references_column'
+TABLE_RENAME_TARGETS = 'table_rename_operation_targets'
+SCHEMA_LAST_CHANGE = 'schema_last_change'
 _CHECKPOINTS: dict[str, dict] = {}
 
 
@@ -54,6 +57,17 @@ def schema_realm(schema, *, schema_name=None):
             'derivation': 'MIGRATION_DERIVED'}
     result['proof_hash'] = digest(result)
     return result
+
+
+def schema_last_change_binding(object_id, operation_id, evidence, metadata):
+    """Bind the current object to its independently captured last replay operation."""
+    record = {'schema_version': 1, 'object_id': object_id, 'operation_id': operation_id,
+              'evidence': copy.deepcopy(evidence),
+              'persistence_realm_proof_hash': metadata['persistence_realm']['proof_hash'],
+              'schema_snapshot_fingerprint': metadata['schema_snapshot_fingerprint'],
+              'creation_proof_hash': metadata['schema_identity']['proof_hash']}
+    record['proof_hash'] = digest(record)
+    return record
 
 
 def schema_node_realm(node):
@@ -474,10 +488,11 @@ class Replay:
         if upper[0] == 'ALTER':
             kind, offset = upper[1].lower(), 2
             name, offset = ((identifier(tokens[offset]),), offset + 1) if kind == 'schema' else self.name(tokens, offset)
-            self.get(kind, name)
+            item = self.get(kind, name)
             if upper[offset:offset + 2] == ['RENAME', 'TO'] and len(tokens) == offset + 3:
                 target = name[:-1] + (identifier(tokens[offset + 2]),)
-                self.rename(kind, name, target); return
+                self.rename(kind, name, target)
+                return item['id'] if kind == 'table' else None
             if kind != 'table':
                 raise AnalysisError('Unsupported ALTER ' + kind)
             for action in groups(tokens[offset:]):
@@ -538,7 +553,9 @@ class Replay:
         raise AnalysisError('Unresolved SQL effects: ' + upper[0])
 
 
-def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = True) -> dict:
+def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = True,
+                capture_table_renames: bool = False) -> dict:
+    """Replay captured migrations, with private operation details for graph publication."""
     plan = migration_plan(root, config)
     replay = Replay(plan['config'])
     replay.diagnostics.extend(plan['diagnostics'])
@@ -557,6 +574,11 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
                          'snapshot': plan.get('snapshot_provenance')})
     prefix, checkpoints = [], []
     for migration in plan['migrations']:
+        path = safe_path(root, migration['path'])
+        raw = path.read_bytes()
+        if sha256(raw).hexdigest() != migration['sha256']:
+            replay.diagnostics.append('Migration content changed during replay: ' + migration['path'])
+            break
         prefix.append(migration)
         key = digest({'config': config_key, 'prefix': prefix})
         if use_cache and key in _CHECKPOINTS:
@@ -566,8 +588,7 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
             replay.diagnostics = sorted(set(plan['diagnostics'] + saved['replay_diagnostics']))
             checkpoints.append({'fingerprint': key, 'migration': migration['path'], 'reused': True})
             continue
-        path = safe_path(root, migration['path'])
-        text = path.read_text(encoding='utf-8')
+        text = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
         unknown = re.findall(r'\$\{([^}]+)\}', text)
         for placeholder in unknown:
             if placeholder not in plan['config']['placeholders']:
@@ -584,25 +605,33 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
             before = copy.deepcopy(replay.objects)
             history_before = copy.deepcopy(replay.history)
             error = None
+            renamed_table_id = None
             try:
-                replay.apply(tokens)
+                renamed_table_id = replay.apply(tokens)
             except (AnalysisError, IndexError, ValueError) as exc:
                 replay.objects, replay.history = before, history_before
                 error = str(exc)
                 replay.diagnostics.append(migration['path'] + ':' + str(line) + ': ' + error)
             changed = [obj['id'] for name, obj in replay.objects.items() if before.get(name) != obj]
             changed += [obj['id'] for name, obj in before.items() if name not in replay.objects]
-            replay.operations.append({'id': 'migration-operation:' + realm_prefix(plan['config']) + ':' + migration['path'] + ':' + str(ordinal + 1),
-                                      'kind': tokens[0].upper(), 'evidence': copy.deepcopy(replay.evidence),
-                                      'targets': sorted(set(changed)), 'unresolved': error,
-                                      'data_effect_only': tokens[0].upper() in {'INSERT', 'UPDATE', 'DELETE', 'MERGE'}})
+            operation = {'id': 'migration-operation:' + realm_prefix(plan['config']) + ':' + migration['path'] + ':' + str(ordinal + 1),
+                         'kind': tokens[0].upper(), 'evidence': copy.deepcopy(replay.evidence),
+                         'targets': sorted(set(changed)), 'unresolved': error,
+                         'data_effect_only': tokens[0].upper() in {'INSERT', 'UPDATE', 'DELETE', 'MERGE'}}
+            if renamed_table_id is not None and migration['kind'] == 'VERSIONED':
+                operation['renamed_table_id'] = renamed_table_id
+            replay.operations.append(operation)
         _CHECKPOINTS[key] = copy.deepcopy({'objects': replay.objects, 'history': replay.history,
                                          'operations': replay.operations, 'search_path': replay.search_path,
                                          'replay_diagnostics': [d for d in replay.diagnostics if d not in plan['diagnostics']]})
         checkpoints.append({'fingerprint': key, 'migration': migration['path'], 'reused': False})
+    operations = replay.operations
+    if not capture_table_renames:
+        operations = [{key: value for key, value in operation.items() if key != 'renamed_table_id'}
+                      if 'renamed_table_id' in operation else operation for operation in operations]
     return {**plan, 'status': 'PARTIAL' if replay.diagnostics else 'COMPLETE',
             'objects': dict(sorted(replay.objects.items())), 'history': replay.history,
-            'operations': replay.operations, 'diagnostics': sorted(set(replay.diagnostics)),
+            'operations': operations, 'diagnostics': sorted(set(replay.diagnostics)),
             'checkpoints': checkpoints, 'schema_parser_version': PARSER_VERSION,
             'data_availability': 'UNASSESSED', 'deployment_verified': False}
 
@@ -636,12 +665,16 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
     objects = schema['objects']
     snapshot = schema_snapshot_fingerprint(schema)
     named_columns = set()
-    declared = (include_named_fk_columns and schema['status'] == 'COMPLETE' and schema['config'].get('mode') == 'versioned'
+    declared = (schema['status'] == 'COMPLETE' and schema['config'].get('mode') == 'versioned'
                 and schema.get('reconstruction_mode') == 'CLEAN_INSTALL_DECLARATION'
                 and schema.get('provenance') == 'MIGRATION_DERIVED' and not schema.get('snapshot_provenance'))
+    rename_targets = ({target for op in schema['operations'] if 'renamed_table_id' in op for target in op['targets']}
+                      if declared else set())
+    active = {item['id']: item for item in objects.values() if item['id'] in rename_targets} if rename_targets else {}
+    stream = realm_prefix(schema['config'])
     if schema['inventory']:
         first = schema['inventory'][0]
-        database_id = 'database:' + realm_prefix(schema['config'])
+        database_id = 'database:' + stream
         nodes.append(Node(database_id, 'database', schema['config']['database_id'], first['path'], 1,
                           summary='Independent stream; no automatic stream merge or deployment confirmation',
                           metadata={'persistence_realm': schema_realm(schema)}))
@@ -652,11 +685,14 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
                     'schema_object': list(item['name']),
                     'schema_identity': copy.deepcopy(item.get('creation_identity')),
                     'schema_snapshot_fingerprint': snapshot}
+        if item['id'] in active and kind in {'db_table', 'db_constraint'}:
+            operation_id = f"migration-operation:{stream}:{path}:{evidence['statement']}"
+            metadata[SCHEMA_LAST_CHANGE] = schema_last_change_binding(item['id'], operation_id, evidence, metadata)
         referenced_table = None
         columns = ()
         if item['kind'] == 'constraint' and item.get('references'):
             referenced_table = objects.get(Replay.key('table', tuple(item['references'])))
-            if declared and referenced_table:
+            if include_named_fk_columns and declared and referenced_table:
                 columns = _foreign_key_columns(objects, item, referenced_table)
                 if columns:
                     metadata['foreign_key_targets'] = {'table_id': referenced_table['id'],
@@ -682,7 +718,7 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
                 edges.append(Edge(identity, field['source_id'], 'derived_from', 'Explicit view projection',
                                   source_file=path, source_line=evidence['line']))
     for op in schema['operations']:
-        ev = op['evidence']; migration_id = 'migration:' + realm_prefix(schema['config']) + ':' + ev['path']
+        ev = op['evidence']; migration_id = 'migration:' + stream + ':' + ev['path']
         if not any(n.id == migration_id for n in nodes):
             nodes.append(Node(migration_id, 'migration', ev['path'], ev['path'], 1, metadata={'persistence_realm': schema_realm(schema)}))
         metadata = {'persistence_realm': schema_realm(schema)}
@@ -693,6 +729,20 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
                 'operation_id': op['id'], 'source_file': ev['path'], 'source_line': ev['line'],
                 'schema_snapshot_fingerprint': snapshot, 'column_ids': columns,
             }
+        renamed_id = op.get('renamed_table_id')
+        table = active.get(renamed_id)
+        if table and table['kind'] == 'table' and renamed_id in op['targets'] and table['last_change'] == ev:
+            constraints = [target for target in op['targets'] if (item := active.get(target))
+                           and item['kind'] == 'constraint' and item.get('table') == table['name']
+                           and item['last_change'] == ev and item['origin']['path'] != table['origin']['path']]
+            if constraints:
+                proof = {'schema_version': 1, 'operation_id': op['id'], 'evidence': copy.deepcopy(ev),
+                         'persistence_realm_proof_hash': metadata['persistence_realm']['proof_hash'],
+                         'schema_snapshot_fingerprint': snapshot, 'table_id': renamed_id,
+                         'constraint_ids': constraints}
+                proof['proof_hash'] = digest(proof)
+                metadata['schema_snapshot_fingerprint'] = snapshot
+                metadata[TABLE_RENAME_TARGETS] = proof
         nodes.append(Node(op['id'], 'migration_operation', op['kind'], ev['path'], ev['line'],
                           summary=op['unresolved'], metadata=metadata))
         edges.append(Edge(migration_id, op['id'], 'migration_changes', source_file=ev['path'], source_line=ev['line']))

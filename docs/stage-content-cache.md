@@ -240,6 +240,22 @@ operace, její řádek a dřívější hash. Rozsah příkladu pokrývá
 `CREATE TABLE` a samostatné `ALTER TABLE ... ADD CONSTRAINT`.
 Report používá uloženou generaci a migrace nespouští. [Příkazy a kontroly](changes/218_recheckOwnedFlywayConstraints.md).
 
+Změna souboru se zachyceným versioned `ALTER TABLE … RENAME TO …` může
+označit současné vlastněné omezení se stejnou stabilní identitou. Při
+úplném lokálním replayi se ukládá typovaný doklad přesného příkazu a jeho
+posledních změn obou objektů. Report ho porovná s původním `CREATE TABLE`,
+samostatnou deklarací omezení, aktuální vazbou `contains_constraint`,
+realm/konfigurací/cílem a snapshotem. Shoda identity, cesty, řádku, pořadí
+a historického bajtového otisku je povinná. Důvod uvádí uloženou operaci,
+řádek a předchozí otisk změněného souboru. Vynechá chybějící či porušený
+doklad, nejednoznačnou poslední změnu, jiné `ALTER`, repeatable migraci
+a rozdílný raw a normalizovaný otisk. Starší generace dál podporuje
+dříve uložené důvody. Příkaz nad právě uloženou generací:
+
+```bash
+kgmaker impact --evidence-only --format json src/main/resources/db/migration/V4__customer.sql
+```
+
 `changed_sources` porovnává soubory stejným způsobem jako uložený graf.
 U textových zdrojů scanneru je to hash textu s normalizovanými konci řádků.
 Při samotné změně LF↔CRLF může report označit v `affected` přímé i tranzitivní

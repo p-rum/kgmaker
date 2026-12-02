@@ -102,7 +102,7 @@ def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = T
     cfg = configuration(root)
     configured = any('path' in p for p in cfg['provenance'])
     if (root / DEFAULT_LOCATION).is_dir() or configured:
-        schema = reconstruct(root)
+        schema = reconstruct(root, capture_table_renames=True)
         graph = attach_schema(graph, schema, root, _named_fk_columns=_named_fk_columns)
     return graph, counts, error
 
