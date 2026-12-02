@@ -63,8 +63,9 @@ Coverage `PARTIAL` or `UNKNOWN` applies to the selected T024 capture. A capture
 without admitted triggers returns exit 0, empty rows and `UNKNOWN`. A missing
 row carries no proof of deletion, registration, execution or data availability.
 The command derives only current local single-trigger views. Historical or
-stored view lookup, user aliases, composed cross-service views and the
-prepare, validate, apply and review lifecycle remain open.
+stored view lookup, user aliases and composed cross-service views remain open.
+[`process prepare` and `process validate`](#prepare-and-validate-supplied-process-files-t034) accept supplied files.
+CLI `apply` and `review` remain open.
 
 The catalog accepts at most 256 triggers. The count check runs before
 individual path projections. The T033 canonical catalog limit is 2 MiB.

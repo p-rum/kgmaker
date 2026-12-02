@@ -84,8 +84,9 @@ Captured documentary CONFLICT/UNKNOWN remains cited separately. Natural-language
 comparison is always NOT_EVALUATED; the validator neither interprets an 'approved'
 label as approval nor invents a doc/code NLP contradiction detector. Known technical
 status, fingerprints and unresolved/truncated coverage are carried unchanged.
-T032 local review is merged. CLI annotation validation remains planned. The
-separate versioned report leaves process and graph readers unaffected.
+T032 local review is merged.
+[`process validate`](process-paths.md#prepare-and-validate-supplied-process-files-t034) checks the supplied ProcessView, packet and candidate.
+The separate versioned report leaves process and graph readers unaffected.
 
 ## Validation attribution
 
