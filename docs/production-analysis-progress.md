@@ -94,7 +94,9 @@ ověřuje jednoznačný záznam po migraci v1 i opakování odmítnutého zápis
 [Přesný rozsah a lokální kontroly](changes/202_alignMemoryCaptureProjection.md).
 
 Dílčí oprava T052-S01/AC01 ověřuje přímé závislosti na aktuálním inventáři.
-W02 je po sloučení čtecího rozsahu `MERGED/PARTIAL`. W03 čeká na
+W02 je po sloučení čtecího rozsahu `MERGED/PARTIAL`. Čtecí test pro
+versioned Flyway `ALTER TABLE … RENAME TO …` pokrývá revalidaci přesné
+uložené vazby na vlastněné omezení v úplném snapshotu. W03 čeká na
 `VERIFIED_IN_SCOPE` pro W02 včetně zápisu podle W02-AC01.
 W03 čeká na skutečně ověřený selektivní zápis ve W02 i po sloučení jeho
 čtecího rozsahu. Běžné závislosti mají dosavadní pravidlo.

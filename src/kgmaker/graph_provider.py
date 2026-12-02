@@ -737,7 +737,8 @@ def _fk_operation_owns_column(operation: Node, column_id: str) -> bool:
 def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     """Derive positive relationships from one already-published generation."""
     from .analysis_model import digest
-    from .schema_replay import FK_COLUMN_RELATION, Replay, persistence_pair, realm_prefix
+    from .schema_replay import (FK_COLUMN_RELATION, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
+                                Replay, persistence_pair, realm_prefix, schema_last_change_binding)
 
     index = defaultdict(list)
     if graph.schema_version == 1:
@@ -794,6 +795,7 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                 and type(edge.source_line) is int and edge.source_line > 0)
 
     foreign_key_tables = defaultdict(list)
+    migration_parents = defaultdict(list)
     migration_operations = defaultdict(list)
     for edge in graph.edges:
         if edge.kind == 'foreign_key_to':
@@ -801,6 +803,12 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             if (source.kind == 'db_constraint' and target.kind == 'db_table'
                     and edge.source_line == source.line and schema_relation(edge, source, target)):
                 foreign_key_tables[source.id].append(target)
+        if edge.kind == 'migration_changes':
+            migration, operation = nodes[edge.source], nodes[edge.target]
+            if (migration.kind == 'migration' and operation.kind == 'migration_operation'
+                    and migration.path == operation.path and edge.source_line == operation.line
+                    and schema_relation(edge, migration, operation)):
+                migration_parents[operation.id].append(migration)
         if edge.kind != "operation_targets" or nodes[edge.target].kind not in {"db_table", "db_column", "db_constraint"}:
             continue
         operations = migration_operations[edge.target]
@@ -865,6 +873,64 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             return None
         return operation
 
+    def verified_record(record):
+        try:
+            return record.get('proof_hash') == digest({key: value for key, value in record.items()
+                                                       if key != 'proof_hash'})
+        except (TypeError, ValueError, RecursionError):
+            return False
+
+    @cache
+    def rename_witness(operation_id, scope):
+        operation = nodes[operation_id]
+        record = operation.metadata.get(TABLE_RENAME_TARGETS)
+        if not isinstance(record, dict) or operation.name != 'ALTER' or replay_scope(operation_id) != scope:
+            return None
+        evidence = record.get('evidence')
+        if not isinstance(evidence, dict):
+            return None
+        version, line, statement = (evidence.get(key) for key in ('version', 'line', 'statement'))
+        pair, _, _, snapshot = scope
+        prefix = realm_prefix({'database_id': pair[0], 'stream_id': pair[1]})
+        persisted = operation.metadata['persistence_realm']
+        constraints = record.get('constraint_ids')
+        parents = migration_parents[operation_id]
+        if (type(record.get('schema_version')) is not int or record['schema_version'] != 1
+                or not isinstance(version, str) or not re.fullmatch(r'[0-9]+(?:[._][0-9]+)*', version)
+                or type(line) is not int or type(operation.line) is not int or line != operation.line
+                or type(statement) is not int or statement < 1
+                or evidence.get('path') != operation.path or evidence.get('sha256') != files[operation.path]
+                or operation_id != f'migration-operation:{prefix}:{operation.path}:{statement}'
+                or record.get('operation_id') != operation_id or record.get('schema_snapshot_fingerprint') != snapshot
+                or record.get('persistence_realm_proof_hash') != persisted.get('proof_hash')
+                or not isinstance(record.get('table_id'), str) or not isinstance(constraints, list)
+                or not _reference_ids(constraints) or len(set(constraints)) != len(constraints)
+                or len(parents) != 1 or parents[0].id != f'migration:{prefix}:{operation.path}'
+                or parents[0].metadata.get('persistence_realm') != persisted
+                or not verified_record(persisted) or not verified_record(record)):
+            return None
+        return record['table_id'], frozenset(constraints), evidence
+
+    def owns_last_change(node, operation_id, evidence):
+        record = node.metadata.get(SCHEMA_LAST_CHANGE)
+        return (isinstance(record, dict) and verified_record(record)
+                and record == schema_last_change_binding(node.id, operation_id, evidence, node.metadata))
+
+    @cache
+    def latest_same_line_target(node_id, operation_id, ordinal, scope):
+        operation = nodes[operation_id]
+        prefix = operation.id.removesuffix(ordinal)
+        for other in migration_operations[node_id]:
+            persisted = other.metadata['persistence_realm']
+            if (other.path != operation.path or other.line != operation.line
+                    or (persisted.get('config_fingerprint'), persisted.get('target')) != scope[1:3]):
+                continue
+            later = other.id.removeprefix(prefix)
+            if (not other.id.startswith(prefix) or not re.fullmatch(r'[1-9][0-9]*', later)
+                    or (len(later), later) > (len(ordinal), ordinal)):
+                return False
+        return True
+
     for edge in graph.edges:
         source, target = nodes[edge.source], nodes[edge.target]
         if edge.kind in {"declares_call", "declares_reference", "resolves_to"} and edge.evidence_kind == "SYMBOL_RESOLVED":
@@ -917,10 +983,33 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                     or constraint.name != '.'.join(constraint_name)):
                 continue
             declaration = creation_operation(constraint.id, 'ALTER', scope)
-            if declaration is None or (declaration.path, declaration.line) != (constraint.path, constraint.line):
-                continue
             operation = creation_operation(table.id, 'CREATE', scope)
-            if operation is not None and operation.path != declaration.path:
+            if declaration is None or operation is None or operation.path == declaration.path:
+                continue
+            if (declaration.path, declaration.line) == (constraint.path, constraint.line):
+                add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
+                    source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
+                    operation_id=operation.id, operation_line=operation.line)
+            if ((table.path, table.line) != (constraint.path, constraint.line)
+                    or not verified_record(table.metadata['persistence_realm'])
+                    or not verified_record(constraint.metadata['persistence_realm'])):
+                continue
+            renames = []
+            for operation in migration_operations.get(table.id, ()):
+                if (operation.path, operation.line) != (table.path, table.line):
+                    continue
+                witness = rename_witness(operation.id, scope)
+                if (witness is None or witness[0] != table.id or constraint.id not in witness[1]
+                        or migration_operations.get(constraint.id, ()).count(operation) != 1):
+                    continue
+                evidence = witness[2]
+                ordinal = str(evidence['statement'])
+                if all(owns_last_change(node, operation.id, evidence)
+                       and latest_same_line_target(node.id, operation.id, ordinal, scope)
+                       for node in (table, constraint)):
+                    renames.append(operation)
+            if len(renames) == 1:
+                operation = renames[0]
                 add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
                     source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
                     operation_id=operation.id, operation_line=operation.line)

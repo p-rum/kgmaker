@@ -1471,7 +1471,11 @@ migrační operace pro stejný objekt. Úplný lokální replay ukládá i expli
 vazby cizích klíčů na pojmenované sloupce a report uvádí jejich uloženou
 migrační operaci. Po změně původního `CREATE TABLE` může označit také
 omezení deklarované v jiné migraci. Uložený replay musí doložit vlastnící
-tabulku, původní operaci i samostatnou deklaraci s jejich otisky. OpenAPI a citace použité revize
+tabulku, původní operaci i samostatnou deklaraci s jejich otisky. Stejný
+report může označit uložené vlastněné omezení po změně versioned migrace
+s doloženým `ALTER TABLE … RENAME TO …`. Vyžaduje přesný uložený poslední
+příkaz obou objektů, jejich původní samostatné deklarace a shodu otisků.
+OpenAPI a citace použité revize
 feature porovnává podle původních bajtů. Změna LF↔CRLF může označit i tranzitivní
 callery dříve doloženého compiler cíle s přesným lokátorem původních bajtů.
 `changed_sources` dál porovnává normalizovaný text. Report vynechá compiler
