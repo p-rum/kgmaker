@@ -1,14 +1,15 @@
-"""Exercise the public read-only adapter against two actual Javac captures."""
+"""Exercise the public read-only process adapter."""
 from copy import deepcopy
 import json
 import os
+from pathlib import Path
 import subprocess
 from types import SimpleNamespace
 
 import pytest
 
 from kgmaker import process_cli
-from kgmaker.analysis_model import write_json
+from kgmaker.analysis_model import canonical, digest, write_json
 from kgmaker.cli import main
 from kgmaker.process_catalog import MAX_SNAPSHOTS
 from kgmaker.process_model import ProcessDefinition, ProcessView
@@ -185,3 +186,165 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     list_code, list_out, list_err = cli(monkeypatch, capsys, *listing, *pins)
     assert (list_code, list_out, json.loads(list_err)['code']) == (2, '', 'ORIGINAL_INDEX_REQUIRED')
     assert files(tmp_path) == before
+
+
+@pytest.fixture
+def explicit_process(tmp_path):
+    if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY'):
+        pytest.skip('confined file inputs require POSIX descriptor operations')
+    data = (Path(__file__).resolve().parents[1] / 'fixtures/process-model/checkout.json').read_bytes()
+    root = tmp_path / 'coordinator'
+    root.mkdir()
+    (root / 'process.json').write_bytes(data)
+    (root / 'last-valid.json').write_text('{"retained":true}\n', encoding='utf-8')
+    return root, json.loads(data)
+
+
+def file_state(root):
+    return {path.relative_to(root): (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in root.rglob('*') if not path.is_symlink() and path.is_file()}
+
+
+def test_explicit_prepare_and_validate_keep_capture_evidence_and_require_review(explicit_process, monkeypatch, capsys):
+    root, source = explicit_process
+    view = ProcessView.from_dict(source)
+    before = file_state(root)
+
+    def unexpected_operation(*args, **kwargs):
+        pytest.fail('explicit process replay attempted implicit checkout or execution')
+
+    monkeypatch.setattr('subprocess.Popen', unexpected_operation)
+    monkeypatch.setattr('socket.socket', unexpected_operation)
+    monkeypatch.setattr(process_cli, 'snapshot_workspace', unexpected_operation)
+    prepare = ('process', 'prepare', '--root', str(root), '--process', 'process:checkout',
+               '--process-view', 'process.json')
+    code, out, err = cli(monkeypatch, capsys, *prepare, '--token-budget', '4000')
+    assert (code, err) == (0, ''), (out, err)
+    prepared = json.loads(out)
+    assert out == canonical(prepared) + '\n'
+    packet = prepared['packet']
+    identity = packet['identity']
+    assert (identity['process_id'], identity['revision'], identity['scope']) == ('process:checkout', 3, 'production')
+    assert identity['context_ids'] == ['ctx-prod'] and identity['context_selection'] == {'orders': ['ctx-prod']}
+    assert identity['technical_fingerprint'] == view.technical_fingerprint
+    assert packet['budget']['token_budget'] == 4000 and packet['budget']['over_budget']
+    assert packet['budget']['reason'] == 'MANDATORY_IDENTITY_AND_COVERAGE'
+    assert {'card', 'done', 'pay-card'} <= set(packet['allowed_target_ids'])
+    assert {'origin:card', 'ev:card'} <= set(packet['allowed_source_refs'])
+    assert cli(monkeypatch, capsys, *prepare, '--token-budget', '4000') == (0, out, '')
+    assert file_state(root) == before
+
+    candidate = prepared['candidate_template']
+    assert candidate == {'schema_version': 1, 'packet_hash': packet['packet_hash'], 'annotations': []}
+    proposal = {'id': 'proposal:card', 'target_id': 'card', 'label': 'Ověřit objednávku',
+                'source_refs': ['ev:card', 'origin:card'], 'semantic_review_status': 'PROPOSED'}
+    candidate['annotations'].append(proposal)
+    write_json(root / 'packet.json', packet)
+    write_json(root / 'candidate.json', candidate)
+    before = file_state(root)
+
+    code, out, err = cli(monkeypatch, capsys, 'process', 'validate', '--root', str(root),
+                         '--process-view', str(root / 'process.json'), '--packet', 'packet.json',
+                         '--candidate', 'candidate.json')
+    assert (code, err) == (0, ''), (out, err)
+    report = json.loads(out)
+    assert out == canonical(report) + '\n'
+    assert report['valid'] is True and report['validation_status'] == 'VALID'
+    assert report['requires_review'] is True and report['review_status'] == 'PENDING'
+    assert report['technical_binding'] == identity and report['packet_hash'] == packet['packet_hash']
+    assert report['technical_status'] == source['technical_status']
+    assert report['uncertainty'] == packet['uncertainty']
+    assert report['annotations'] == [proposal] and file_state(root) == before
+
+
+@pytest.mark.parametrize(('case', 'diagnostic'), [
+    ('missing', 'INVALID_ARGUMENTS'),
+    ('process-id', 'PROCESS_ID_MISMATCH'),
+    ('budget', 'INVALID_PACKET_BUDGET'),
+    ('output-limit', 'OUTPUT_LIMIT'),
+    ('symlink', 'INVALID_EXPORT_PATH'),
+])
+def test_explicit_prepare_failure_preserves_files(explicit_process, monkeypatch, capsys, case, diagnostic):
+    root, _ = explicit_process
+    options = ['--process', 'process:checkout']
+    if case != 'missing':
+        options += ['--process-view', 'process.json']
+    if case == 'process-id':
+        options[1] = 'process:different'
+    elif case == 'budget':
+        options += ['--token-budget', '0']
+    elif case == 'output-limit':
+        monkeypatch.setattr(process_cli, '_MAX_OUTPUT_CHARS', 100)
+    elif case == 'symlink':
+        (root.parent / 'outside.json').write_bytes((root / 'process.json').read_bytes())
+        (root / 'link.json').symlink_to(root.parent / 'outside.json')
+        options[-1] = 'link.json'
+    before = file_state(root.parent)
+    assert cli(monkeypatch, capsys, 'process', 'prepare', '--root', str(root), *options) == (
+        2, '', json.dumps({'code': diagnostic, 'exit_code': 2}) + '\n')
+    assert file_state(root.parent) == before
+
+
+@pytest.mark.parametrize(('case', 'diagnostic'), [
+    ('missing', 'INVALID_ARGUMENTS'),
+    ('stale-revision', 'PACKET_REDERIVATION_MISMATCH'),
+    ('cross-context', 'PACKET_REDERIVATION_MISMATCH'),
+    ('rehashed', 'PACKET_REDERIVATION_MISMATCH'),
+    ('invalid-candidate', 'INVALID_PROPOSAL_STATUS'),
+    ('duplicate-key', 'INVALID_INPUT'),
+    ('outside', 'INVALID_EXPORT_PATH'),
+    ('output-limit', 'OUTPUT_LIMIT'),
+])
+def test_explicit_validate_failure_preserves_files(explicit_process, monkeypatch, capsys, case, diagnostic):
+    from kgmaker.process_semantics import prepare_process_label_packet
+
+    root, source = explicit_process
+    prepared = prepare_process_label_packet(source)
+    packet, candidate = prepared['packet'], prepared['candidate_template']
+    candidate['annotations'] = [
+        {'id': 'proposal:card', 'target_id': 'card', 'label': 'Ověřit objednávku',
+         'source_refs': ['ev:card'], 'semantic_review_status': 'PROPOSED'},
+        {'id': 'proposal:cash', 'target_id': 'cash', 'label': 'Přijmout hotovost',
+         'source_refs': ['ev:cash'], 'semantic_review_status': 'PROPOSED'},
+    ]
+    if case == 'stale-revision':
+        source['revision'] = source['definition']['revision'] = 4
+    elif case == 'cross-context':
+        source['definition']['context_ids'] = ['ctx-other']
+        source['definition']['context_selection'] = {'orders': ['ctx-other']}
+        technical = source['technical_view']
+        technical['context_selection'] = {'orders': ['ctx-other']}
+        for row in technical['nodes'] + technical['edges']:
+            row['attributes']['context_ids'] = ['ctx-other']
+        for row in technical['provenance']:
+            row['context_ids'] = ['ctx-other']
+    elif case == 'rehashed':
+        packet['allowed_target_ids'].append('invented')
+        packet['packet_hash'] = candidate['packet_hash'] = digest(
+            {key: value for key, value in packet.items() if key != 'packet_hash'})
+    elif case == 'invalid-candidate':
+        candidate['annotations'][-1]['semantic_review_status'] = 'APPROVED'
+    elif case == 'output-limit':
+        monkeypatch.setattr(process_cli, '_MAX_OUTPUT_CHARS', 100)
+
+    if case in ('stale-revision', 'cross-context'):
+        source['definition_fingerprint'] = ProcessDefinition.from_dict(source['definition']).content_fingerprint
+        ProcessView.from_dict(source)
+        write_json(root / 'process.json', source)
+    write_json(root / 'packet.json', packet)
+    write_json(root / 'candidate.json', candidate)
+    if case == 'duplicate-key':
+        (root / 'candidate.json').write_text('{"annotations":[],"annotations":[]}', encoding='utf-8')
+
+    options = ['--packet', 'packet.json']
+    if case != 'missing':
+        options += ['--process-view', 'process.json']
+    if case == 'outside':
+        write_json(root.parent / 'candidate.json', candidate)
+        options += ['--candidate', str(root.parent / 'candidate.json')]
+    else:
+        options += ['--candidate', 'candidate.json']
+    before = file_state(root.parent)
+    assert cli(monkeypatch, capsys, 'process', 'validate', '--root', str(root), *options) == (
+        2, '', json.dumps({'code': diagnostic, 'exit_code': 2}) + '\n')
+    assert file_state(root.parent) == before

@@ -1061,6 +1061,11 @@ Use the same `--scope` and `--context-selection` for both commands when supplyin
 them. IDs, evidence and incomplete boundaries are preserved. See
 [read-only process render options and limits](docs/process-paths.md#read-only-process-render-t034).
 
+Prepare a labeling packet for an explicit ProcessView and validate a candidate
+against the same view and packet. The commands read their supplied files and
+emit JSON for the caller. A valid proposal still requires review.
+[Prepare and validate supplied process files](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034). [Change note](docs/changes/221_prepareValidateProcessFiles.md).
+
 Use `kgmaker.process_render.render_process_mermaid(view)` for a Mermaid diagram
 from a supplied `ProcessView`. It keeps the oriented transition occurrences,
 explicit service lanes and technical evidence from that view. It uses the

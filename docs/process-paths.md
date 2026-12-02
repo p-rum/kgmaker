@@ -114,9 +114,87 @@ inputs or invalid selections return exit 2. Stale canonical content or a mismatc
 with `--expected-fingerprint` (64 lowercase hexadecimal characters) returns exit
 3. Errors 2 and 3 write a JSON diagnostic to stderr and leave stdout empty.
 The T025 result retains its technical status, selected context and provenance.
-List, packet generation, validation, apply, review and other formats remain
-outside this slice. [Implementation evidence](changes/193_renderLocalProcess.md) ·
+The render command's supported format is JSON. The following section covers
+label packet preparation and validation over explicitly supplied files.
+[Implementation evidence](changes/193_renderLocalProcess.md) ·
 [Verified merge and remaining acceptance](changes/196_recordProcessRenderMerge.md).
+
+## Prepare and validate supplied process files (T034)
+
+Use one canonical ProcessView JSON file. Set `PROCESS_ID` to its exact top-level
+`process_id`. For the checked-in checkout fixture, copy
+`fixtures/process-model/checkout.json` to `process.json` in your coordinator
+and use `PROCESS_ID=process:checkout`.
+
+```bash
+kgmaker process prepare --root . --process "$PROCESS_ID" \
+  --process-view process.json > prepared.json
+```
+
+After success, extract the two members of the returned T030 wrapper:
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+prepared = json.loads(Path("prepared.json").read_text(encoding="utf-8"))
+for filename, member in (("packet.json", "packet"), ("candidate.json", "candidate_template")):
+    document = json.dumps(prepared[member], ensure_ascii=False, indent=2)
+    Path(filename).write_text(document + "\n", encoding="utf-8")
+PYTHON
+```
+
+Edit `candidate.json` separately. Keep its `packet_hash` and add proposed
+entries to `annotations`, using `allowed_target_ids` and `allowed_source_refs`
+from `packet.json`. For the checkout example, a proposal is:
+
+```json
+{
+  "id": "proposal:card",
+  "target_id": "card",
+  "label": "Ověřit objednávku",
+  "source_refs": ["ev:card"],
+  "semantic_review_status": "PROPOSED"
+}
+```
+
+Supply the packet member and the edited candidate as separate files:
+
+```bash
+kgmaker process validate --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json
+```
+
+Both commands read regular UTF-8 JSON files under the coordinator using the
+shared POSIX descriptor reader. `--root` defaults to the current directory.
+The supported Linux path rejects symlinks and traversal. Paths inside the
+coordinator can be relative or absolute. The commands replay the supplied
+evidence without recapturing a workspace, launching a worker, accessing a
+network or database, calling a model, or persisting files. The example's shell
+and extraction script own all output files.
+
+`prepare` defaults to an approximate budget of 8,000 tokens. Set
+`--token-budget` to change it. Mandatory identity and coverage can exceed that
+budget, in which case the packet reports `over_budget` and a reason while
+preserving mandatory IDs. `validate` rederives the packet from the supplied
+view and recorded budgets with the same empty documents and conflicts inputs.
+The report retains captured scope, context, technical binding and uncertainty.
+A valid result is `VALID`, requires review, and can carry `PENDING` or
+`CONFLICT`. An accepted proposal retains `PROPOSED` status.
+
+Invalid inputs, stale or rehashed packets, rejected candidates and output
+limits return exit 2 with a JSON diagnostic on stderr. A detected stamp change
+while reading a file returns `EXPORT_FILE_CHANGED` with exit 3. The commands
+assemble and check the entire JSON document before the first stdout write.
+Failures before that write leave stdout empty. A pipe interruption during
+transfer can leave partial output. Shell redirection can open and truncate
+a file before KGMAKER starts. Use a fresh caller-owned output file for each
+attempt and verify successful completion before replacing a saved artifact.
+
+Store lookup, packet-directory output, additional document and conflict
+arguments, `apply`, and `review` have separate scope.
+[Implementation and targeted verification](changes/221_prepareValidateProcessFiles.md).
 
 ## Mermaid for a supplied ProcessView (T035)
 
