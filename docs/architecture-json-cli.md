@@ -49,6 +49,14 @@ context_id}]}`. In replay it asserts captured pins; `--scope` likewise asserts s
 Neither option reselects or rewrites a snapshot. `--expected-fingerprint` asserts its
 existing view fingerprint; mismatch returns 3 without output or repair.
 
+Monorepo captures use per-file [service ownership](architecture.md#service-ownership-and-coverage).
+A source-only repository inventory can cover several disjoint service roots. A
+path with overlapping owners keeps its ambiguity. A resolved static HTTP binding
+can be read, explained and exported from its exact production capture while
+runtime execution remains `NOT_OBSERVED`. The same method and route at another
+provider require a compatible explicit contract and release.
+[First native HTTP scenario](acceptance-inventory.md#t041--první-http-scénář-architektonické-přejímky). [Change note](changes/220_retainDisjointSourceOwners.md).
+
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
 and topology. Every declared repository must already have a valid original
 `.kgmaker/graph.json` BEFORE parser/capture work begins. Missing/corrupt originals

@@ -669,6 +669,15 @@ prošel skutečným omezeným tokenem Windows. Výsledky 44 PASS / 1 SKIP /
 | T008-AC05 scope, selected context, evidence and unresolved boundaries are preserved | PASS | `test_ac05_context_and_provenance_are_preserved_and_not_upgraded`; `test_source_only_context_remains_partial_and_reports_unknown_module_coverage`; `test_actual_workspace_source_only_snapshot_projects_declared_root_without_module`; `test_actual_source_only_snapshot_separates_production_and_test_within_repo`; `test_ambiguous_compiler_variants_remain_unknown_until_explicitly_selected`; `test_workspace_alias_requalifies_default_local_compiler_context` | actual snapshot root ownership and same-repository scope separation, T006 selection, SOURCE_ONLY partial status and repo alias behavior retained |
 | T008-AC06 implementation, tests, documentation and Czech change note | PASS | README, architecture, this inventory and `docs/changes/41_projectServiceInventory.md` | focused and integrated results are recorded in the change note |
 
+Dílčí regrese T008-AC05 a T008-AC08 doplňuje
+`test_repo_wide_source_coverage_distinguishes_disjoint_and_overlapping_owners`
+a `test_repo_wide_source_coverage_keeps_independent_compiler_modules_selected`.
+Na přípravném stromu `d167a28fefa1921d42f646d323bdac11fef5a47f` má sada
+T006/T007/T008/T010/T016 108 PASS / 0 SKIP, raw exit 0. Produkční kořeny
+mají samostatné vlastnictví, `SOURCE_ONLY` pokrytí zůstává `PARTIAL` a
+modulové pokrytí `UNKNOWN`. Konflikt u stejného souboru zůstává `AMBIGUOUS`.
+Jednoznačné aktuální kontexty prošly s explicitními piny i bez nich.
+
 ## T009 — propagace evidence a coverage
 
 | Acceptance | Stav | Přímý test / kontrakt |
@@ -1650,6 +1659,22 @@ a T041 průchod se skutečným workerem mají samostatný rozsah.
 | T039-AC04 | VERIFIED_IN_SCOPE | Neplatný vstup a překročení rozpočtu zachovávají bajty obou snímků i původního artefaktu. Změna vnořeného výsledku se do vstupu nepropíše. Kontrola běží bez otevření souborů, procesu nebo socketu. |
 | T039-AC05 | VERIFIED_IN_SCOPE | Procesní snímky zachovávají nevyřešené hranice, freshness, původní důkazy a ID místně zkrácených uzlů a hran. Neúplné, zkrácené nebo odlišné pokrytí kvalifikuje absenci v příslušném snímku. Obsah plně zachycených srovnatelných výřezů má potvrzený rozdíl záznamů. |
 | T039-AC06 | PARTIAL | Po opravách prošlo na vývojové dvojici 88 testů bez SKIP, raw exit 0, z toho 19 T039 a 69 T023. Obě nezávislé reprodukce mají dohromady pět úspěšných případů, obě raw exit 0. Doložené testy a příkazy jsou v [Change215](changes/215_compareCapturedProcessViews.md). |
+
+## T041 — první HTTP scénář architektonické přejímky
+
+Úplná přejímka T041 má stav **NOT_RUN**. Externí přípravná dvourepozitářová
+fixture na zdrojovém stromu `d167a28fefa1921d42f646d323bdac11fef5a47f`
+ověřila následující část matice. [Doklad změny](changes/220_retainDisjointSourceOwners.md).
+
+| Kritérium | Doklad v HTTP scénáři |
+|---|---|
+| T041-AC01, AC02 | WebClient a Spring provider z Javac 21/K1, stejné `POST /orders` u druhého providera a skutečné DTO. Explicitní OpenAPI v1 dává pouze checkout → orders. Nekompatibilní v2 má prázdné kandidáty a dohledatelný důvod. Vysvětlení obsahuje zdrojové lokátory a provenance. |
+| T041-AC03 | Jediný přípravný nativní výřez má 1 PASS / 0 SKIP s Markdown parserem, Mermaid 11.4.1 a jsdom 26. Pytest, runner a samostatná kontrola otisků mají raw exit 0. Nadřazený Cloud tool vrátil 1. Úplná sada a běh přesné publikační revize mají stav NOT_RUN. |
+| T041-AC04, AC05 | Oddělené produkční a testové handlery, chybné tvrzení o scope zachová předchozí generaci a kontrolované vstupy. Výstup T016/T017 zachová `NOT_OBSERVED` a `UNKNOWN`. Celková coverage topologie je `UNKNOWN`. Všechny tři exporty mají doložený otisk. |
+
+Kafka s rozdílnými realms, DB, externí systém, chybějící checkout a širší
+matice patří do následné přejímky. Důkaz T041-AC06 čeká na
+integrační revizi a úplný výsledek.
 
 ## T014 — current-parent descendant-result transfer
 

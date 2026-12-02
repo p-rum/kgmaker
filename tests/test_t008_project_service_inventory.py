@@ -253,6 +253,96 @@ def test_source_only_context_remains_partial_and_reports_unknown_module_coverage
     assert result.coverage["status"] == "PARTIAL"
 
 
+def monorepo_inventory_inputs(tmp_path, *, overlapping_root=False):
+    manifest, _, compiler_graph = inventory_inputs(tmp_path)
+    checkout_source = "checkout/src/main/java/CheckoutService.java"
+    source = tmp_path / "backend" / checkout_source
+    source.parent.mkdir(parents=True)
+    source.write_text("class CheckoutService {}\n", encoding="utf-8")
+    payload = json.loads(manifest.read_bytes())
+    roots = [{"repo_id": "backend", "path": "checkout"}]
+    if overlapping_root:
+        roots.append({"repo_id": "backend", "path": "src/main/kotlin/OrderService.kt"})
+    payload["services"].append({
+        "id": "checkout", "backend_repo": "backend",
+        "contract": {"repo_id": "backend", "path": "checkout/api.json"},
+    })
+    payload["service_ownership"]["services"].append({
+        "id": "checkout", "roots": roots,
+        "modules": [{"repo_id": "backend", "id": "checkout-app"}], "external_systems": [],
+    })
+    write_json(manifest, payload)
+    _, coverage, _, graph, _ = snapshot_workspace(manifest, persist_cache=False)
+    assert any(row["repo_id"] == "backend" and row["scope"] == "production"
+               and row["mode"] == "SOURCE_ONLY" and not row.get("module") and not row.get("source_files")
+               for row in graph.contexts)
+    orders_context = compiler_graph.contexts[0]
+    checkout_context = {
+        **deepcopy(orders_context), "id": qualified("backend", "checkout-prod"), "module": "checkout-app",
+        "source_files": {f"@backend/{checkout_source}": file_hash(source)},
+    }
+    compiler_contexts = [orders_context, checkout_context]
+    project_model = {"source_sets": [
+        {"module": context["module"], "id": "main", "scope": "production",
+         "files": [path.removeprefix("@backend/") for path in context["source_files"]]}
+        for context in compiler_contexts
+    ]}
+    for context in compiler_contexts:
+        context.update(language="jvm", source_set="main", source_snapshot_version="selected-source-set-1",
+                       project_model=project_model)
+    return load_workspace(manifest), graph, coverage, compiler_contexts
+
+
+@pytest.mark.parametrize("overlapping_root", [False, True], ids=["disjoint", "one-overlapping-path"])
+def test_repo_wide_source_coverage_distinguishes_disjoint_and_overlapping_owners(tmp_path, overlapping_root):
+    workspace, graph, coverage, _ = monorepo_inventory_inputs(tmp_path, overlapping_root=overlapping_root)
+    before = deepcopy(workspace), graph.to_dict(), deepcopy(coverage)
+
+    result = project_service_inventory(workspace, graph, scope="production", source_coverage=coverage)
+    nodes = node_map(result)
+    assert {node.id for node in result.nodes if node.kind == "service"} == {"service:checkout", "service:orders"}
+    conflicts = {row["service_id"]: row["candidate_owner_ids"] for row in result.diagnostics
+                 if row["code"] == "AMBIGUOUS_SERVICE_OWNERSHIP"}
+    for owner in ("checkout", "orders"):
+        service = nodes[f"service:{owner}"]
+        assert service.attributes["evidence_kinds"] == ["SOURCE_ONLY"]
+        if overlapping_root:
+            assert service.resolution_status == "AMBIGUOUS"
+            assert conflicts[owner] == ["checkout", "orders"]
+        else:
+            assert service.resolution_status == "RESOLVED"
+            assert service.attributes["context_status"] == "PARTIAL"
+            row, = result.context_selection["services"][owner]["contexts"]
+            assert row["context_id"] is None and row["module_coverage"] == "UNKNOWN"
+    if not overlapping_root:
+        assert not conflicts
+    assert (workspace, graph.to_dict(), coverage) == before
+
+
+@pytest.mark.parametrize("use_pins", [False, True], ids=["unpinned", "pinned"])
+def test_repo_wide_source_coverage_keeps_independent_compiler_modules_selected(tmp_path, use_pins):
+    workspace, graph, coverage, compiler_contexts = monorepo_inventory_inputs(tmp_path)
+    graph.contexts.extend(compiler_contexts)
+    pins = {(owner, "backend", context["module"]): context["id"]
+            for owner, context in zip(("orders", "checkout"), compiler_contexts)}
+
+    result = project_service_inventory(
+        workspace, graph, scope="production", selected_contexts=pins if use_pins else None,
+        source_coverage=coverage,
+    )
+    nodes = node_map(result)
+    for (owner, _, module), context_id in pins.items():
+        service = nodes[f"service:{owner}"]
+        assert service.resolution_status == "RESOLVED"
+        assert service.attributes["context_status"] == "PARTIAL"
+        rows = result.context_selection["services"][owner]["contexts"]
+        current, = [row for row in rows if row["status"] == "CURRENT"]
+        fallback, = [row for row in rows if row["status"] == "PARTIAL"]
+        assert (current["module"], current["context_id"]) == (module, context_id)
+        assert fallback["context_id"] is None and fallback["module_coverage"] == "UNKNOWN"
+    assert not any(row["code"] == "AMBIGUOUS_SERVICE_OWNERSHIP" for row in result.diagnostics)
+
+
 def test_unknown_scope_does_not_enter_production_inventory(tmp_path):
     _, workspace, graph = inventory_inputs(tmp_path)
     graph.contexts = [{**graph.contexts[0], "scope": "unknown", "id": qualified("backend", "orders-unknown")}]

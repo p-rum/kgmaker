@@ -201,6 +201,8 @@ T022 presents that same filtered view as Markdown with its Mermaid diagram,
 service inventory, relationships, omissions and provenance. Source observations
 stay `NOT_CHECKED`. See the [CLI example](architecture-json-cli.md#architecture-topology-markdown-t022).
 
+### Service ownership and coverage
+
 Workspace v1 optionally accepts a separate `service_ownership` schema v1.
 Each declaration attaches explicit repository-relative roots and/or exact
 repo-qualified module IDs to an already declared legacy service ID, with separately listed external
@@ -217,15 +219,17 @@ selected provider contexts as a service-only `ViewDocument` of kind `topology`.
 Service IDs come from the manifest; display labels are not identity. Production
 excludes contexts classified as test/development, and unclassified scope is not
 promoted into production. Source-only matches remain `PARTIAL` with module coverage
-`UNKNOWN`. SOURCE_ONLY repository contexts resolve roots only from qualified source
-artifacts and file nodes in the same repository and exact scope in the supplied
-provider snapshot; production and test roots in one checkout remain separate. They
-retain no module
-identity and remain `PARTIAL`. Only explicitly declared external-system IDs are
+`UNKNOWN`. A repository-wide SOURCE_ONLY context with no module or explicit
+source-file list uses qualified artifacts and file nodes from its repository and
+scope. Files under disjoint ownership roots contribute their own service coverage.
+Multiple declarations for one file keep those services `AMBIGUOUS`. Compiler
+context selection keeps its existing freshness and ambiguity checks. Production
+and test roots in one checkout remain separate. Only explicitly declared
+external-system IDs are
 projected; their checkout, internal implementation and endpoints remain `UNKNOWN`. The projection
 uses T007 ownership and T006 context selection, does not infer service boundaries
 from repository names, configuration or framework beans, and does not persist a
-parallel catalog. No CLI subcommand is added.
+parallel catalog. No CLI subcommand is added. [Change note](changes/220_retainDisjointSourceOwners.md).
 `views.select_service_contexts(graph, requests, scope=...)` projects explicit
 service/repo/module selections onto compiler contexts already present in a graph.
 Requests may pin `context_id`; a module with multiple profiles requires that
