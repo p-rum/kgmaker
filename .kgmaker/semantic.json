@@ -3,7 +3,7 @@
   "files": {
     "AGENTS.md": "e703623cfdee92f65afec1b3b1f17563a9f47c5cecdb7811ffda2cf2e1954799",
     "README.md": "003e7cbd732da0856214e1968368d0ed9eb3404571c2bdb43ce5915e04985bab",
-    "docs/acceptance-inventory.md": "d7675080fb2fb3c4e1352f4583b583ec9a5fd2c1415b54f6c05e6a19b062b240",
+    "docs/acceptance-inventory.md": "609adfef7ff930a66fa32e6b96efd7da886528bd577f0fb68f05651ad5771a06",
     "docs/agent-skills.md": "edd7e34593a47e08786c6a269a07d36e97a9a8b3fd9460cfd3d2ec0a29d8f8b4",
     "docs/architecture-json-cli.md": "3fffbc0da3bef5a4bb734e627774d42a5f6d09519430cf4f3324a3df5d742030",
     "docs/architecture.md": "570e5966a20295738bf68522b06fbd12a269c5e3c5590dbc2f10c15064536a74",
@@ -228,7 +228,7 @@
     "docs/process-paths.md": "c1b6c52f05b0c091f2be968b8e125048052487cd7ac8d88be43f05cd0b27c4b9",
     "docs/process-review-store.md": "78c0b4144c0016ed1bb01a036d242fe8917de511c0d6f7b266727695c4687218",
     "docs/process-triggers.md": "ae17f924fcb6cfa926622d7d00d8215b73d003b075e3af03c0cbeb1e2da5594d",
-    "docs/production-analysis-progress.md": "17965078f2ff7982faa59269e81fc783fe9ae77719b999a66819ec97582c4c84",
+    "docs/production-analysis-progress.md": "499924e6ccc9cecfecb395b9f5d8c5c16e205b19608c50631b26d063f5017282",
     "docs/production-scope.md": "9b66c7f7106b4716dded576f2f2220c84b092692ee433718362c45254086f843",
     "docs/programmatic-queries.md": "4f3a5ea20e58edfc9560b57429ee410b7de1850356065494a6d1fa6d8f86ab8c",
     "docs/project-installation.md": "916fd77dc65fff6071d3b2aa6c7606552b72c9b7458d9cd2b3e0542ac3083dd4",
@@ -327102,7 +327102,7 @@
     {
       "base_commit": "a09ff98c408ecf499fe36ff00b98814ffa45425a",
       "head_commit": "a09ff98c408ecf499fe36ff00b98814ffa45425a",
-      "worktree_fingerprint": "9c5a3162d78d05e71a7d7dce13d57931f001ab758bf6a3d53ac4a233afdc7188",
+      "worktree_fingerprint": "0e575829d9429144440391fdec07c8acc8550d5e6599ee6483638e392646f195",
       "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
       "changed_files": [
         {
@@ -327113,7 +327113,7 @@
         {
           "path": "docs/acceptance-inventory.md",
           "status": "M",
-          "sha256": "d7675080fb2fb3c4e1352f4583b583ec9a5fd2c1415b54f6c05e6a19b062b240"
+          "sha256": "609adfef7ff930a66fa32e6b96efd7da886528bd577f0fb68f05651ad5771a06"
         },
         {
           "path": "docs/changes/221_prepareValidateProcessFiles.md",
@@ -327128,7 +327128,7 @@
         {
           "path": "docs/production-analysis-progress.md",
           "status": "M",
-          "sha256": "17965078f2ff7982faa59269e81fc783fe9ae77719b999a66819ec97582c4c84"
+          "sha256": "499924e6ccc9cecfecb395b9f5d8c5c16e205b19608c50631b26d063f5017282"
         },
         {
           "path": "src/kgmaker/process_cli.py",
@@ -327977,7 +327977,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:3715940ba6da58cd2dd8eed7e82ac417f71d0fbdae820ae0fb496ed3b08b7337"
+      "id": "episode:33ec6397926b2c1b39b3b96f6a7e583e36f088aa67a918454327de631064cf6e"
     }
   ]
 }
