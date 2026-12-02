@@ -131,7 +131,10 @@ come from declared service IDs; `service_labels` changes display text only.
 Only services with provider contexts in the selected scope enter the inventory.
 Declared external systems remain visible without a local checkout, while their
 implementation and endpoints remain `UNKNOWN`. Source-only evidence stays
-`PARTIAL` and does not prove module completeness or deployment.
+`PARTIAL` with unknown module coverage and deployment. In a monorepo,
+source-only coverage can include files independently owned by different services.
+Multiple declarations for the same file remain `AMBIGUOUS`.
+[Service ownership and coverage](docs/architecture.md#service-ownership-and-coverage). [Change note](docs/changes/220_retainDisjointSourceOwners.md).
 
 ```python
 from pathlib import Path

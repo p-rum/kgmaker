@@ -206,10 +206,12 @@ def project_service_inventory(workspace: Mapping[str, Any], graph: KnowledgeGrap
         repo_id, context_id = context.get("repo_id"), context.get("id")
         if not isinstance(repo_id, str) or not repo_id or not isinstance(context_id, str) or not context_id:
             continue
-        module = context.get("module")
-        module = module if isinstance(module, str) and module else ""
+        context_module = context.get("module")
+        module = context_module if isinstance(context_module, str) else ""
         source_files = context.get("source_files", {})
         paths = list(source_files) if isinstance(source_files, Mapping) and source_files else []
+        repo_wide_source = (role == "SOURCE" and context_module in (None, "")
+                            and isinstance(source_files, Mapping) and not source_files)
         if not paths and context.get("mode") == "SOURCE_ONLY":
             # Workspace snapshot paths carry an authoritative repo qualifier;
             # the context itself supplies the exact repository realm and scope.
@@ -219,6 +221,9 @@ def project_service_inventory(workspace: Mapping[str, Any], graph: KnowledgeGrap
                            if path.startswith(prefix) and context_scope == scope and any(
                                getattr(node, "scope", None) == context_scope for node in nodes_at_path))
         owner_ids: set[str] = set()
+        # Repo-wide source coverage groups files from different owners.
+        # Ambiguity there requires conflicting owners of the same file.
+        ambiguous_path_owners: dict[str, set[str]] = defaultdict(set)
         # Workspace projection qualifies a symbol's ID/path/context but does not
         # add repo/module fields to that public symbol. Join only by the exact
         # context_id, then enrich those fields from the selected context. A
@@ -251,15 +256,20 @@ def project_service_inventory(workspace: Mapping[str, Any], graph: KnowledgeGrap
                      "context_id": context_id}, declaration, context_id=context_id)
             except AnalysisError as error:
                 fail('INVALID_OWNERSHIP', str(error))
-            owner_ids.update(result["candidate_owner_ids"])
+            candidates = result["candidate_owner_ids"]
+            owner_ids.update(candidates)
+            if repo_wide_source and result["status"] == "AMBIGUOUS":
+                for owner in candidates:
+                    ambiguous_path_owners[owner].update(candidates)
         for service_id in owner_ids:
             context_scope = context.get("scope")
             if isinstance(context_scope, str):
                 all_owner_scopes[service_id].add(context_scope)
-            if len(owner_ids) > 1:
+            ambiguous_owners = ambiguous_path_owners.get(service_id, ()) if repo_wide_source else owner_ids
+            if len(ambiguous_owners) > 1:
                 ambiguous_by_service[service_id].append({
                     "repo_id": repo_id, "module": module, "scope": context_scope,
-                    "context_id": context_id, "candidate_owner_ids": sorted(owner_ids),
+                    "context_id": context_id, "candidate_owner_ids": sorted(ambiguous_owners),
                 })
             elif context_scope == scope:
                 contexts_by_service[service_id][(repo_id, module)].append(context)
