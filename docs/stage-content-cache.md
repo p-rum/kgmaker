@@ -261,6 +261,22 @@ sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
 vazby už uložené generace. [Rekonstrukce, vstupy a meze](flyway-workspace-proofs.md#flyway-schema-reconstruction).
 
+Po smazání uložené verzované migrace s `CREATE TABLE` předejte její původní
+cestu. Graf musí pocházet z úplného lokálního scanu před smazáním.
+
+```bash
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__customer.sql
+```
+
+Výstup označí historický index z jiné verzované migrace jako
+`SCHEMA_DEPENDENT / RECHECK`, když uložený graf doloží jedinou vazbu
+`contains_index` i přesné operace vytvoření tabulky a indexu ve stejném
+schématu, konfiguraci a snapshotu. Důvod uvádí původní hash a operaci
+tabulky a řádek indexu. Zadaná cesta musí prokazatelně chybět. Editace
+existujícího souboru, nedostupná cesta, repeatable deklarace a starší
+graf bez dokladu indexový důvod nepřidají. Report čte uložený graf.
+
 `changed_sources` porovnává soubory stejným způsobem jako uložený graf.
 U textových zdrojů scanneru je to hash textu s normalizovanými konci řádků.
 Při samotné změně LF↔CRLF může report označit v `affected` přímé i tranzitivní

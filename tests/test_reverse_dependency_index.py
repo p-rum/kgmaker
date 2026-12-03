@@ -1279,6 +1279,169 @@ def test_public_impact_requires_proven_owned_flyway_constraint(tmp_path, monkeyp
 
 
 @pytest.mark.parametrize('variant', [
+    'deleted', 'edited', 'unavailable', 'legacy', 'forged-owner', 'wrong-ordinal',
+    'duplicate-owner', 'missing-target', 'missing-parent', 'wrong-snapshot', 'wrong-realm',
+    'unobserved-owner', 'repeatable', 'partial', 'crlf',
+])
+def test_public_impact_requires_versioned_index_of_confirmed_deleted_owner(tmp_path, monkeypatch, capsys, variant):
+    migrations = 'src/main/resources/db/migration/'
+    origin = migrations + 'V1__customer.sql'
+    declaration = migrations + ('R__customer_index.sql' if variant == 'repeatable' else 'V3__customer_index.sql')
+    independent = migrations + 'V4__supplier_index.sql'
+    constraint_path = migrations + 'V5__customer_constraint.sql'
+    view_path = migrations + 'R__customer_view.sql'
+    upstream = migrations + 'V0__upstream.sql'
+    owner_sql = 'SET search_path TO public; CREATE TABLE customer(id INTEGER);\n'
+    if variant == 'unobserved-owner':
+        _write(tmp_path, upstream, 'CREATE TABLE source_table(id INTEGER);\n')
+        owner_sql += 'CREATE VIEW source_ids AS SELECT id FROM source_table;\n'
+    owner_input = _write(tmp_path, origin, owner_sql)
+    _write(tmp_path, 'flyway.conf', 'flyway.schemas=public,other\n')
+    _write(tmp_path, migrations + 'V2__supplier.sql', 'CREATE SCHEMA other; CREATE TABLE other.supplier(id INTEGER);\n')
+    ending = '\r\n' if variant == 'crlf' else '\n'
+    _write(tmp_path, declaration, 'SET search_path TO public; CREATE INDEX ix_id ON customer(id);' + ending)
+    _write(tmp_path, independent, 'SET search_path TO other; CREATE INDEX ix_id ON supplier(id);\n')
+    _write(tmp_path, constraint_path, 'ALTER TABLE public.customer ADD CONSTRAINT unique_customer_id UNIQUE(id);\n')
+    _write(tmp_path, view_path, 'CREATE VIEW public.customer_ids AS SELECT id FROM public.customer;\n')
+    if variant == 'partial':
+        _write(tmp_path, migrations + 'V6__unknown.sql', 'DO $$ BEGIN NULL; END $$;\n')
+    if variant == 'deleted':
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json'])
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as inspected:
+            main()
+        assert inspected.value.code == 0
+        schema = json.loads(capsys.readouterr().out)
+        assert schema['status'] == 'COMPLETE'
+        assert 'index_owner_binding' not in schema['objects']['index:public.ix_id']
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+    graph_path = tmp_path / GRAPH_FILE
+    graph = read_json(graph_path)
+    table, index, other_table, other_index = (
+        next(node for node in graph['nodes'] if node['name'] == name)
+        for name in ('public.customer', 'public.ix_id', 'other.supplier', 'other.ix_id')
+    )
+    status = 'PARTIAL' if variant == 'partial' else 'COMPLETE'
+    assert table['summary'] == index['summary'] == f'MIGRATION_DERIVED; {status}'
+    identity = index['metadata']['schema_identity']
+    assert (identity['origin']['path'], identity['origin']['line'], identity['origin']['statement']) == (declaration, 1, 2)
+    assert table['metadata']['schema_identity']['origin']['statement'] == 2
+    ownership, = [edge for edge in graph['edges'] if (edge['source'], edge['target'], edge['kind'])
+                  == (table['id'], index['id'], 'contains_index')]
+    creation, = [edge for edge in graph['edges'] if (edge['target'], edge['kind']) == (index['id'], 'operation_targets')]
+    parent, = [edge for edge in graph['edges'] if (edge['target'], edge['kind']) == (creation['source'], 'migration_changes')]
+
+    if variant == 'legacy':
+        index['metadata'].pop('index_owner_binding')
+    elif variant == 'forged-owner':
+        record = index['metadata']['index_owner_binding']
+        record['owner_id'] = other_table['id']
+        record['proof_hash'] = digest({key: value for key, value in record.items() if key != 'proof_hash'})
+    elif variant == 'wrong-ordinal':
+        identity['origin']['statement'] = 1
+        identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+    elif variant == 'duplicate-owner':
+        graph['edges'].append({**ownership, 'source': other_table['id']})
+    elif variant == 'missing-target':
+        graph['edges'].remove(creation)
+    elif variant == 'missing-parent':
+        graph['edges'].remove(parent)
+    elif variant == 'wrong-snapshot':
+        index['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+    elif variant == 'wrong-realm':
+        realm = index['metadata']['persistence_realm']
+        realm['database_id'] = 'other_database'
+        realm['proof_hash'] = digest({key: value for key, value in realm.items() if key != 'proof_hash'})
+    if variant in {'legacy', 'forged-owner', 'wrong-ordinal', 'duplicate-owner', 'missing-target',
+                   'missing-parent', 'wrong-snapshot', 'wrong-realm'}:
+        write_json(graph_path, graph)
+    elif variant in {'repeatable', 'partial'}:
+        assert 'index_owner_binding' not in index['metadata']
+
+    paths = [origin, declaration]
+    if variant == 'edited':
+        _write(tmp_path, origin, 'CREATE TABLE customer (id BIGINT);\n')
+    elif variant != 'unavailable':
+        owner_input.unlink()
+    if variant == 'unobserved-owner':
+        _write(tmp_path, upstream, 'CREATE TABLE source_table(id BIGINT);\n')
+        paths = [upstream, declaration]
+    before = {path: (path.read_bytes(), path.stat().st_mtime_ns)
+              for path in tmp_path.rglob('*') if path.is_file()}
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                    '--format', 'json', *paths])
+    original_hashes = workspace._regular_file_hashes
+
+    def read_hashes(path, **options):
+        if variant == 'unavailable' and path == owner_input:
+            raise PermissionError(path)
+        return original_hashes(path, **options)
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')), \
+            patch.object(workspace, '_regular_file_hashes', side_effect=read_hashes), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    report = json.loads(output.out)
+    assert report['coverage'] == 'PARTIAL'
+    assert report['graph_sha256'] == hashlib.sha256(before[graph_path][0]).hexdigest()
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in tmp_path.rglob('*') if path.is_file()} == before
+    affected = {row['id']: row for row in report['affected']}
+    assert other_index['id'] not in affected
+    if variant == 'unavailable':
+        assert report['changed_sources'] == []
+        assert any(row['code'] == 'DEPENDENCY_PATH_UNAVAILABLE' and row['path'] == origin
+                   for row in report['diagnostics'])
+    elif variant == 'unobserved-owner':
+        assert [row['path'] for row in report['changed_sources']] == [upstream]
+        assert {row['path'] for row in affected.values()} == {origin}
+    else:
+        change, = report['changed_sources']
+        assert change['path'] == origin
+        assert (change['after_sha256'] is None) == (variant != 'edited')
+        retained = {view_path} if variant == 'partial' else {constraint_path, view_path}
+        assert retained <= {row['path'] for row in affected.values()}
+    if variant == 'deleted':
+        owner_create, = [edge['source'] for edge in graph['edges'] if (edge['target'], edge['kind'])
+                         == (table['id'], 'operation_targets')]
+        assert affected[index['id']] == {
+            'kind': 'SCHEMA_DEPENDENT', 'id': index['id'], 'path': declaration, 'status': 'RECHECK',
+            'reasons': [{'dependency_path': origin, 'before_sha256': graph['files'][origin],
+                         'relation': 'contains_index', 'source_line': 1, 'evidence_kind': 'MIGRATION_DERIVED',
+                         'dependency_id': table['id'], 'operation_id': owner_create, 'operation_line': 1}],
+        }
+    else:
+        assert index['id'] not in affected
+
+
+def test_index_owner_binding_is_only_projected_in_complete_local_versioned_graph(tmp_path):
+    from kgmaker.schema_replay import graph_entities, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__owner.sql', 'CREATE TABLE customer(id INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__index.sql', 'CREATE INDEX ix ON customer(id);\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        prefix = reconstruct(tmp_path, {'target': '1'})
+        write_json(tmp_path / 'snapshot.json', {'schema_version': 1, 'objects': prefix['objects']})
+        supplied = reconstruct(tmp_path, {'mode': 'snapshot', 'initial_snapshot': 'snapshot.json', 'baseline_version': '1'})
+        assert supplied['status'] == 'COMPLETE' and supplied.get('snapshot_provenance')
+        for schema, local, expected in ((supplied, True, False), (reconstruct(tmp_path), False, False),
+                                        (reconstruct(tmp_path), True, True)):
+            nodes, edges = graph_entities(schema, include_index_owner_bindings=local)
+            index, = [node for node in nodes if node.kind == 'db_index']
+            owner, = [edge for edge in edges if edge.kind == 'contains_index' and edge.target == index.id]
+            assert ('index_owner_binding' in index.metadata) == expected
+            if expected:
+                assert index.metadata['index_owner_binding']['owner_id'] == owner.source
+
+
+@pytest.mark.parametrize('variant', [
     'exact', 'same-line', 'later-constraint-change', 'schema-rename', 'ordinary-alter',
     'unchanged', 'repeatable', 'crlf', 'partial', 'legacy',
     'hash-mismatch', 'scope-mismatch', 'origin-mismatch', 'missing-target', 'missing-parent', 'prior-ordinal',

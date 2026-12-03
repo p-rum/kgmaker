@@ -96,18 +96,20 @@ def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = T
     from .workbooks import attach_workbooks
     syntax = attach_workbooks(root, attach_templates(root, structural))
     graph, counts, error = apply_semantic_layer(retain_compiler_layer(root, syntax), root, artifact=semantic_artifact)
-    from .schema_replay import reconstruct, graph_entities
+    from .schema_replay import reconstruct
     from .flyway import DEFAULT_LOCATION
     from .flyway import configuration
     cfg = configuration(root)
     configured = any('path' in p for p in cfg['provenance'])
     if (root / DEFAULT_LOCATION).is_dir() or configured:
         schema = reconstruct(root, capture_table_renames=True)
-        graph = attach_schema(graph, schema, root, _named_fk_columns=_named_fk_columns)
+        graph = attach_schema(graph, schema, root, _named_fk_columns=_named_fk_columns,
+                              _index_owner_bindings=True)
     return graph, counts, error
 
 
-def attach_schema(graph, schema, root: Path | None = None, *, _named_fk_columns: bool = False):
+def attach_schema(graph, schema, root: Path | None = None, *, _named_fk_columns: bool = False,
+                  _index_owner_bindings: bool = False):
     """Replace migration-union SQL entities with the effective target schema."""
     from .schema_replay import graph_entities
     from .model import KnowledgeGraph
@@ -120,7 +122,8 @@ def attach_schema(graph, schema, root: Path | None = None, *, _named_fk_columns:
             persistence_pair(realm.get('database_id'), realm.get('stream_id')) == pair)
     removed = {n.id for n in graph.nodes if n.path in migration_paths and same_or_unqualified(n)
                and (n.kind.startswith('db_') or n.kind in {'database', 'migration', 'migration_operation'})}
-    nodes, edges = graph_entities(schema, include_named_fk_columns=_named_fk_columns)
+    nodes, edges = graph_entities(schema, include_named_fk_columns=_named_fk_columns,
+                                  include_index_owner_bindings=_index_owner_bindings)
     new_nodes = {n.id: n for n in nodes}
     old_nodes = {n.id: n for n in graph.nodes}
     remaining = {n.id: n for n in graph.nodes if n.id not in removed}

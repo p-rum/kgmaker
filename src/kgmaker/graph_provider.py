@@ -736,9 +736,11 @@ def _fk_operation_owns_column(operation: Node, column_id: str) -> bool:
 
 def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     """Derive positive relationships from one already-published generation."""
-    from .analysis_model import digest
-    from .schema_replay import (FK_COLUMN_RELATION, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
-                                Replay, persistence_pair, realm_prefix, schema_last_change_binding)
+    from .analysis_model import AnalysisError, digest
+    from .flyway import version
+    from .schema_replay import (FK_COLUMN_RELATION, INDEX_OWNER_BINDING, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
+                                Replay, persistence_pair, realm_prefix, schema_index_owner_binding,
+                                schema_last_change_binding)
 
     index = defaultdict(list)
     if graph.schema_version == 1:
@@ -761,10 +763,11 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     def source_digest(context_id, path):
         return compiler_source_digest(files, contexts[context_id], path)
 
-    def add(path, dependent_path, target, kind, *, target_raw_sha256=None, **witness):
+    def add(path, dependent_path, target, kind, *, target_raw_sha256=None, deleted_owner_only=False, **witness):
         if path in files and dependent_path in files:
             index[path].append({"kind": kind, "id": target, "path": dependent_path,
                                 "target_raw_sha256": target_raw_sha256,
+                                "deleted_owner_only": deleted_owner_only,
                                 "reason": {"dependency_path": path, "before_sha256": files[path], **witness}})
 
     def realm(node):
@@ -795,27 +798,36 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                 and type(edge.source_line) is int and edge.source_line > 0)
 
     foreign_key_tables = defaultdict(list)
+    index_owners = defaultdict(int)
     migration_parents = defaultdict(list)
     migration_operations = defaultdict(list)
+    parent_edges = defaultdict(int)
+    target_edges = defaultdict(int)
     for edge in graph.edges:
+        target = nodes[edge.target]
+        if edge.kind == 'contains_index' and target.kind == 'db_index':
+            index_owners[target.id] += 1
         if edge.kind == 'foreign_key_to':
-            source, target = nodes[edge.source], nodes[edge.target]
+            source = nodes[edge.source]
             if (source.kind == 'db_constraint' and target.kind == 'db_table'
                     and edge.source_line == source.line and schema_relation(edge, source, target)):
                 foreign_key_tables[source.id].append(target)
         if edge.kind == 'migration_changes':
-            migration, operation = nodes[edge.source], nodes[edge.target]
+            parent_edges[target.id] += 1
+            migration, operation = nodes[edge.source], target
             if (migration.kind == 'migration' and operation.kind == 'migration_operation'
                     and migration.path == operation.path and edge.source_line == operation.line
                     and schema_relation(edge, migration, operation)):
                 migration_parents[operation.id].append(migration)
-        if edge.kind != "operation_targets" or nodes[edge.target].kind not in {"db_table", "db_column", "db_constraint"}:
+        if edge.kind != 'operation_targets' or target.kind not in {'db_table', 'db_column', 'db_constraint', 'db_index'}:
             continue
-        operations = migration_operations[edge.target]
+        if target.kind in {'db_table', 'db_index'}:
+            target_edges[edge.source, target.id] += 1
+        operations = migration_operations[target.id]
         operation = nodes[edge.source]
         stream = realm(operation)
         if (operation.kind == "migration_operation" and operation.summary is None
-                and stream and stream == realm(nodes[edge.target]) and operation.path in files
+                and stream and stream == realm(target) and operation.path in files
                 and edge.source_file == operation.path and edge.source_line == operation.line
                 and type(edge.source_line) is int and edge.source_line > 0
                 and edge.confidence == "EXTRACTED" and edge.evidence_kind == "SYNTAX_CANDIDATE"):
@@ -879,6 +891,29 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                                                        if key != 'proof_hash'})
         except (TypeError, ValueError, RecursionError):
             return False
+
+    def index_creation(node, name, scope):
+        persisted = node.metadata['persistence_realm']
+        if (not _reference_ids(name) or len(name) != 2 or node.name != '.'.join(name)
+                or persisted.get('schema') != name[0] or not verified_record(persisted)):
+            return None
+        operation = creation_operation(node.id, 'CREATE', scope)
+        if (operation is None or (operation.path, operation.line) != (node.path, node.line)
+                or node.metadata['schema_identity'].get('name') != name
+                or target_edges[operation.id, node.id] != 1 or parent_edges[operation.id] != 1):
+            return None
+        parents = migration_parents.get(operation.id, ())
+        operation_realm = operation.metadata['persistence_realm']
+        database, stream = scope[0]
+        prefix = realm_prefix({'database_id': database, 'stream_id': stream})
+        expected_realm = {key: value for key, value in persisted.items() if key != 'proof_hash'}
+        expected_realm['schema'] = None
+        expected_realm['proof_hash'] = digest(expected_realm)
+        if (len(parents) == 1 and parents[0].id == f'migration:{prefix}:{operation.path}'
+                and operation_realm == expected_realm
+                and parents[0].metadata.get('persistence_realm') == operation_realm):
+            return operation
+        return None
 
     @cache
     def rename_witness(operation_id, scope):
@@ -969,6 +1004,37 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                     add(operation.path, source.path, source.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
                         source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=target.id,
                         operation_id=operation.id, operation_line=operation.line)
+        elif (edge.kind, source.kind, target.kind) == ('contains_index', 'db_table', 'db_index'):
+            table, dependent = source, target
+            scope = replay_scope(table.id)
+            record = dependent.metadata.get(INDEX_OWNER_BINDING) if isinstance(dependent.metadata, dict) else None
+            if (not isinstance(record, dict) or type(record.get('schema_version')) is not int
+                    or record['schema_version'] != 1 or index_owners[dependent.id] != 1
+                    or scope is None or replay_scope(dependent.id) != scope
+                    or table.summary != 'MIGRATION_DERIVED; COMPLETE' or dependent.summary != table.summary
+                    or edge.source_line != dependent.line or not schema_relation(edge, dependent, table)
+                    or table.path == dependent.path):
+                continue
+            table_name = table.metadata.get('schema_object')
+            index_name = dependent.metadata.get('schema_object')
+            operation = index_creation(table, table_name, scope)
+            declaration = index_creation(dependent, index_name, scope)
+            if (operation is None or declaration is None or table_name[0] != index_name[0]
+                    or table.metadata['persistence_realm'] != dependent.metadata['persistence_realm']):
+                continue
+            table_identity = table.metadata['schema_identity']
+            index_identity = dependent.metadata['schema_identity']
+            try:
+                if version(table_identity['origin'].get('version')) >= version(index_identity['origin'].get('version')):
+                    continue
+            except (AnalysisError, ValueError):
+                continue
+            expected = schema_index_owner_binding(table.id, dependent.id, operation.id, declaration.id,
+                                                  table_identity, dependent.metadata)
+            if record == expected and verified_record(record):
+                add(operation.path, dependent.path, dependent.id, 'SCHEMA_DEPENDENT', deleted_owner_only=True,
+                    relation=edge.kind, source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED',
+                    dependency_id=table.id, operation_id=operation.id, operation_line=operation.line)
         elif (edge.kind, source.kind, target.kind) == ('contains_constraint', 'db_table', 'db_constraint'):
             table, constraint = source, target
             scope = replay_scope(table.id)
@@ -1150,6 +1216,8 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
         path, identity = queue.popleft()
         for item in index.get(path, ()):
             if item["kind"] == "CONTRACT_DECLARATION":
+                continue
+            if item['deleted_owner_only'] and (path not in observed or observed[path] is not None):
                 continue
             reason = item["reason"]
             if identity is not None and reason.get("dependency_id") != identity:

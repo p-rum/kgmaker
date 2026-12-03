@@ -1342,6 +1342,17 @@ bajtech repozitáře. Na přípravném zdroji prošlo 136 offline testů bez př
 W02 zůstává `MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
 [Příkazy, výsledky a hranice](changes/225_retireFlywayColumnIndexes.md).
 
+## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
+
+Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává
+čtecí důvod pro doložený index po potvrzené absenci zadané migrační cesty.
+Lokální graf dokládá přesné příkazy `CREATE TABLE` a `CREATE INDEX`, obě
+vybrané verzované migrace a společné schéma. V Cloud Environment prošlo
+16 cílených a 152 širších offline testů s raw kódem 0. Úplná a nativní sada,
+nezávislé review a integrace jsou v tomto kroku `NOT_RUN`. W02 je
+`MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
+[Podmínky dopadu](stage-content-cache.md#selektivní-dopad-změn).
+
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 
 Same Replay + compiler-owned FIELD/PROPERTY/inherited witnesses support explicit

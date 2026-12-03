@@ -232,6 +232,15 @@ Výstup `schema inspect` zachovává strukturu objektů. Přípravný běh má
 W02-AC01 zůstává `PARTIAL` a podmínka W03 platí.
 [Příkazy a omezení](changes/225_retireFlywayColumnIndexes.md).
 
+Přípravný čtecí krok W02-AC01 až AC03 dokládá přesný indexový důvod pro
+smazanou zadanou migraci vlastní tabulky. Stejnojmenný index jiného schématu,
+nedostupná, upravená i pouze tranzitivní cesta a neplatné či chybějící
+doklady nový důvod vynechají. Testy uchovávají bajty a časy store i vstupů
+a kontrolují veřejnou projekci `schema inspect`. Cílená sada zaznamenala
+16 PASS bez SKIP a širší offline výběr 152 PASS bez SKIP. AC04 dokládá
+příkazy a hranice v dokumentaci. W02-AC01 zůstává `PARTIAL`.
+[Příklad a čtecí hranice](stage-content-cache.md#selektivní-dopad-změn).
+
 ## T045 — doplňující automatická kontrola PR
 
 T045-S03 / T045-AC04. Workflow PR Review používá plugin `pytest-cov` a

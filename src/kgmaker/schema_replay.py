@@ -13,13 +13,14 @@ from urllib.parse import quote
 
 from .analysis_model import AnalysisError, digest, file_hash, read_json, safe_path
 from .compiler_sources import JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest
-from .flyway import migration_plan
+from .flyway import migration_plan, version
 from .model import Edge, Node
 
 PARSER_VERSION = 'postgres-ddl-5-index-column-lifecycle'
 FK_COLUMN_RELATION = 'foreign_key_references_column'
 TABLE_RENAME_TARGETS = 'table_rename_operation_targets'
 SCHEMA_LAST_CHANGE = 'schema_last_change'
+INDEX_OWNER_BINDING = 'index_owner_binding'
 _CHECKPOINTS: dict[str, dict] = {}
 
 
@@ -66,6 +67,19 @@ def schema_last_change_binding(object_id, operation_id, evidence, metadata):
               'persistence_realm_proof_hash': metadata['persistence_realm']['proof_hash'],
               'schema_snapshot_fingerprint': metadata['schema_snapshot_fingerprint'],
               'creation_proof_hash': metadata['schema_identity']['proof_hash']}
+    record['proof_hash'] = digest(record)
+    return record
+
+
+def schema_index_owner_binding(owner_id, index_id, owner_operation_id, index_operation_id,
+                               owner_identity, index_metadata):
+    """Bind independent creations in the index's captured realm and schema snapshot."""
+    record = {'schema_version': 1, 'owner_id': owner_id, 'index_id': index_id,
+              'owner_operation_id': owner_operation_id, 'index_operation_id': index_operation_id,
+              'owner_creation_proof_hash': owner_identity['proof_hash'],
+              'index_creation_proof_hash': index_metadata['schema_identity']['proof_hash'],
+              'persistence_realm_proof_hash': index_metadata['persistence_realm']['proof_hash'],
+              'schema_snapshot_fingerprint': index_metadata['schema_snapshot_fingerprint']}
     record['proof_hash'] = digest(record)
     return record
 
@@ -693,7 +707,24 @@ def _foreign_key_columns(objects: dict, constraint: dict, table: dict) -> tuple:
     return targets
 
 
-def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> tuple[list[Node], list[Edge]]:
+def _versioned_creation(item, migrations, operations, stream):
+    identity = item.get('creation_identity')
+    if item['lifecycle'] != 'ACTIVE' or not identity:
+        return None
+    origin = identity['origin']
+    if origin != item['origin'] or origin != item['last_change'] or identity['name'] != item['name']:
+        return None
+    migration = migrations.get(origin['path'])
+    operation_id = f"migration-operation:{stream}:{origin['path']}:{origin['statement']}"
+    operation = operations.get(operation_id)
+    if (migration and (origin['version'], origin['sha256']) == (migration['version'], migration['sha256'])
+            and operation and origin == operation['evidence'] and item['id'] in operation['targets']):
+        return operation
+    return None
+
+
+def graph_entities(schema: dict, *, include_named_fk_columns: bool = False,
+                   include_index_owner_bindings: bool = False) -> tuple[list[Node], list[Edge]]:
     nodes, edges = [], []
     objects = schema['objects']
     snapshot = schema_snapshot_fingerprint(schema)
@@ -705,6 +736,10 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
                       if declared else set())
     active = {item['id']: item for item in objects.values() if item['id'] in rename_targets} if rename_targets else {}
     stream = realm_prefix(schema['config'])
+    index_bindings = include_index_owner_bindings and declared
+    if index_bindings:
+        versioned = {item['path']: item for item in schema['migrations'] if item['kind'] == 'VERSIONED'}
+        creations = {op['id']: op for op in schema['operations'] if op['kind'] == 'CREATE' and op['unresolved'] is None}
     if schema['inventory']:
         first = schema['inventory'][0]
         database_id = 'database:' + stream
@@ -721,6 +756,16 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
         if item['id'] in active and kind in {'db_table', 'db_constraint'}:
             operation_id = f"migration-operation:{stream}:{path}:{evidence['statement']}"
             metadata[SCHEMA_LAST_CHANGE] = schema_last_change_binding(item['id'], operation_id, evidence, metadata)
+        table = objects.get(Replay.key('table', tuple(item['table']))) if item.get('table') else None
+        if index_bindings and kind == 'db_index' and table and item['name'][0] == table['name'][0]:
+            owner_creation = _versioned_creation(table, versioned, creations, stream)
+            index_creation = _versioned_creation(item, versioned, creations, stream)
+            if (owner_creation and index_creation
+                    and owner_creation['evidence']['path'] != index_creation['evidence']['path']
+                    and version(owner_creation['evidence']['version']) < version(index_creation['evidence']['version'])):
+                metadata[INDEX_OWNER_BINDING] = schema_index_owner_binding(
+                    table['id'], item['id'], owner_creation['id'], index_creation['id'],
+                    table['creation_identity'], metadata)
         referenced_table = None
         columns = ()
         if item['kind'] == 'constraint' and item.get('references'):
@@ -732,10 +777,8 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False) -> t
                                                        'column_ids': [column['id'] for column in columns]}
         nodes.append(Node(item['id'], kind, '.'.join(item['name']), path, evidence['line'],
                           item.get('data_type'), 'MIGRATION_DERIVED; ' + schema['status'], metadata=metadata))
-        if item.get('table'):
-            table = objects.get(Replay.key('table', tuple(item['table'])))
-            if table:
-                edges.append(Edge(table['id'], item['id'], 'contains_' + item['kind'], source_file=path, source_line=evidence['line']))
+        if table:
+            edges.append(Edge(table['id'], item['id'], 'contains_' + item['kind'], source_file=path, source_line=evidence['line']))
         if referenced_table:
             edges.append(Edge(item['id'], referenced_table['id'], 'foreign_key_to', source_file=path,
                               source_line=evidence['line']))

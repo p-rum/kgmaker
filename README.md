@@ -1497,6 +1497,12 @@ jednoduchý index, pokud uložené členství doloží přesný sloupec stejné 
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
 změny tohoto SQL příkazu. [Rozsah Flyway](docs/flyway-workspace-proofs.md#flyway-schema-reconstruction).
 
+Pokud po lokálním scanu smažete verzovanou migraci s `CREATE TABLE`, předejte
+její původní cestu příkazu `kgmaker impact --evidence-only --format json`.
+Report může označit index ze samostatné verzované migrace jako `RECHECK`,
+pokud uložený graf doloží obě operace a jednoznačné vlastnictví ve stejném
+schématu. Vyžaduje potvrzenou absenci zadané cesty. [Příklad a podmínky](docs/stage-content-cache.md#selektivní-dopad-změn).
+
 Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
 openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
 propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí
