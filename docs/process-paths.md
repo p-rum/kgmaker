@@ -65,7 +65,7 @@ row carries no proof of deletion, registration, execution or data availability.
 The command derives only current local single-trigger views. Historical or
 stored view lookup, user aliases and composed cross-service views remain open.
 [`process prepare` and `process validate`](#prepare-and-validate-supplied-process-files-t034) accept supplied files.
-[Explicit-file review](#review-supplied-process-files-t034) reuses the T032 store. CLI `apply` and stored-revision lookup remain open.
+[Explicit-file apply](#apply-supplied-process-files-t034) and [review](#review-supplied-process-files-t034) share the T032 namespace. Stored-revision lookup remains open.
 
 The catalog accepts at most 256 triggers. The count check runs before
 individual path projections. The T033 canonical catalog limit is 2 MiB.
@@ -287,8 +287,8 @@ be in the store. Retry exactly the same files, decision, identity, tokens
 and operation ID to recover the original revision without rewriting it.
 
 This command uses the existing POSIX review store and empty document/conflict
-inputs, as `process validate` does. Separate proposal storage via `apply`, lookup
-by stored revision and document/conflict input flags remain separate work.
+inputs, as `process validate` does. [Explicit-file apply](#apply-supplied-process-files-t034) stores proposals separately.
+Lookup by stored revision and document/conflict input flags remain open.
 [Targeted verification](changes/226_reviewExplicitProcessFiles.md).
 
 ## Mermaid for a supplied ProcessView (T035)

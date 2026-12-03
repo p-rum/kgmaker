@@ -2,7 +2,7 @@
   "schema_version": 3,
   "files": {
     "AGENTS.md": "e703623cfdee92f65afec1b3b1f17563a9f47c5cecdb7811ffda2cf2e1954799",
-    "README.md": "ca96d65d35b7b791b2aae72d2f18cb040cdc2cb58a319a3be8e90ca600e9b137",
+    "README.md": "fe5e4d559841de6dffa9004820516765a641e48ea26ccf56da6db35b42d985bb",
     "docs/acceptance-inventory.md": "8c0aa77d498f032423f02e6ae87b859efa80f4a58ceca44683f001408a6a8f0a",
     "docs/agent-skills.md": "edd7e34593a47e08786c6a269a07d36e97a9a8b3fd9460cfd3d2ec0a29d8f8b4",
     "docs/architecture-json-cli.md": "3fffbc0da3bef5a4bb734e627774d42a5f6d09519430cf4f3324a3df5d742030",
@@ -137,7 +137,7 @@
     "docs/changes/226_reviewExplicitProcessFiles.md": "48e6dab7639aa099deb3cfa909f4bde17627ccdd2b9677816c422c4345317ccf",
     "docs/changes/227_recheckDeletedFlywayIndexOwners.md": "065afec893a6e2f54fa3443227baca1d5a84bbb2825bfa43a8b1414344b1e9cd",
     "docs/changes/228_bindInheritedLinuxLoaderEnvironment.md": "a31d459194c6f28967e603ab95d48d02feb9f40834edb591538f062812cfcfde",
-    "docs/changes/229_persistExplicitProcessProposals.md": "214c8d1f88a257aea0b2f43dda44b9d8e0dad0f1272ef44745a6d49df884ad08",
+    "docs/changes/229_persistExplicitProcessProposals.md": "c04ee518203eda4b1148d574c78eecb73606e3dd0007208caa3da0efe989aa09",
     "docs/changes/26_addCodeReviewAgent.md": "b3daa09ab9ec31c301fbaa1afe2101becde926ea5db35260c4ab7582f49a023d",
     "docs/changes/28_captureKotlinCompilerOptions.md": "ad0d6c0340c82d47d0998631d768170217ea36a8a1b167f865b178bc11fd4d5f",
     "docs/changes/29_mapCrossRepoArtifacts.md": "ac0f9bcbe744f806d1bdb4c708b21312e73576899de870096609c7ee68acd685",
@@ -233,10 +233,10 @@
     "docs/process-catalog.md": "5e6f33aac65297e4980ca4ccbe7c4dbc22e5c7b2e80c5f0367e6c4d008cca9e5",
     "docs/process-label-packets.md": "457eb78f2582a76f9896348ae8c7cce7f858b5c6f2dda67e0295237471aa98e1",
     "docs/process-model.md": "b36b6897ff0547251a120abe6e3b51bc3165ef6d811e45d6048509ede13e0abb",
-    "docs/process-paths.md": "75dea8ca63708d2bcbcadd0cb96db46e993969bc26e7a3fd043c5a137e746022",
+    "docs/process-paths.md": "187d447690588352ceaca817a4051a97d66ad89124193ebf71df88e6fee4d5b5",
     "docs/process-review-store.md": "e47bf737b3dea4ffd3794ae8c824c65e46a54f55c16ed99814a226283e532bd3",
     "docs/process-triggers.md": "ae17f924fcb6cfa926622d7d00d8215b73d003b075e3af03c0cbeb1e2da5594d",
-    "docs/production-analysis-progress.md": "d2f6a6cdf09b73748337b85e5d97ddc3e6599b1274cc067680d2291e355f7d7b",
+    "docs/production-analysis-progress.md": "c67ea3b55626916aeccbf45910d215339073f1fdea560f95dd050687f5bffcf8",
     "docs/production-scope.md": "9b66c7f7106b4716dded576f2f2220c84b092692ee433718362c45254086f843",
     "docs/programmatic-queries.md": "4f3a5ea20e58edfc9560b57429ee410b7de1850356065494a6d1fa6d8f86ab8c",
     "docs/project-installation.md": "916fd77dc65fff6071d3b2aa6c7606552b72c9b7458d9cd2b3e0542ac3083dd4",
@@ -335114,14 +335114,14 @@
     },
     {
       "base_commit": "68f66118503e1e5acfb2d70dc031752b4e0bb36d",
-      "head_commit": "68f66118503e1e5acfb2d70dc031752b4e0bb36d",
-      "worktree_fingerprint": "dbd6545851ded58e6149c1f96380baf343d38ee2227f8b2ef99cb58856198ed8",
-      "title": "Change 1. Výsledek a rozsah, 10. Příklad a zbývající omezení, 2. Ověřená baseline a architektonická rekognoskace",
+      "head_commit": "5a0dc6a14a63c08992d8ead5f46e29d874b3d057",
+      "worktree_fingerprint": "d68f60b0447a94a7dc1b710c80bb31dfda9033aa83de4d630adef26d6bcb5fab",
+      "title": "Persist explicit process proposals for review",
       "changed_files": [
         {
           "path": "README.md",
           "status": "M",
-          "sha256": "ca96d65d35b7b791b2aae72d2f18cb040cdc2cb58a319a3be8e90ca600e9b137"
+          "sha256": "fe5e4d559841de6dffa9004820516765a641e48ea26ccf56da6db35b42d985bb"
         },
         {
           "path": "docs/acceptance-inventory.md",
@@ -335131,12 +335131,12 @@
         {
           "path": "docs/changes/229_persistExplicitProcessProposals.md",
           "status": "A",
-          "sha256": "214c8d1f88a257aea0b2f43dda44b9d8e0dad0f1272ef44745a6d49df884ad08"
+          "sha256": "c04ee518203eda4b1148d574c78eecb73606e3dd0007208caa3da0efe989aa09"
         },
         {
           "path": "docs/process-paths.md",
           "status": "M",
-          "sha256": "75dea8ca63708d2bcbcadd0cb96db46e993969bc26e7a3fd043c5a137e746022"
+          "sha256": "187d447690588352ceaca817a4051a97d66ad89124193ebf71df88e6fee4d5b5"
         },
         {
           "path": "docs/process-review-store.md",
@@ -335146,7 +335146,7 @@
         {
           "path": "docs/production-analysis-progress.md",
           "status": "M",
-          "sha256": "d2f6a6cdf09b73748337b85e5d97ddc3e6599b1274cc067680d2291e355f7d7b"
+          "sha256": "c67ea3b55626916aeccbf45910d215339073f1fdea560f95dd050687f5bffcf8"
         },
         {
           "path": "docs/tasks/4_addHighLevelProjectViews.md",
@@ -336073,43 +336073,35 @@
           "status": "unknown"
         },
         {
-          "label": "historical-offline-expected-red2-observed",
-          "status": "passed"
-        },
-        {
-          "label": "historical-focused22",
-          "status": "passed"
-        },
-        {
-          "label": "historical-offline261",
-          "status": "passed"
-        },
-        {
-          "label": "private-source-native259",
-          "status": "passed"
-        },
-        {
-          "label": "private-source-ascii-apply-pending-repeat-0-0",
-          "status": "passed"
-        },
-        {
           "label": "native",
           "status": "unknown"
         },
         {
-          "label": "planner-ordinary",
+          "label": "prior-exact-head-native259",
+          "status": "passed"
+        },
+        {
+          "label": "prior-exact-head-full2920-skip1409-xfail1",
+          "status": "passed"
+        },
+        {
+          "label": "prior-exact-head-ascii-pending-apply-0-0",
+          "status": "passed"
+        },
+        {
+          "label": "review-requests-documented",
+          "status": "passed"
+        },
+        {
+          "label": "literal-citations-and-source-diff",
           "status": "passed"
         },
         {
           "label": "semantic-before-capture",
           "status": "passed"
-        },
-        {
-          "label": "source-diff",
-          "status": "passed"
         }
       ],
-      "id": "episode:1c40b48c15d58633dd333fd108d22bcc998d9f2125cd7fc49061788fd569490e"
+      "id": "episode:18e1cc3c20170b4e8604c9142b0569be1f4602e4c5d7edc1da96e0d5d6d1d009"
     }
   ]
 }

@@ -61,9 +61,9 @@ Cloud Environment, CPython 3.13.18 na POSIX, `PYTHONPATH=src`. `pytest -q
   zůstalo `EMPTY`. Opakování bylo idempotentní a zachovalo bajty i mtime
   vstupů a uloženého návrhu. SHA-256 nativního a CLI dokladu
   `b6df69cadd9a17e8f6967091e0bbafaf52a76235a4836fc692d37d434b59248d`.
-- Přesná integrační revize na základě
-  `68f66118503e1e5acfb2d70dc031752b4e0bb36d`, její nativní a úplná sada,
-  graf a nezávislé review mají zatím stav `NOT_RUN`.
+- Na předchozím headu PR #213 `5a0dc6a14a63c08992d8ead5f46e29d874b3d057` měl nativní výběr 259 PASS a 0 SKIP, raw exit 0.
+  Úplná standardní sada na témž headu měla 2 920 PASS, 1 409 SKIP a 1 očekávaný XFAIL, raw exit 0. Graf této revize prošel lokálními kontrolami.
+  Nativní a úplná sada a nezávislé review nové integrační revize vyžadují vlastní doklady.
 
 ## T034-S05 a AC06 — návod a zbývající přejímka
 
