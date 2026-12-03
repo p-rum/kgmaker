@@ -10,8 +10,8 @@ The Python API prepares review input from an explicit existing `ProcessView` (or
 its validated document). It never discovers a process, invokes a model/compiler,
 loads a checkout, calls `feature.prepare`, persists a packet or applies semantics.
 T031 read-only validation and T032 local review are merged. T034 includes
-[local JSON render](process-paths.md#read-only-process-render-t034). CLI packet
-preparation remains planned.
+[local JSON render](process-paths.md#read-only-process-render-t034) and
+[`process prepare` for supplied files](process-paths.md#prepare-and-validate-supplied-process-files-t034).
 
 ```python
 from kgmaker.process_semantics import prepare_process_label_packet
@@ -22,7 +22,7 @@ packet = result['packet']
 candidate = result['candidate_template']  # annotations: [], bound to packet_hash
 ```
 
-No new CLI command is introduced. The empty template invites only labels,
+The Python API returns an empty template for labels,
 descriptions, cited source refs and grouping proposals for existing process/step/
 transition targets, with fixed PROPOSED status. Existing approved prose is not
 copied and this function does not establish human approval. Original target IDs,

@@ -1197,8 +1197,8 @@ PROPOSED candidate template for existing targets. It preserves selected identity
 provenance and uncertainty, reports complete serialized cost/mandatory overflow,
 and hash-omits raw labels, documentation and proof/configuration prose. It performs
 no model/compiler/file I/O or apply. See [contract and privacy limits](docs/process-label-packets.md).
-T031 adds explicit validation and T032 adds local review below. CLI packet
-preparation remains planned.
+T031 adds explicit validation and T032 adds local review below. Use
+[`process prepare`](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034) to prepare a packet from a supplied ProcessView file.
 
 ## Project templates, test proposals and delivery traceability
 
@@ -1265,7 +1265,8 @@ candidate, documents=(), conflicts=())` rederives the complete current T030 pack
 before checking proposed labels, descriptions, references and grouping. Invalid
 input returns fixed-code diagnostics; valid proposals remain PROPOSED and
 PENDING/CONFLICT for review. No apply, model/API, file I/O or technical changes.
-See [the Python contract](docs/process-annotations.md). CLI annotation validation remains pending.
+See [the Python contract](docs/process-annotations.md).
+[`process validate`](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034) checks an explicit ProcessView, packet and candidate.
 
 ### Explicit local process review (T032; merged PR78)
 
