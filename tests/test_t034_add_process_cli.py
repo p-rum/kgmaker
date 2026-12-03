@@ -1,9 +1,12 @@
 """Exercise the public read-only process adapter."""
 from copy import deepcopy
+from io import StringIO
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -348,3 +351,253 @@ def test_explicit_validate_failure_preserves_files(explicit_process, monkeypatch
     assert cli(monkeypatch, capsys, 'process', 'validate', '--root', str(root), *options) == (
         2, '', json.dumps({'code': diagnostic, 'exit_code': 2}) + '\n')
     assert file_state(root.parent) == before
+
+
+@pytest.fixture
+def review_inputs(explicit_process):
+    from kgmaker.process_semantics import prepare_process_label_packet
+    from kgmaker.process_store import prepare_process_review
+
+    root, source = explicit_process
+    prepared = prepare_process_label_packet(source)
+    packet, candidate = prepared['packet'], prepared['candidate_template']
+    candidate['annotations'].append({
+        'id': 'proposal:card', 'target_id': 'card', 'label': 'Ověřit objednávku',
+        'source_refs': ['ev:card'], 'semantic_review_status': 'PROPOSED',
+    })
+    write_json(root / 'packet.json', packet)
+    write_json(root / 'candidate.json', candidate)
+    (root / '.kgmaker').mkdir()
+    (root / '.kgmaker/graph.json').write_bytes(b'{"retained":true}\n')
+    return root, source, packet, candidate, prepare_process_review(source, packet, candidate)
+
+
+def review_arguments(root, prepared, *, operation_id='repo:review-fixture', decision='approve', head=None):
+    predecessor = ['--expect-empty'] if head is None else ['--expected-head', head]
+    return ['process', 'review', '--root', str(root), '--process-view', 'process.json',
+            '--packet', 'packet.json', '--candidate', 'candidate.json', '--decision', decision,
+            '--reviewer', 'local:Žaneta Nováková', '--operation-id', operation_id,
+            '--payload-hash', prepared['payload_hash'], '--expected-baseline-hash', prepared['baseline_hash'],
+            *predecessor]
+
+
+def test_explicit_process_review_approves_once_from_supplied_files(review_inputs, monkeypatch, capsys):
+    from kgmaker.process_store import read_process_reviews
+
+    root, source, _, candidate, prepared = review_inputs
+    initial = file_state(root)
+
+    def unexpected_operation(*args, **kwargs):
+        pytest.fail('explicit review attempted implicit capture or execution')
+
+    monkeypatch.setattr('subprocess.Popen', unexpected_operation)
+    monkeypatch.setattr('socket.socket', unexpected_operation)
+    monkeypatch.setattr(process_cli, 'snapshot_workspace', unexpected_operation)
+    arguments = review_arguments(root, prepared)
+    code, stdout, stderr = cli(monkeypatch, capsys, *arguments)
+    assert (code, stderr) == (0, '')
+    receipt = json.loads(stdout)
+    assert (receipt['status'], receipt['semantic_revision'], receipt['operation_id']) == (
+        'COMMITTED', 1, 'repo:review-fixture')
+    assert receipt['is_current'] and not receipt['idempotent']
+    assert receipt['identity_assurance'] == 'LOCAL_DECLARATION_NOT_AUTHENTICATED'
+    assert stdout == canonical(receipt) + '\n'
+
+    stored = read_process_reviews(root, source)
+    entry, = stored['history']
+    assert stored['effective_status'] == 'APPROVED' and stored['head'] == receipt['head']
+    assert stored['active_annotations'] == candidate['annotations']
+    assert entry['reviewer'] == 'local:Žaneta Nováková'
+    assert entry['prepared']['identity'] == prepared['identity']
+    namespace = digest({'process_id': 'process:checkout', 'scope': 'production'})
+    after = file_state(root)
+    assert set(after) - set(initial) == {Path(f'.kgmaker/process-reviews/{namespace}.json'),
+                                       Path('.kgmaker/process-reviews/coordination.lock')}
+    assert {path: after[path] for path in initial} == initial
+    code, stdout, stderr = cli(monkeypatch, capsys, *arguments)
+    assert (code, stderr, json.loads(stdout)) == (0, '', {**receipt, 'idempotent': True})
+    for changed, diagnostic in (
+        (review_arguments(root, prepared, operation_id='review:second'), 'CAS_CONFLICT'),
+        (review_arguments(root, prepared, decision='reject'), 'OPERATION_CONFLICT'),
+    ):
+        assert cli(monkeypatch, capsys, *changed) == (3, '', json.dumps({'code': diagnostic, 'exit_code': 3}) + '\n')
+    assert file_state(root) == after
+
+
+def test_explicit_process_review_rejects_conflict_without_activating_new_labels(review_inputs, monkeypatch, capsys):
+    from kgmaker.process_store import prepare_process_review, read_process_reviews
+
+    root, source, packet, candidate, prepared = review_inputs
+    code, stdout, stderr = cli(monkeypatch, capsys, *review_arguments(root, prepared))
+    assert (code, stderr) == (0, '')
+    head = json.loads(stdout)['head']
+    original = deepcopy(candidate['annotations'])
+    candidate['annotations'].append({**original[0], 'id': 'proposal:conflict', 'label': 'Sporný popis'})
+    write_json(root / 'candidate.json', candidate)
+    conflict = prepare_process_review(source, packet, candidate)
+    assert conflict['review_status'] == 'CONFLICT'
+    before = file_state(root)
+    args = review_arguments(root, conflict, operation_id='review:conflict', head=head)
+    assert cli(monkeypatch, capsys, *args) == (
+        2, '', json.dumps({'code': 'CONFLICT_REQUIRES_REVISION', 'exit_code': 2}) + '\n')
+    assert file_state(root) == before
+
+    args = review_arguments(root, conflict, decision='reject', operation_id='review:conflict', head=head)
+    code, stdout, stderr = cli(monkeypatch, capsys, *args)
+    assert (code, stderr, json.loads(stdout)['semantic_revision']) == (0, '', 2)
+    stored = read_process_reviews(root, source)
+    assert [entry['action'] for entry in stored['history']] == ['APPROVE', 'REJECT']
+    assert stored['effective_status'] == 'APPROVED' and stored['active_annotations'] == original
+
+
+@pytest.mark.parametrize(('case', 'expected', 'diagnostic'), [
+    ('decision-missing', 2, 'INVALID_ARGUMENTS'),
+    ('bad-syntax-behind-stale-payload', 2, 'INVALID_HASH_TOKEN'),
+    ('stale-content', 3, 'REVIEW_TOKEN_MISMATCH'),
+    ('stale-empty-head', 3, 'CAS_CONFLICT'),
+    ('invalid-proposal', 2, 'INVALID_REVIEW_INPUT'),
+    ('duplicate-key', 2, 'INVALID_INPUT'),
+    ('symlink', 2, 'INVALID_EXPORT_PATH'),
+])
+def test_explicit_process_review_failures_preserve_files(review_inputs, monkeypatch, capsys, case, expected, diagnostic):
+    root, _, _, candidate, prepared = review_inputs
+    args = review_arguments(root, prepared, head='0' * 64 if case == 'stale-empty-head' else None)
+    if case == 'decision-missing':
+        index = args.index('--decision')
+        del args[index:index + 2]
+    elif case == 'bad-syntax-behind-stale-payload':
+        args[args.index('--payload-hash') + 1] = '0' * 64
+        args[args.index('--expected-baseline-hash') + 1] = 'invalid'
+    elif case == 'stale-content':
+        args[args.index('--expected-baseline-hash') + 1] = '0' * 64
+    elif case == 'invalid-proposal':
+        candidate['annotations'][0]['semantic_review_status'] = 'APPROVED'
+        write_json(root / 'candidate.json', candidate)
+    elif case == 'duplicate-key':
+        (root / 'candidate.json').write_text('{"annotations":[],"annotations":[]}', encoding='utf-8')
+    elif case == 'symlink':
+        (root.parent / 'outside.json').write_bytes((root / 'candidate.json').read_bytes())
+        (root / 'link.json').symlink_to(root.parent / 'outside.json')
+        args[args.index('--candidate') + 1] = 'link.json'
+    before = file_state(root.parent)
+    assert cli(monkeypatch, capsys, *args) == (
+        expected, '', json.dumps({'code': diagnostic, 'exit_code': expected}) + '\n')
+    assert file_state(root.parent) == before
+    assert not (root / '.kgmaker/process-reviews').exists()
+
+
+@pytest.mark.parametrize('point', ['replace', 'directory-fsync'])
+def test_explicit_process_review_preserves_store_failure_accounting(review_inputs, monkeypatch, capsys, point):
+    from kgmaker.process_store import read_process_reviews
+
+    root, source, _, _, prepared = review_inputs
+    code, stdout, stderr = cli(monkeypatch, capsys, *review_arguments(root, prepared))
+    assert (code, stderr) == (0, '')
+    first = json.loads(stdout)
+    before = file_state(root)
+    args = review_arguments(root, prepared, operation_id='review:second', head=first['head'])
+    real_fsync = os.fsync
+
+    def failed_replace(*arguments):
+        raise OSError('private fault detail')
+
+    def failed_directory_flush(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError('private fault detail')
+        real_fsync(fd)
+
+    with monkeypatch.context() as fault:
+        if point == 'replace':
+            fault.setattr(os, 'replace', failed_replace)
+        else:
+            fault.setattr(os, 'fsync', failed_directory_flush)
+        code, stdout, stderr = cli(monkeypatch, capsys, *args)
+    if point == 'replace':
+        assert (code, stdout, stderr) == (1, '', '{"code": "STORE_IO_ERROR", "exit_code": 1}\n')
+        assert file_state(root) == before
+    else:
+        assert (code, stderr) == (1, '')
+        receipt = json.loads(stdout)
+        assert receipt['status'] == 'INDETERMINATE' and receipt['semantic_revision'] == 2
+        assert read_process_reviews(root, source)['head'] == receipt['head']
+        after = file_state(root)
+        code, stdout, stderr = cli(monkeypatch, capsys, *args)
+        assert (code, stderr, json.loads(stdout)) == (0, '', {**receipt, 'status': 'COMMITTED', 'idempotent': True})
+        assert file_state(root) == after
+
+
+def review_subprocess(arguments, *, stdout=subprocess.PIPE):
+    source = Path(__file__).resolve().parents[1] / 'src'
+    environment = {**os.environ, 'PYTHONPATH': str(source), 'PYTHONIOENCODING': 'ascii:strict', 'PYTHONUTF8': '1'}
+    return subprocess.run([sys.executable, '-B', '-m', 'kgmaker', *arguments], stdout=stdout,
+                          stderr=subprocess.PIPE, env=environment, timeout=15, check=False)
+
+
+def test_explicit_process_review_emits_utf8_receipt_with_ascii_stdout(review_inputs):
+    from kgmaker.process_store import read_process_reviews
+
+    root, source, _, _, prepared = review_inputs
+    before = file_state(root)
+    arguments = review_arguments(root, prepared, operation_id='repo:žlutá')
+    first = review_subprocess(arguments)
+    stored = read_process_reviews(root, source)
+    assert stored['effective_status'] == 'APPROVED' and len(stored['history']) == 1
+    assert (first.returncode, first.stderr) == (0, b'')
+    receipt = json.loads(first.stdout)
+    assert (receipt['status'], receipt['operation_id'], receipt['semantic_revision'], receipt['head']) == (
+        'COMMITTED', 'repo:žlutá', 1, stored['head'])
+    assert not receipt['idempotent'] and first.stdout == (canonical(receipt) + '\n').encode('utf-8')
+    after = file_state(root)
+    assert {path: after[path] for path in before} == before
+    retry = review_subprocess(arguments)
+    assert (retry.returncode, retry.stderr, json.loads(retry.stdout)) == (0, b'', {**receipt, 'idempotent': True})
+    assert file_state(root) == after
+
+
+def test_explicit_process_review_lost_pipe_receipt_allows_exact_retry(review_inputs):
+    from kgmaker.process_store import read_process_reviews
+
+    root, source, _, _, prepared = review_inputs
+    arguments = review_arguments(root, prepared)
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        unavailable = review_subprocess(arguments, stdout=writer)
+    finally:
+        os.close(writer)
+    stored = read_process_reviews(root, source)
+    assert stored['effective_status'] == 'APPROVED' and len(stored['history']) == 1
+    assert (unavailable.returncode, unavailable.stderr) == (
+        141, b'{"code": "REVIEW_OUTCOME_UNKNOWN", "exit_code": 141}\n')
+
+    before = file_state(root)
+    retry = review_subprocess(arguments)
+    assert (retry.returncode, retry.stderr) == (0, b'')
+    receipt = json.loads(retry.stdout)
+    assert receipt['status'] == 'COMMITTED' and receipt['head'] == stored['head'] and receipt['idempotent']
+    assert file_state(root) == before
+
+
+def test_explicit_process_review_recovers_unavailable_text_stream(review_inputs, monkeypatch, capsys):
+    from kgmaker.process_store import read_process_reviews
+
+    root, source, _, _, prepared = review_inputs
+    arguments = review_arguments(root, prepared, operation_id='repo:žlutá')[1:]
+    closed = StringIO()
+    closed.close()
+    with monkeypatch.context() as fault:
+        fault.setattr(sys, 'stdout', closed)
+        code = process_cli.run(arguments)
+    assert (code, capsys.readouterr()) == (1, ('', '{"code": "REVIEW_OUTCOME_UNKNOWN", "exit_code": 1}\n'))
+    stored = read_process_reviews(root, source)
+    assert len(stored['history']) == 1 and stored['effective_status'] == 'APPROVED'
+
+    before = file_state(root)
+    output = StringIO()
+    with monkeypatch.context() as capture:
+        capture.setattr(sys, 'stdout', output)
+        assert process_cli.run(arguments) == 0
+    receipt = json.loads(output.getvalue())
+    assert receipt['status'] == 'COMMITTED' and receipt['head'] == stored['head'] and receipt['idempotent']
+    assert receipt['operation_id'] == 'repo:žlutá' and output.getvalue() == canonical(receipt) + '\n'
+    assert file_state(root) == before

@@ -65,7 +65,7 @@ row carries no proof of deletion, registration, execution or data availability.
 The command derives only current local single-trigger views. Historical or
 stored view lookup, user aliases and composed cross-service views remain open.
 [`process prepare` and `process validate`](#prepare-and-validate-supplied-process-files-t034) accept supplied files.
-CLI `apply` and `review` remain open.
+[Explicit-file review](#review-supplied-process-files-t034) reuses the T032 store. CLI `apply` and stored-revision lookup remain open.
 
 The catalog accepts at most 256 triggers. The count check runs before
 individual path projections. The T033 canonical catalog limit is 2 MiB.
@@ -193,9 +193,71 @@ transfer can leave partial output. Shell redirection can open and truncate
 a file before KGMAKER starts. Use a fresh caller-owned output file for each
 attempt and verify successful completion before replacing a saved artifact.
 
-Store lookup, packet-directory output, additional document and conflict
-arguments, `apply`, and `review` have separate scope.
-[Implementation and targeted verification](changes/221_prepareValidateProcessFiles.md).
+Store lookup, packet-directory output and additional document and conflict
+arguments have separate scope.
+[Preparation and validation verification](changes/221_prepareValidateProcessFiles.md).
+
+## Review supplied process files (T034)
+
+Review takes the same three files as validation. The candidate must contain at
+least one proposal. Keep the ProcessView, packet and candidate used for the
+decision together. After reviewing the exact proposal, derive its tokens with
+the existing T032 Python helper. Preparing the tokens leaves the store alone.
+
+```bash
+read -r PAYLOAD_HASH BASELINE_HASH < <(python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+from kgmaker.process_store import prepare_process_review
+
+names = ('process.json', 'packet.json', 'candidate.json')
+inputs = [json.loads(Path(name).read_text(encoding='utf-8')) for name in names]
+prepared = prepare_process_review(*inputs)
+print(prepared['payload_hash'], prepared['baseline_hash'])
+PYTHON
+)
+```
+
+For the first local decision, supply `--expect-empty` and choose `approve` or
+`reject` explicitly. Use your own operation ID once for this decision.
+
+```bash
+kgmaker process review --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json \
+  --decision approve --reviewer 'local:reviewer' --operation-id 'review:první' \
+  --expect-empty --payload-hash "$PAYLOAD_HASH" \
+  --expected-baseline-hash "$BASELINE_HASH"
+```
+
+For the next decision, use a new operation ID and replace `--expect-empty`
+with `--expected-head` followed by the exact T032 head. The receipt from a
+current decision provides the head. For a history read with an exact view, use
+`read_process_reviews` as shown in the [T032 store guide](process-review-store.md).
+Review rederives the complete packet and both content tokens. Approval requires
+a non-conflicting proposal. Rejection records the decision and leaves an earlier
+matching approval active. The reviewer is a local declaration. The stored
+decision adds one semantic revision to the existing review store. ProcessView
+revision, supplied files, technical evidence and graph stay unchanged.
+
+A confirmed `COMMITTED` receipt returns 0 with canonical UTF-8 JSON,
+independent of the text stdout encoding. A malformed request returns 2
+with a fixed stderr diagnostic and empty stdout. A valid but mismatching token,
+stale head, conflicting reuse of the operation ID or a file changed during
+confined reading returns 3. A storage error before replacement returns 1 with
+`STORE_IO_ERROR` and preserves the previous semantic artifact. If replacement
+succeeded but the directory flush could not be confirmed, the command returns 1
+with the `INDETERMINATE` JSON receipt. A broken receipt pipe returns 141
+with `REVIEW_OUTCOME_UNKNOWN` on stderr. Other unavailable receipt streams
+report that code with exit 1. An interruption during the review write and
+receipt step reports that code with exit 130. The decision may already
+be in the store. Retry exactly the same files, decision, identity, tokens
+and operation ID to recover the original revision without rewriting it.
+
+This command uses the existing POSIX review store and empty document/conflict
+inputs, as `process validate` does. Separate proposal storage via `apply`, lookup
+by stored revision and document/conflict input flags remain separate work.
+[Targeted verification](changes/226_reviewExplicitProcessFiles.md).
 
 ## Mermaid for a supplied ProcessView (T035)
 

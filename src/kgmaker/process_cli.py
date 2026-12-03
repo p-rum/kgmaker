@@ -42,13 +42,24 @@ def _configure(parser):
                                  allow_abbrev=False)
     validate = actions.add_parser('validate', help='validate proposed annotations against explicit files',
                                   allow_abbrev=False)
-    for command in (prepare, validate):
+    review = actions.add_parser('review', help='record an explicit local decision about an annotation proposal',
+                                allow_abbrev=False)
+    for command in (prepare, validate, review):
         command.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator path root')
         command.add_argument('--process-view', type=Path, required=True, help='explicit ProcessView JSON')
+    for command in (validate, review):
+        command.add_argument('--packet', type=Path, required=True, help='packet JSON from process prepare')
+        command.add_argument('--candidate', type=Path, required=True, help='candidate annotations JSON')
     prepare.add_argument('--process', required=True, help='exact process ID in the supplied view')
     prepare.add_argument('--token-budget', type=int, default=8000, help='approximate token budget for the packet')
-    validate.add_argument('--packet', type=Path, required=True, help='packet JSON from process prepare')
-    validate.add_argument('--candidate', type=Path, required=True, help='candidate annotations JSON')
+    review.add_argument('--decision', choices=('approve', 'reject'), required=True, help='local review decision')
+    review.add_argument('--reviewer', required=True, help='declared local reviewer identity')
+    review.add_argument('--operation-id', required=True, help='stable operation ID for retries')
+    review.add_argument('--payload-hash', required=True, help='expected review payload SHA-256')
+    review.add_argument('--expected-baseline-hash', required=True, help='expected review baseline SHA-256')
+    predecessor = review.add_mutually_exclusive_group(required=True)
+    predecessor.add_argument('--expect-empty', action='store_true', help='require an empty review history')
+    predecessor.add_argument('--expected-head', help='exact predecessor review head SHA-256')
     export = actions.add_parser('export', help='publish JSON, Markdown and Mermaid from an explicit ProcessView',
                                 allow_abbrev=False)
     export.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator path root')
@@ -61,7 +72,7 @@ def _configure(parser):
 
 
 def register(subparsers):
-    _configure(subparsers.add_parser('process', help='technical process views, annotation preparation and artifact export'))
+    _configure(subparsers.add_parser('process', help='technical process views, annotation review and artifact export'))
 
 
 def _capture_current_triggers(args):
@@ -201,6 +212,52 @@ def _validate(args):
     return _write_report(report)
 
 
+def _review(args):
+    from .process_store import ProcessReviewError, persist_process_review
+
+    hashes = (args.payload_hash, args.expected_baseline_hash, args.expected_head)
+    if any(re.fullmatch(r'[0-9a-f]{64}', value) is None for value in hashes if value is not None):
+        _fail('INVALID_HASH_TOKEN')
+    process = _read_process_input(args.root, args.process_view)
+    packet = _read_process_input(args.root, args.packet)
+    candidate = _read_process_input(args.root, args.candidate)
+    try:
+        receipt = persist_process_review(
+            args.root, process, packet, candidate, action=args.decision.upper(), reviewer=args.reviewer,
+            operation_id=args.operation_id, expected_head=args.expected_head,
+            expected_payload_hash=args.payload_hash, expected_baseline_hash=args.expected_baseline_hash,
+        )
+        # A committed review must emit canonical UTF-8 even on a text stream set to ASCII.
+        payload = canonical(receipt) + '\n'
+        output = getattr(sys.stdout, 'buffer', None)
+        if output is not None:
+            # Use native stdout without a buffer that Python could try to flush again at exit.
+            output = getattr(output, 'raw', output)
+            payload = payload.encode('utf-8')
+        else:
+            output = sys.stdout
+        if output is None:
+            _fail('REVIEW_OUTCOME_UNKNOWN', 1)
+        while payload:
+            written = output.write(payload)
+            if not written:
+                _fail('REVIEW_OUTCOME_UNKNOWN', 1)
+            payload = payload[written:]
+        output.flush()
+    except ProcessReviewError as error:
+        code = error.diagnostic['code']
+        if code in {'CAS_CONFLICT', 'OPERATION_CONFLICT', 'REVIEW_TOKEN_MISMATCH'}:
+            _fail(code, 3)
+        _fail(code, 1 if code == 'STORE_IO_ERROR' else 2)
+    except BrokenPipeError:
+        _fail('REVIEW_OUTCOME_UNKNOWN', 141)
+    except KeyboardInterrupt:
+        _fail('REVIEW_OUTCOME_UNKNOWN', 130)
+    except (OSError, ValueError):
+        _fail('REVIEW_OUTCOME_UNKNOWN', 1)
+    return int(receipt['status'] != 'COMMITTED')
+
+
 def _export(args):
     from ._view_export_cli import export_snapshot_artifacts
     from .process_render import ProcessMarkdownError, ProcessMermaidError, render_process_artifacts
@@ -229,7 +286,7 @@ def run(argv):
         if expected_fingerprint is not None and re.fullmatch(r'[0-9a-f]{64}', expected_fingerprint) is None:
             _fail('INVALID_EXPECTED_FINGERPRINT')
         return {'list': _list, 'render': _render, 'prepare': _prepare, 'validate': _validate,
-                'export': _export}[args.process_command](args)
+                'review': _review, 'export': _export}[args.process_command](args)
     except (ArchitectureCLIError, ViewExportError) as error:
         code, exit_code = error.code, error.exit_code
     except KeyboardInterrupt:

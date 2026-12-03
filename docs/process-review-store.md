@@ -8,6 +8,7 @@ explicit snapshot and an invalid initial predecessor is rejected before lock
 initialization. See the [merge evidence](changes/152_recordNormalizedProcessReviewMerge.md)
 and the [current delivery inventory](production-analysis-progress.md).
 The historical checkpoint below applies to its stated revision.
+The [explicit-file CLI](process-paths.md#review-supplied-process-files-t034) uses this store for a caller-supplied local decision.
 
 The Python API in `kgmaker.process_store` persists a semantic review envelope;
 it never changes the technical `ProcessView`, graph, source checkout, evidence or
@@ -75,8 +76,8 @@ Optional `cancelled` is a caller callback checked before publication. Pre-replac
 failure/cancellation preserves the old JSON and removes temp. Replace is the
 linearization point: later cancellation returns COMMITTED; directory-fsync failure
 returns INDETERMINATE with operation identity for recovery by retry/read. Atomic
-visibility/CAS do not promise power-loss durability on every filesystem. No CLI,
-network, model, compiler/build, unrelated feature apply or implicit discovery runs.
+visibility/CAS do not promise power-loss durability on every filesystem. Store
+calls perform no network, model, compiler/build or implicit discovery operations.
 
 ## Historical validation checkpoint
 

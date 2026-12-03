@@ -1067,6 +1067,10 @@ against the same view and packet. The commands read their supplied files and
 emit JSON for the caller. A valid proposal still requires review.
 [Prepare and validate supplied process files](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034). [Change note](docs/changes/221_prepareValidateProcessFiles.md).
 
+Record an explicit local approval or rejection with `kgmaker process review`.
+It uses the same three files and adds one semantic decision to the T032 store.
+[Review command and recovery](docs/process-paths.md#review-supplied-process-files-t034).
+
 Use `kgmaker.process_render.render_process_mermaid(view)` for a Mermaid diagram
 from a supplied `ProcessView`. It keeps the oriented transition occurrences,
 explicit service lanes and technical evidence from that view. It uses the
@@ -1278,7 +1282,8 @@ Stored context selections retain the exact coverage and diagnostic hashes from t
 packet. An invalid initial predecessor fails before creating coordination state.
 See [API, limits and recovery](docs/process-review-store.md) and the
 [verified merge of the normalized-context repair](docs/changes/152_recordNormalizedProcessReviewMerge.md).
-CLI apply and review remain planned. Reviewer identity is locally declared.
+The [explicit-file review command](docs/process-paths.md#review-supplied-process-files-t034) reuses the T032 store.
+Reviewer identity is locally declared. CLI `apply` and review lookup by stored revision remain planned.
 
 ### Explicit process catalog (T033; merged PR79)
 
