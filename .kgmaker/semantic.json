@@ -131,7 +131,7 @@
     "docs/changes/220_retainDisjointSourceOwners.md": "a1c175d6bee0d2fa559fbead7671b4a0e534b3e768ed87cce04889102f055021",
     "docs/changes/221_prepareValidateProcessFiles.md": "beab0f945417bcbd387d501da04344300f8dd72bb19563519cea3b2a960d23fd",
     "docs/changes/222_recheckOwnedFlywayTableRename.md": "f91e9bfc6c7d0e9ffc5d46e5201ffc421589f5e71c08bb3107603ba24eb9f03d",
-    "docs/changes/223_recordMergedEvidence.md": "cd884c0d2063ecb9c88c65cf52f36b7508c0d625921df0d6221aa26fd7d7b75e",
+    "docs/changes/223_recordMergedEvidence.md": "826d4c973bfb3cc361fc55f9d594b73fea29aa03e0e035397fd1ed2c02656c95",
     "docs/changes/26_addCodeReviewAgent.md": "b3daa09ab9ec31c301fbaa1afe2101becde926ea5db35260c4ab7582f49a023d",
     "docs/changes/28_captureKotlinCompilerOptions.md": "ad0d6c0340c82d47d0998631d768170217ea36a8a1b167f865b178bc11fd4d5f",
     "docs/changes/29_mapCrossRepoArtifacts.md": "ac0f9bcbe744f806d1bdb4c708b21312e73576899de870096609c7ee68acd685",
@@ -329052,9 +329052,9 @@
     },
     {
       "base_commit": "7f56be802cb28ad56898c87c9a15c3595f0d62f2",
-      "head_commit": "7f56be802cb28ad56898c87c9a15c3595f0d62f2",
-      "worktree_fingerprint": "b55fe4ef7c56fab74cac497f87d2c5b754c82a7a702f625d9e75fe4068bc92f9",
-      "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
+      "head_commit": "0eadf0325f2171df13496cf86bec478522b0ba8f",
+      "worktree_fingerprint": "36eded37b45594ef188f0e471d28b6517b493c6c88d79fc9fe67c473d6a9b892",
+      "title": "docs(T048): reconcile merged evidence and process guidance",
       "changed_files": [
         {
           "path": "README.md",
@@ -329069,7 +329069,7 @@
         {
           "path": "docs/changes/223_recordMergedEvidence.md",
           "status": "A",
-          "sha256": "cd884c0d2063ecb9c88c65cf52f36b7508c0d625921df0d6221aa26fd7d7b75e"
+          "sha256": "826d4c973bfb3cc361fc55f9d594b73fea29aa03e0e035397fd1ed2c02656c95"
         },
         {
           "path": "docs/process-annotations.md",
@@ -329810,11 +329810,7 @@
           "status": "passed"
         },
         {
-          "label": "documentation-links",
-          "status": "passed"
-        },
-        {
-          "label": "exact-candidate",
+          "label": "exact-retry-candidate",
           "status": "unknown"
         },
         {
@@ -329826,7 +329822,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:7bcd07d066b964dc60f0d0d7e71880d4f02adfb493ab78ac28f81c57391b5be2"
+      "id": "episode:cb73ef394cde90b1b322b067b96a30fea1db4e3202db32d0329bb82e7df392fe"
     }
   ]
 }

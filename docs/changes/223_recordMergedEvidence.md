@@ -330,6 +330,6 @@ Mění se důkazy a PR těchto sedmi řádků. Plán má stejných 135 položek
 a stejné pořadí 32 vybraných akcí. T040 a T041 zůstávají `PLANNED / NOT_RUN`.
 T044 zachovává blokující T039 a T003-S10-W03 zachovává povinně ověřenou
 závislost na T003-S10-W02. Registr specifikací ponechává stávající identity
-a závislosti. Kontrola převodu na integrační revizi tohoto dokumentačního
-kroku, zachycení sémantického grafu a formální review návrhu mají stav
-`NOT_RUN`.
+a závislosti. Při přípravě externího návrhu `<overlay>` měly integrační
+ověření, zachycení sémantického grafu a formální review stav `NOT_RUN`.
+Doklady pro konkrétní revizi a stav review eviduje [#207](https://github.com/p-rum/kgmaker/pull/207).
