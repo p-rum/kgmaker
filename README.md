@@ -1487,6 +1487,11 @@ s diagnostikou hranic. Podporuje lokální repozitář zvolený přes `--root`.
 Kombinace `--evidence-only` s `--workspace` končí chybou použití.
 [Výstup a podporovaný rozsah](docs/stage-content-cache.md#selektivní-dopad-změn).
 
+Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
+jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
+U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
+změny tohoto SQL příkazu. [Rozsah Flyway](docs/flyway-workspace-proofs.md#flyway-schema-reconstruction).
+
 Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
 openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
 propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí

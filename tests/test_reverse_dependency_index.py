@@ -1482,6 +1482,241 @@ def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeyp
     assert operation['renamed_table_id'] == 'schema:default:main:table:public.customer'
 
 
+def test_flyway_drop_column_retires_only_indexes_bound_to_its_identity(tmp_path, capsys):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__tables.sql',
+           'CREATE TABLE customer (id INTEGER, "Retired" INTEGER);\n'
+           'CREATE TABLE supplier ("Retired" INTEGER);\n'
+           'CREATE SCHEMA other; CREATE TABLE other.supplier ("Retired" INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__indexes.sql',
+           'CREATE UNIQUE INDEX ix_retired ON customer ("Retired", id);\n'
+           'CREATE INDEX ix_kept ON customer (id);\n'
+           'CREATE INDEX ix_supplier ON supplier ("Retired");\n'
+           'SET search_path TO other; CREATE INDEX ix_retired ON supplier ("Retired");\n'
+           'SET search_path TO public;\n')
+    _write(tmp_path, migrations + 'V3__rename.sql',
+           'ALTER TABLE customer RENAME COLUMN "Retired" TO "Removed";\n'
+           'ALTER TABLE customer RENAME TO buyers;\n'
+           'ALTER INDEX ix_retired RENAME TO ix_renamed;\n')
+    inspect_argv = ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json']
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch.object(sys, 'argv', inspect_argv):
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        initial = json.loads(capsys.readouterr().out)
+        assert initial['status'] == 'COMPLETE'
+        index_key, column_key = 'index:public.ix_renamed', 'column:public.buyers.Removed'
+        old_index, old_column = (initial['objects'][key] for key in (index_key, column_key))
+        assert set(old_index) == {'id', 'kind', 'name', 'lifecycle', 'origin', 'last_change',
+                                  'previous_names', 'creation_identity', 'table', 'unique', 'expression'}
+        assert old_index['table'] == ['public', 'buyers']
+        other_indexes = {key: obj for key, obj in initial['objects'].items()
+                         if obj['kind'] == 'index' and key != index_key}
+        assert set(other_indexes) == {'index:public.ix_kept', 'index:public.ix_supplier', 'index:other.ix_retired'}
+
+        drop = migrations + 'V4__drop.sql'
+        _write(tmp_path, drop, 'ALTER TABLE buyers DROP COLUMN IF EXISTS missing, DROP COLUMN "Removed";\n')
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        warm = json.loads(capsys.readouterr().out)
+        cold = reconstruct(tmp_path, use_cache=False)
+        assert [item['reused'] for item in warm['checkpoints']] == [True, True, True, False]
+        assert not any(item['reused'] for item in cold['checkpoints'])
+        for key in ('objects', 'history', 'operations', 'diagnostics', 'schema_parser_version'):
+            assert warm[key] == cold[key]
+        assert warm['status'] == cold['status'] == 'COMPLETE'
+        assert warm['provenance'] == 'MIGRATION_DERIVED' and not warm['deployment_verified']
+        assert column_key not in warm['objects']
+        assert {key: obj for key, obj in warm['objects'].items() if obj['kind'] == 'index'} == other_indexes
+        retired = [item for item in warm['history'] if item['lifecycle'] == 'DROPPED']
+        assert {item['id'] for item in retired} == {old_column['id'], old_index['id']}
+        assert all(item['last_change']['path'] == drop and item['last_change']['statement'] == 1 for item in retired)
+        operation, = [item for item in warm['operations'] if item['evidence']['path'] == drop]
+        assert set(operation['targets']) == {old_column['id'], old_index['id']}
+
+        assert scan(tmp_path, generate_docs=False) == 0
+        stored = read_json(tmp_path / GRAPH_FILE)
+        assert {node['id'] for node in stored['nodes'] if node['kind'] == 'db_index'} == {
+            obj['id'] for obj in other_indexes.values()}
+        assert {edge['target'] for edge in stored['edges'] if edge['kind'] == 'contains_index'} == {
+            obj['id'] for obj in other_indexes.values()}
+        saved = {path: ((tmp_path / path).stat().st_mtime_ns, content)
+                 for path, content in _store_bytes(tmp_path).items()}
+        with patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+                patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+            assert dependency_impact(tmp_path, [drop])['graph_sha256'] == hashlib.sha256(saved[GRAPH_FILE][1]).hexdigest()
+        assert {path: ((tmp_path / path).stat().st_mtime_ns, content)
+                for path, content in _store_bytes(tmp_path).items()} == saved
+
+        _write(tmp_path, migrations + 'V5__recreate.sql',
+               'ALTER TABLE buyers ADD COLUMN "Removed" INTEGER;\n'
+               'CREATE INDEX ix_renamed ON buyers (id);\n'
+               'ALTER TABLE buyers DROP COLUMN "Removed";\n')
+        recreated = reconstruct(tmp_path)
+        assert recreated['status'] == 'COMPLETE' and column_key not in recreated['objects']
+        assert recreated['objects'][index_key]['id'] != old_index['id']
+        assert len({item['id'] for item in recreated['history']
+                    if item['kind'] == 'column' and item['lifecycle'] == 'DROPPED'}) == 2
+
+
+@pytest.mark.parametrize('definition', [
+    '((retired + 1))', '(id) INCLUDE (retired)', '(id) WHERE retired > 0',
+    '(retired DESC)', '(retired,)', '(retired text_ops)', '(1)',
+], ids=['expression', 'include', 'partial', 'ordering', 'trailing-comma', 'opclass', 'literal'])
+def test_flyway_drop_column_rolls_back_opaque_owned_index(tmp_path, definition):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__tables.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE TABLE supplier (id INTEGER, retired INTEGER);\n'
+           f'CREATE INDEX ix_uncertain ON customer {definition};\n'
+           f'CREATE INDEX ix_decoy ON supplier {definition};\n')
+    initial = reconstruct(tmp_path)
+    assert initial['status'] == 'COMPLETE'
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop, 'ALTER TABLE customer ADD COLUMN temporary INTEGER, DROP COLUMN retired;\n')
+    state = reconstruct(tmp_path)
+    assert state['status'] == 'PARTIAL'
+    assert state['objects'] == initial['objects'] and state['history'] == initial['history']
+    operation = state['operations'][-1]
+    assert state['diagnostics'] == [f"{drop}:1: {operation['unresolved']}"]
+    assert 'Unresolved index dependency for DROP COLUMN' in operation['unresolved']
+    assert 'public.ix_uncertain' in operation['unresolved'] and operation['targets'] == []
+
+    _write(tmp_path, migrations + 'V3__retry.sql',
+           'DROP INDEX ix_uncertain; ALTER TABLE customer DROP COLUMN retired;\n')
+    retried = reconstruct(tmp_path)
+    assert retried['status'] == 'PARTIAL' and retried['diagnostics'] == state['diagnostics']
+    assert 'index:public.ix_uncertain' not in retried['objects']
+    assert 'column:public.customer.retired' not in retried['objects']
+    assert retried['objects']['index:public.ix_decoy'] == initial['objects']['index:public.ix_decoy']
+    assert all(item['unresolved'] is None for item in retried['operations'][-2:])
+
+
+def test_flyway_drop_column_restores_index_binding_before_retry(tmp_path):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired);\n'
+           'CREATE VIEW customer_ids AS SELECT id FROM customer;\n')
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop,
+           'ALTER TABLE customer DROP COLUMN retired, DROP COLUMN id;\n'
+           'ALTER TABLE customer DROP COLUMN retired;\n')
+    result = reconstruct(tmp_path)
+    blocked, retried = [item for item in result['operations'] if item['evidence']['path'] == drop]
+    assert result['status'] == 'PARTIAL'
+    assert blocked['targets'] == [] and 'dependent view' in blocked['unresolved']
+    assert retried['unresolved'] is None and len(retried['targets']) == 2
+    assert 'index:public.ix_retired' not in result['objects']
+    assert 'view:public.customer_ids' in result['objects'] and 'column:public.customer.id' in result['objects']
+    retired = [item for item in result['history'] if item['lifecycle'] == 'DROPPED']
+    assert {item['kind'] for item in retired} == {'index', 'column'}
+    assert all(item['last_change']['statement'] == 2 for item in retired)
+
+
+def test_flyway_drop_column_does_not_infer_legacy_snapshot_index_dependency(tmp_path):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired);\n')
+    initial = reconstruct(tmp_path)
+    write_json(tmp_path / 'snapshot.json', {'schema_version': 1, 'objects': initial['objects']})
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop, 'ALTER TABLE customer DROP COLUMN retired;\n')
+    state = reconstruct(tmp_path, {'mode': 'snapshot', 'initial_snapshot': 'snapshot.json',
+                                  'baseline_version': '1'})
+    assert state['status'] == 'PARTIAL' and state['snapshot_provenance']['path'] == 'snapshot.json'
+    assert state['objects'] == initial['objects'] and state['history'] == []
+    operation, = state['operations']
+    assert operation['evidence']['path'] == drop and operation['targets'] == []
+    assert 'Unresolved index dependency for DROP COLUMN' in operation['unresolved']
+
+
+def test_flyway_drop_column_ignores_checkpoints_without_index_bindings(tmp_path):
+    from kgmaker.schema_replay import _CHECKPOINTS, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (retired INTEGER); CREATE INDEX ix_retired ON customer (retired);\n')
+    initial = reconstruct(tmp_path)
+    _CHECKPOINTS[initial['checkpoints'][0]['fingerprint']].pop('index_columns', None)
+    _write(tmp_path, migrations + 'V2__drop.sql', 'ALTER TABLE customer DROP COLUMN retired;\n')
+    recovered = reconstruct(tmp_path)
+    assert recovered['status'] == 'COMPLETE' and not any(item['reused'] for item in recovered['checkpoints'])
+    assert 'index:public.ix_retired' not in recovered['objects']
+    warm = reconstruct(tmp_path)
+    assert all(item['reused'] for item in warm['checkpoints'])
+    assert [warm[key] for key in ('objects', 'history', 'operations', 'diagnostics')] == [
+        recovered[key] for key in ('objects', 'history', 'operations', 'diagnostics')]
+
+
+def test_flyway_drop_column_invalidates_old_persisted_workspace_cache(tmp_path, monkeypatch):
+    from kgmaker import schema_replay
+
+    backend = tmp_path / 'backend'
+    coordinator = tmp_path / 'coordinator'
+    migrations = 'src/main/resources/db/migration/'
+    _write(backend, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired); CREATE INDEX ix_kept ON customer (id);\n')
+    drop_tokens = 'ALTER TABLE customer DROP COLUMN retired'.split()
+    migration = _write(backend, migrations + 'V2__drop.sql', ' '.join(drop_tokens) + ';\n')
+    manifest = coordinator / 'workspace.json'
+    write_json(manifest, {'schema_version': 1, 'workspace_id': 'index-cache', 'repositories': [
+        {'id': 'backend', 'role': 'backend', 'path': '../backend',
+         'flyway': {'database_id': 'receiver', 'stream_id': 'main'}}]})
+    monkeypatch.setattr(workspace, '_REPO_CACHE', {})
+    apply = schema_replay.Replay.apply
+
+    def apply_legacy_drop(replay, tokens):
+        if tokens == drop_tokens:
+            return replay.drop('column', ('public', 'customer', 'retired'))
+        return apply(replay, tokens)
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(schema_replay, 'PARSER_VERSION', 'postgres-ddl-4-creation-identity')
+        legacy.setattr(schema_replay.Replay, 'apply', apply_legacy_drop)
+        old, coverage, _, old_graph, _ = workspace.snapshot_workspace(
+            manifest, cache_root=coordinator, persist_cache=True)
+    old_schema, = coverage['schemas']['backend']
+    assert old_schema['status'] == 'COMPLETE' and 'index:public.ix_retired' in old_schema['objects']
+    assert {node.name for node in old_graph.nodes if node.kind == 'db_index'} == {'public.ix_retired', 'public.ix_kept'}
+    old_key = old['repositories']['backend']['cache_key']
+    cache_dir = coordinator / '.kgmaker/workspace-cache'
+    old_artifact = cache_dir / f'{old_key}.json'
+    old_bytes, old_mtime = old_artifact.read_bytes(), old_artifact.stat().st_mtime_ns
+    old_payload = json.loads(old_bytes)
+    assert old_payload['payload_hash'] == digest(old_payload['payload'])
+    assert old_payload['payload']['schemas'] == [old_schema]
+    inputs = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in (migration, manifest)}
+
+    workspace._REPO_CACHE.clear()
+    fresh, coverage, _, graph, _ = workspace.snapshot_workspace(manifest, cache_root=coordinator, persist_cache=True)
+    new_key = fresh['repositories']['backend']['cache_key']
+    assert new_key != old_key and (cache_dir / f'{new_key}.json').is_file()
+    assert fresh['working_tree_fingerprint'] == old['working_tree_fingerprint']
+    new_schema, = coverage['schemas']['backend']
+    assert new_schema['status'] == 'COMPLETE' and 'index:public.ix_retired' not in new_schema['objects']
+    assert {node.name for node in graph.nodes if node.kind == 'db_index'} == {'public.ix_kept'}
+
+    workspace._REPO_CACHE.clear()
+    with patch('kgmaker.feature.current_graph', side_effect=AssertionError('current cache was not reused')):
+        warm, warm_coverage, _, warm_graph, _ = workspace.snapshot_workspace(manifest, cache_root=coordinator)
+    assert warm == fresh and warm_coverage['schemas'] == coverage['schemas'] and warm_graph.to_dict() == graph.to_dict()
+    assert (old_artifact.read_bytes(), old_artifact.stat().st_mtime_ns) == (old_bytes, old_mtime)
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in inputs} == inputs
+
+
 def test_explicit_composite_fk_columns_join_historical_migration_operations(tmp_path):
     migrations = 'src/main/resources/db/migration/'
     _write(tmp_path, migrations + 'V1__tables.sql',
