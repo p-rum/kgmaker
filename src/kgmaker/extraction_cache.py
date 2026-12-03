@@ -162,7 +162,7 @@ def launch_inputs(argv):
         return None
     byte_environment = ('LANG', 'LC_ALL', 'LC_CTYPE') if is_java and os.name == 'posix' else ()
     if sys.platform == 'linux':
-        byte_environment += ('LD_LIBRARY_PATH',)
+        byte_environment += ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
     for name in byte_environment:
         value = os.environ.get(name)
         environment[name] = os.fsencode(value).hex() if value is not None else None

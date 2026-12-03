@@ -23,7 +23,9 @@ Připravené workery a jejich toolchain musí být dostupné podle
 [compiler inspection](compiler-inspection.md). Každý explicitní příkaz ověří
 handshake a provede skutečný worker analyze a compiler projekci. Frontend
 provede project preflight, JVM framework augmentation. Příkazy scan, hook,
-feature a data-check zachovávají dosavadní offline chování.
+feature a data-check zachovávají dosavadní offline chování. Při změně
+zachyceného prostředí zavaděče během explicitní inspekce na Linuxu vrátí
+příkaz `STALE` a poslední uložený graf zůstane čitelný.
 
 Výsledek JSON obsahuje `cache.version = extraction-stages-1`
 a `cache.stages`. Každá fáze hlásí `BYPASS` s důvodem
@@ -55,11 +57,12 @@ klíči je jen SHA-256 prostředí. Na Linuxu se do otisku přidává obsah
 [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
 [Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
 Otisk prostředí JVM i TypeScriptu na Linuxu zahrnuje přesné zděděné bajty
-`LD_LIBRARY_PATH`, včetně rozdílu mezi chybějící a prázdnou proměnnou.
-Uložený klíč obsahuje jen souhrnný SHA-256 prostředí. Tato kontrola sleduje
-hodnotu proměnné od zachycení po publikaci. Doklad skutečného výběru knihoven
-a uzavření běhových vstupů vyžaduje samostatné ověření.
-[Ověření změny prostředí](changes/198_bindLinuxLauncherEnvironment.md).
+`LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`. U každé proměnné rozlišuje
+nepřítomnou a prázdnou hodnotu. Uložený klíč obsahuje pouze souhrnný
+SHA-256 prostředí. Kontrola sleduje hodnoty od zachycení po publikaci.
+Doklad skutečného výběru knihoven a uzavření běhových vstupů vyžaduje
+samostatné ověření. [Ověření `LD_LIBRARY_PATH`](changes/198_bindLinuxLauncherEnvironment.md) ·
+[Ověření `LD_PRELOAD` a `LD_AUDIT`](acceptance-inventory.md#t003-s10-w01--obsahová-cache-explicitních-inspekčních-stupňů).
 Chybějící nebo nečitelný vstup otisku
 znamená `INCOMPLETE_INPUT_CLOSURE`, pokud živá inspekce proběhne úspěšně.
 Při výběru přes symbolický odkaz `java` tvoří otisk bajty cílové binárky

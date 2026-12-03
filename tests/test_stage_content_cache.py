@@ -20,6 +20,7 @@ LINUX_JAVA_NATIVE_FILES = (
     'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
     'lib/libjimage.so', 'lib/libzip.so',
 )
+LINUX_LOADER_ENVIRONMENT = ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
 
 
 @pytest.fixture
@@ -135,27 +136,29 @@ def test_java_launch_capture_binds_non_utf8_locale(java_launch, monkeypatch):
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
 @pytest.mark.parametrize('launcher', ['java', 'node'])
-def test_linux_launch_capture_binds_exact_library_search_path(java_launch, monkeypatch, launcher):
+@pytest.mark.parametrize('variable', LINUX_LOADER_ENVIRONMENT)
+def test_linux_launch_capture_binds_exact_loader_environment(java_launch, monkeypatch, launcher, variable):
     argv, _ = java_launch
     if launcher == 'node':
         executable = Path(argv[0]).with_name('node')
         executable.write_bytes(b'inert launcher fixture')
         argv = [str(executable)]
 
-    monkeypatch.delenv('LD_LIBRARY_PATH', raising=False)
+    monkeypatch.delenv(variable, raising=False)
     absent = launch_inputs(argv)
-    monkeypatch.setenv('LD_LIBRARY_PATH', '')
+    monkeypatch.setenv(variable, '')
     empty = launch_inputs(argv)
-    monkeypatch.setitem(os.environb, b'LD_LIBRARY_PATH', b'kgmaker-inert-search-path-\xfe')
+    environment_key = os.fsencode(variable)
+    monkeypatch.setitem(os.environb, environment_key, b'kgmaker-inert-loader-value-\xfe')
     first = launch_inputs(argv)
-    monkeypatch.setitem(os.environb, b'LD_LIBRARY_PATH', b'kgmaker-inert-search-path-\xff')
+    monkeypatch.setitem(os.environb, environment_key, b'kgmaker-inert-loader-value-\xff')
     second = launch_inputs(argv)
 
     captures = (absent, empty, first, second)
     assert len({capture['environment_sha256'] for capture in captures}) == 4
     assert all(capture['files'] == absent['files'] for capture in captures)
     assert all(set(capture) == {'argv', 'files', 'environment_sha256'} for capture in captures)
-    assert 'kgmaker-inert-search-path' not in json.dumps(captures)
+    assert 'kgmaker-inert-loader-value' not in json.dumps(captures)
 
 
 def test_java_launch_capture_binds_ct_sym_contents(java_launch):
@@ -193,14 +196,17 @@ def test_non_linux_java_launch_needs_no_linux_native_libraries(java_launch, monk
     jdk = platform_symbols.parent.parent
     for relative in LINUX_JAVA_NATIVE_FILES:
         (jdk / relative).unlink(missing_ok=True)
+    for variable in LINUX_LOADER_ENVIRONMENT:
+        monkeypatch.delenv(variable, raising=False)
     monkeypatch.setattr(sys, 'platform', 'darwin')
     captured = launch_inputs(argv)
     assert set(captured['files']) == {
         str(Path(argv[0]).resolve()), str(jdk / 'release'),
         str(jdk / 'lib/modules'), str(platform_symbols),
     }
-    monkeypatch.setenv('LD_LIBRARY_PATH', 'kgmaker-inert-search-path')
-    assert launch_inputs(argv) == captured
+    for variable in LINUX_LOADER_ENVIRONMENT:
+        monkeypatch.setenv(variable, 'kgmaker-inert-loader-value')
+        assert launch_inputs(argv) == captured
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java launcher alias')
@@ -315,7 +321,8 @@ def test_java_native_library_change_after_analysis_preserves_generation(transpor
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
 @pytest.mark.parametrize('boundary', ['after-analysis', 'during-publication'])
-def test_linux_library_search_path_drift_preserves_generation(transport, java_launch, monkeypatch, boundary):
+@pytest.mark.parametrize('variable', LINUX_LOADER_ENVIRONMENT)
+def test_linux_loader_environment_drift_preserves_generation(transport, java_launch, monkeypatch, boundary, variable):
     root, source, _, _, calls, _ = transport
     argv, _ = java_launch
     monkeypatch.setattr(inspection, 'command', lambda *args, **kwargs: argv)
@@ -324,16 +331,18 @@ def test_linux_library_search_path_drift_preserves_generation(transport, java_la
         pytest.fail('Capture-only environment test must not start a process')
 
     monkeypatch.setattr(subprocess, 'Popen', reject_process)
-    monkeypatch.setenv('LD_LIBRARY_PATH', 'kgmaker-inert-search-path-one')
+    monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-one')
     cold = inspection.inspect_jvm(root)
     assert {(stage['status'], stage['reason']) for stage in cold['cache']['stages']} == {
         ('BYPASS', 'UNVERIFIED_REPLAY'),
     }
     diagram = root / store.MERMAID_FILE
     diagram.write_bytes(diagram.read_bytes() + b'\n%% previous diagram rollback witness\n')
-    before = snapshot(root / '.kgmaker')
+    output_root = root / '.kgmaker'
+    before = snapshot(output_root)
+    before_mtimes = {name: (output_root / name).stat().st_mtime_ns for name in before}
     generation = store.graph_revision(root)
-    assert b'kgmaker-inert-search-path' not in before['graph.json']
+    assert b'kgmaker-inert-loader-value' not in before['graph.json']
     source.write_text('class Example { void changed() {} }\n', encoding='utf-8')
     observed = []
 
@@ -343,7 +352,7 @@ def test_linux_library_search_path_drift_preserves_generation(transport, java_la
         def drift_after_analysis(*args, **kwargs):
             response = request(*args, **kwargs)
             observed.append(boundary)
-            monkeypatch.setenv('LD_LIBRARY_PATH', 'kgmaker-inert-search-path-two')
+            monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-two')
             return response
 
         monkeypatch.setattr(inspection, 'request_worker', drift_after_analysis)
@@ -355,7 +364,7 @@ def test_linux_library_search_path_drift_preserves_generation(transport, java_la
             if target == diagram and not observed:
                 assert target.read_bytes() != before[diagram.name]
                 observed.append(boundary)
-                monkeypatch.setenv('LD_LIBRARY_PATH', 'kgmaker-inert-search-path-two')
+                monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-two')
 
         monkeypatch.setattr(store.os, 'replace', drift_during_publication)
 
@@ -364,7 +373,11 @@ def test_linux_library_search_path_drift_preserves_generation(transport, java_la
     assert error.value.status == 'STALE'
     assert observed == [boundary] and calls['analyze'] == 2
     assert store.graph_revision(root) == generation
-    assert snapshot(root / '.kgmaker') == before
+    assert snapshot(output_root) == before
+    for name, previous_mtime in before_mtimes.items():
+        # A replaced diagram is restored from backup. Unreplaced files retain their mtime.
+        if boundary != 'during-publication' or name != diagram.name:
+            assert (output_root / name).stat().st_mtime_ns == previous_mtime
 
 
 def test_public_inspect_cold_warm_reexecutes_all_stages(transport):
