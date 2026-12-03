@@ -1067,6 +1067,12 @@ against the same view and packet. The commands read their supplied files and
 emit JSON for the caller. A valid proposal still requires review.
 [Prepare and validate supplied process files](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034). [Change note](docs/changes/221_prepareValidateProcessFiles.md).
 
+Store an unapproved proposal with `kgmaker process apply` using the same files
+and their content tokens. Start the proposal sequence with `--expected-revision 0`
+and use a stable `--operation-id` to retry the exact request. The technical view
+and active review retain their own revisions.
+[Apply command, token derivation and recovery](docs/process-paths.md#apply-supplied-process-files-t034).
+
 Record an explicit local approval or rejection with `kgmaker process review`.
 It uses the same three files and adds one semantic decision to the T032 store.
 [Review command and recovery](docs/process-paths.md#review-supplied-process-files-t034).
