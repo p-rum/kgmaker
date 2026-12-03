@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 660
+- Scope: production; omitted files: 661
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `b332cc204c7d617eeef3ca9fd9e3eeb9975786d102f87e9c1b5ad2c7c459c56a`; content: `20b62348412009d2140cf7738bfa840634827cc1f0be0a9c1ca5ce85cf1e5e09`; freshness: CONTENT_VERIFIED
+- Context: `15c75d3341debb4fdf56bcec9a37e98912234b015a7bfffe8337131c51df235f`; content: `fa575b59fb4cacb59421f8502a6b78c4c9b447dcf5845e3f3e5c323be8df7fc2`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1830
 - Internal imports: 560
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 533
+- Implementation episodes: 534
 - Inferred/ambiguous relationships: 9513/0
 
 ## Architecture diagram
@@ -3333,10 +3333,11 @@ flowchart LR
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/151_preserveRuntimeObservationEvidence.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: source_race_regression=passed, actual_jdk21_runtime_w06_t032=passed, full_py313=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/130_projectProcessFailures.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: membership-targeted=passed, semantic-preservation=passed, full-suite=skipped
 - **Change Aktualizace stavu, Aktuální stav a zbývající práce, Alternativa s vlastní kompletní distribucí, bez fallbacku:** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/30_packageWorkerResources.md, docs/compiler-inspection.md; validation: wheel7=passed, pytest244=passed, toolchain5=skipped
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/227_recheckDeletedFlywayIndexOwners.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: exact-candidate=unknown, formal-review=unknown, full=unknown, historical-source-offline152-confirmed=passed, historical-source-red1-confirmed=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/227_recheckDeletedFlywayIndexOwners.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: exact-candidate=unknown, formal-review=unknown, full=unknown, historical-source-offline152-confirmed=passed, historical-source-red1-confirmed=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/144_serializeGraphPublication.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: same-source-patch=passed, semantic=passed
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker.agent.md; validation: pytest193=passed, kotlin-accessor-cfg=passed, backing-field-no-recursion=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/126_evidenceRanking.md, docs/evidence-ranking.md, docs/production-analysis-progress.md; validation: targeted-173=passed, context-31=passed, review-repros-4=passed, full=skipped
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/228_bindInheritedLinuxLoaderEnvironment.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: exact-candidate=unknown, formal-review=unknown, full=unknown, historical-offline-expected-red8-observed=passed, historical-offline-green13=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/127_crossAsyncProcessBoundary.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: targeted=passed, review-repros=passed, full-suite=skipped
 - **merge main into T007 ownership branch** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/33_defineServiceOwnership.md, docs/production-analysis-progress.md; validation: ownership-tests=passed, exporter-negative-tests=passed, toolchain-gates=skipped, semantic-validation=passed, full-pytest=unknown
 - **Change API, chyby a ověření, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/agent-skills.md, docs/changes/151_preserveRuntimeObservationEvidence.md; validation: runtime_jdk21=passed

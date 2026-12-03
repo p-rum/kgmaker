@@ -1580,10 +1580,11 @@ Na Linuxu zachytí také obsah `lib/libjli.so`, `lib/server/libjvm.so`,
 `lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so` ve standardním
 rozložení JDK. [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
 [Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
-Pro JVM i TypeScript se na Linuxu do existujícího SHA-256 prostředí zahrnuje
-zděděná hodnota `LD_LIBRARY_PATH` v původních bajtech. Kontrola ji porovnává
-od zachycení po publikaci a odlišuje chybějící proměnnou od prázdné.
-[Ověření a hranice kontroly](changes/198_bindLinuxLauncherEnvironment.md).
+Pro JVM i TypeScript se na Linuxu do souhrnného SHA-256 prostředí
+zahrnují zděděné hodnoty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`
+v původních bajtech. Kontrola je porovnává od zachycení po publikaci
+a odlišuje chybějící proměnné od prázdných.
+[Otisk prostředí zavaděče](stage-content-cache.md#klíč-a-kontrola-odvozených-údajů).
 Při výběru přes `bin/java` jako symbolický odkaz vychází otisk z cílové
 binárky a platformních souborů jejího JDK.
 Relativní položku `PATH` ukotví KGMAKER při výběru `java` nebo `node`.

@@ -135,6 +135,17 @@ a existující regresní testy starších generací. AC01 zůstává `PARTIAL`.
 [Příkazy, výsledky a hranice](changes/213_bindObservedJdkLibraries.md) ·
 [#116](https://github.com/p-rum/kgmaker/issues/116)
 
+Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1`
+doplňuje W01-AC01, AC03 a AC04 pro `LD_PRELOAD` a `LD_AUDIT`.
+`test_linux_launch_capture_binds_exact_loader_environment` ověřuje
+přesné bajty prostředí JVM a Node.
+`test_linux_loader_environment_drift_preserves_generation` ověřuje
+`STALE`, zachování bajtů poslední generace a mtime autoritativního
+grafu po analýze i během publikace. Původní zdroj měl 8 FAIL a 5 PASS.
+Na přípravném zdroji prošlo 13 cílených a 107 širších offline testů
+bez přeskočení. W01-AC01 zůstává `PARTIAL` a explicitní inspekce hlásí
+`BYPASS`. [Chování CLI a hranice](stage-content-cache.md#použití).
+
 ## T003-S10-W02 — reverse dependency indexy
 
 Čtecí report z [#130](https://github.com/p-rum/kgmaker/pull/130) je MERGED
