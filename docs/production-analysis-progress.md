@@ -113,6 +113,10 @@ stejné. Ověření opravy `VERIFIED_IN_SCOPE`, 99 zaměřených testů PASS / 0
 Úplná sada NOT_RUN. Dodání opravy sleduje [#133](https://github.com/p-rum/kgmaker/pull/133).
 [Regresní důkazy](changes/148_resumeCompletionPacketBudget.md).
 
+Cílená regrese T052-S02 / AC02 ověřuje obnovení role `implementation` při
+starém otisku zdrojů nebo HEAD. Náhled zachovává bajty úlohy a běh s
+`--apply` ponechává iteraci, dokud role nezaznamená aktuální artefakt.
+
 Při zahájení běhu měl GitHub `main` ref `8f362471a8254ff9a0e44870c490a1dcb6b067b1`.
 První lokální worktree používaly `465b121992aad50c2885acef0fd038531a31293a`,
 tedy obsahu sloučené cache před přidáním `.github/workflows/pr-review.yml`.

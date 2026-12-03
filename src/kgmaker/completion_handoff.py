@@ -117,6 +117,8 @@ def _next(root, task, review_state, journal):
         return phase, 'dispatch', None, 'Test evidence is stale; test the current revision'
     if item['status'] != 'completed':
         return phase, 'dispatch', _feedback(prior), None
+    if phase == 'implement' and not _fresh(root, task, item):
+        return phase, 'dispatch', _feedback(prior), 'Implementation evidence is stale; record the current revision'
     return FORWARD[phase], 'advance', None, None
 
 
@@ -158,7 +160,12 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
                 # Validate that the next packet can be prepared before advancing.
                 if packet is None:
                     prepare_packet(root, projected, role, token_budget=token_budget, persist=False)
-                binding = task['delivery']['bindings'][feedback['id']] if action == 'retry' else None
+                binding = None
+                if action == 'retry':
+                    binding = task['delivery']['bindings'][feedback['id']]
+                elif phase == 'implement' and target == 'test':
+                    implementation = _artifact(task, phase, task['iteration'])
+                    binding = task['delivery']['bindings'][implementation['id']]
                 current = advance_task(root, task['id'], target, expected_revision=digest(task),
                                        expected_binding=binding, expected_journal_revision=journal_revision)
             revision = journal_revision if target == phase == 'review' else None
