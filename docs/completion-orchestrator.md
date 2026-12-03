@@ -41,6 +41,11 @@ použij vyšší `--token-budget` pro přípravu tohoto packetu. Rozpočet profi
 zůstává stejný. Existující platný společný review packet se použije znovu
 v původním rozsahu. Po selhání testu nebo `REQUEST_CHANGES` vrátí `feedback` s původními
 nálezy do implementace, pokud platí source fingerprint a zbývá další iterace.
+Pokud se od dokončeného implementačního artefaktu změnil HEAD nebo otisk
+zdrojů, `completion handoff` ponechá fázi `implement` ve stejné iteraci a
+vrátí packet role `implementation`. S `--apply` uloží tento packet pro
+`kgmaker task record … --role implementation`. Do testu přejde až po
+záznamu pro aktuální revizi. Při zápisu přechodu znovu ověří oba otisky.
 Při souběžné změně úlohy nebo zdroje je potřeba načíst aktuální stav. Příkaz
 nevykonává validační příkazy a schválenou úlohu ponechá pro explicitní T045
 rozhodnutí. Při tvrdém ukončení během držení zámku je nutné ověřit jeho vlastníka

@@ -1,5 +1,6 @@
 """Completion handoff exercises the real profiled task store and packet API."""
 from argparse import ArgumentParser
+import subprocess
 
 import pytest
 
@@ -8,7 +9,7 @@ from kgmaker.completion_review import attribute
 from kgmaker.analysis_model import read_json, write_json
 from kgmaker.context import ContextError, prepare_task_packet
 from kgmaker.workflow import (WorkflowError, add_task, advance_task, load_task,
-                              packet_id, packet_path, record_artifact)
+                              packet_id, packet_path, record_artifact, source_binding)
 from kgmaker.workflow_profiles import CONFIG_PATH
 
 
@@ -402,6 +403,71 @@ def test_cli_registration_and_legacy_guard(tmp_path):
         args.handler(args)
     assert _files(tmp_path) == before
 
+
+@pytest.mark.parametrize('changed', ['head', 'source'])
+def test_stale_implementation_reissues_current_packet_without_advancing(tmp_path, changed):
+    def git(*args):
+        subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=Fixture',
+                        '-c', 'user.email=fixture@example.invalid', '-c', 'commit.gpgsign=false',
+                        '-c', 'core.hooksPath=/dev/null', *args], check=True, capture_output=True)
+
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    git('init', '-q')
+    git('add', 'app.py')
+    git('commit', '-qm', 'Fixture source')
+    task = _reach(tmp_path, 'implement')
+    packet = coordinator.handoff(tmp_path, task['id'], apply=True)['packet']
+    task = _record(tmp_path, task, packet_id=packet['packet_id'])
+    artifact = task['artifacts'][-1]
+    previous = task['delivery']['bindings'][artifact['id']]
+    if changed == 'head':
+        git('commit', '--allow-empty', '-qm', 'Publish identical source bytes')
+    else:
+        source.write_text('value = 2\n')
+    current = source_binding(tmp_path)
+    assert {key for key in previous if previous[key] != current[key]} == {
+        'head_commit' if changed == 'head' else 'source_fingerprint'}
+
+    before = _files(tmp_path)
+    preview = coordinator.handoff(tmp_path, task['id'])
+    assert not preview['applied'] and _files(tmp_path) == before
+    applied = coordinator.handoff(tmp_path, task['id'], apply=True)
+    for handoff in (preview, applied):
+        assert (handoff['from_phase'], handoff['phase'], handoff['role'], handoff['action']) == (
+            'implement', 'implement', 'implementation', 'dispatch')
+        assert 'stale' in handoff['diagnostic'] and handoff['iteration'] == 0
+    assert applied['applied'] and applied['packet'] == preview['packet']
+    assert load_task(tmp_path, task['id']) == task
+    assert not packet_path(tmp_path, task, 'test_expert', 0).exists()
+    assert read_json(packet_path(tmp_path, task, 'implementation', 0)) == applied['packet']
+
+    renewed = _record(tmp_path, task, summary='Implementation at the current revision',
+                      packet_id=applied['packet']['packet_id'])
+    assert renewed['delivery']['bindings'][artifact['id']] == previous
+    assert renewed['delivery']['bindings'][renewed['artifacts'][-1]['id']] == current
+    advanced = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert (advanced['phase'], advanced['role'], advanced['action']) == ('test', 'test_expert', 'advance')
+    assert advanced['packet']['workflow']['source_binding'] == current
+    assert load_task(tmp_path, task['id'])['status'] == 'test'
+
+
+def test_source_change_between_implementation_check_and_advance_keeps_task_phase(tmp_path, monkeypatch):
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _record(tmp_path, _reach(tmp_path, 'implement'))
+    before = _files(tmp_path)
+
+    def competing_edit(root, identifier, target, **kwargs):
+        source.write_text('value = 2\n')
+        return advance_task(root, identifier, target, **kwargs)
+
+    monkeypatch.setattr(coordinator, 'advance_task', competing_edit)
+    with pytest.raises(WorkflowError, match='stale workflow source evidence'):
+        coordinator.handoff(tmp_path, task['id'], apply=True)
+    before[source.relative_to(tmp_path)] = source.read_bytes()
+    assert _files(tmp_path) == before
+    assert load_task(tmp_path, task['id']) == task
 
 
 def test_completed_success_on_old_source_requests_current_tests(tmp_path):

@@ -317,6 +317,7 @@ current task inventory and emits dependency, verification and dispatch candidate
 A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
 for example before dispatching work that depends on selective invalidation writes.
 The host skill runs role handoffs through the existing workflow. Use completion handoff with the persisted task ID to preview or apply one step.
+If HEAD or source content changed after the completed implementation artifact, the handoff requests a current implementation packet in the same iteration before testing.
 If the profile budget cannot fit the required context, retry that handoff with
 `kgmaker completion handoff TASK_ID --apply --token-budget 12000`.
 Use `kgmaker completion attribute TASK_ID ARTIFACT_ID --actor HOST_AGENT_ID`

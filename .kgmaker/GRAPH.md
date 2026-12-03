@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 656
+- Scope: production; omitted files: 657
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `78e1245b487d4596121f51c48158ee46d70a3357ff8065b265ecd0d31c667486`; content: `83f2f980fb59a5de050cd3bb94459cf11d7ffac6d7c00c364a7d4243a4d3ab28`; freshness: CONTENT_VERIFIED
+- Context: `c3f2df31a11ecd8007a780a74e71914bcf9d84c918eb2c5adf06d071ae352cac`; content: `244ea1f473be328c3b80533d12e3a42cf7b89335519ceddd8680ea5838346028`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1828
 - Internal imports: 558
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 529
+- Implementation episodes: 530
 - Inferred/ambiguous relationships: 9499/0
 
 ## Architecture diagram
@@ -1044,10 +1044,10 @@ flowchart LR
 - **function** `_review_findings` line 48 — `_review_findings(reviews)`
 - **function** `_prior_failure` line 58 — `_prior_failure(journal, task, iteration)`
 - **function** `_next` line 68 — `_next(root, task, review_state, journal)`
-- **function** `_review_packet` line 121 — `_review_packet(root, task, reviews)`
-- **function** `handoff` line 129 — `handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int | None = None)`
-- **function** `_run` line 178 — `_run(args)`
-- **function** `register` line 182 — `register(commands)`
+- **function** `_review_packet` line 123 — `_review_packet(root, task, reviews)`
+- **function** `handoff` line 131 — `handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int | None = None)`
+- **function** `_run` line 185 — `_run(args)`
+- **function** `register` line 189 — `register(commands)`
 
 ### `src/kgmaker/completion_review.py`
 - **function** `current_artifacts` line 11 — `current_artifacts(task, phase, binding, *, iteration=None)`
@@ -3243,7 +3243,7 @@ flowchart LR
 - **Merge remote-tracking branch 'origin/main' into feat/t003-s08-01-typescript-project-references** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/36_resolveTypeScriptProjectReferences.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: strict284=passed, ts-project-references=passed, fingerprint=passed, methodology12=passed
 - **merge W02 canonical owner indexes into ORM XML mapping** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/65_ormXmlOverrides.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: jpa-xml-focused=passed, w02-jpql-owner=passed, k2-mapped-superclass=passed, semantic=passed, scan-check=passed
 - **Add real JVM release evidence to the incremental oracle** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/137_prepareIncrementalMutationOracle.md, docs/production-analysis-progress.md, fixtures/incremental-integrity/README.md; validation: source-oracle=passed, scoped-strict-128=passed, full-suite=unknown
-- **docs(T048): reconcile merged evidence and process guidance** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/223_recordMergedEvidence.md, docs/process-annotations.md, docs/process-label-packets.md; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, exact-retry-candidate=unknown, formal-review=unknown
+- **docs(T048): reconcile merged evidence and process guidance** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/223_recordMergedEvidence.md, docs/process-annotations.md, docs/process-label-packets.md; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, exact-retry-candidate=unknown, formal-review=unknown
 - **refresh common context roles onto current schema and retry parent** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/84_classifyWorkspaceContextRoles.md, docs/production-analysis-progress.md; validation: combined-descendant-2df55-full-2587pass10optional=passed, common-parent-1966ids-covered=passed, own-actual-focus-217pass=passed
 - **Change 174 — Doručení runtime importu, instalace a migrace Excelu, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: docs/acceptance-inventory.md, docs/changes/174_reconcileMergedDelivery.md, docs/changes/180_bindLinuxJdkNativeInputs.md, docs/production-analysis-progress.md, docs/production-scope.md; validation: after158-native-and-planner-27=passed, exact-parent-source-and-ledger=passed, full-composed-standard=unknown
 - **Merge HTTP catalog parent and preserve factory acceptance workflow** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/47_declareSpringRegistrations.md, docs/compiler-inspection.md; validation: integration=passed
@@ -3300,6 +3300,7 @@ flowchart LR
 - **Change 1 expected setup error: mandatory K2/JDK is unavailable, 1 skipped: blocked: explicit K2 worker build and JDK required, 2 passed** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/43_kotlinJpaUseSiteAccess.md, docs/changes/49_projectJpaInheritedAttributes.md; validation: jpa-focused=passed, semantic-scan-check=passed, full-suite=skipped
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/137_prepareIncrementalMutationOracle.md, docs/changes/160_bindJvmSourceBytes.md, docs/production-analysis-progress.md; validation: merged-base-jvm-raw-criteria-oracle=passed, exact-input-manifest=passed, full-suite=unknown
 - **Refresh raw compiler target impact against current main** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/145_buildReverseDependencyIndexes.md, docs/production-analysis-progress.md, docs/stage-content-cache.md; validation: merged-baseline-raw-reverse-red=failed, javac-w02-w06-t032-strict-162=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/224_refreshStaleImplementationHandoff.md, docs/completion-orchestrator.md, docs/production-analysis-progress.md; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, historical-source-red3-confirmed=passed, historical-source-green87-confirmed=passed
 - **Change Akceptace a ověření, Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .codex/agents/README.md, .codex/agents/code-review.toml, AGENTS.md, README.md, docs/changes/72_makeGithubCiOptional.md; validation: profiles=passed, links=passed
 - **Change Aktuální audit dodání — 2026-11-12, Aktuální oddělený T020 checkpoint — 2026-11-06, Aktuální stage ověření — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/60_enforceOptionalLocalApprovals.md; validation: review_documentation_fix=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/architecture.md, docs/changes/121_invalidateDerivedViews.md; validation: targeted-pytest=passed, diff-check=passed, full-suite=skipped, runtime-toolchain=skipped
@@ -5317,16 +5318,16 @@ flowchart LR
 - `src/kgmaker/completion.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 231; src/kgmaker/completion.py:231; INFERRED 0.85)
 - `src/kgmaker/completion.py` may call `43 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 149; src/kgmaker/completion.py:149; INFERRED 0.85)
 - `src/kgmaker/completion.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 193; src/kgmaker/completion.py:193; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 127; src/kgmaker/completion_handoff.py:127; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 135; src/kgmaker/completion_handoff.py:135; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 167; src/kgmaker/completion_handoff.py:167; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 129; src/kgmaker/completion_handoff.py:129; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 137; src/kgmaker/completion_handoff.py:137; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 174; src/kgmaker/completion_handoff.py:174; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `37 in `src/kgmaker/completion_review.py`` (name match at line 65; src/kgmaker/completion_handoff.py:65; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `37 in `src/kgmaker/completion_review.py`` (name match at line 83; src/kgmaker/completion_handoff.py:83; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `61 in `src/kgmaker/completion_review.py`` (name match at line 124; src/kgmaker/completion_handoff.py:124; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `231 in `src/kgmaker/provenance.py`` (name match at line 149; src/kgmaker/completion_handoff.py:149; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `231 in `src/kgmaker/provenance.py`` (name match at line 169; src/kgmaker/completion_handoff.py:169; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `113 in `src/kgmaker/provenance.py`` (name match at line 165; src/kgmaker/completion_handoff.py:165; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `252 in `src/kgmaker/schema_replay.py`` (name match at line 141; src/kgmaker/completion_handoff.py:141; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `61 in `src/kgmaker/completion_review.py`` (name match at line 126; src/kgmaker/completion_handoff.py:126; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `231 in `src/kgmaker/provenance.py`` (name match at line 151; src/kgmaker/completion_handoff.py:151; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `231 in `src/kgmaker/provenance.py`` (name match at line 176; src/kgmaker/completion_handoff.py:176; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `113 in `src/kgmaker/provenance.py`` (name match at line 172; src/kgmaker/completion_handoff.py:172; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `252 in `src/kgmaker/schema_replay.py`` (name match at line 143; src/kgmaker/completion_handoff.py:143; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `252 in `src/kgmaker/schema_replay.py`` (name match at line 36; src/kgmaker/completion_handoff.py:36; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `252 in `src/kgmaker/schema_replay.py`` (name match at line 64; src/kgmaker/completion_handoff.py:64; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `252 in `src/kgmaker/schema_replay.py`` (name match at line 80; src/kgmaker/completion_handoff.py:80; INFERRED 0.85)
@@ -5334,12 +5335,12 @@ flowchart LR
 - `src/kgmaker/completion_handoff.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 56; src/kgmaker/completion_handoff.py:56; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `347 in `src/kgmaker/workflow.py`` (name match at line 113; src/kgmaker/completion_handoff.py:113; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `347 in `src/kgmaker/workflow.py`` (name match at line 89; src/kgmaker/completion_handoff.py:89; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `562 in `src/kgmaker/workflow.py`` (name match at line 133; src/kgmaker/completion_handoff.py:133; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `562 in `src/kgmaker/workflow.py`` (name match at line 166; src/kgmaker/completion_handoff.py:166; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `537 in `src/kgmaker/workflow.py`` (name match at line 124; src/kgmaker/completion_handoff.py:124; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `562 in `src/kgmaker/workflow.py`` (name match at line 135; src/kgmaker/completion_handoff.py:135; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `562 in `src/kgmaker/workflow.py`` (name match at line 173; src/kgmaker/completion_handoff.py:173; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `537 in `src/kgmaker/workflow.py`` (name match at line 126; src/kgmaker/completion_handoff.py:126; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `537 in `src/kgmaker/workflow.py`` (name match at line 37; src/kgmaker/completion_handoff.py:37; INFERRED 0.85)
 - `src/kgmaker/completion_handoff.py` may call `537 in `src/kgmaker/workflow.py`` (name match at line 79; src/kgmaker/completion_handoff.py:79; INFERRED 0.85)
-- `src/kgmaker/completion_handoff.py` may call `150 in `src/kgmaker/workflow_profiles.py`` (name match at line 147; src/kgmaker/completion_handoff.py:147; INFERRED 0.85)
+- `src/kgmaker/completion_handoff.py` may call `150 in `src/kgmaker/workflow_profiles.py`` (name match at line 149; src/kgmaker/completion_handoff.py:149; INFERRED 0.85)
 - `src/kgmaker/completion_review.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 100; src/kgmaker/completion_review.py:100; INFERRED 0.85)
 - `src/kgmaker/completion_review.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 104; src/kgmaker/completion_review.py:104; INFERRED 0.85)
 - `src/kgmaker/completion_review.py` may call `62 in `src/kgmaker/workflow.py`` (name match at line 108; src/kgmaker/completion_review.py:108; INFERRED 0.85)
@@ -13435,7 +13436,7 @@ flowchart LR
 - `render_report in `src/kgmaker/analysis_report.py`` **uses** function `report_projection` in `src/kgmaker/report_projection.py` — The Markdown report consumes the same deterministic report projection exposed by JSON.; src/kgmaker/analysis_report.py:28
 - `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_markdown` in `src/kgmaker/architecture_render.py` — The explicit topology Markdown route uses the same filtered result as JSON and Mermaid.; src/kgmaker/architecture_cli.py:365
 - `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_mermaid` in `src/kgmaker/architecture_render.py` — The architecture topology CLI passes its prefiltered topology result to the Mermaid renderer on explicit format selection.; src/kgmaker/architecture_cli.py:371
-- `handoff in `src/kgmaker/completion_handoff.py`` **uses** file `workflow.py` in `src/kgmaker/workflow.py` — A completion handoff advances the existing workflow with observed task, source and journal state.; src/kgmaker/completion_handoff.py:162
+- `handoff in `src/kgmaker/completion_handoff.py`` **uses** file `workflow.py` in `src/kgmaker/workflow.py` — A completion handoff advances the existing workflow with observed task, source and journal state.; src/kgmaker/completion_handoff.py:169
 - `attribute in `src/kgmaker/completion_review.py`` **uses** function `event` in `src/kgmaker/provenance.py` — Review attribution registers a submitted event in the existing local provenance journal.; src/kgmaker/completion_review.py:129
 - `augment_framework_graph in `src/kgmaker/framework.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The framework only reads source text admitted through the raw compiler capture and graph inventory.; src/kgmaker/framework.py:1209
 - `_reverse_dependency_index in `src/kgmaker/graph_provider.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The read-only reverse index admits original compiler byte hashes against the historical graph inventory.; src/kgmaker/graph_provider.py:762
