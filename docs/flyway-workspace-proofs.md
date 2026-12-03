@@ -46,6 +46,17 @@ populated-data evidence. Lifecycle tracks origin, last change, old names and dro
 only active objects enter the current graph. Quoted dots cannot collide with schema
 qualification. Views and constraints have explicit source dependencies.
 
+`ALTER TABLE ... DROP COLUMN` also retires exactly the active indexes known to
+contain that column. Replay learns membership from `CREATE INDEX ... ON ...
+(column [, column ...])` using the active table and column identities. It keeps
+evidenced unrelated indexes and records the retired index in `history` with its
+drop operation. A column, table or index rename preserves the existing binding.
+An expression, partial index, `INCLUDE`, ordering, opclass or legacy snapshot
+index on the same table can leave this dependency unknown. Replay rolls back the
+entire drop statement and reports `PARTIAL` with the unresolved index name.
+For example `CREATE INDEX ix ON customer(retired, id)` followed by
+`ALTER TABLE customer DROP COLUMN retired` records `ix` as `DROPPED`.
+
 Results are MIGRATION_DERIVED, never DEPLOYMENT_VERIFIED. COMPLETE means complete
 within the supported offline declaration plan, not an actual deployed database.
 Prefix checkpoints reuse unchanged parsed prefixes in Python API/diff runs; changing

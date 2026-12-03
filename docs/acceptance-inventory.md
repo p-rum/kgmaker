@@ -222,6 +222,16 @@ Zachovávají bajty store a revizi CAS. Pro uvedený přípravný strom prošlo
 19 cílených a 60 souvisejících testů bez přeskočení. W02-AC01 zůstává
 `PARTIAL`. [Příkazy, výsledky a hranice](changes/211_followAppliedInputDependencies.md).
 
+Dílčí W02-AC01 až AC03 pro Flyway `DROP COLUMN` ověřují přesný výběr
+vlastněného indexu, zachování nezávislých indexů, přejmenování a novou
+inkarnaci. Při neprůhledném nebo starším dokladu stejné tabulky se celý
+příkaz vrátí a replay nese `PARTIAL`. Test přechodu z parseru v4 ukládá
+platnou cache a ověřuje nový klíč, nové přepočtení a následné načtení.
+Výstup `schema inspect` zachovává strukturu objektů. Přípravný běh má
+136 PASS bez SKIP a `impact` v testu zachoval bajty a časy store.
+W02-AC01 zůstává `PARTIAL` a podmínka W03 platí.
+[Příkazy a omezení](changes/225_retireFlywayColumnIndexes.md).
+
 ## T045 — doplňující automatická kontrola PR
 
 T045-S03 / T045-AC04. Workflow PR Review používá plugin `pytest-cov` a

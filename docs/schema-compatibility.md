@@ -77,9 +77,12 @@ The same projection is included in existing schema coverage and analysis reports
 Compatibility adds no value-path edge and never sets AVAILABLE, FIT or deployment
 verified. Existing supplied-observation availability gates remain separate.
 
-Parser postgres-ddl-4-creation-identity / compatibility orm-schema-2-creation-identity
-add structured creation name components, kind, realm, origin and optional
-incarnation. Stable IDs are validated from that creation metadata; current
+Parser `postgres-ddl-5-index-column-lifecycle` changes the workspace cache key
+so an earlier replay cannot retain an index after its column was dropped.
+The structured creation name components, kind, realm, origin and optional
+incarnation introduced by `postgres-ddl-4-creation-identity` and compatibility
+`orm-schema-2-creation-identity` keep their original representation.
+Stable IDs are validated from that creation metadata; current
 schema_object components remain the only names used to match mappings. No opaque
 ID splitting or previous_names lookup is used. Rename preserves object identity;
 drop/recreate uses a new incarnation when the creation name collides with history.

@@ -16,7 +16,7 @@ from .compiler_sources import JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, c
 from .flyway import migration_plan
 from .model import Edge, Node
 
-PARSER_VERSION = 'postgres-ddl-4-creation-identity'
+PARSER_VERSION = 'postgres-ddl-5-index-column-lifecycle'
 FK_COLUMN_RELATION = 'foreign_key_references_column'
 TABLE_RENAME_TARGETS = 'table_rename_operation_targets'
 SCHEMA_LAST_CHANGE = 'schema_last_change'
@@ -217,6 +217,7 @@ class Replay:
         self.config = config
         self.search_path = [config['default_schema']]
         self.objects, self.history, self.operations, self.diagnostics = {}, [], [], []
+        self._index_columns: dict[str, tuple[str, tuple[str, ...]]] = {}
         self.evidence = None
 
     def name(self, tokens, offset=0):
@@ -276,6 +277,8 @@ class Replay:
                             and name[-1] in (constraint.get('referenced_columns') or []))):
                     raise AnalysisError('DROP references a foreign-key target; supported cascade is unavailable')
         item = self.objects.pop(key)
+        if kind == 'index':
+            self._index_columns.pop(item['id'], None)
         item['lifecycle'] = 'DROPPED'; item['last_change'] = copy.deepcopy(self.evidence)
         self.history.append(item)
 
@@ -386,6 +389,18 @@ class Replay:
                     self.constraint(table, ([tag, 'KEY'] if tag == 'PRIMARY' else [tag]) + ['(', tokens[0], ')'], name + '_' + tag.lower())
         return item
 
+    def _simple_index_columns(self, table, tokens):
+        if tokens[:1] != ['('] or tokens[-1:] != [')'] or tokens[-2:-1] == [',']:
+            return ()
+        parts = groups(tokens[1:-1])
+        if not parts or any(len(part) != 1 for part in parts):
+            return ()
+        try:
+            columns = [identifier(part[0]) for part in parts]
+        except AnalysisError:
+            return ()
+        return tuple(self.get('column', table + (column,))['id'] for column in columns)
+
     def apply(self, tokens):
         upper = [t.upper() for t in tokens]
         if upper[:2] == ['SET', 'SEARCH_PATH']:
@@ -439,8 +454,12 @@ class Replay:
             elif kind == 'index':
                 if upper[offset] != 'ON':
                     raise AnalysisError('Unsupported index target')
-                table, offset = self.name(tokens, offset + 1); self.get('table', table)
-                self.create(kind, name, table=list(table), unique=unique, expression=' '.join(tokens[offset:]))
+                table, offset = self.name(tokens, offset + 1)
+                owner = self.get('table', table)
+                columns = self._simple_index_columns(table, tokens[offset:])
+                index = self.create(kind, name, table=list(table), unique=unique, expression=' '.join(tokens[offset:]))
+                if columns:
+                    self._index_columns[index['id']] = (owner['id'], columns)
             elif kind == 'view':
                 if upper[offset:offset + 2] != ['AS', 'SELECT'] or 'FROM' not in upper:
                     raise AnalysisError('Only simple SELECT views supported')
@@ -521,6 +540,15 @@ class Replay:
                             views = [x for x in self.objects.values() if x['kind'] == 'view' and any(f['source_id'] == column['id'] for f in x.get('columns', []))]
                             if views and 'CASCADE' not in u:
                                 raise AnalysisError('DROP COLUMN has dependent view and needs CASCADE')
+                            for index in self.objects.values():
+                                if index['kind'] != 'index' or index.get('table') != item['name']:
+                                    continue
+                                binding = self._index_columns.get(index['id'])
+                                if binding is None or binding[0] != item['id']:
+                                    raise AnalysisError('Unresolved index dependency for DROP COLUMN: '
+                                                        + '.'.join(index['name']))
+                                if column['id'] in binding[1]:
+                                    dependencies.append(index)
                             for dependent in dependencies + views:
                                 self.drop(dependent['kind'], tuple(dependent['name']))
                     self.drop(kind2, target, optional)
@@ -581,9 +609,11 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
             break
         prefix.append(migration)
         key = digest({'config': config_key, 'prefix': prefix})
-        if use_cache and key in _CHECKPOINTS:
-            saved = copy.deepcopy(_CHECKPOINTS[key])
+        cached = _CHECKPOINTS.get(key) if use_cache else None
+        if cached is not None and isinstance(cached.get('index_columns'), dict):
+            saved = copy.deepcopy(cached)
             replay.objects, replay.history, replay.operations = saved['objects'], saved['history'], saved['operations']
+            replay._index_columns = saved['index_columns']
             replay.search_path = saved['search_path']
             replay.diagnostics = sorted(set(plan['diagnostics'] + saved['replay_diagnostics']))
             checkpoints.append({'fingerprint': key, 'migration': migration['path'], 'reused': True})
@@ -604,12 +634,14 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
                                'statement': ordinal + 1, 'version': migration['version']}
             before = copy.deepcopy(replay.objects)
             history_before = copy.deepcopy(replay.history)
+            index_columns_before = replay._index_columns.copy()
             error = None
             renamed_table_id = None
             try:
                 renamed_table_id = replay.apply(tokens)
             except (AnalysisError, IndexError, ValueError) as exc:
                 replay.objects, replay.history = before, history_before
+                replay._index_columns = index_columns_before
                 error = str(exc)
                 replay.diagnostics.append(migration['path'] + ':' + str(line) + ': ' + error)
             changed = [obj['id'] for name, obj in replay.objects.items() if before.get(name) != obj]
@@ -623,6 +655,7 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
             replay.operations.append(operation)
         _CHECKPOINTS[key] = copy.deepcopy({'objects': replay.objects, 'history': replay.history,
                                          'operations': replay.operations, 'search_path': replay.search_path,
+                                         'index_columns': replay._index_columns,
                                          'replay_diagnostics': [d for d in replay.diagnostics if d not in plan['diagnostics']]})
         checkpoints.append({'fingerprint': key, 'migration': migration['path'], 'reused': False})
     operations = replay.operations

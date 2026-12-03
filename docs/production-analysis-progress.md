@@ -1333,6 +1333,15 @@ Current-parent coalesced470PASS/0SKIP186.44s is verified with1620unchanged input
 Strict full on647:1908PASS/10SKIP1920.61s; current-parent pure23PASS; final exact-pair ready review remains pending. See [note87](changes/87_captureKafkaRetryDlt.md). Execution and
 delivery NOT_OBSERVED; runtime/data availability UNKNOWN.
 
+## T003-S10-W02 — životnost jednoduchého indexu po `DROP COLUMN`
+
+Dílčí Flyway replay vyřazuje pouze index s doloženým členstvím ve vyřazeném
+sloupci stejné tabulky. Při neprůhledném vztahu vrací `PARTIAL` a vrací změny
+celého příkazu. Nová verze parseru obnoví workspace snímek i při shodných
+bajtech repozitáře. Na přípravném zdroji prošlo 136 offline testů bez přeskočení.
+W02 zůstává `MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
+[Příkazy, výsledky a hranice](changes/225_retireFlywayColumnIndexes.md).
+
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 
 Same Replay + compiler-owned FIELD/PROPERTY/inherited witnesses support explicit

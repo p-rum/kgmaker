@@ -256,6 +256,11 @@ dříve uložené důvody. Příkaz nad právě uloženou generací:
 kgmaker impact --evidence-only --format json src/main/resources/db/migration/V4__customer.sql
 ```
 
+Při novém offline replayi se index s doloženým členstvím ve vyřazeném
+sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
+odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
+vazby už uložené generace. [Rekonstrukce, vstupy a meze](flyway-workspace-proofs.md#flyway-schema-reconstruction).
+
 `changed_sources` porovnává soubory stejným způsobem jako uložený graf.
 U textových zdrojů scanneru je to hash textu s normalizovanými konci řádků.
 Při samotné změně LF↔CRLF může report označit v `affected` přímé i tranzitivní
