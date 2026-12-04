@@ -1,6 +1,6 @@
 # Skilly KGMakeru v cílovém projektu
 
-`kgmaker init --root /cesta/k/projektu` instaluje šest samostatných skillů do
+`kgmaker init --root /cesta/k/projektu` instaluje sedm samostatných skillů do
 `.agents/skills/`. Každý obsahuje `SKILL.md` s name/description; podrobné kontrakty
 pro semantic, data audit a testgen jsou v jeho `references/`. Tyto soubory jsou
 součástí distribuce, nepotřebují checkout ani vývojovou dokumentaci KGMakeru.
@@ -14,6 +14,8 @@ Dodávka: [T050](tasks/50_addTargetProjectSkills.md), [change117](changes/117_ad
 | `kgmaker-data-audit` | Audit požadovaných vstupů a business nejasností ze schválených lokálních zdrojů | „Použij $kgmaker-data-audit a ověř podklady k tomuto požadavku.“ |
 | `kgmaker-testgen` | Návrhy testů existující funkcionality, syntetických dat a volitelný export | „Použij $kgmaker-testgen pro src/calculator.py; zatím jen návrh.“ |
 | `kgmaker-excel-migration` | Statická analýza zadaných sešitů, ověřený Kotlin/JVM plán a Jira CSV | „Použij $kgmaker-excel-migration pro Fakturace.xlsm a závislost Sazby.xlsx.“ |
+
+| `kgmaker-fx-architecture` | RTDS-first audit, návrh a inkrementální implementace FX lístku | „Použij $kgmaker-fx-architecture, nejdřív prověř RTDS klienta a failover.“ |
 
 ## Instalace a použití
 
@@ -91,3 +93,12 @@ volí greenfield/existing-feature/bugfix nebo projektový profil; task context p
 konkrétní instrukce role a povinné validace. Samostatné audity používají dosavadní
 feature/data-check a testy existujícího kódu testgen, bez umělých implementačních
 fází. Aktualizované templates i spravované kopie: [change118](changes/118_connectProjectWorkflows.md).
+
+
+## FX architektura (T057)
+Po aktualizaci balíčku použij `kgmaker upgrade`, nebo v novém projektu `kgmaker init`.
+Agent nejprve prověří existující RTDS integraci a doptá se na neznámé parametry.
+Navrhne jediný lístek, konfigurovatelné host/port priority, failback z nouzového
+hostu na libovolný obnovený primární host, marže, thresholdy, API a HA.
+Další zdroje a lístky jsou odložené rozšíření. Skill není runtime RTDS klient.
+Při nefunkční discovery otevři `.agents/skills/kgmaker-fx-architecture/SKILL.md`.

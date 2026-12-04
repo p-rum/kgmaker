@@ -2276,3 +2276,11 @@ taskem a journalem. [Doklad integrace](changes/161_recordMutationCorpusMerge.md#
 | Acceptance | Ověření | Důkaz a limit |
 |---|---|---|
 | T047-AC11 | PARTIAL | `test_actual_maven_surefire_pass_and_fail` pokrývá PASS, editaci při stejném HEAD, odmítnutí v `save_task` i `advance_task`, skutečný FAIL, nový PASS a oddělené historické `done` a pozdější `STALE`. Regrese pro oba vstupy dokládají úpravu zdroje během kontroly XML a posun HEAD při závěrečném výpočtu úplného inventáře se stejným obsahem. Trace pozoruje aktuálnost dokladu jednou pro řádek i souhrn. Testy téže sady ověřují retry, zachycení fáze před spuštěním, ochranu revize plánu, čitelnost v1, neautoritativní import a deklarace, novější FAIL či neúplný report, shodu času zahájení, default-off a odvolané review. Scope je jeden explicitní běh lokálního checkoutu. Mapování jednotlivých požadovaných testů, selektivní dopad, širší matice a samostatná projekce v paměti zůstávají otevřené. [Change159](changes/159_gateCompletionOnCurrentVerification.md). |
+
+## T057 — FX architecture skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T057-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
+| T057-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T057-AC03 | NOT_RUN | živý agent a RTDS simulátor v cílovém projektu |
