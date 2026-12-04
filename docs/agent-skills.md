@@ -16,6 +16,8 @@ Dodávka: [T050](tasks/50_addTargetProjectSkills.md), [change117](changes/117_ad
 | `kgmaker-excel-migration` | Statická analýza zadaných sešitů, ověřený Kotlin/JVM plán a Jira CSV | „Použij $kgmaker-excel-migration pro Fakturace.xlsm a závislost Sazby.xlsx.“ |
 | `kgmaker-task-analysis` | Analýza zadání, varianty, odpovědi a blokující discovery úkoly, volitelný rozpad implementace | „Použij $kgmaker-task-analysis a připrav analýzu tohoto požadavku.“ |
 
+| `kgmaker-fx-architecture` | RTDS-first audit, návrh a inkrementální implementace FX lístku | „Použij $kgmaker-fx-architecture, nejdřív prověř RTDS klienta a failover.“ |
+
 ## Instalace a použití
 
 Po instalaci Python balíčku spusť v cílovém projektu:
@@ -93,6 +95,14 @@ konkrétní instrukce role a povinné validace. Samostatné audity používají 
 feature/data-check a testy existujícího kódu testgen, bez umělých implementačních
 fází. Aktualizované templates i spravované kopie: [change118](changes/118_connectProjectWorkflows.md).
 
+
+## FX architektura (T057)
+Po aktualizaci balíčku použij `kgmaker upgrade`, nebo v novém projektu `kgmaker init`.
+Agent nejprve prověří existující RTDS integraci a doptá se na neznámé parametry.
+Navrhne jediný lístek, konfigurovatelné host/port priority, failback z nouzového
+hostu na libovolný obnovený primární host, marže, thresholdy, API a HA.
+Další zdroje a lístky jsou odložené rozšíření. Skill není runtime RTDS klient.
+Při nefunkční discovery otevři `.agents/skills/kgmaker-fx-architecture/SKILL.md`.
 
 ## Analýza zadání (T058)
 Po aktualizaci balíčku použij `kgmaker upgrade`, v novém projektu `kgmaker init`.

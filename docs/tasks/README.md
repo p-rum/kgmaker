@@ -36,6 +36,7 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T054 | [54_addExcelMigration.md](54_addExcelMigration.md) | Analýza VBA a sešitů, Kotlin/JVM plán a ruční Jira Cloud import | SPECIFICATION, revize 2 |
 | T055 | [55_automateExcelMigration.md](55_automateExcelMigration.md) | Copilot skill pro přípravu Kotlin plánu a Jira CSV ze sešitů | SPECIFICATION, revize 1 |
 | T056 | [56_extractExcelBehavior.md](56_extractExcelBehavior.md) | Statický popis funkcí sešitu, cest od zdrojů k výstupům a nejistot | SPECIFICATION, revize 1 |
+| T057 | [57_addFxArchitectureSkill.md](57_addFxArchitectureSkill.md) | RTDS-first FX architektura a inkrementální návrh jediného lístku | SPECIFICATION, revize 1 |
 | T058 | [58_addTaskAnalysisSkill.md](58_addTaskAnalysisSkill.md) | Analýza zadání, varianty, evidence odpovědí a blokující discovery | SPECIFICATION, revize 1 |
 
 Jednotlivé kroky a deklarované závislosti T050 a T053–T056 zpracovává T052 ze

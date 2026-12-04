@@ -1952,6 +1952,10 @@ změny. Nové kombinované cílené ověření: **397 PASS /0SKIP /95.57s** (W07
 ORM/protocol, CFG/ranking/provider/workbook/binding); [change129 krok15](changes/129_criteriaSpecificationQuerydsl.md).
 Předchozí147PASS zůstává samostatný pre-integration checkpoint.
 
+## T057 — FX architecture skill
+
+Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/57_addFxArchitectureSkill.md), [změna](changes/230_addFxArchitectureSkill.md). Skill není runtime integrace; živý hostitel a RTDS vyžadují vlastní ověření.
+
 ## T058 — task analysis skill
 
 Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/58_addTaskAnalysisSkill.md), [změna](changes/231_addTaskAnalysisSkill.md). Host-driven workflow; bez nového runtime validátoru či důkazu živého hostitele.
