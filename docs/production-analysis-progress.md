@@ -1955,3 +1955,7 @@ Předchozí147PASS zůstává samostatný pre-integration checkpoint.
 ## T059 — Kotlin concurrency skill
 
 Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/59_addKotlinConcurrencySkill.md), [změna](changes/232_addKotlinConcurrencySkill.md). Host-driven skill, nikoli runtime analyzátor.
+
+## T057 — FX architecture skill
+
+Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/57_addFxArchitectureSkill.md), [změna](changes/230_addFxArchitectureSkill.md). Skill není runtime integrace; živý hostitel a RTDS vyžadují vlastní ověření.

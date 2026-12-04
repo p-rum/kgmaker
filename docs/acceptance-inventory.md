@@ -2284,3 +2284,11 @@ taskem a journalem. [Doklad integrace](changes/161_recordMutationCorpusMerge.md#
 | T059-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
 | T059-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
 | T059-AC03 | NOT_RUN | živý hostitel a syntetické concurrency scénáře |
+
+## T057 — FX architecture skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T057-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
+| T057-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T057-AC03 | NOT_RUN | živý agent a RTDS simulátor v cílovém projektu |
