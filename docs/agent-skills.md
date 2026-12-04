@@ -1,6 +1,6 @@
 # Skilly KGMakeru v cílovém projektu
 
-`kgmaker init --root /cesta/k/projektu` instaluje sedm samostatných skillů do
+`kgmaker init --root /cesta/k/projektu` instaluje devět samostatných skillů do
 `.agents/skills/`. Každý obsahuje `SKILL.md` s name/description; podrobné kontrakty
 pro semantic, data audit a testgen jsou v jeho `references/`. Tyto soubory jsou
 součástí distribuce, nepotřebují checkout ani vývojovou dokumentaci KGMakeru.
@@ -14,6 +14,7 @@ Dodávka: [T050](tasks/50_addTargetProjectSkills.md), [change117](changes/117_ad
 | `kgmaker-data-audit` | Audit požadovaných vstupů a business nejasností ze schválených lokálních zdrojů | „Použij $kgmaker-data-audit a ověř podklady k tomuto požadavku.“ |
 | `kgmaker-testgen` | Návrhy testů existující funkcionality, syntetických dat a volitelný export | „Použij $kgmaker-testgen pro src/calculator.py; zatím jen návrh.“ |
 | `kgmaker-excel-migration` | Statická analýza zadaných sešitů, ověřený Kotlin/JVM plán a Jira CSV | „Použij $kgmaker-excel-migration pro Fakturace.xlsm a závislost Sazby.xlsx.“ |
+| `kgmaker-kotlin-concurrency` | Návrh a audit thread safety, sync/async, coroutines, Spring, transakce a multi-pod | „Použij $kgmaker-kotlin-concurrency a prověř souběh této služby.“ |
 | `kgmaker-task-analysis` | Analýza zadání, varianty, odpovědi a blokující discovery úkoly, volitelný rozpad implementace | „Použij $kgmaker-task-analysis a připrav analýzu tohoto požadavku.“ |
 
 | `kgmaker-fx-architecture` | RTDS-first audit, návrh a inkrementální implementace FX lístku | „Použij $kgmaker-fx-architecture, nejdřív prověř RTDS klienta a failover.“ |
@@ -95,6 +96,15 @@ konkrétní instrukce role a povinné validace. Samostatné audity používají 
 feature/data-check a testy existujícího kódu testgen, bez umělých implementačních
 fází. Aktualizované templates i spravované kopie: [change118](changes/118_connectProjectWorkflows.md).
 
+
+## Kotlin concurrency (T059)
+Po aktualizaci balíčku použij `kgmaker upgrade`, v novém projektu `kgmaker init`.
+Požádej agenta o `$kgmaker-kotlin-concurrency`, nebo otevři
+`.agents/skills/kgmaker-kotlin-concurrency/SKILL.md`. Skill vede přes mapu
+execution kontextů a sdíleného stavu, invarianty, transakce, coroutines,
+Spring executory, Kafka, multi-pod fencing a testy souběhu. Nepředpokládá
+automatickou migraci na async nebo reactive. Jde o instrukce hostitele,
+nikoli automatický runtime analyzátor či důkaz thread safety.
 
 ## FX architektura (T057)
 Po aktualizaci balíčku použij `kgmaker upgrade`, nebo v novém projektu `kgmaker init`.

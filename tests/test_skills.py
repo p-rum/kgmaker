@@ -216,6 +216,10 @@ def _check_skill_upgrade(tmp_path, monkeypatch, skill, count):
         assert (tmp_path / relative).read_text(encoding="utf-8") == SKILL_FILES[relative]
 
 
+def test_upgrade_adds_kotlin_concurrency_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-kotlin-concurrency", 4)
+
+
 def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch):
     _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-fx-architecture", 5)
 
