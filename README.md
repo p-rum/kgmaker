@@ -55,10 +55,10 @@ of the title and task specification filename, followed by a hyphen and a
 descriptive English name, for example `ABC-007-fix-empty-input`. Use
 `kgmaker upgrade` to refresh managed instructions in an existing project.
 
-The six skills cover code navigation (`kgmaker-context`), semantic graph maintenance
+The seven skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
-(`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) and Excel migration
-(`kgmaker-excel-migration`). For example, ask your
+(`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) Excel migration
+(`kgmaker-excel-migration`) and Kotlin concurrency (`kgmaker-kotlin-concurrency`). For example, ask your
 agent to use `$kgmaker-context` to find affected callers, or `$kgmaker-data-audit`
 to assess a requirement's inputs. Discovery and `$` invocation depend on the host;
 you can always explicitly open the installed `SKILL.md` and follow it. See the

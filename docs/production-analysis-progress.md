@@ -1951,3 +1951,7 @@ Aktuální ordinary merge W09 maincceb do844c zachovává obě source varianty b
 změny. Nové kombinované cílené ověření: **397 PASS /0SKIP /95.57s** (W07, W09,
 ORM/protocol, CFG/ranking/provider/workbook/binding); [change129 krok15](changes/129_criteriaSpecificationQuerydsl.md).
 Předchozí147PASS zůstává samostatný pre-integration checkpoint.
+
+## T059 — Kotlin concurrency skill
+
+Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/59_addKotlinConcurrencySkill.md), [změna](changes/232_addKotlinConcurrencySkill.md). Host-driven skill, nikoli runtime analyzátor.
