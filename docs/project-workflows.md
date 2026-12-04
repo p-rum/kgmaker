@@ -41,6 +41,17 @@ Compiler kontext, statické inference, skutečný test a runtime/data availabili
 zůstávají samostatnými důkazy. U více repozitářů používejte workspace/context na
 příkazech feature/testgen, které je podporují; task je stále lokální ke koordinátoru.
 
+## Analýza neformálního zadání před implementací
+
+Použij instalovaný skill `kgmaker-task-analysis` (T058) pro samostatnou analýzu,
+varianty a evidenci discovery. Při neznámé odpovědi vytvoř konkrétní blokující
+discovery úkol s vazbami na dotčené rozhodnutí a balíček; nezastavuj nezávislé
+části. Použij existující feature packet a revise pro doložené odpovědi, ne nové
+runtime schéma. Samostatnou Markdown analýzu lze předat bez založení tasku.
+Při výslovně autorizované implementaci použij existující profil, architect
+analysis/plan a role context. Skill je instrukční workflow hostitele, nikoli
+nová fáze CLI nebo automatický orchestrátor. Blokovaný plán nepředávej k implementaci.
+
 ## Konfigurace
 
 ```bash

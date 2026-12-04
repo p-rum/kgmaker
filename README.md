@@ -55,15 +55,18 @@ of the title and task specification filename, followed by a hyphen and a
 descriptive English name, for example `ABC-007-fix-empty-input`. Use
 `kgmaker upgrade` to refresh managed instructions in an existing project.
 
-The seven skills cover code navigation (`kgmaker-context`), semantic graph maintenance
+The eight skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
 (`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) Excel migration
-(`kgmaker-excel-migration`) and RTDS-first FX architecture (`kgmaker-fx-architecture`). For example, ask your
+(`kgmaker-excel-migration`), RTDS-first FX architecture (`kgmaker-fx-architecture`) and task
+analysis (`kgmaker-task-analysis`). For example, ask your
 agent to use `$kgmaker-context` to find affected callers, or `$kgmaker-data-audit`
 to assess a requirement's inputs. Discovery and `$` invocation depend on the host;
 you can always explicitly open the installed `SKILL.md` and follow it. See the
 [target-project skills guide](docs/agent-skills.md) for installation, examples,
 preservation rules and limits ([T050 change117](docs/changes/117_addTargetProjectSkills.md)).
+
+For an informal requirement, ask your agent to use `$kgmaker-task-analysis` to produce a standalone analysis with recorded answers, alternatives and explicit blocking discovery tasks, optionally decomposed into independent implementation packages. Analysis does not authorize implementation.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.
 
