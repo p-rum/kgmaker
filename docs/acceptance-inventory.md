@@ -2292,3 +2292,11 @@ taskem a journalem. [Doklad integrace](changes/161_recordMutationCorpusMerge.md#
 | T057-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
 | T057-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
 | T057-AC03 | NOT_RUN | živý agent a RTDS simulátor v cílovém projektu |
+
+## T058 — task analysis skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T058-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
+| T058-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T058-AC03 | NOT_RUN | živý hostitel: varianty, evidence odpovědí, blokující discovery, balíčky |

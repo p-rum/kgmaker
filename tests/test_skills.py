@@ -201,11 +201,11 @@ def test_testgen_reference_validates_without_export_or_execution(tmp_path):
     assert testgen.report(tmp_path, "current-suite-id")["execution"] == "NOT_RUN"
 
 
-def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch):
+def _check_skill_upgrade(tmp_path, monkeypatch, skill, count):
     from kgmaker.installation import run
 
-    relative_paths = [p for p in SKILL_FILES if "kgmaker-fx-architecture" in p.parts]
-    assert len(relative_paths) == 5
+    relative_paths = [p for p in SKILL_FILES if skill in p.parts]
+    assert len(relative_paths) == count
     with monkeypatch.context() as old_release:
         for relative in relative_paths:
             old_release.delitem(SKILL_FILES, relative)
@@ -217,15 +217,12 @@ def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch
 
 
 def test_upgrade_adds_kotlin_concurrency_skill_and_references(tmp_path, monkeypatch):
-    from kgmaker.installation import run
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-kotlin-concurrency", 4)
 
-    relative_paths = [p for p in SKILL_FILES if "kgmaker-kotlin-concurrency" in p.parts]
-    assert len(relative_paths) == 4
-    with monkeypatch.context() as old_release:
-        for relative in relative_paths:
-            old_release.delitem(SKILL_FILES, relative)
-        assert init(tmp_path) == 0
-        assert all(not (tmp_path / p).exists() for p in relative_paths)
-    assert run(tmp_path, "upgrade") == 0
-    for relative in relative_paths:
-        assert (tmp_path / relative).read_text(encoding="utf-8") == SKILL_FILES[relative]
+
+def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-fx-architecture", 5)
+
+
+def test_upgrade_adds_task_analysis_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-task-analysis", 3)

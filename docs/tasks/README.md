@@ -38,6 +38,7 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T056 | [56_extractExcelBehavior.md](56_extractExcelBehavior.md) | Statický popis funkcí sešitu, cest od zdrojů k výstupům a nejistot | SPECIFICATION, revize 1 |
 | T059 | [59_addKotlinConcurrencySkill.md](59_addKotlinConcurrencySkill.md) | Kotlin/Spring concurrency, thread safety a distribuovaná koordinace | SPECIFICATION, revize 1 |
 | T057 | [57_addFxArchitectureSkill.md](57_addFxArchitectureSkill.md) | RTDS-first FX architektura a inkrementální návrh jediného lístku | SPECIFICATION, revize 1 |
+| T058 | [58_addTaskAnalysisSkill.md](58_addTaskAnalysisSkill.md) | Analýza zadání, varianty, evidence odpovědí a blokující discovery | SPECIFICATION, revize 1 |
 
 Jednotlivé kroky a deklarované závislosti T050 a T053–T056 zpracovává T052 ze
 [stavové matice](../production-analysis-progress.md) a z uvedených zadání.
