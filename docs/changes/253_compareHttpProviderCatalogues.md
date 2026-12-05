@@ -8,13 +8,18 @@ vycházelo z přijatého [#233](https://github.com/p-rum/kgmaker/pull/233)
 `5708988fa89db590bf3ca8d5f8e0c994cce32be1`. První staging použil
 přijatý [#235](https://github.com/p-rum/kgmaker/pull/235)
 `7e6bd8f062f179d4e6a64cc12f888b5ef3a5be9d` se stromem
-`94c532ac28e4380419041251d26e39258d344b2a`. Tato větev vychází z přijatého
+`94c532ac28e4380419041251d26e39258d344b2a`. Původní revize větve vycházela z přijatého
 [#236](https://github.com/p-rum/kgmaker/pull/236)
 `4ce01988c3cd8cc30af13cd0c3a0331c6b9d9337` se stromem
 `45bcf1598449089597a430bba0d03d4f52d13d5f`. Tři výchozí bloby zdrojů a testu
 souhlasí na všech čtyřech revizích. První běhy níže patří přípravě
 nad #232 a opakované běhy přípravě nad #235. Vratná aplikace nad #236
 ověřila totožné zdrojové a testovací bloby a zachování Change251.
+
+Aktuální základna je přijatý [#237](https://github.com/p-rum/kgmaker/pull/237)
+`90a76a241a112ea9cec12b1fd7a1f96f3f6afddb` se stromem
+`ae0a658d961fa2b3ec550506a3055693f67008d3`. Začlenění této základny zachovává
+publikovanou historii [#238](https://github.com/p-rum/kgmaker/pull/238) a přijaté Change251 a Change252.
 
 ## S01 — výslovný katalog a logické ID (AC01, AC04, AC05)
 
@@ -57,7 +62,12 @@ vstupu. Zpřesnění v `view_diff.py` ověřuje kvalifikovaný lokátor
 kontraktu vůči jeho vlastnímu dokladu. Dekóduje přesný OpenAPI ukazatel a
 kontroluje jeho HTTP metodu a trasu po dosavadní normalizaci. Přebírá
 existující podporované hodnoty scope. Nesouhlas lokátoru nebo operace
-vrací `INCOMPARABLE` s `UNPROVEN_CONTRACT_BINDING`. Nepodporovaný scope
+vrací `INCOMPARABLE` s `UNPROVEN_CONTRACT_BINDING`. Při kontrole
+publikovaného #238 se obdobně reprodukoval otisk revize, který byl
+v rozporu s vlastním odkazem na doklad. Zpřesnění kontroluje, že
+odkaz odpovídá tvaru `ev:interface-contract:<revision_fingerprint>`
+ze stávajícího T013. Rozpor se stejnou diagnostikou nehlásí změnu
+kontraktu. Nepodporovaný scope
 vrací `INVALID_INPUT`, kód 2 a prázdný stdout. Platný `INCOMPARABLE` má
 kód 0. Také stávající mez vstupu a výstupu, odmítnutí duplicitního klíče
 JSON a kód 3 při změně souboru během čtení mají stejný význam.
@@ -118,6 +128,14 @@ veřejného CLI nad připnutými vstupy zopakovalo shodné kódy a bajty
 obou výstupů, včetně zachování bajtů a mtime vstupů. Použila už
 zachycené katalogy ze skutečných kompilátorů.
 
+Na původním publikovaném zdroji #238 nový cílený případ potvrdil
+jedno očekávané selhání a kladná kontrola prošla, kód 1. Na opravě
+prošlo všech 125 cílených testů bez přeskočení, kód 0. Třináct
+stávajících volání CLI zopakovalo shodné kódy a bajty výstupů.
+Čtrnácté volání s rozporem otisku ve skutečně zachyceném vstupu
+vrátilo `INCOMPARABLE`, `UNPROVEN_CONTRACT_BINDING`, kód 0
+a prázdné `changes`.
+
 | Přípravný doklad | SHA-256 |
 | --- | --- |
 | První JUnit RED | `2fc8e55d874a4e34cc7c0991bbe6705cd5180e2e8212397e7acdfc0610fa22cf` |
@@ -129,6 +147,9 @@ zachycené katalogy ze skutečných kompilátorů.
 | Nezávislá opakovaná zdrojová kontrola | `7f0623924bcdecbb5ecfaca8ed3ab2d2d58103353f9d328c61afd7229d7fb23c` |
 | Opakovaný JUnit nad #235 | `84cb59427babdda8926fd2bfcc99e53759368aebfcf9cbbc407e40cdbdd41980` |
 | Třináct veřejných kontrol nad #235 | `bcc1e59b6deeebbd53079ac4935d4c958ef40e90bd726c90fb72721caef7c2bf` |
+| Nový případ nad publikovaným zdrojem #238 | `f65fa9ee1766df7a3426ae2135641b4878b2f6f70d6e516f2c2401b544064c9e` |
+| JUnit po opravě | `05a262901bdbe07aeaa93d4c7501b754acb47195739edc644dd55a9b1319b53a` |
+| Čtrnáct veřejných kontrol po opravě | `10f903348338fe98c64f8245d559f33745986e41822718bfa29213971233fce4` |
 
 ## S05 — návody a zbývající rozsah (AC06)
 

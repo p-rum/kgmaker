@@ -94,7 +94,7 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
     platform_inputs = ['lib/ct.sym']
     if sys.platform == 'linux':
         platform_inputs.extend((
-            'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
+            'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
             'lib/libjimage.so', 'lib/libzip.so',
         ))
     worker_stage = load_graph(root).extraction_cache['entries'][0]
@@ -102,6 +102,106 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
     for relative in platform_inputs:
         path = jdk / relative
         assert worker_stage['key']['launch']['files'][str(path)] == file_hash(path)
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux JVM launcher configuration')
+@pytest.mark.parametrize('edit', ['missing', 'changed'])
+def test_actual_jvm_config_drift_before_replace_preserves_generation(tmp_path, monkeypatch, capsys, edit):
+    from kgmaker.cli import build_parser
+    from kgmaker.inspection_cli import run
+
+    ready('jvm')
+    home = ROOT / 'workers'
+    resolve_worker_command = inspection.command
+    java = Path(resolve_worker_command('jvm', home)[0]).resolve()
+    jdk = java.parent.parent
+    config_source = jdk / 'lib/jvm.cfg'
+    if not config_source.is_file():
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            pytest.fail('Native JVM config exercise requires standard Linux JDK layout')
+        pytest.skip('Native JVM config exercise requires standard Linux JDK layout')
+    selected = tmp_path / 'jdk'
+    (selected / 'bin').mkdir(parents=True)
+    (selected / 'lib').mkdir()
+    for binary in ('java', 'javac'):
+        shutil.copy2(jdk / 'bin' / binary, selected / 'bin' / binary)
+    for entry in jdk.iterdir():
+        if entry.name not in {'bin', 'lib'}:
+            (selected / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    for entry in (jdk / 'lib').iterdir():
+        if entry.name != 'jvm.cfg':
+            (selected / 'lib' / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    config = selected / 'lib/jvm.cfg'
+    original = config_source.read_bytes()
+    config.write_bytes(original)
+    changed = original + b'\n# KGMAKER fixture launcher configuration change\n'
+    monkeypatch.setenv('PATH', os.pathsep.join((str(selected / 'bin'), os.environ.get('PATH', os.defpath))))
+    for name in ('_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-XX:-UsePerfData')
+
+    root = tmp_path / 'project'
+    source = root / 'src/main/java/Example.java'
+    source.parent.mkdir(parents=True)
+    source.write_text('class Example { int run() { return Math.abs(-1); } }\n', encoding='utf-8')
+    args = build_parser().parse_args(['inspect', 'code', '--root', str(root), '--worker-home', str(home)])
+
+    def inspect():
+        raw = run(args)
+        result = capsys.readouterr()
+        assert not result.err
+        return raw, json.loads(result.out)
+
+    def worker_stage():
+        graph = load_graph(root)
+        return next(entry for entry in graph.extraction_cache['entries'] if entry['key']['stage'] == 'worker-analysis')
+
+    raw, cold = inspect()
+    assert raw == 0 and not cold['diagnostics']
+    assert any(site['resolution_reason'] == 'JAVAC_ATTRIBUTED_SYMBOL' for site in cold['graph']['call_sites'])
+    before_cache = worker_stage()
+    artifacts = [root / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous = [(path.read_bytes(), path.stat().st_mtime_ns) for path in artifacts]
+    original_save_graph = store.save_graph
+    observed = []
+
+    def change_at_publication(*args, **kwargs):
+        assert config.read_bytes() == original
+        assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in artifacts] == previous
+        if edit == 'missing':
+            config.unlink()
+        else:
+            config.write_bytes(changed)
+        launch = subprocess.run([str(selected / 'bin/java'), '-version'], capture_output=True, check=False)
+        assert launch.returncode == (1 if edit == 'missing' else 0)
+        if edit == 'missing':
+            assert b'jvm.cfg' in launch.stderr
+        observed.append(edit)
+        return original_save_graph(*args, **kwargs)
+
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        publication.setattr(inspection, 'save_graph', change_at_publication)
+        raw, failure = inspect()
+    assert observed == [edit]
+    assert (raw, failure) == (3, {'status': 'STALE', 'diagnostics': ['Extraction engine/launcher changed during inspection']})
+    assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in artifacts] == previous
+    assert not (root / store.PUBLICATION_LOCK).exists()
+    assert not list(root.rglob('.kgmaker-*'))
+    assert before_cache['key']['launch']['files'][str(config)] == file_hash(config_source)
+
+    if edit == 'missing':
+        config.write_bytes(original)
+    raw, retry = inspect()
+    assert raw == 0 and retry['coverage'] == cold['coverage']
+    assert len(retry['cache']['stages']) == 3
+    assert {(stage['status'], stage['reason']) for stage in retry['cache']['stages']} == {
+        ('BYPASS', 'UNVERIFIED_REPLAY'),
+    }
+    after_cache = worker_stage()
+    assert after_cache['key']['launch']['files'][str(config)] == file_hash(config)
+    assert (after_cache['key_sha256'] == before_cache['key_sha256']) == (edit == 'missing')
+    assert after_cache['payload_sha256'] == before_cache['payload_sha256']
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java launcher symlink')

@@ -315,7 +315,8 @@ def _declared_http_contract(attributes, proofs):
             or not isinstance(identity, dict) or set(identity) != {'repo_id', 'path'} or not _strings(list(identity.values()))
             or not _strings([_catalogue_field(binding, 'revision'), _catalogue_field(binding, 'operation_pointer'), reference])
             or not _matches_http_contract_operation(binding['operation_pointer'], attributes)
-            or not all(isinstance(value, str) and _HASH.fullmatch(value) for value in (checksum, fingerprint))):
+            or not all(isinstance(value, str) and _HASH.fullmatch(value) for value in (checksum, fingerprint))
+            or reference != 'ev:interface-contract:' + fingerprint):
         return None
     evidence = _catalogue_field(proofs, reference, {})
     if (_catalogue_field(evidence, 'evidence_kind'), _catalogue_field(evidence, 'freshness'),

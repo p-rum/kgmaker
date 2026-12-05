@@ -503,10 +503,10 @@ def test_diff_uses_cli_limits_without_starting_live_work(tmp_path, monkeypatch, 
 
 def http_provider_catalogue(scope='production', *, contract_sha='1' * 64, revision='v1',
                             variant='provider-a', label='Submit order'):
+    from kgmaker.analysis_model import digest
     from kgmaker.architecture_model import ViewDocument, ViewNode
 
     context = f'compiled-{scope}'
-    contract_ref = 'ev:contract:' + contract_sha
     selected = {'service_id': 'orders', 'repo_id': 'repository', 'module': 'orders', 'scope': scope,
                 'mode': 'COMPILER', 'status': 'CURRENT', 'freshness': 'CONTENT_VERIFIED',
                 'context_id': context, 'context_fingerprint': 'capture-fingerprint',
@@ -518,8 +518,11 @@ def http_provider_catalogue(scope='production', *, contract_sha='1' * 64, revisi
     contract = {'version': 1, 'role': 'PROVIDER_DECLARATION', 'status': 'BOUND_DECLARATION',
                 'contract': {'repo_id': 'repository', 'path': 'contracts/orders.json'},
                 'revision': revision, 'operation_pointer': '#/paths/~1orders/post',
-                'raw_sha256': contract_sha, 'revision_fingerprint': '2' * 64,
-                'payload_compatibility': 'UNKNOWN', 'evidence_ref': contract_ref}
+                'raw_sha256': contract_sha, 'payload_compatibility': 'UNKNOWN'}
+    fingerprint = digest([contract['contract'], contract_sha, revision, contract['role'],
+                          contract['operation_pointer'], [], None, None])
+    contract_ref = 'ev:interface-contract:' + fingerprint
+    contract.update(revision_fingerprint=fingerprint, evidence_ref=contract_ref)
     attributes = {'logical_id': 'interface:http:orders-post', 'service_id': 'orders', 'scope': scope,
                   'context_ids': [context], 'protocol': 'HTTP', 'direction': 'PROVIDED',
                   'http_method': 'POST', 'normalized_route': '/orders',
@@ -544,7 +547,7 @@ def http_provider_catalogue(scope='production', *, contract_sha='1' * 64, revisi
 @pytest.mark.parametrize('case', ['reordered', 'contract', 'label', 'other-scope', 'other-context', 'unproven',
                                   'different-release', 'missing-contract-evidence', 'unresolved', 'ambiguous',
                                   'unresolved-alternative', 'mismatched-contract-source',
-                                  'same-wrong-operation', 'invalid-pointer-escape', 'escaped-operation', 'invalid-scope'])
+                                  'mismatched-contract-fingerprint', 'same-wrong-operation', 'invalid-pointer-escape', 'escaped-operation', 'invalid-scope'])
 def test_public_diff_compares_explicit_http_provider_catalogues(tmp_path, case):
     before = http_provider_catalogue()
     after = deepcopy(before)
@@ -577,6 +580,10 @@ def test_public_diff_compares_explicit_http_provider_catalogues(tmp_path, case):
         binding, = find(after['nodes'], 'provider-a')['attributes']['contract_bindings']
         evidence = find(after['provenance'], binding['evidence_ref'])
         evidence['source_file'] = '@repository/contracts/payments.json'
+    elif case == 'mismatched-contract-fingerprint':
+        after = http_provider_catalogue(contract_sha='3' * 64)
+        binding, = find(after['nodes'], 'provider-a')['attributes']['contract_bindings']
+        binding['revision_fingerprint'] = '0' * 64
     elif case in {'same-wrong-operation', 'invalid-pointer-escape', 'escaped-operation'}:
         after = http_provider_catalogue(contract_sha='3' * 64)
         for document in (before, after):
@@ -620,6 +627,7 @@ def test_public_diff_compares_explicit_http_provider_catalogues(tmp_path, case):
                'unproven': 'UNPROVEN_CONTEXT_SELECTION', 'different-release': 'UNPROVEN_RELEASE_COMPATIBILITY',
                'missing-contract-evidence': 'UNPROVEN_CONTRACT_BINDING',
                'mismatched-contract-source': 'UNPROVEN_CONTRACT_BINDING',
+               'mismatched-contract-fingerprint': 'UNPROVEN_CONTRACT_BINDING',
                'same-wrong-operation': 'UNPROVEN_CONTRACT_BINDING',
                'invalid-pointer-escape': 'UNPROVEN_CONTRACT_BINDING'}
     if case in reasons:

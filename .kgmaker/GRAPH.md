@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 702
+- Scope: production; omitted files: 703
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `47e775623e2ced549372f84e7cfd7140a5453b0320bc08961f4b056ce11b4548`; content: `e5607c2a980d5df3666d40feb456b45ab148ad1569153c02f8acdc26824d3d90`; freshness: CONTENT_VERIFIED
+- Context: `b1772a2c1d97680a66c96d2d3325b5969fe7f45b2332ba389d67984c2650ab05`; content: `0e153ea56e7e391b2d8849d6c374cdf3b0d636b8dd61b42e39cadec07928767f`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1874
 - Internal imports: 570
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 555
+- Implementation episodes: 556
 - Inferred/ambiguous relationships: 9575/0
 
 ## Architecture diagram
@@ -2460,11 +2460,11 @@ flowchart LR
 - **function** `_catalogue_selection` line 262 — `_catalogue_selection(document)`
 - **function** `_matches_http_contract_operation` line 281 — `_matches_http_contract_operation(pointer, attributes)`
 - **function** `_declared_http_contract` line 295 — `_declared_http_contract(attributes, proofs)`
-- **function** `_selected_http_providers` line 329 — `_selected_http_providers(document, selections)`
-- **function** `_catalogue_binding` line 360 — `_catalogue_binding(document, candidates)`
-- **function** `_confirmed_variant` line 376 — `_confirmed_variant(observation)`
-- **function** `_http_provider_deltas` line 381 — `_http_provider_deltas(before, after)`
-- **function** `diff_http_provider_catalogues` line 413 — `diff_http_provider_catalogues(before: ViewDocument, after: ViewDocument)`
+- **function** `_selected_http_providers` line 330 — `_selected_http_providers(document, selections)`
+- **function** `_catalogue_binding` line 361 — `_catalogue_binding(document, candidates)`
+- **function** `_confirmed_variant` line 377 — `_confirmed_variant(observation)`
+- **function** `_http_provider_deltas` line 382 — `_http_provider_deltas(before, after)`
+- **function** `diff_http_provider_catalogues` line 414 — `diff_http_provider_catalogues(before: ViewDocument, after: ViewDocument)`
 
 ### `src/kgmaker/view_explanation.py`
 - **class** `ViewExplanationError` line 29 — `ViewExplanationError(ValueError)`
@@ -2942,6 +2942,7 @@ flowchart LR
 - **fix(t006): bind external cache classpath evidence** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/32_selectServiceContexts.md, docs/production-analysis-progress.md; validation: focused=passed, exporter_negative=passed, live_exporter_builds=skipped
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/217_verifyRuntimeThrewCompanion.md, docs/production-analysis-progress.md, tests/fixtures/runtime-trace/ValuePresenceApplication.java, tests/test_runtime_value_presence.py; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, historical-same-line=passed, historical-controls=passed
 - **Configure deferred Confluence connection without live execution** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/38_configureDeferredConfluence.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: full297=passed, configuration28=passed, live=skipped
+- **Bind Linux JVM launcher configuration to cache freshness** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/252_bindJvmLaunchConfiguration.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: historical-235-w01-baseline-six-regressions-fail-raw1=failed, historical-235-author-unit-98-pass-raw0=passed, historical-235-author-revised-native-12-pass-raw0=passed, accepted-236-fifteen-existing-concepts-eighty-existing-relations=passed, exact-candidate=unknown
 - **Change Acceptance criteria, Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/79_certifyLocalOperations.md, docs/process-paths.md; validation: protocol11=passed, legacy120=passed, baseline_actual_red=failed, complete_workers=unknown
 - **Implement next steps from implementation plan** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker-implementation.agent.md; validation: pytest197=passed, focused53=passed, derived-query-paths=passed, derived-query-intents=passed
 - **merge: integrate verified main into data resource projection** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/68_projectDataResources.md; validation: pure_integration=passed, prior_actual_k1_k2=passed, prior_source_full=passed
@@ -2967,7 +2968,6 @@ flowchart LR
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/197_bindAdjacentRuntimeValueHook.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: adjacent-layout-native=passed, whole-suite=unknown, semantic=passed
 - **Change AC a kompatibilita, Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/40_supportWindowsUserInstall.md, docs/compiler-inspection.md; validation: linux-strict=passed, linux-installed-workers=passed, powershell-parser-linux=passed, windows-actual-smoke=skipped
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/187_bindRuntimeValuePresence.md, docs/changes/191_indexNamedForeignKeyColumns.md, docs/feature-analysis.md; validation: after171-fk-runtime-byte-composition=passed, after171-fk-cli-workspace-planner=passed, full-standard=unknown
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/253_compareHttpProviderCatalogues.md, docs/production-analysis-progress.md; validation: historical-232-t039-selected-controls-four-fail-twelve-pass-raw1=failed, historical-235-author-revised-focused-124-pass-raw0=passed, historical-235-author-thirteen-public-readbacks-wrapper-raw0=passed, actual-236-two-existing-concepts-eleven-existing-relations=passed, exact-candidate=unknown
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/184_preserveScopedExcelBehavior.md, docs/excel-migration.md, docs/production-analysis-progress.md; validation: focused_excel=passed, native_excel=passed, static_xlsm_guard=passed, semantic=passed, planner=passed
 - **merge mandatory worker CI main into S06 JPA** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/43_kotlinJpaUseSiteAccess.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: K1-worker-build=passed, K2-worker-build=passed, actual-K2-JPA=passed, same-realm-static-ABI-K1K2-debug-nondebug=passed, mandatory-worker-CI-15=passed
 - **merge: preserve return proofs alongside verified Kafka capture** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/66_bindReturnConsumerFlow.md, docs/compiler-inspection.md; validation: strict_full_079=passed, current_parent_3532_cross153=passed, gh_ci=unknown
@@ -3440,6 +3440,7 @@ flowchart LR
 - **Integrate merged data resource baseline into Kotlin JPA access** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/43_kotlinJpaUseSiteAccess.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: combined_projection_integration124=passed, combined_K2_JPA_dispatch_CI=unknown
 - **merge: preserve argument and React evidence on current main** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/52_bindArgumentParameterFlow.md, docs/compiler-inspection.md; validation: current_combined_actual=passed, template_parent_pure=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/163_revalidateRuntimeImportPublication.md, docs/changes/165_forwardBuildConfiguration.md, docs/compiler-inspection.md; validation: combined-runtime-native=passed, exact-parent-deltas=passed, semantic-validate=passed
+- **Compare explicit HTTP provider catalogues** — current; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/253_compareHttpProviderCatalogues.md, docs/production-analysis-progress.md; validation: historical-8f0074f-t013-one-fail-one-control-pass-raw1=failed, current-237-author-t039-125-focused-raw0=passed, current-237-author-14-explicit-public-readbacks-wrapper-raw0=passed, current-237-two-existing-concepts-eleven-existing-relations=passed, exact-candidate=unknown
 - **Change Actual Criteria / Specification / QueryDSL fixture, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/129_criteriaSpecificationQuerydsl.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: targeted=passed, worker_build=passed
 - **docs(flow): record PR109 and final scoped verification** — removed; files: README.md, docs/acceptance-inventory.md, docs/changes/128_unifiedFlowViews.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: review-fix-429=passed, binding-38=passed, t028-59=passed, full=skipped
 - **fix(ci): isolate restricted Windows smoke desktop access** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/40_supportWindowsUserInstall.md, docs/compiler-inspection.md; validation: integration-focused=passed, actual-offline-k1-build=passed, actual-windows-startup=skipped
@@ -4254,7 +4255,7 @@ flowchart LR
 - `src/kgmaker/architecture_cli.py` may call `34 in `src/kgmaker/service_topology.py`` (name match at line 274; src/kgmaker/architecture_cli.py:274; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `148 in `src/kgmaker/service_topology.py`` (name match at line 280; src/kgmaker/architecture_cli.py:280; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `127 in `src/kgmaker/view_cache.py`` (name match at line 233; src/kgmaker/architecture_cli.py:233; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `413 in `src/kgmaker/view_diff.py`` (name match at line 337; src/kgmaker/architecture_cli.py:337; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `414 in `src/kgmaker/view_diff.py`` (name match at line 337; src/kgmaker/architecture_cli.py:337; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `196 in `src/kgmaker/view_diff.py`` (name match at line 338; src/kgmaker/architecture_cli.py:338; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `412 in `src/kgmaker/view_explanation.py`` (name match at line 320; src/kgmaker/architecture_cli.py:320; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `266 in `src/kgmaker/view_explanation.py`` (name match at line 316; src/kgmaker/architecture_cli.py:316; INFERRED 0.85)
@@ -12365,7 +12366,7 @@ flowchart LR
 - `src/kgmaker/view_diff.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 183; src/kgmaker/view_diff.py:183; INFERRED 0.85)
 - `src/kgmaker/view_diff.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 56; src/kgmaker/view_diff.py:56; INFERRED 0.85)
 - `src/kgmaker/view_diff.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 67; src/kgmaker/view_diff.py:67; INFERRED 0.85)
-- `src/kgmaker/view_diff.py` may call `35 in `src/kgmaker/workspace.py`` (name match at line 324; src/kgmaker/view_diff.py:324; INFERRED 0.85)
+- `src/kgmaker/view_diff.py` may call `35 in `src/kgmaker/workspace.py`` (name match at line 325; src/kgmaker/view_diff.py:325; INFERRED 0.85)
 - `src/kgmaker/view_diff.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 153; src/kgmaker/view_diff.py:153; INFERRED 0.85)
 - `src/kgmaker/view_diff.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 20; src/kgmaker/view_diff.py:20; INFERRED 0.85)
 - `src/kgmaker/view_explanation.py` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 395; src/kgmaker/view_explanation.py:395; INFERRED 0.85)
