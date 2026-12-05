@@ -1119,10 +1119,17 @@ kgmaker process export --snapshot process.json --output reports/process
 Read `reports/process/manifest.json` once and use the three paths in that
 manifest to read one generation. [Process export options and manifest](docs/process-paths.md#atomic-process-export-t038).
 
-Compare two supplied process snapshots with
+Compare two supplied `ProcessView` JSON snapshots with `architecture diff`.
+
+```bash
+kgmaker architecture diff --before before.json --after after.json --format json
+```
+
+The command uses the same comparison as
 `kgmaker.view_diff.diff_process_views(before, after)`. It reports captured
 technical changes, presentation changes and evidence within a matching
-process and context. [Python example and comparison rules](docs/process-paths.md#compare-supplied-process-views-t039).
+process and context. [Comparison rules and Python example](docs/process-paths.md#compare-supplied-process-views-t039) ·
+[Implementation evidence](docs/changes/247_compareExplicitProcessViewsCli.md).
 
 ### Kafka interface catalogue
 

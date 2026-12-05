@@ -452,7 +452,19 @@ is a remaining part of T038. [Task specification](tasks/T-038_publish-view-artif
 
 ## Compare supplied process views (T039)
 
-Pass two validated schema-1 `ProcessView` objects to
+Use the read-only CLI with two explicit schema-1 `ProcessView` JSON files.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json --format json
+```
+
+`--root` resolves the relative filenames. The command writes one JSON report
+to stdout, with `status`, `reasons`, `before`, `after` and `changes`.
+Both `COMPARABLE` and `INCOMPARABLE` are valid reports with exit 0.
+The command reads the two supplied snapshots and preserves their saved bytes.
+[CLI input and diagnostic rules](architecture-json-cli.md#compare-supplied-process-views-t039).
+
+For the same comparison in Python, pass two validated schema-1 `ProcessView` objects to
 `kgmaker.view_diff.diff_process_views`. This example uses the checked-in
 checkout snapshot and changes one captured step label.
 
@@ -497,8 +509,9 @@ coverage alongside a local `attributes.truncated = true` marker. Local
 markers appear in `truncated_node_ids` or `truncated_edge_ids` and qualify
 membership changes for that pair. Changes to these lists appear under
 `changes.coverage`.
-Architecture contract and release comparison, a CLI command and effective
-T032 review remain open. [Implementation and evidence](changes/215_compareCapturedProcessViews.md).
+Architecture contract and release comparison and effective T032 review
+remain open. [Python implementation and evidence](changes/215_compareCapturedProcessViews.md) ·
+[CLI implementation and evidence](changes/247_compareExplicitProcessViewsCli.md).
 
 ## Input and evidence boundaries
 
