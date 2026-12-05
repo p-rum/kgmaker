@@ -400,3 +400,62 @@ def test_actual_java_value_capture_rechecks_late_source_change_before_replace(ap
     finally:
         source.write_bytes(original)
     assert outputs(root) == before
+
+
+def test_actual_java_value_import_rolls_back_after_first_view(application, monkeypatch, capsys):
+    from kgmaker import inspection_cli, store
+
+    root, argv, context = application
+    monkeypatch.setenv('FIXTURE_ONLY_VALUE', VALUE)
+    manifest = produce_manifest(root, [*argv, 'present'], context_id=context['id'], runtime_id='late-value-import',
+                                build_id=context['build_id'], config_fingerprint=context['config_fingerprint'],
+                                service_id='presence-fixture', service_version='1', output=ARTIFACT)
+    assert manifest['schema_version'] == 4
+    before = outputs(root)
+    assert json.loads(before[ARTIFACT]) == manifest
+    revision = store.graph_revision(root)
+    untouched = (ARTIFACT, GRAPH_FILE, MARKDOWN_FILE)
+    mtimes = {path: (root / path).stat().st_mtime_ns for path in untouched}
+    source = root / 'src/main/java/ValuePresenceApplication.java'
+    original = source.read_bytes()
+    edited = original + b'\n// changed after replacing the first graph view\n'
+    actual_replace = store.os.replace
+    replaced = []
+    first_view = root / MERMAID_FILE
+
+    def replace_and_change_source(temporary, destination):
+        actual_replace(temporary, destination)
+        replaced.append(destination)
+        if replaced == [first_view]:
+            source.write_bytes(edited)
+
+    args = build_parser().parse_args(['runtime', 'import', '--root', str(root), '--manifest', str(root / ARTIFACT)])
+    with patch('subprocess.Popen', side_effect=AssertionError('Offline import spawned a process')):
+        value_import_publication_scope = monkeypatch.context
+        with value_import_publication_scope() as publication:
+            publication.setattr(store.os, 'replace', replace_and_change_source)
+            try:
+                assert inspection_cli.run(args) == 3
+                diagnostic = json.loads(capsys.readouterr().out)
+                assert any('STALE_RUNTIME: source changed' in text for text in diagnostic['diagnostics'])
+                assert source.read_bytes() == edited
+                assert replaced == [first_view, first_view]
+                assert outputs(root) == before
+                assert store.graph_revision(root) == revision
+                assert {path: (root / path).stat().st_mtime_ns for path in untouched} == mtimes
+                assert not (root / store.PUBLICATION_LOCK).exists()
+                assert not list((root / store.STATE_DIR).rglob('.kgmaker-*'))
+            finally:
+                source.write_bytes(original)
+
+        assert inspection_cli.run(args) == 0
+        imported = json.loads(capsys.readouterr().out)
+        assert imported['observations_imported'] == 1
+        evidence_id, = imported['value_evidence_ids']
+        assert inspection_cli.run(args) == 0
+        assert json.loads(capsys.readouterr().out)['value_evidence_ids'] == [evidence_id]
+
+    record, = [row for row in load_graph(root).evidence if row.get('runtime_id') == manifest['runtime_id']]
+    assert (record['id'], record['relation'], record['presence']) == (evidence_id, RELATION, 'PRESENT')
+    assert (root / ARTIFACT).read_bytes() == before[ARTIFACT]
+    assert (root / ARTIFACT).stat().st_mtime_ns == mtimes[ARTIFACT]
