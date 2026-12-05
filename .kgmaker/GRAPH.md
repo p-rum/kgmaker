@@ -3,14 +3,14 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 661
+- Scope: production; omitted files: 668
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `15c75d3341debb4fdf56bcec9a37e98912234b015a7bfffe8337131c51df235f`; content: `fa575b59fb4cacb59421f8502a6b78c4c9b447dcf5845e3f3e5c323be8df7fc2`; freshness: CONTENT_VERIFIED
+- Context: `6826919a119257161c61eb5102e6cb4925b09b583cdb0de926aa76631ae4f644`; content: `ea27711575ce2e2dd30af0c19893fc931919df4ca017a24f040c3bfd6b204bd4`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1830
 - Internal imports: 560
-- Heuristic cross-file calls: 9513
+- Heuristic cross-file calls: 9516
 - PostgreSQL tables/columns: 0/0
 - Kafka topics: 0
 - API endpoints: 0
@@ -18,8 +18,8 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 534
-- Inferred/ambiguous relationships: 9513/0
+- Implementation episodes: 535
+- Inferred/ambiguous relationships: 9516/0
 
 ## Architecture diagram
 
@@ -2243,7 +2243,7 @@ flowchart LR
 
 ### `src/kgmaker/skills.py`
 - **function** `_skill` line 24 — `_skill(name: str, description: str, body: str)`
-- **function** `planned_skill_files` line 413 — `planned_skill_files(root: Path)`
+- **function** `planned_skill_files` line 465 — `planned_skill_files(root: Path)`
 
 ### `src/kgmaker/spring_beans.py`
 - **function** `_schema` line 6 — `_schema(value, fields, label)`
@@ -3117,6 +3117,7 @@ flowchart LR
 - **fix(remote): keep the first pure projection free of lazy import I/O** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/108_fixColdRemoteProjection.md, docs/production-analysis-progress.md, docs/remote-contract-mapping.md; validation: cold_process_regression=passed, original_path_guard=passed, t014_pure25=passed, independent_source_reviews=passed, affected_w07_cases=unknown
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker.agent.md; validation: pytest192=passed, ac02-real-worker=passed
 - **Change Actual manual and generated field mappings, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/124_fieldAndMappingFlow.md, docs/compiler-inspection.md, docs/field-mapping.md; validation: targeted163=passed, full-suite=skipped, github-ci=unknown
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: docs/acceptance-inventory.md, docs/changes/233_verifyInstalledSkillRoster.md, docs/production-analysis-progress.md, tests/test_skills.py; validation: source-expected-red1-observed=passed, source-installation-wheel87=passed, source-related72=passed, source-managed-skill-bytes=passed, actual-main-projection=passed
 - **Merge current UI parent and record verified T025 full gate** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/73_buildLocalProcessPath.md, docs/process-paths.md; validation: corrected_full_1104=passed, optional_10=skipped, argument_parent_actual_125=passed, current_frozen_272=passed
 - **Record mandatory Kafka binding full validation** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/54_scopeKafkaBindingIdentity.md, docs/compiler-inspection.md; validation: strict-full-613=passed, actual-focused-51=passed, default-profile-54=passed, optional-10=skipped
 - **Change Aktualizace stavu, Aktuální stav a zbývající práce, Alternativa s vlastní kompletní distribucí, bez fallbacku:** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/51_mapCoroutineSourceBoundaries.md, docs/compiler-inspection.md; validation: full_584_pass=passed, await_focus_2_pass=passed, semantic=passed, windows=skipped
@@ -3337,7 +3338,7 @@ flowchart LR
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/144_serializeGraphPublication.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: same-source-patch=passed, semantic=passed
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker.agent.md; validation: pytest193=passed, kotlin-accessor-cfg=passed, backing-field-no-recursion=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/126_evidenceRanking.md, docs/evidence-ranking.md, docs/production-analysis-progress.md; validation: targeted-173=passed, context-31=passed, review-repros-4=passed, full=skipped
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/228_bindInheritedLinuxLoaderEnvironment.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: exact-candidate=unknown, formal-review=unknown, full=unknown, historical-offline-expected-red8-observed=passed, historical-offline-green13=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/228_bindInheritedLinuxLoaderEnvironment.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: exact-candidate=unknown, formal-review=unknown, full=unknown, historical-offline-expected-red8-observed=passed, historical-offline-green13=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/127_crossAsyncProcessBoundary.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: targeted=passed, review-repros=passed, full-suite=skipped
 - **merge main into T007 ownership branch** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/33_defineServiceOwnership.md, docs/production-analysis-progress.md; validation: ownership-tests=passed, exporter-negative-tests=passed, toolchain-gates=skipped, semantic-validation=passed, full-pytest=unknown
 - **Change API, chyby a ověření, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/agent-skills.md, docs/changes/151_preserveRuntimeObservationEvidence.md; validation: runtime_jdk21=passed
@@ -11728,9 +11729,12 @@ flowchart LR
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 115; src/kgmaker/service_topology.py:115; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 88; src/kgmaker/service_topology.py:88; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 99; src/kgmaker/service_topology.py:99; INFERRED 0.85)
-- `src/kgmaker/skills.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 425; src/kgmaker/skills.py:425; INFERRED 0.85)
-- `src/kgmaker/skills.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 430; src/kgmaker/skills.py:430; INFERRED 0.85)
-- `src/kgmaker/skills.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 431; src/kgmaker/skills.py:431; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 477; src/kgmaker/skills.py:477; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 482; src/kgmaker/skills.py:482; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `360 in `src/kgmaker/http_execution.py`` (name match at line 457; src/kgmaker/skills.py:457; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `50 in `src/kgmaker/process_model.py`` (name match at line 453; src/kgmaker/skills.py:453; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `334 in `src/kgmaker/process_model.py`` (name match at line 455; src/kgmaker/skills.py:455; INFERRED 0.85)
+- `src/kgmaker/skills.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 483; src/kgmaker/skills.py:483; INFERRED 0.85)
 - `src/kgmaker/spring_beans.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 107; src/kgmaker/spring_beans.py:107; INFERRED 0.85)
 - `src/kgmaker/spring_beans.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 11; src/kgmaker/spring_beans.py:11; INFERRED 0.85)
 - `src/kgmaker/spring_beans.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 110; src/kgmaker/spring_beans.py:110; INFERRED 0.85)
