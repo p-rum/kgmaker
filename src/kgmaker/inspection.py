@@ -642,8 +642,9 @@ def _stage_graph(payload, base, selected, response):
 
 def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production", repo_id="local",
                      module="frontend", source_set="main", ui_framework=None, home=None,
-                     timeout=120, cancel_file=None, publish=True, strict=False) -> dict:
+                     timeout=120, cancel_file=None, publish=True, strict=False, _from_manifest=False) -> dict:
     root = root.resolve()
+    flyway_inputs = _capture_local_flyway_inputs(root, 'frontend') if publish and not _from_manifest else None
     argv = command("typescript", home)
     meta = handshake(argv, cwd=root)
     meta["distribution"] = distribution("typescript", home)
@@ -733,6 +734,7 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
         raise WorkerError("Worker distribution changed before publishing", "STALE")
     def final_guard():
         stages.guard()
+        _check_local_flyway_inputs(root, flyway_inputs, 'frontend')
         from .graph_provider import validate_context_snapshot
         validate_context_snapshot(root, selected)
         if (distribution('typescript', home) != meta['distribution']
@@ -745,31 +747,48 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     if publish:
         from .graph_provider import merge_compiler_context
         previous = graph_revision(root)
+        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'frontend')
         graph = merge_compiler_context(root, stages.attach(graph), selected)
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'frontend')
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}
 
 
-def _jvm_flyway_inputs(root: Path) -> tuple[dict | None, dict[str, tuple[str, str | None]]]:
+def _capture_local_flyway_inputs(root: Path, publisher: str) -> tuple[dict | None, dict[str, tuple[str, str | None]]]:
     from .flyway import local_migration_plan
 
     unavailable = {}
     try:
         return local_migration_plan(root, _unavailable=unavailable), unavailable
     except (AnalysisError, OSError, UnicodeError) as error:
-        raise WorkerError('Local Flyway inputs unavailable during JVM publication', 'STALE') from error
+        raise WorkerError(f'Local Flyway inputs unavailable during {publisher} publication', 'STALE') from error
 
 
-def _guard_previous_jvm_flyway(root: Path, revision):
+def _check_local_flyway_inputs(root: Path, inputs, publisher: str):
+    if inputs is not None and _capture_local_flyway_inputs(root, publisher) != inputs:
+        raise WorkerError(f'Local Flyway inputs changed before {publisher} publication', 'STALE')
+
+
+def _prepare_local_flyway_plan(root: Path, inputs, revision, publisher: str):
+    if inputs is None:
+        return None
+    plan, unavailable = inputs
+    if plan is not None or not unavailable or revision is None:
+        return plan
+
     from .schema_replay import has_local_replay_inventory
     from .store import load_graph_generation
 
     generation = load_graph_generation(root)
     if graph_revision(root) != revision or generation is None or has_local_replay_inventory(generation[0]):
-        raise WorkerError('Unavailable local Flyway configuration prevents replacing the previous JVM graph', 'STALE')
+        raise WorkerError(f'Unavailable local Flyway configuration prevents replacing the previous {publisher} graph', 'STALE')
+    return None
 
 
-def _attach_jvm_flyway(graph, root, plan):
+def _attach_local_flyway(graph, root, plan, publisher: str):
+    if plan is None:
+        return graph
+
     from .feature import _attach_local_schema
     from .schema_replay import reconstruct
 
@@ -781,7 +800,7 @@ def _attach_jvm_flyway(graph, root, plan):
             raise AnalysisError('Migration content changed during replay')
         return _attach_local_schema(graph, schema, root)
     except (AnalysisError, OSError, UnicodeError) as error:
-        raise WorkerError('Local Flyway inputs changed or became unavailable during JVM replay', 'STALE') from error
+        raise WorkerError(f'Local Flyway inputs changed or became unavailable during {publisher} replay', 'STALE') from error
 
 
 def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: list | None = None,
@@ -808,7 +827,7 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
             raise AnalysisError("Unsupported K2 compiler flags/plugins; this backend does not silently ignore captured options")
     publish_local = publish and build_context is None and not bytecode_roots
     allow_stale_peer = publish_local and project_model and project_model.get('source_sets') and sources is None
-    flyway_inputs = _jvm_flyway_inputs(root) if publish_local else (None, {})
+    flyway_inputs = _capture_local_flyway_inputs(root, 'JVM') if publish_local else None
     argv = command("jvm", home, kotlin_backend=kotlin_backend)
     meta = handshake(argv, cwd=root)
     expected_backend = "k2-analysis-api-2.1.10-v1" if kotlin_backend == "k2" else "k1-compat-1"
@@ -913,8 +932,7 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
 
     def final_guard():
         stages.guard()
-        if publish_local and _jvm_flyway_inputs(root) != flyway_inputs:
-            raise WorkerError('Local Flyway inputs changed before JVM publication', 'STALE')
+        _check_local_flyway_inputs(root, flyway_inputs, 'JVM')
         from .graph_provider import _compiler_input_absent, validate_context_snapshot
         if any(not _compiler_input_absent(root, path) for path in deleted_paths):
             raise WorkerError('Deleted compiler input reappeared or became unavailable before commit', 'STALE')
@@ -934,15 +952,12 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
     if publish:
         from .graph_provider import _prepare_compiler_context, merge_compiler_context
         previous = graph_revision(root)
-        flyway_plan, unavailable = flyway_inputs
-        if flyway_plan is None and unavailable and previous is not None:
-            _guard_previous_jvm_flyway(root, previous)
+        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'JVM')
         graph = stages.attach(graph)
         if allow_stale_peer:
             graph, retired_paths, deleted_paths = _prepare_compiler_context(root, graph, selected, initial_scan=base)
         else:
             graph = merge_compiler_context(root, graph, selected)
-        if flyway_plan is not None:
-            graph = _attach_jvm_flyway(graph, root, flyway_plan)
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'JVM')
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}

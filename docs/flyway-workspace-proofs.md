@@ -57,15 +57,15 @@ entire drop statement and reports `PARTIAL` with the unresolved index name.
 For example `CREATE INDEX ix ON customer(retired, id)` followed by
 `ALTER TABLE customer DROP COLUMN retired` records `ix` as `DROPPED`.
 
-After a local scan or a publishing local JVM inspection without a manifest,
-`kgmaker impact --evidence-only` can report a saved index
+After a local scan or a publishing local JVM or frontend inspection
+without a manifest, `kgmaker impact --evidence-only` can report a saved index
 when the supplied path to its owner's `CREATE TABLE` migration is confirmed
 missing. The captured graph must establish both successful CREATE operations
 in separate selected versioned migrations, one `contains_index` relation,
 matching original source hashes, and the same schema and replay scope. This
 optional graph evidence comes from a complete clean-install replay. The
 read-only report retains `PARTIAL` coverage and identifies the original table
-operation and the index declaration. [Impact command](stage-content-cache.md#selektivní-dopad-změn).
+operation and the index declaration. [Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change 235](changes/235_preserveFlywayFrontendPublication.md).
 
 Results are MIGRATION_DERIVED, never DEPLOYMENT_VERIFIED. COMPLETE means complete
 within the supported offline declaration plan, not an actual deployed database.

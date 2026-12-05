@@ -1356,8 +1356,8 @@ nezávislé review a integrace jsou v tomto kroku `NOT_RUN`. W02 je
 ## T003-S10-W02 — Flyway projekce při lokálním JVM zápisu
 
 Na `a80591254ba50a3aeb413f4c0c909130458a8f8b` úspěšná nativní JVM inspekce
-vynechala dva dříve doložené Flyway důvody. Přípravná oprava připojí
-offline projekci do téže lokální JVM generace a odmítne změnu migračních
+vynechala dva dříve doložené Flyway důvody. Oprava #219 připojila
+offline projekci do téže lokální JVM generace a odmítá změnu migračních
 vstupů před publikací. Soukromý zmrazený strom
 `11a8525a9450a007967048794698edb383ce08dd` má 56 PASS, 0 SKIP a
 návratový kód 0 se skutečným Javacem 21.0.6. Čtyři sondy CLI prošly.
@@ -1365,9 +1365,26 @@ Pět nejednoznačných konfigurací v cílené sondě vrátilo `STALE` s
 kódem 3 a zachovalo bajty i časy všech tří výstupů. Čitelné odebrání
 deklarace umožnilo publikaci a nezávislé aktivaci zůstala diagnostika
 `PARTIAL`. Zdroj schválily role `correctness` a `steelman`.
-Nativní a úplné ověření výsledné integrace a review konkrétního PR
-čekají. W02 zůstává `MERGED / PARTIAL` a W03 vyžaduje
-`MERGED/VERIFIED_IN_SCOPE`. [Podporovaný příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+PR #219 je po T045 sloučený v `2f01a78b1d52bb689006354147a8f0bea046c289`.
+Publikovaný kandidát i přímý běh merge mají 56 nativních PASS / 0 SKIP,
+návrat 0. Úplná sada kandidáta má 2 937 PASS / 1 410 SKIP /
+1 očekávaný XFAIL, návrat 0. W02 zůstává `MERGED / PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Změna 234](changes/234_preserveFlywayJvmPublication.md) ·
+[Schválené sloučení #219](https://github.com/p-rum/kgmaker/pull/219) ·
+[Podporovaný příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
+## T003-S10-W02 — Flyway projekce při lokálním frontend zápisu
+
+Na `2f01a78b1d52bb689006354147a8f0bea046c289` úspěšná TypeScript
+inspekce vynechala oba Flyway FK důvody. Přípravná oprava sdílí
+s lokální JVM inspekcí deklarovanou projekci a kontrolu vstupů před
+atomickou výměnou. Cílené ověření má 46 PASS včetně skutečných
+Javac a TypeScript workerů. Doprovodné offline ověření má 127 PASS.
+Tento přípravný doklad vede úplnou sadu, nezávislé review a ověření
+integrace jako `NOT_RUN`. W02 zůstává `MERGED / PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 

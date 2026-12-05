@@ -266,10 +266,12 @@ vazby už uložené generace. [Rekonstrukce, vstupy a meze](flyway-workspace-pro
 
 Po smazání uložené verzované migrace s `CREATE TABLE` předejte její původní
 cestu. Podkladem je úplná lokální Flyway projekce uložená před smazáním
-příkazem `kgmaker scan` nebo zapisující JVM inspekcí místního projektu bez
-manifestu. JVM inspekce přepočítá offline projekci a ověří migrační plán,
-konfiguraci a původní bajty před výměnou generace. Při změně vstupů vrátí
-`STALE`. [JVM publikace a příklad](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+příkazem `kgmaker scan` nebo zapisující lokální JVM či frontend
+inspekcí bez manifestu. Inspekce přepočítá offline projekci a ověří
+migrační plán, konfiguraci a původní bajty před výměnou generace.
+Při změně vstupů vrátí `STALE`.
+[JVM příklad](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci) ·
+[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ```bash
 kgmaker impact --root ./service --evidence-only --format json \
