@@ -1954,7 +1954,7 @@ Předchozí147PASS zůstává samostatný pre-integration checkpoint.
 
 ## T059 — Kotlin concurrency skill
 
-Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/59_addKotlinConcurrencySkill.md), [změna](changes/232_addKotlinConcurrencySkill.md). Host-driven skill, nikoli runtime analyzátor.
+Dodání `MERGED`, ověření `PARTIAL`. [PR #216](https://github.com/p-rum/kgmaker/pull/216) je v `main` na `1c4dcd7421aa8f53d422058d000538f46819e506`. Společný instalační test po sloučení selhal kvůli očekávání osmi vstupů. Po opravě výslovného seznamu devíti vstupů prošlo 87 instalačních testů včetně offline wheelu, raw exit 0. Živý hostitelský scénář má stav `NOT_RUN`. [Zadání](tasks/59_addKotlinConcurrencySkill.md) · [Původní změna](changes/232_addKotlinConcurrencySkill.md) · [Doklad opravy](changes/233_verifyInstalledSkillRoster.md).
 
 ## T057 — FX architecture skill
 

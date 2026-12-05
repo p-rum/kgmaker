@@ -19,7 +19,20 @@ def test_init_installs_complete_skills_and_local_references(tmp_path, capsys):
     assert init(tmp_path) == 0
     output = capsys.readouterr().out
     entrypoints = [p for p in SKILL_FILES if p.name == "SKILL.md"]
-    assert len(entrypoints) == 8
+    assert set(entrypoints) == {
+        Path(".agents/skills") / name / "SKILL.md"
+        for name in (
+            "kgmaker-context",
+            "kgmaker-data-audit",
+            "kgmaker-excel-migration",
+            "kgmaker-feature-analysis",
+            "kgmaker-fx-architecture",
+            "kgmaker-kotlin-concurrency",
+            "kgmaker-semantic",
+            "kgmaker-task-analysis",
+            "kgmaker-testgen",
+        )
+    }
     for path, text in SKILL_FILES.items():
         assert (tmp_path / path).read_text(encoding="utf-8") == text
         assert path.as_posix() in output
