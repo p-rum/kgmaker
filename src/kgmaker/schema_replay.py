@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
-from .analysis_model import AnalysisError, digest, file_hash, read_json, read_regular_bytes, safe_path
+from .analysis_model import AnalysisError, decode_json, digest, read_regular_bytes, safe_path
 from .compiler_sources import JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest
 from .flyway import migration_plan, version
 from .model import Edge, Node
@@ -650,11 +650,19 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
     snapshot = plan['config'].get('initial_snapshot')
     if plan['config']['mode'] == 'snapshot' and snapshot:
         source = safe_path(root, snapshot)
-        supplied = read_json(source)
+        raw = read_regular_bytes(source)
+        provenance = {'path': snapshot, 'sha256': sha256(raw).hexdigest()}
+        if plan.get('snapshot_provenance', provenance) != provenance:
+            raise AnalysisError('Initial schema snapshot changed during replay: ' + snapshot, 3)
+        try:
+            text = str(raw, 'utf-8')
+        except UnicodeError as error:
+            raise AnalysisError(f'Invalid JSON in {source.name}: {error}') from error
+        supplied = decode_json(text.replace('\r\n', '\n').replace('\r', '\n'), source.name)
         if not isinstance(supplied, dict) or supplied.get('schema_version') != 1 or not isinstance(supplied.get('objects'), dict):
             raise AnalysisError('Invalid initial schema snapshot')
         replay.objects = copy.deepcopy(supplied['objects'])
-        plan['snapshot_provenance'] = {'path': snapshot, 'sha256': file_hash(source)}
+        plan = {**plan, 'snapshot_provenance': provenance}
     config_key = digest({'root': str(root.resolve()), 'config': plan['config'], 'parser': PARSER_VERSION,
                          'snapshot': plan.get('snapshot_provenance')})
     prefix, checkpoints = [], []

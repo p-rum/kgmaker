@@ -645,6 +645,33 @@ def source_path(packet: dict, key: str) -> Path:
     return safe_path(Path(roots[item['repo_id']]), item['path'])
 
 
+def _capture_explicit_workspace_flyway(root: Path, declared, identity: str):
+    from .analysis_model import read_regular_bytes
+    from .flyway import _migration_plan, configuration
+    from .schema_replay import persistence_pair
+
+    overrides = declared if isinstance(declared, list) else [declared]
+    configs = [configuration(root, item) for item in overrides]
+    pairs = [persistence_pair(config['database_id'], config['stream_id']) for config in configs]
+    if None in pairs or len(set(pairs)) != len(pairs):
+        raise AnalysisError('Duplicate migration-stream ID or invalid persistence realm: ' + identity)
+
+    captures = []
+    for config in configs:
+        plan = _migration_plan(root, config)
+        initial = config['initial_snapshot'] if 'initial_snapshot' in config else None
+        snapshot = None
+        if plan['valid'] and config['mode'] == 'snapshot' and initial:
+            snapshot = {'path': initial, 'sha256': hashlib.sha256(read_regular_bytes(safe_path(root, initial))).hexdigest()}
+            plan['snapshot_provenance'] = snapshot
+        captures += [(plan, snapshot)]
+    return captures
+
+
+def _workspace_flyway_input_identity(captures):
+    return [(plan['fingerprint'], snapshot) for plan, snapshot in captures]
+
+
 def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False) -> tuple[dict, dict, dict, KnowledgeGraph, dict]:
     from . import feature
     from .schema_replay import reconstruct, PARSER_VERSION as SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION
@@ -656,6 +683,7 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
     baseline_repos, sources, exclusions, nodes, edges, graphs, schemas = {}, {}, [], [], [], {}, {}
     symbols, call_sites, cfgs, annotations = [], [], [], []
     diagnostics, pending, before = [], [], {}
+    flyway_inputs = {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
@@ -668,11 +696,11 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
         semantic = root / '.kgmaker/semantic.json'
         from .classification import Classifier
         classification = Classifier(root).fingerprint
-        key = digest({'root': str(root), 'sources': inventory, 'classification': classification, 'flyway': repo.get('flyway'),
+        key_inputs = {'root': str(root), 'sources': inventory, 'classification': classification, 'flyway': repo.get('flyway'),
                       'parser_versions': ['workspace-1', feature.PARSER_VERSION, feature.WORKBOOK_VERSION,
                                           'flyway-offline-1', SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION, JPA_RULE_VERSION, 'dataflow-1', HTTP_CAPTURE_VERSION, kafka_binding_version],
                       'compiler_index': file_hash(root / '.kgmaker/graph.json') if (root / '.kgmaker/graph.json').is_file() else None,
-                      'semantic': file_hash(semantic) if semantic.is_file() else None})
+                      'semantic': file_hash(semantic) if semantic.is_file() else None}
         try:
             commit = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
@@ -683,6 +711,12 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
             actual = subprocess.run(['git', '-C', str(root), 'config', '--get', 'remote.origin.url'], capture_output=True, text=True).stdout.strip()
             if actual != repo['expected_remote']:
                 raise AnalysisError('Checkout remote identity mismatch: ' + identity)
+        captures = []
+        if repo.get('flyway'):
+            captures = _capture_explicit_workspace_flyway(root, repo['flyway'], identity)
+            flyway_inputs[identity] = _workspace_flyway_input_identity(captures)
+            key_inputs['flyway_inputs'] = flyway_inputs[identity]
+        key = digest(key_inputs)
         disk = safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json') if cache_root is not None else None
         if key not in _REPO_CACHE and disk is not None and disk.is_file():
             try:
@@ -718,20 +752,19 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
         else:
             local, _, error = feature.current_graph(root, _named_fk_columns=False)
             local_schema = None
-            if repo.get('flyway'):
-                configs = repo['flyway'] if isinstance(repo['flyway'], list) else [repo['flyway']]
-                from .flyway import configuration
-                from .schema_replay import persistence_pair
-                pairs = [persistence_pair(c['database_id'], c['stream_id']) for c in
-                         (configuration(root, cfg) for cfg in configs)]
-                if None in pairs or len(set(pairs)) != len(pairs):
-                    raise AnalysisError('Duplicate migration-stream ID or invalid persistence realm: ' + identity)
-                local_schema = [reconstruct(root, cfg) for cfg in configs]
-                for schema in local_schema:
+            if captures:
+                local_schema = []
+                for plan, snapshot in captures:
+                    schema = reconstruct(root, _captured_plan=plan)
+                    provenance = schema['snapshot_provenance'] if 'snapshot_provenance' in schema else None
+                    if ((plan['valid'] and len(schema['checkpoints']) != len(plan['migrations']))
+                            or provenance != snapshot):
+                        raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
                     local = feature.attach_schema(local, schema, root)
                     from .schema_replay import schema_mappings
                     _, schema['mapping_diagnostics'] = schema_mappings(root, schema, local)
                     schema.pop('checkpoints', None)  # execution/cache statistics are not baseline identity
+                    local_schema += [schema]
                 # Explicit offline replay can join existing fresh compiler facts;
                 # this does not inspect, build, install or execute a repository.
                 from .framework import augment_framework_graph
@@ -790,6 +823,13 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
             after, _ = feature.source_inventory(root)
             if after != before[identity]:
                 raise AnalysisError('Sources changed during workspace snapshot: ' + identity, 3)
+            if identity in flyway_inputs:
+                try:
+                    current_flyway = _capture_explicit_workspace_flyway(root, repo['flyway'], identity)
+                except (AnalysisError, OSError, UnicodeError) as error:
+                    raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3) from error
+                if _workspace_flyway_input_identity(current_flyway) != flyway_inputs[identity]:
+                    raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
         elif root.is_dir():
             raise AnalysisError('Checkout appeared during workspace snapshot: ' + identity, 3)
     if file_hash(manifest) != workspace['_manifest_hash']:

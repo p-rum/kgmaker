@@ -100,6 +100,15 @@ Workspace repository caches persist in the coordination directory and avoid
 reparsing unchanged repositories across CLI processes. Validation reads caches but
 does not write them. Cache entries are versioned and content-integrity checked.
 
+For an explicit `flyway` stream in a workspace manifest, the repository cache
+key uses the captured migration plan and the raw SHA-256 of any active initial
+snapshot. This includes selected inputs outside the ordinary source inventory.
+On a rebuild, replay uses that plan and decodes and hashes the initial snapshot
+from the same bytes. The captured-input checks return exit 3 on a mismatch
+before cache or graph publication. A replay I/O error returns exit 1.
+Final graph replacement retains its existing revision guard.
+[Change note](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
 Explicit Kotlin @Table/@Column mappings are compared with the selected schema for
 missing fields, type, nullability and declared precision/scale. Unsupported Java
 annotation layouts or implicit naming conventions remain unproven. Test INSERT
@@ -175,6 +184,16 @@ scan/build/update/status/query/impact/docs and all feature subcommands accept
 renders the federated graph; Confluence checks remain per-repository. Feature
 commands retain the workspace binding of their packet and reject a different
 manifest supplied later. Plain query never includes proposal nodes.
+
+For a stable edit that changes evidenced Flyway graph data in a declared
+repository, `status` returns exit 2 without writing the disk cache. Run
+`update` to refresh the affected repository and reuse eligible caches of
+independent repositories.
+
+```bash
+kgmaker status --workspace ./kgmaker.workspace.json --root ./coordinator
+kgmaker update --workspace ./kgmaker.workspace.json --root ./coordinator
+```
 
 Supported cross-repo linkage is deliberately narrow: OpenAPI JSON response fields,
 literal GET fetch/axios/request calls under explicit service and prefix mappings,

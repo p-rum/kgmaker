@@ -279,6 +279,15 @@ stderr. Osm cílených testů prošlo bez přeskočení na přípravném zdroji
 nad #228. W02-AC01 zůstává `PARTIAL` a podmínka W03 platí.
 [Rozsah a výsledky](changes/245_guardFlywayHookPublication.md).
 
+Dílčí W02-AC01 až AC03 pro výslovný workspace ověřují změnu migrace mimo
+běžný inventář, shodu teplého a studeného grafu a zachování cache
+nezávislého repozitáře. `test_explicit_workspace_flyway_snapshot_uses_one_byte_capture_on_replay`
+ověřuje odmítnutí nesouhlasných počátečních bajtů před přijetím workspace
+cache. Šest cílených testů prošlo bez přeskočení na přípravném zdrojovém
+stromu `29573495a2894c6f3457e0518c7d5fc2222e588a` nad #231.
+W02-AC01 zůstává `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Ověření vstupů a hranice](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové
