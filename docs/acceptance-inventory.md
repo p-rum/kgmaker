@@ -309,6 +309,20 @@ starý FK ze zahřáté cache zapsané revizí #233. Klíč zůstal shodný. St�
 výslovný stream, nulový zápis při `status` a další čtení obnovené cache jsou
 ověřené spolu s případem bez výslovného streamu.
 [Implicitní vstupy a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+Přímo po sloučení [#234](https://github.com/p-rum/kgmaker/pull/234) na
+`8455529298ec906c93b2a5d41981241776e6ea6e` prošlo 42 kontrol workspace
+a Flyway a 20 doprovodných kontrol bez přeskočení, obě diskové sondy
+implicitní cache skončily s raw kódem 0.
+
+Dílčí příprava W02-AC01 až AC03 ověřila odmítnutí změny bajtů migrace,
+výslovného výběru v manifestu i diagnostiky po odstranění prázdného
+umístění po sestavení workspace snapshotu. Stabilní opakování se
+shodovalo se studeným scanem včetně stavu `PARTIAL` při chybějícím
+umístění. Dvě kontroly diagnostiky na prvním návrhu selhaly s raw 1.
+Po zahrnutí diagnostiky do klíče a kontroly zápisu prošlo pět cílených
+případů s raw 0 bez přeskočení. W02-AC01 zůstává `PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,

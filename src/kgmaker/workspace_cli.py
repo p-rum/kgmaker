@@ -74,7 +74,7 @@ def schema_command(args):
 
 
 def workspace_command(args):
-    from .workspace import snapshot_workspace
+    from .workspace import _snapshot_workspace, snapshot_workspace
     from .store import graph_revision, save_graph, load_graph, query_nodes
     from .dataflow import impact_paths
     try:
@@ -82,13 +82,18 @@ def workspace_command(args):
         root = args.root.resolve()
         publishes = command in {'scan', 'build', 'update', 'docs'}
         previous = graph_revision(root) if publishes else None
-        baseline, coverage, sources, graph, metadata = snapshot_workspace(args.workspace, cache_root=root,
-                                                                          persist_cache=command in {'scan', 'build', 'update'})
+        if publishes:
+            snapshot, check_flyway_publication = _snapshot_workspace(
+                args.workspace, cache_root=root, persist_cache=command in {'scan', 'build', 'update'},
+            )
+        else:
+            snapshot = snapshot_workspace(args.workspace, cache_root=root)
+        baseline, coverage, sources, graph, metadata = snapshot
         if publishes:
             if command == 'docs' and (args.confluence_dir or args.action):
                 raise AnalysisError('Workspace docs renders federated graph only; Confluence checks are per-repo')
             save_graph(graph, root, generate_docs=not getattr(args, 'no_docs', False),
-                       expected_revision=previous)
+                       before_replace=check_flyway_publication, expected_revision=previous)
             result = {'baseline': baseline, 'coverage': coverage, 'output_root': str(args.root.resolve())}
         elif command == 'status':
             old = load_graph(args.root.resolve())

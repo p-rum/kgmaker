@@ -297,11 +297,20 @@ i pro vstupy mimo běžný strukturální inventář.
 
 Klíč workspace cache zahrnuje i účinný místní plán Flyway z výchozí cesty
 nebo čitelné lokální konfigurace. Platí také vedle nezávislého výslovného
-streamu. Pozdní zjištěná změna plánu vrátí kód 3 před uložením cache.
+streamu. Změna plánu zjištěná při přípravě snapshotu vrátí kód 3 před
+uložením cache.
 Starší disková položka bez dokladu v kontrolním součtu se přepočítá.
 `status --workspace` ji ponechá beze změny. Úspěšný zápis ji nahradí pod
 aktuálním klíčem. Klíč repozitáře bez aktivního replaye zůstává stejný.
 [Rozsah a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
+Příprava ověřila, že zapisující příkaz při pozdní změně migrace, výslovného
+výběru v manifestu nebo diagnostiky po smazání prázdného umístění vrátí
+kód 3 se zachováním posledního grafu. Cache obsahuje diagnostiku v identitě
+aktivního plánu. Starší aktivní klíče jednou vyžádají přepočet i při prázdné
+diagnostice. Už uložené položky mohou zůstat pod původními klíči a
+repozitáře bez aktivního replaye využívají dosavadní klíč.
+[Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále

@@ -7,6 +7,7 @@ import os
 import re
 import stat
 import subprocess
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import quote, unquote
@@ -668,8 +669,13 @@ def _capture_explicit_workspace_flyway(root: Path, declared, identity: str):
     return captures
 
 
+def _workspace_flyway_plan_identity(plan):
+    # An empty location can disappear without changing the migration inventory.
+    return plan['fingerprint'], tuple(plan['diagnostics'])
+
+
 def _workspace_flyway_input_identity(captures):
-    return [(plan['fingerprint'], snapshot) for plan, snapshot in captures]
+    return [(_workspace_flyway_plan_identity(plan), snapshot) for plan, snapshot in captures]
 
 
 def _capture_implicit_workspace_flyway(root: Path):
@@ -679,7 +685,34 @@ def _capture_implicit_workspace_flyway(root: Path):
     return _migration_plan(root, config) if local_replay_enabled(root, config) else None
 
 
-def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False) -> tuple[dict, dict, dict, KnowledgeGraph, dict]:
+def _check_workspace_flyway_inputs(identity, root, declared, explicit, implicit, *, phase):
+    if explicit is not None:
+        message = f'Explicit Flyway inputs changed during workspace {phase}: {identity}'
+        try:
+            current = _capture_explicit_workspace_flyway(root, declared, identity)
+        except (AnalysisError, OSError, UnicodeError) as error:
+            raise AnalysisError(message, 3) from error
+        if digest(_workspace_flyway_input_identity(current)) != explicit:
+            raise AnalysisError(message, 3)
+    message = f'Implicit Flyway inputs changed during workspace {phase}: {identity}'
+    try:
+        current_implicit = _capture_implicit_workspace_flyway(root)
+    except (AnalysisError, OSError, UnicodeError) as error:
+        raise AnalysisError(message, 3) from error
+    if digest(current_implicit) != implicit:
+        raise AnalysisError(message, 3)
+
+
+_WorkspaceSnapshot = tuple[dict, dict, dict, KnowledgeGraph, dict]
+
+
+def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False) -> _WorkspaceSnapshot:
+    snapshot, _ = _snapshot_workspace(manifest, cache_root=cache_root, persist_cache=persist_cache)
+    return snapshot
+
+
+def _snapshot_workspace(manifest: Path, *, cache_root: Path | None = None,
+                        persist_cache: bool = False) -> tuple[_WorkspaceSnapshot, Callable[[], None]]:
     from . import feature
     from .schema_replay import reconstruct, PARSER_VERSION as SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION
     from .framework import JPA_RULE_VERSION
@@ -691,7 +724,6 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
     symbols, call_sites, cfgs, annotations = [], [], [], []
     diagnostics, pending, before = [], [], {}
     flyway_inputs = {}
-    implicit_flyway_plans = {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
@@ -720,15 +752,17 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
             if actual != repo['expected_remote']:
                 raise AnalysisError('Checkout remote identity mismatch: ' + identity)
         captures = []
-        if repo.get('flyway'):
-            captures = _capture_explicit_workspace_flyway(root, repo['flyway'], identity)
-            flyway_inputs[identity] = _workspace_flyway_input_identity(captures)
-            key_inputs['flyway_inputs'] = flyway_inputs[identity]
+        declared = repo['flyway'] if 'flyway' in repo else None
+        explicit = None
+        if declared:
+            captures = _capture_explicit_workspace_flyway(root, declared, identity)
+            key_inputs['flyway_inputs'] = _workspace_flyway_input_identity(captures)
+            explicit = digest(key_inputs['flyway_inputs'])
         # The local replay can coexist with a separately declared workspace realm.
         implicit_plan = _capture_implicit_workspace_flyway(root)
-        implicit_flyway_plans[identity] = implicit_plan
         if implicit_plan is not None:
-            key_inputs['implicit_flyway_inputs'] = implicit_plan['fingerprint']
+            key_inputs['implicit_flyway_inputs'] = _workspace_flyway_plan_identity(implicit_plan)
+        flyway_inputs[identity] = (root, copy.deepcopy(declared), explicit, digest(implicit_plan))
         key = digest(key_inputs)
         disk = safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json') if cache_root is not None else None
         if key not in _REPO_CACHE and disk is not None and disk.is_file():
@@ -849,22 +883,11 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
             after, _ = feature.source_inventory(root)
             if after != before[identity]:
                 raise AnalysisError('Sources changed during workspace snapshot: ' + identity, 3)
-            if identity in flyway_inputs:
-                try:
-                    current_flyway = _capture_explicit_workspace_flyway(root, repo['flyway'], identity)
-                except (AnalysisError, OSError, UnicodeError) as error:
-                    raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3) from error
-                if _workspace_flyway_input_identity(current_flyway) != flyway_inputs[identity]:
-                    raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
-            try:
-                current_implicit_plan = _capture_implicit_workspace_flyway(root)
-            except (AnalysisError, OSError, UnicodeError) as error:
-                raise AnalysisError('Implicit Flyway inputs changed during workspace snapshot: ' + identity, 3) from error
-            if current_implicit_plan != implicit_flyway_plans[identity]:
-                raise AnalysisError('Implicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
+            _check_workspace_flyway_inputs(identity, *flyway_inputs[identity], phase='snapshot')
         elif root.is_dir():
             raise AnalysisError('Checkout appeared during workspace snapshot: ' + identity, 3)
-    if file_hash(manifest) != workspace['_manifest_hash']:
+    manifest_hash = workspace['_manifest_hash']
+    if file_hash(manifest) != manifest_hash:
         raise AnalysisError('Manifest changed during workspace snapshot', 3)
     from .graph_provider import validate_context_snapshot
     for value_root, value_context in value_contexts:
@@ -926,4 +949,17 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
     metadata = {'manifest_path': str(manifest.resolve()), 'manifest_hash': workspace['_manifest_hash'],
                 'workspace_id': workspace['workspace_id'], 'roots': {r['id']: r['_root'] for r in workspace['repositories']},
                 'release_mapping': workspace.get('release_mapping')}
-    return baseline, coverage, sources, graph, metadata
+    publication_inputs = tuple(flyway_inputs.items())
+
+    def check_flyway_publication():
+        # Explicit Flyway declarations come from the captured workspace manifest.
+        try:
+            current_manifest_hash = file_hash(manifest)
+        except OSError as error:
+            raise AnalysisError('Unavailable manifest during workspace publication', 3) from error
+        if current_manifest_hash != manifest_hash:
+            raise AnalysisError('Manifest changed during workspace publication', 3)
+        for identity, inputs in publication_inputs:
+            _check_workspace_flyway_inputs(identity, *inputs, phase='publication')
+
+    return (baseline, coverage, sources, graph, metadata), check_flyway_publication

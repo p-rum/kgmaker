@@ -1445,6 +1445,21 @@ Po běžném zápisu následující čtení záznam znovu použije. Při přípr
 stav `NOT_RUN`. W02 zůstává `MERGED/PARTIAL` a W03 dál vyžaduje
 `VERIFIED_IN_SCOPE`.
 [Implicitní vstupy a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+Přímo po sloučení [#234](https://github.com/p-rum/kgmaker/pull/234) na
+`8455529298ec906c93b2a5d41981241776e6ea6e` prošlo 42 kontrol workspace
+a Flyway a 20 doprovodných kontrol bez přeskočení, obě diskové sondy
+implicitní cache skončily s raw kódem 0.
+
+Dílčí příprava W02 ověřila při výměně výstupů workspace grafu pozdní změnu
+bajtů migrace, výslovného výběru v manifestu a diagnostiky plánu po
+odstranění prázdného umístění. Revize podle nezávislé kontroly zachycuje
+diagnostiku i v klíči cache. Bez přeskočení prošlo pět cílených případů,
+50 kontrol souběhu včetně těchto pěti, 42 kontrol workspace a Flyway
+a 20 doprovodných kontrol, všechny s raw kódem 0. Při přípravě měly
+úplná a nativní sada, formální review a ověření merge této nové změny
+stav `NOT_RUN`. W02 zůstává `MERGED/PARTIAL`, W03 vyžaduje
+`VERIFIED_IN_SCOPE`.
+[Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
