@@ -101,7 +101,7 @@ kgmaker process render --entry ENTRY_ID --workspace workspace.json --context-sel
 kgmaker process render --process PROCESS_ID --process-view process.json --workspace workspace.json --context-selection contexts.json --format json
 kgmaker process prepare --process PROCESS_ID --root . --token-budget 4000 --output packet-dir
 kgmaker process validate --packet packet.json --candidate candidate.json --root .
-kgmaker process apply --packet packet.json --candidate candidate.json --expected-revision REV --root .
+kgmaker process apply --root . --process-view process.json --packet packet.json --candidate candidate.json --expected-revision REV --operation-id OPERATION_ID --payload-hash PAYLOAD_HASH --expected-baseline-hash BASELINE_HASH
 kgmaker process review --process PROCESS_ID --revision REV --decision approve --payload-hash HASH --root .
 kgmaker architecture export --snapshot view.json --output reports/architecture
 kgmaker process export --snapshot process.json --output reports/process
@@ -115,6 +115,9 @@ uvedené dvě varianty `process render` s JSON a explicitním workspace. Obecné
 dohledání jen podle ID a render Markdown/Mermaid zůstávají cílovým chováním.
 Čisté [T035 Python API](../process-paths.md#mermaid-for-a-supplied-processview-t035)
 vykreslí diagram z dodaného typovaného pohledu.
+Souborový [výřez apply](../process-paths.md#apply-supplied-process-files-t034)
+ukládá jednotlivé návrhy s vlastním číslem revize. Předchůdce prvního návrhu
+je 0. Výslovné rozhodnutí používá samostatný T032 head.
 
 Exit codes: 0 validní výsledek (i přiznaný PARTIAL bez strict), 2 invalid input/unsupported schema, 3 stale baseline/revision konflikt, 4 neúplné pokrytí při strict. stdout pouze požadovaný dokument; žádný progress text v JSON. Read/list/render/explain/diff/validate jsou read-only. Prepare/apply/review/export zapisují pouze explicitní artefakty, nikdy aplikaci/graf. Cache je opt-in a její poškození je cache miss, ne evidence.
 

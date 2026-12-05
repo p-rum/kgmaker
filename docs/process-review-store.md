@@ -62,7 +62,7 @@ fields during admission and replay. A matching packet hash with inconsistent
 identity or input binding fails as `INVALID_STORE` before labels can be activated.
 This applies to composed HTTP and asynchronous ProcessViews as well as local ones.
 
-Storage is a single authoritative JSON under `.kgmaker/process-reviews`, named by
+Decision storage is a single authoritative JSON under `.kgmaker/process-reviews`, named by
 a hash of exact process ID and scope. Format1 caps history at128 entries and encoded
 JSON at2MiB, fails rather than prunes, rejects corrupt hashes/duplicate keys/unknown
 fields, and uses private sibling temp + fsync + atomic replace. Invalid requests
@@ -78,6 +78,25 @@ linearization point: later cancellation returns COMMITTED; directory-fsync failu
 returns INDETERMINATE with operation identity for recovery by retry/read. Atomic
 visibility/CAS do not promise power-loss durability on every filesystem. Store
 calls perform no network, model, compiler/build or implicit discovery operations.
+
+## Unapproved proposal history (T034)
+
+`persist_process_proposal` revalidates the explicit T031 inputs and their
+content tokens. `process apply` is the equivalent three-file CLI. It appends
+the normalized proposal and baseline with `PENDING` or `CONFLICT` status.
+[Apply command and receipt](process-paths.md#apply-supplied-process-files-t034).
+
+Proposal history is UTF-8 JSON in the same `.kgmaker/process-reviews` namespace
+and uses the same coordination lock and atomic writer as reviews. The sibling
+artifact `<namespace>.proposals` has format version 1 with rules version
+`process-proposal-store-1`, a predecessor hash chain and its own 128-entry and
+2 MiB limits. Exact operation replay binds the prior proposal revision and the
+whole normalized proposal. The first write uses expected revision 0.
+
+The existing `.json` decision envelope stays at `process-review-store-1`.
+`read_process_reviews` reads that envelope for the supplied view. It can still
+read an existing decision if an adjoining proposal history is invalid. Proposal
+revisions, technical revisions and review heads advance independently.
 
 ## Historical validation checkpoint
 

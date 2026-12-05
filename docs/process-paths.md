@@ -65,7 +65,7 @@ row carries no proof of deletion, registration, execution or data availability.
 The command derives only current local single-trigger views. Historical or
 stored view lookup, user aliases and composed cross-service views remain open.
 [`process prepare` and `process validate`](#prepare-and-validate-supplied-process-files-t034) accept supplied files.
-[Explicit-file review](#review-supplied-process-files-t034) reuses the T032 store. CLI `apply` and stored-revision lookup remain open.
+[Explicit-file apply](#apply-supplied-process-files-t034) and [review](#review-supplied-process-files-t034) share the T032 namespace. Stored-revision lookup remains open.
 
 The catalog accepts at most 256 triggers. The count check runs before
 individual path projections. The T033 canonical catalog limit is 2 MiB.
@@ -197,6 +197,38 @@ Store lookup, packet-directory output and additional document and conflict
 arguments have separate scope.
 [Preparation and validation verification](changes/221_prepareValidateProcessFiles.md).
 
+## Apply supplied process files (T034)
+
+Apply saves an immutable proposal from the same three files. Derive the
+payload and baseline tokens with the existing T032 helper. The first proposal
+uses `--expected-revision 0`. Later proposals use the current proposal revision
+and a new operation ID. Technical revisions and review heads have separate
+preconditions.
+[Token derivation](#review-supplied-process-files-t034).
+
+```bash
+kgmaker process apply --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json \
+  --expected-revision 0 --operation-id 'proposal:první' \
+  --payload-hash "$PAYLOAD_HASH" --expected-baseline-hash "$BASELINE_HASH"
+```
+
+The canonical UTF-8 receipt includes `proposal_revision`, `head`,
+`operation_id`, `review_status`, `is_current` and `idempotent`. A `COMMITTED`
+receipt returns 0. It confirms storage of a proposal with status `PENDING` or
+`CONFLICT`. Any active approval continues to come from explicit T032 decisions.
+
+Invalid input or an unreadable or oversized proposal history returns 2.
+A stale proposal revision, changed hash token, conflicting operation ID reuse
+or a confined input changed during reading returns 3. If storage replacement
+cannot complete, exit 1 reports `STORE_IO_ERROR`. If replacement succeeded
+and the directory flush could not be confirmed, exit 1 sends an `INDETERMINATE`
+receipt. `APPLY_OUTCOME_UNKNOWN` with exit 141, 130 or 1 signals a broken pipe,
+an interruption or an unavailable receipt. The proposal may already exist.
+Retry the exact same files, operation ID, expected revision and tokens to
+recover the original receipt. A historical retry sets `is_current` to `false`.
+[Proposal history and limits](process-review-store.md#unapproved-proposal-history-t034).
+
 ## Review supplied process files (T034)
 
 Review takes the same three files as validation. The candidate must contain at
@@ -255,8 +287,8 @@ be in the store. Retry exactly the same files, decision, identity, tokens
 and operation ID to recover the original revision without rewriting it.
 
 This command uses the existing POSIX review store and empty document/conflict
-inputs, as `process validate` does. Separate proposal storage via `apply`, lookup
-by stored revision and document/conflict input flags remain separate work.
+inputs, as `process validate` does. [Explicit-file apply](#apply-supplied-process-files-t034) stores proposals separately.
+Lookup by stored revision and document/conflict input flags remain open.
 [Targeted verification](changes/226_reviewExplicitProcessFiles.md).
 
 ## Mermaid for a supplied ProcessView (T035)
