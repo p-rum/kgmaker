@@ -1574,8 +1574,13 @@ Explicitní JVM/TS inspekce vrací `cache.stages` s důvodem BYPASS.
 Každá fáze používá aktuální výpočet a znovu ověří zdroj/worker před publikací.
 Grafová fáze vrací svůj validovaný objekt a otisk launcheru čte soubory
 průběžně při každé kontrole.
-Otisk spuštění Java zahrnuje `lib/ct.sym`, který Javac používá pro starší
-`--java-release`, a na POSIX přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
+Otisk spuštění Java zahrnuje `lib/ct.sym`, který Javac na JDK 21 používá pro
+starší cílovou verzi. V Python API ji zvolíte například voláním
+`inspect_jvm(root, java_release=17)`. Příkaz `inspect code` převezme
+`compiler_options.release` vybrané varianty z build manifestu zadaného přes
+`--manifest` nebo `--build-id`. Bez deklarované cílové verze použije release 21.
+[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
+Na POSIX otisk zahrnuje přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
 Na Linuxu zachytí také obsah `lib/libjli.so`, `lib/server/libjvm.so`,
 `lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so` ve standardním
 rozložení JDK. [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·

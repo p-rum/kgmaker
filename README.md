@@ -1477,6 +1477,8 @@ A Confluence-enabled scan stages its report and validation index with the graph.
 A failed graph replacement restores both outputs. A runtime import with an
 explicit graph object requires it to match the stored generation, when present.
 Retry the original command after the other writer finishes.
+[Spuštění s `LC_ALL=C` a výběr cílové verze Javy](docs/stage-content-cache.md#použití) ·
+[Záznam opravy](docs/changes/239_correctJavaReleaseInspectionDocs.md).
 [Příkazy a omezení](docs/stage-content-cache.md),
 [ověření opravy #116](docs/changes/135_bindCachedCompilerEvidence.md),
 [ověření nákladů živé inspekce](docs/changes/178_reduceLiveInspectionOverhead.md),
