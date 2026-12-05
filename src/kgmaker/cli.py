@@ -281,7 +281,7 @@ def init(root: Path, force: bool = False) -> int:
     return run(root, "init", force=force)
 
 
-def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
+def _local_graph_for_publication(root: Path, previous, publisher: str):
     from .feature import current_graph
     from .inspection import (
         _attach_local_flyway,
@@ -289,15 +289,25 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
         _check_local_flyway_inputs,
         _prepare_local_flyway_plan,
     )
+
+    flyway_inputs = _capture_local_flyway_inputs(root, publisher)
+    flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, publisher, _guard_default_fallback=True)
+    result = current_graph(
+        root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, publisher),
+    )
+
+    def check_flyway_inputs():
+        _check_local_flyway_inputs(root, flyway_inputs, publisher)
+
+    return result, check_flyway_inputs
+
+
+def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
     from .worker_protocol import WorkerError
 
     previous = graph_revision(root)
     try:
-        flyway_inputs = _capture_local_flyway_inputs(root, 'scan')
-        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'scan', _guard_default_fallback=True)
-        graph, semantic_counts, semantic_error = current_graph(
-            root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, 'scan'),
-        )
+        (graph, semantic_counts, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'scan')
     except WorkerError as error:
         print(str(error), file=sys.stderr)
         return error.code
@@ -319,9 +329,6 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
 
         side_outputs = ((report_path.absolute(), report_text(assertions, export_root)),
                         (CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache)))
-
-    def check_flyway_inputs():
-        _check_local_flyway_inputs(root, flyway_inputs, 'scan')
 
     try:
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
@@ -898,12 +905,11 @@ def hook_context(root: Path, token_budget: int | None = None) -> int:
     try:
         if token_budget is not None and (isinstance(token_budget, bool) or not isinstance(token_budget, int) or token_budget < 1):
             raise ValueError("token budget must be a positive integer")
-        from .feature import current_graph
         previous = graph_revision(root)
-        graph, _, semantic_error = current_graph(root)
+        (graph, _, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'hook-context')
         if semantic_error:
             print(f"kgmaker omitted stale semantic entries: {semantic_error}", file=sys.stderr)
-        save_graph(graph, root, expected_revision=previous)
+        save_graph(graph, root, before_replace=check_flyway_inputs, expected_revision=previous)
         context_limit = max(80, token_budget * CHARS_PER_TOKEN_ESTIMATE) if token_budget else 8_000
         context = render_bootstrap(graph, limit=context_limit)
         sys.stdout.write(json.dumps({"additionalContext": context}, ensure_ascii=False) + "\n")

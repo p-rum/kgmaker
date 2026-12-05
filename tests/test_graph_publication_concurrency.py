@@ -563,3 +563,155 @@ def test_local_flyway_build_preserves_default_only_syntax_partial(tmp_path, loca
     assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
         ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
     ]
+
+
+def _run_local_flyway_hook(local_flyway_cli):
+    import json
+
+    code, stdout, stderr = local_flyway_cli('hook-context')
+    assert code == 0
+    return json.loads(stdout), stderr
+
+
+@pytest.mark.parametrize('after_diagram', [False, True], ids=['before-save', 'after-diagram-replacement'])
+def test_hook_flyway_publication_rejects_late_owner_drift(tmp_path, monkeypatch, local_flyway_cli, after_diagram):
+    import hashlib
+    from kgmaker import cli
+
+    owner = _write_flyway_owners(tmp_path, 'src/main/resources/db/migration')
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    before = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+
+    raw = owner.read_bytes().replace(b'\n', b'\r\n')
+    changed_raw = raw.replace(b'customer (id INTEGER', b'customer (id BIGINT')
+    owner.write_bytes(raw)
+    real_save, real_replace = cli.save_graph, store.os.replace
+    diagram = tmp_path / store.MERMAID_FILE
+    changed = {}
+
+    def change_hook_flyway_owner():
+        assert owner.read_bytes() == raw
+        owner.write_bytes(changed_raw)
+        changed.update(_flyway_publication_files(tmp_path, [owner]))
+
+    def save_with_late_hook_flyway_edit(candidate, root, **kwargs):
+        assert root == tmp_path and kwargs['expected_revision'] == revision
+        change_hook_flyway_owner()
+        return real_save(candidate, root, **kwargs)
+
+    def replace_before_late_hook_flyway_edit(source, target):
+        real_replace(source, target)
+        if target == diagram and not changed:
+            change_hook_flyway_owner()
+
+    hook_flyway_patch_context = monkeypatch.context
+    with hook_flyway_patch_context() as hook_seam:
+        if after_diagram:
+            hook_seam.setattr(store.os, 'replace', replace_before_late_hook_flyway_edit)
+        else:
+            hook_seam.setattr(cli, 'save_graph', save_with_late_hook_flyway_edit)
+        payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert changed == _flyway_publication_files(tmp_path, [owner])
+    assert payload == {}, tuple(payload)
+    assert stderr == 'kgmaker hook skipped: Local Flyway inputs changed before hook-context publication\n'
+    after = _flyway_publication_files(tmp_path, outputs)
+    assert {path: data[0] for path, data in after.items()} == {path: data[0] for path, data in before.items()}
+    for path in outputs:
+        if not after_diagram or path != store.MERMAID_FILE:
+            assert after[path][1] == before[path][1]
+    assert store.graph_revision(tmp_path) == revision
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != revision
+    graph, relations = _read_flyway_publication(tmp_path)
+    assert relations == original_relations
+    owner_node, = [node for node in graph.nodes if node.name == 'public.customer' and node.kind == 'db_table']
+    assert owner_node.metadata['schema_identity']['origin']['sha256'] == hashlib.sha256(changed_raw).hexdigest()
+
+
+@pytest.mark.parametrize('case', ['unreadable-properties', 'toml-syntax', 'toml-non-table', 'explicit-default'])
+def test_hook_flyway_publication_distinguishes_unavailable_config(tmp_path, local_flyway_cli, case):
+    from kgmaker.flyway import DEFAULT_LOCATION
+
+    folder = 'target/local-migrations'
+    owner = _write_flyway_owners(tmp_path, folder)
+    if case == 'unreadable-properties':
+        config = tmp_path / 'src/main/resources/application.properties'
+        config.parent.mkdir(parents=True)
+        declaration = f'spring.flyway.locations=filesystem:{folder}\n'.encode()
+        unavailable, deactivated = b'\0', b'message=ordinary\n'
+    else:
+        _write_local_flyway_default_migration(tmp_path)
+        config = tmp_path / 'flyway.toml'
+        declaration = f'[flyway]\nlocations = ["filesystem:{folder}"]\n'.encode()
+        unavailable = b'flyway = 42\n' if case == 'toml-non-table' else declaration + b'[\n'
+        deactivated = b'message = "ordinary"\n'
+
+    config.write_bytes(declaration)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    original_state = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+
+    config.write_bytes(unavailable)
+    changed_inputs = [owner, config]
+    if case == 'explicit-default':
+        properties = tmp_path / 'src/main/resources/application.properties'
+        properties.write_text(f'spring.flyway.locations={DEFAULT_LOCATION}\n')
+        changed_inputs.append(properties)
+    input_state = _flyway_publication_files(tmp_path, changed_inputs)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert _flyway_publication_files(tmp_path, changed_inputs) == input_state
+    if case == 'explicit-default':
+        assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != revision
+        graph, relations = _read_flyway_publication(tmp_path)
+        assert not relations
+        assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
+            ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
+        ]
+        return
+
+    assert payload == {}, tuple(payload)
+    assert stderr == (
+        'kgmaker hook skipped: Unavailable local Flyway configuration prevents replacing the previous hook-context graph\n'
+    )
+    assert _flyway_publication_files(tmp_path, outputs) == original_state
+    assert store.graph_revision(tmp_path) == revision
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+
+    config.write_bytes(declaration)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+    retry_revision = store.graph_revision(tmp_path)
+    assert retry_revision != revision
+
+    config.write_bytes(deactivated)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != retry_revision
+    assert not _read_flyway_publication(tmp_path)[1]
+
+
+@pytest.mark.parametrize('previous_default', [False, True], ids=['cold', 'previous-default'])
+def test_hook_flyway_publication_accepts_default_only_partial(tmp_path, local_flyway_cli, previous_default):
+    _write_local_flyway_default_migration(tmp_path)
+    if previous_default:
+        payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+        assert payload['additionalContext'] and not stderr
+    (tmp_path / 'flyway.toml').write_text('flyway = 42\n')
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    graph, relations = _read_flyway_publication(tmp_path)
+    assert not relations
+    assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
+        ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
+    ]

@@ -66,6 +66,11 @@ still publish `PARTIAL`. Readable deactivation, explicit location selection
 and stable partial replay remain supported.
 [Change note](changes/241_guardLocalFlywayScanPublication.md).
 
+The local `hook-context` used by Copilot `sessionStart` shares those Flyway
+publication checks. A skipped refresh preserves the last valid graph and
+returns the hook response `{}`, a diagnostic on stderr and exit 0. The next
+hook run can refresh once the inputs are stable. [Hook behavior](changes/245_guardFlywayHookPublication.md).
+
 `ALTER TABLE ... DROP COLUMN` also retires exactly the active indexes known to
 contain that column. Replay learns membership from `CREATE INDEX ... ON ...
 (column [, column ...])` using the active table and column identities. It keeps
