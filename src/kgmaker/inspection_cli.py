@@ -159,7 +159,8 @@ def run(args):
                     manifest = read_json(args.manifest)
                     options.update({k: manifest[k] for k in ("scope", "repo_id", "module", "source_set") if k in manifest})
                     result = inspect_frontend(args.root, tsconfig=manifest.get("tsconfig", args.tsconfig),
-                                              ui_framework=manifest.get("ui_framework", args.ui_framework), **options)
+                                              ui_framework=manifest.get("ui_framework", args.ui_framework),
+                                              _from_manifest=True, **options)
                 else:
                     result = inspect_frontend(args.root, tsconfig=args.tsconfig, ui_framework=args.ui_framework, **options)
             else:

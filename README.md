@@ -1522,6 +1522,12 @@ Vlastnictví indexu vyžaduje úplnou odpovídající projekci. Při změně vst
 před publikací příkaz vrátí `STALE` a zachová poslední platný graf.
 [Příklad a hranice publikace](docs/compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
 
+Lokální `kgmaker inspect frontend --root ./service --tsconfig tsconfig.json`
+bez manifestu používá stejnou ochranu Flyway replaye. Typované důvody FK
+a doložené vlastnictví indexu zůstávají dostupné čtecímu dopadu spolu
+s platnými compiler kontexty.
+[Frontend příklad a rozsah](docs/compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
+
 Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
 openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
 propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí

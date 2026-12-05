@@ -2000,7 +2000,7 @@ def test_foreign_key_column_gate_preserves_legacy_table_and_view_reasons(tmp_pat
         assert _store_bytes(tmp_path) == before
 
 
-def _check_jvm_flyway_publication(root):
+def _check_local_flyway_publication(root, publish):
     migrations = 'src/main/resources/db/migration/'
     relative = migrations + 'V1__account.sql'
     owner = _write(root, relative, 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n')
@@ -2037,7 +2037,7 @@ def _check_jvm_flyway_publication(root):
     owner.write_bytes(original)
     sources = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in root.rglob('*')
                if path.is_file() and '.kgmaker' not in path.relative_to(root).parts}
-    result = inspect_jvm(root)
+    result = publish(root)
     assert result['exit_code'] == 0 and result['context']['freshness'] == 'CONTENT_VERIFIED'
     assert store.load_graph(root).to_dict() == result['graph']
     assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in sources} == sources
@@ -2049,13 +2049,179 @@ def _check_jvm_flyway_publication(root):
 
 
 def test_jvm_publication_retains_flyway_fk_and_deleted_owner_witnesses(transport):
-    _check_jvm_flyway_publication(transport[0])
+    _check_local_flyway_publication(transport[0], inspect_jvm)
 
 
 def test_actual_javac_publication_retains_flyway_fk_and_deleted_owner_witnesses(tmp_path):
     _require_javac_worker()
-    result = _check_jvm_flyway_publication(tmp_path)
+    result = _check_local_flyway_publication(tmp_path, inspect_jvm)
     assert any(site.get('declared_target') for site in result['graph']['call_sites'])
+
+
+def _write_frontend_project(root):
+    source = _write(root, 'src/web/main.ts',
+                    'export function twice(n: number) { return n * 2; }\nexport const result = twice(2);\n')
+    config = _write(root, 'tsconfig.json', '{"compilerOptions":{"strict":true},"files":["src/web/main.ts"]}\n')
+    return source, config
+
+
+@pytest.fixture
+def frontend_transport(transport, monkeypatch):
+    root = transport[0]
+    source, config = _write_frontend_project(root)
+    project = {'compiler_options': {'strict': True}, 'program_files': [{'path': source.relative_to(root).as_posix()}],
+               'input_files': [{'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+                               for path in (source, config)]}
+    analyze = inspection.request_worker
+
+    def request(argv, payload, **kwargs):
+        if payload['operation'] == 'project':
+            return {'project': deepcopy(project)}
+        return {**analyze(argv, payload, **kwargs), 'project': deepcopy(project)}
+
+    monkeypatch.setattr(inspection, 'request_worker', request)
+    return root
+
+
+def test_frontend_publication_retains_flyway_fk_and_deleted_owner_witnesses(frontend_transport):
+    _check_local_flyway_publication(frontend_transport, inspection.inspect_frontend)
+
+
+def test_actual_frontend_publication_retains_javac_flyway_and_index_owner(tmp_path, monkeypatch, capsys):
+    _require_javac_worker()
+    try:
+        command('typescript')
+    except WorkerError as error:
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            raise
+        pytest.skip(str(error))
+    _write_frontend_project(tmp_path)
+
+    def publish_frontend(root):
+        jvm = inspect_jvm(root)
+        javac, = [site for site in jvm['graph']['call_sites'] if site.get('declared_target')]
+        assert javac['evidence_kind'] == 'SYMBOL_RESOLVED' and javac['path'] == 'src/main/java/Sample.java'
+        capsys.readouterr()
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'frontend', '--root', str(root), '--format', 'json'])
+        with pytest.raises(SystemExit) as status:
+            main()
+        output = capsys.readouterr()
+        assert status.value.code == 0 and not output.err
+        result = json.loads(output.out)
+        assert any(context['id'] == jvm['context']['id'] and context['freshness'] == 'CONTENT_VERIFIED'
+                   for context in result['graph']['contexts'])
+        assert javac in result['graph']['call_sites']
+        frontend, = [site for site in result['graph']['call_sites'] if site['context_id'] == result['context']['id']]
+        assert frontend['declared_target'] and frontend['evidence_kind'] == 'SYMBOL_RESOLVED'
+        assert frontend['path'] == 'src/web/main.ts'
+        return {**result, 'graph': KnowledgeGraph.from_dict(result['graph']).to_dict(), 'exit_code': status.value.code}
+
+    _check_local_flyway_publication(tmp_path, publish_frontend)
+
+
+@pytest.mark.parametrize('when', ['after-analyze', 'after-first-output'])
+def test_frontend_publication_rejects_raw_flyway_drift(frontend_transport, monkeypatch, when):
+    root = frontend_transport
+    _write(root, 'flyway.conf', 'flyway.locations=filesystem:target/local-migrations\n')
+    migration = _write(root, 'target/local-migrations/V1__parent.sql', 'CREATE TABLE parent (id integer);\n')
+    assert scan(root) == 0
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    revision = store.graph_revision(root)
+    mutated = []
+
+    def drift():
+        migration.write_bytes(migration.read_bytes().replace(b'\n', b'\r\n'))
+        mutated.append((migration.read_bytes(), migration.stat().st_mtime_ns))
+
+    if when == 'after-analyze':
+        request = inspection.request_worker
+
+        def mutate_after_worker(argv, payload, **kwargs):
+            result = request(argv, payload, **kwargs)
+            if payload['operation'] == 'analyze':
+                drift()
+            return result
+
+        monkeypatch.setattr(inspection, 'request_worker', mutate_after_worker)
+    else:
+        replace_file = store.os.replace
+
+        def mutate_after_first_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not mutated:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                drift()
+
+        monkeypatch.setattr(store.os, 'replace', mutate_after_first_replace)
+
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspection.inspect_frontend(root)
+    assert error.value.status == 'STALE'
+    assert mutated == [(migration.read_bytes(), migration.stat().st_mtime_ns)]
+    assert _store_bytes(root) == before and store.graph_revision(root) == revision
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in times.items()
+               if when != 'after-first-output' or path != store.MERMAID_FILE)
+
+
+@pytest.mark.parametrize('corrupt', [False, True], ids=['readable-deactivation', 'ambiguous-config'])
+def test_frontend_publication_distinguishes_unavailable_from_readable_deactivation(frontend_transport, corrupt):
+    root = frontend_transport
+    config = _write(root, 'src/main/resources/application.properties',
+                    'spring.flyway.locations=filesystem:target/local-migrations\n')
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE parent (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE child (parent_id INTEGER REFERENCES parent(id));\n')
+    assert scan(root) == 0
+    assert {edge.kind for edge in store.load_graph(root).edges if edge.kind.startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    previous = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes(b'\0' if corrupt else b'message=ordinary\n')
+    source_state = (config.read_bytes(), config.stat().st_mtime_ns)
+    if corrupt:
+        with pytest.raises(WorkerError, match='Flyway') as error:
+            inspection.inspect_frontend(root)
+        assert error.value.status == 'STALE' and store.graph_revision(root) == previous
+        assert _store_bytes(root) == before
+        assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+    else:
+        assert inspection.inspect_frontend(root)['exit_code'] == 0
+        assert store.graph_revision(root) != previous
+        assert not any(edge.kind.startswith('foreign_key_') for edge in store.load_graph(root).edges)
+    assert (config.read_bytes(), config.stat().st_mtime_ns) == source_state
+
+
+def test_frontend_publication_accepts_cold_project_with_unrelated_config(frontend_transport):
+    root = frontend_transport
+    config = _write(root, 'src/main/resources/application.properties', 'message=ordinary\n')
+    config.write_bytes(b'message=caf\xe9\n')
+    result = inspection.inspect_frontend(root)
+    assert result['exit_code'] == 0 and result['context']['freshness'] == 'CONTENT_VERIFIED'
+    assert not any(node.kind == 'database' for node in store.load_graph(root).nodes)
+
+
+@pytest.mark.parametrize('route', ['dry-run', 'manifest'])
+def test_frontend_publication_only_captures_flyway_for_ordinary_local_write(frontend_transport, monkeypatch, capsys, route):
+    root = frontend_transport
+    _write(root, 'src/main/resources/db/migration/V1__parent.sql', 'CREATE TABLE parent (id INTEGER);\n')
+
+    def reject_plan(*args, **kwargs):
+        pytest.fail('Out-of-scope frontend inspection must not capture a local Flyway plan')
+
+    monkeypatch.setattr('kgmaker.flyway.local_migration_plan', reject_plan)
+    if route == 'dry-run':
+        assert inspection.inspect_frontend(root, publish=False)['exit_code'] == 0
+        assert not _store_bytes(root)
+    else:
+        manifest = _write(root, 'capture.json', '{"tsconfig":"tsconfig.json"}\n')
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'frontend', '--root', str(root), '--manifest', str(manifest)])
+        with pytest.raises(SystemExit) as status:
+            main()
+        assert status.value.code == 0 and not capsys.readouterr().err
 
 
 @pytest.mark.parametrize('relative,raw', [

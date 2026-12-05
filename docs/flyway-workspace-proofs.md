@@ -57,8 +57,8 @@ entire drop statement and reports `PARTIAL` with the unresolved index name.
 For example `CREATE INDEX ix ON customer(retired, id)` followed by
 `ALTER TABLE customer DROP COLUMN retired` records `ix` as `DROPPED`.
 
-After a local scan or a publishing local JVM inspection without a manifest,
-`kgmaker impact --evidence-only` can report a saved index
+After a local scan or a publishing local JVM or frontend inspection
+without a manifest, `kgmaker impact --evidence-only` can report a saved index
 when the supplied path to its owner's `CREATE TABLE` migration is confirmed
 missing. The captured graph must establish both successful CREATE operations
 in separate selected versioned migrations, one `contains_index` relation,

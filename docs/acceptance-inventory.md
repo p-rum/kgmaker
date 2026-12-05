@@ -252,7 +252,7 @@ a kontrolují veřejnou projekci `schema inspect`. Cílená sada zaznamenala
 příkazy a hranice v dokumentaci. W02-AC01 zůstává `PARTIAL`.
 [Příklad a čtecí hranice](stage-content-cache.md#selektivní-dopad-změn).
 
-Přípravná oprava lokálního JVM zápisu W02-AC01 a AC03 zachovává dva přesné
+Sloučená oprava #219 pro lokální JVM zápis W02-AC01 a AC03 zachovává dva přesné
 FK důvody a doklad vlastnictví indexu z úplné Flyway projekce. Změna
 migračních vstupů mimo strukturální scan a během výměny souborů zachovává
 poslední platnou autoritativní generaci. Veřejná inspekce má kontroly
@@ -263,10 +263,25 @@ zdroji mají 36 offline PASS, 31 doplňkových Flyway/CAS PASS a
 56 PASS se skutečným Javacem 21.0.6, všechny bez přeskočení. Pět
 nejednoznačných vstupů v cílené sondě CLI vrací `STALE` s kódem 3
 a zachovává bajty i časy všech tří výstupů. `correctness` a
-`steelman` schválily tento soukromý zdrojový strom. Nativní a úplné
-ověření výsledné integrace a review PR čekají. W02-AC01 zůstává
-`PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+`steelman` schválily tento soukromý zdrojový strom. Publikovaný
+kandidát i přímý běh merge #219 mají 56 nativních PASS / 0 SKIP,
+návrat 0. Úplná sada kandidáta má 2 937 PASS / 1 410 SKIP /
+1 očekávaný XFAIL, návrat 0. W02-AC01 zůstává `PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Změna 234](changes/234_preserveFlywayJvmPublication.md) ·
+[Schválené sloučení #219](https://github.com/p-rum/kgmaker/pull/219).
 [Příklad přes veřejné CLI](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
+Dílčí frontend oprava W02-AC01 a AC03 zachovává oba přesné Flyway
+důvody spolu s platnými Javac a TypeScript důkazy. Úplná projekce
+zachovává auditovatelný doklad vlastnictví indexu po smazání původní
+migrace. Testy kontrolují `STALE` při pozdní změně surových bajtů a
+nejednoznačné konfiguraci dříve doloženého schématu. Cílená sada
+má 46 PASS včetně skutečných workerů, doprovodná offline sada
+127 PASS, obě bez přeskočení. Tento přípravný doklad vede přesnou
+integraci a nezávislé review jako `NOT_RUN`. W02 zůstává `PARTIAL`
+a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
 
 ## T045 — doplňující automatická kontrola PR
 

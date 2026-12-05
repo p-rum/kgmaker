@@ -1693,10 +1693,34 @@ kgmaker impact --root ./service --evidence-only --format json \
   src/main/resources/db/migration/V1__account.sql
 ```
 
-Rozsah této kontroly je lokální JVM zápis. Varianty frontend, manifest
-a čtecí Python volání s `publish=False` mají své vlastní kontrakty.
+Rozsah této kontroly je lokální JVM zápis.
 [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
 [Čtecí dopad](stage-content-cache.md#selektivní-dopad-změn).
+
+### Flyway důkaz při lokální frontend publikaci
+
+`kgmaker inspect frontend` bez manifestu při lokálním zápisu zahrne
+aktivní Flyway replay do jedné generace compiler grafu. Typované FK
+vazby a při úplné odpovídající deklaraci také vlastnictví indexu jsou
+dostupné spolu s compiler důkazy. Inspekce zachovává vybraný
+TypeScript kontext a platné dříve uložené JVM kontexty.
+
+Před každou výměnou výstupu ověřuje plán a dostupnost Flyway vstupů.
+Změna bajtů migrace, nejednoznačná konfigurace dříve aktivního
+schématu nebo nedostupná aktivní konfigurace vrátí `STALE` a zachová
+poslední platnou generaci. Čitelné odebrání vlastní deklarace
+publikaci umožní. Stejná ochrana je součástí lokálního JVM zápisu.
+
+```bash
+kgmaker inspect frontend --root ./service --tsconfig tsconfig.json --format json
+# Po změně nebo smazání uložené migrace
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__account.sql
+```
+
+Rozsah se týká běžné lokální frontend inspekce se zápisem. Manifestová
+inspekce, workspaces a čtecí Python volání s `publish=False` mají
+vlastní kontrakty. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction).
 
 ### Obnova izolovaného JVM kontextu
 
