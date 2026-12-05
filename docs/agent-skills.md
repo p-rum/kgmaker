@@ -19,6 +19,11 @@ Dodávka: [T050](tasks/50_addTargetProjectSkills.md), [change117](changes/117_ad
 
 | `kgmaker-fx-architecture` | RTDS-first audit, návrh a inkrementální implementace FX lístku | „Použij $kgmaker-fx-architecture, nejdřív prověř RTDS klienta a failover.“ |
 
+Pro popisky z výslovně dodaného ProcessView požádej o `$kgmaker-context`.
+Skill vede přes citovaný návrh, validaci, případné výslovně vyžádané uložení
+a záznam rozhodnutí odpovědné osoby. Souborové příkazy vyžadují POSIX.
+Nezměněnou spravovanou instalaci po aktualizaci balíčku obnoví `kgmaker upgrade`. [Postup a ověření T040](changes/238_addAgentProcessInstructions.md).
+
 ## Instalace a použití
 
 Po instalaci Python balíčku spusť v cílovém projektu:

@@ -65,6 +65,78 @@ A profile supplies instructions and required checks, never execution permission.
 Example request: “Which callers would a change to this service affect?” Query the
 service, inspect the returned declaration, then distinguish confirmed source
 dependencies from heuristic candidates in the answer.
+
+## Propose process labels from explicit files
+
+Use this workflow for a user-requested process analysis or proposal. Verify the
+source citations. Keep the exact process, revision, scope and context pins.
+Record unresolved or truncated paths as unknown. Ask the person responsible
+for the business decision when a name or meaning is unclear. Never add technical
+edges, infer execution or availability, or increase the evidence level.
+
+The four supplied-file commands require POSIX descriptor-relative operations
+with `O_NOFOLLOW` and `O_DIRECTORY`, plus POSIX file locking for apply and review.
+
+Start with a supplied ProcessView JSON file named process.json under the local
+coordinator. For a current view, use `kgmaker process render` with an exact
+`--entry` and the selected local `--workspace`, `--scope` and `--context-selection`.
+To check a supplied view against its current workspace, keep the same
+`--workspace`, `--scope` and `--context-selection`. Select the supplied view with
+`--process "$PROCESS_ID" --process-view process.json` in place of `--entry`.
+Treat these four commands as supplied-snapshot operations. Verify workspace
+freshness separately when needed. Use the exact process ID from the chosen view.
+
+```bash
+kgmaker process prepare --root "$COORDINATOR" --process "$PROCESS_ID" \\
+  --process-view process.json
+```
+
+After a successful prepare, save its `packet` and `candidate_template` as
+packet.json and candidate.json inside the coordinator. Keep the packet hash and
+use only the allowed target IDs and source references. Add cited annotations
+with status `PROPOSED`. Validate the same three files.
+
+```bash
+kgmaker process validate --root "$COORDINATOR" --process-view process.json \\
+  --packet packet.json --candidate candidate.json
+```
+
+Validation leaves the proposal pending or in conflict and requires review.
+Resolve conflicts or unclear business decisions with the responsible person.
+Before any separately authorized proposal write or review, derive PAYLOAD_HASH
+and BASELINE_HASH with `kgmaker.process_store.prepare_process_review` on
+the same three parsed JSON documents. Read its `payload_hash` and `baseline_hash`
+fields. Use zero for an empty proposal history or the exact current proposal
+revision from its receipt. Capture output in a fresh file before replacing a
+saved artifact.
+
+```bash
+kgmaker process apply --root "$COORDINATOR" --process-view process.json \\
+  --packet packet.json --candidate candidate.json \\
+  --expected-revision "$PROPOSAL_PARENT_REVISION" --operation-id "$APPLY_OPERATION_ID" \\
+  --payload-hash "$PAYLOAD_HASH" --expected-baseline-hash "$BASELINE_HASH"
+```
+
+Apply stores a proposal only. Record a review only after a person explicitly
+chooses approve or reject for this exact proposal and asks you to record that
+decision. The reviewer is a local declaration. Supply a separate operation ID
+and use the empty-head precondition for the first decision.
+
+```bash
+kgmaker process review --root "$COORDINATOR" --process-view process.json \\
+  --packet packet.json --candidate candidate.json --decision "$DECISION" \\
+  --reviewer "$REVIEWER" --operation-id "$REVIEW_OPERATION_ID" --expect-empty \\
+  --payload-hash "$PAYLOAD_HASH" --expected-baseline-hash "$BASELINE_HASH"
+```
+
+For a later decision, use `--expected-head` with the exact current review
+head instead of `--expect-empty`. Keep a stable operation ID for an exact retry.
+On a stale file, packet, token or precondition, recheck the evidence and prepare
+and validate again. Preserve earlier files and receipts when a command fails.
+For a technical Markdown report, the existing
+`kgmaker.process_render.render_process_markdown` function projects the
+supplied ProcessView. Keep that report within the view's technical evidence
+and handle any requested output write explicitly.
 """,
     ),
     Path(".agents/skills/kgmaker-semantic/SKILL.md"): _skill(
