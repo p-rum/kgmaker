@@ -101,6 +101,49 @@ command reads only the two supplied snapshots and writes the result to stdout.
 [Comparison rules and Python API](process-paths.md#compare-supplied-process-views-t039) ·
 [CLI implementation evidence](changes/247_compareExplicitProcessViewsCli.md).
 
+## Compare supplied HTTP provider catalogues (T039)
+
+Pass two saved schema-1 `ViewDocument` JSON outputs from
+`architecture interfaces --catalog http-providers --format json`. Use the
+currently supported catalogue rules
+`http-providers-2-ambiguous-variants+interface-contracts-1`.
+`--before` and `--after` take the emitted catalogue outputs. The interface
+capture bundle is used by `architecture interfaces` to produce each catalogue.
+
+```sh
+kgmaker architecture interfaces --catalog http-providers --interface-capture before-interface-inputs.json --format json > before-http-providers.json
+kgmaker architecture interfaces --catalog http-providers --interface-capture after-interface-inputs.json --format json > after-http-providers.json
+kgmaker architecture diff --before before-http-providers.json --after after-http-providers.json --format json
+```
+
+The comparator requires the same catalogue identity, supported scope and
+captured compiler context selection. It compares unique selected provider
+variants by logical ID, with matching owner, captured context, HTTP method and
+normalized route. `before` and `after` retain each view's coverage, limits and
+unresolved or truncated IDs. Multiple selected variants remain ambiguous.
+A missing selected observation is recorded as `not_observed_before` or
+`not_observed_after`.
+
+A changed row under `changes.interfaces.changed` distinguishes
+`presentation: ["label"]` from `contract: ["raw_sha256"]`. The contract record
+retains the declared revision, exact file identity, operation pointer and
+evidence reference. The qualified contract path must match its proof locator.
+The OpenAPI pointer must identify the same method and route after the existing
+route normalization. The raw digest describes the captured declaration bytes.
+`payload_compatibility` remains `UNKNOWN`.
+
+Different supported scopes, context selections or unproven release compatibility
+produce `INCOMPARABLE` with empty `changes` and exit 0. An inconsistent source
+locator or operation pointer reports `UNPROVEN_CONTRACT_BINDING`. An unsupported
+scope or malformed snapshot returns exit 2 with empty stdout and a fixed JSON
+diagnostic. The command keeps the same read and output limits as process diff.
+
+Python callers can use `kgmaker.view_diff.diff_http_provider_catalogues(before,
+after)` with two validated `ViewDocument` objects. The comparison reads only the
+two supplied catalogue snapshots and writes the report to stdout. Comparing
+topology, cross-release bindings and effective T032 process reviews remains
+separate. [Implementation evidence](changes/253_compareHttpProviderCatalogues.md).
+
 ## Architecture topology Mermaid (T021)
 
 `--format mermaid` renders the existing topology result after T017 filtering. The

@@ -1,9 +1,10 @@
-"""Pure comparison of two explicit, captured ProcessView projections."""
+"""Pure comparison of explicit process or HTTP provider catalogue snapshots."""
 
 from copy import deepcopy
+import re
 
 from .analysis_model import canonical, digest
-from .architecture_model import ViewValidationError
+from .architecture_model import ViewDocument, ViewValidationError, validate_view_document
 from .architecture_render_common import InterfaceMarkdownError, _bounded
 from .process_model import ProcessView, validate_process_view
 
@@ -232,3 +233,204 @@ def diff_process_views(before: ProcessView, after: ProcessView) -> dict:
         if canonical(previous) != canonical(current):
             changes[key] = {'before': previous, 'after': current}
     return result
+
+
+_HTTP_PROVIDER_RULES = 'http-providers-2-ambiguous-variants+interface-contracts-1'
+_HTTP_PROVIDER_VIEW_PREFIX = 'view:http-providers:'
+_HASH = re.compile('[0-9a-f]{64}')
+_catalogue_field = dict.get
+_exact_type = type
+
+
+def _catalogue_document(view, side):
+    from .remote_mapping import SCOPES
+
+    if _exact_type(view) is not ViewDocument:
+        raise ViewValidationError([{'code': 'INVALID_HTTP_PROVIDER_CATALOGUE', 'path': side}])
+    try:
+        _bounded(view)
+    except InterfaceMarkdownError as error:
+        raise ViewValidationError([{'code': error.code, 'path': side}]) from None
+    document = deepcopy(view.to_dict(include_generation_metadata=False))
+    validate_view_document(document)
+    identity, _, scope = view.view_id.rpartition(':')
+    if (view.kind != 'interfaces' or view.rules_version != _HTTP_PROVIDER_RULES or scope != view.scope
+            or scope not in SCOPES or not identity.startswith(_HTTP_PROVIDER_VIEW_PREFIX)
+            or identity == _HTTP_PROVIDER_VIEW_PREFIX):
+        raise ViewValidationError([{'code': 'UNSUPPORTED_HTTP_PROVIDER_CATALOGUE', 'path': side}])
+    return document
+
+
+def _catalogue_selection(document):
+    scope = document['scope']
+    selection = document['context_selection']
+    if set(selection) != {'services'} or not isinstance(selection['services'], dict):
+        return None, {}
+    selected = []
+    normalized = _structured_selection(selection['services'], scope, selected)
+    if not normalized or not selected:
+        return None, {}
+    contexts = {}
+    for service, capture in normalized['services'].items():
+        rows = [row for row in capture['contexts'] if row['context_id'] is not None]
+        if any(_catalogue_field(row, 'mode') != 'COMPILER' or _catalogue_field(row, 'freshness') not in
+               ('CURRENT', 'CONTENT_VERIFIED', 'EXECUTION_BOUND') for row in rows):
+            return None, {}
+        contexts[service] = {row['context_id'] for row in rows}
+    return normalized, contexts
+
+
+def _matches_http_contract_operation(pointer, attributes):
+    from .interfaces import METHODS
+    from .test_analysis import normalized_path
+
+    parts = pointer.split('/')
+    if (len(parts) != 4 or parts[:2] != ['#', 'paths'] or not parts[2].startswith('~1')
+            or re.search(r'~(?![01])', parts[2])):
+        return False
+    method = parts[3].upper()
+    route = parts[2].replace('~1', '/').replace('~0', '~')
+    return (method in METHODS and method == attributes['http_method']
+            and normalized_path(route) == normalized_path(attributes['normalized_route']))
+
+
+def _declared_http_contract(attributes, proofs):
+    from .workspace import source_key
+
+    bindings = _catalogue_field(attributes, 'contract_bindings')
+    if not isinstance(bindings, list):
+        return None
+    candidates = [row for row in bindings
+                  if isinstance(row, dict) and _catalogue_field(row, 'role') == 'PROVIDER_DECLARATION']
+    if len(candidates) != 1:
+        return None
+    binding, = candidates
+    checksum, fingerprint, reference = (
+        _catalogue_field(binding, key) for key in ('raw_sha256', 'revision_fingerprint', 'evidence_ref')
+    )
+    identity = _catalogue_field(binding, 'contract')
+    if (_exact_type(_catalogue_field(binding, 'version')) is not int or binding['version'] != 1
+            or _catalogue_field(binding, 'status') != 'BOUND_DECLARATION'
+            or _catalogue_field(binding, 'payload_compatibility') != 'UNKNOWN'
+            or not isinstance(identity, dict) or set(identity) != {'repo_id', 'path'} or not _strings(list(identity.values()))
+            or not _strings([_catalogue_field(binding, 'revision'), _catalogue_field(binding, 'operation_pointer'), reference])
+            or not _matches_http_contract_operation(binding['operation_pointer'], attributes)
+            or not all(isinstance(value, str) and _HASH.fullmatch(value) for value in (checksum, fingerprint))):
+        return None
+    evidence = _catalogue_field(proofs, reference, {})
+    if (_catalogue_field(evidence, 'evidence_kind'), _catalogue_field(evidence, 'freshness'),
+            _catalogue_field(evidence, 'role'), _catalogue_field(evidence, 'raw_sha256'),
+            _catalogue_field(evidence, 'source_file')) != (
+            'SOURCE_ONLY', 'CURRENT', 'PROVIDER_DECLARATION', checksum, source_key(identity['repo_id'], identity['path'])):
+        return None
+    fields = ('contract', 'role', 'status', 'revision', 'operation_pointer', 'raw_sha256', 'revision_fingerprint',
+              'evidence_ref', 'payload_compatibility')
+    return {key: binding[key] for key in fields}
+
+
+def _selected_http_providers(document, selections):
+    proofs = {proof['id']: proof for proof in document['provenance']}
+    candidates = {}
+    for node in document['nodes']:
+        attributes = node['attributes']
+        service = _catalogue_field(attributes, 'service_id')
+        logical_id = _catalogue_field(attributes, 'logical_id')
+        contexts = _catalogue_field(attributes, 'context_ids')
+        if (node['kind'] != 'http_interface' or _catalogue_field(attributes, 'registration_kind') != 'FRAMEWORK_DECLARATION'
+                or _catalogue_field(attributes, 'scope') != document['scope']
+                or _catalogue_field(attributes, 'protocol') != 'HTTP'
+                or _catalogue_field(attributes, 'direction') != 'PROVIDED' or not _strings([service, logical_id])
+                or node['owner_id'] != 'service:' + service or not _strings(contexts) or len(contexts) != 1
+                or contexts[0] not in _catalogue_field(selections, service, ())
+                or not _strings([_catalogue_field(attributes, 'http_method'),
+                                 _catalogue_field(attributes, 'normalized_route')])):
+            continue
+        registration = [
+            ref for ref in node['evidence_refs']
+            if (_catalogue_field(proofs[ref], 'evidence_kind'), _catalogue_field(proofs[ref], 'freshness'),
+                _catalogue_field(proofs[ref], 'context_ids')) == ('FRAMEWORK_DERIVED', 'CURRENT', contexts)
+        ]
+        observation = {key: node[key] for key in ('id', 'owner_id', 'label', 'resolution_status', 'freshness')}
+        observation.update(logical_id=logical_id, context_id=contexts[0], http_method=attributes['http_method'],
+                           normalized_route=attributes['normalized_route'], evidence_refs=registration,
+                           contract=_declared_http_contract(attributes, proofs))
+        variant_group = candidates.setdefault(logical_id, [])
+        variant_group += [observation]
+    return candidates
+
+
+def _catalogue_binding(document, candidates):
+    return {
+        'view_id': document['view_id'], 'rules_version': document['rules_version'], 'scope': document['scope'],
+        'content_fingerprint': digest(document), 'baseline_fingerprint': document['baseline_fingerprint'],
+        'context_selection': document['context_selection'], 'coverage': document['coverage'],
+        'diagnostics': document['diagnostics'], 'limits': document['limits'],
+        'unresolved_node_ids': [row['id'] for row in document['nodes'] if row['resolution_status'] != 'RESOLVED'],
+        'unresolved_edge_ids': [row['id'] for row in document['edges'] if row['resolution_status'] != 'RESOLVED'],
+        'truncated_node_ids': [row['id'] for row in document['nodes']
+                               if _catalogue_field(row['attributes'], 'truncated') is True],
+        'truncated_edge_ids': [row['id'] for row in document['edges']
+                               if _catalogue_field(row['attributes'], 'truncated') is True],
+        'ambiguous_logical_ids': sorted(key for key, group in candidates.items() if len(group) > 1),
+    }
+
+
+def _confirmed_variant(observation):
+    return ([row for row in observation if row['resolution_status'] == 'RESOLVED' and row['freshness'] == 'CURRENT'
+             and row['evidence_refs']])
+
+
+def _http_provider_deltas(before, after):
+    deltas = {'changed': [], 'not_observed_before': [], 'not_observed_after': []}
+    for logical_id in sorted(before.keys() | after.keys()):
+        left, right = _catalogue_field(before, logical_id, ()), _catalogue_field(after, logical_id, ())
+        if len(left) > 1 or len(right) > 1:
+            continue
+        left, right = _confirmed_variant(left), _confirmed_variant(right)
+        if not left:
+            deltas['not_observed_before'].extend(right)
+            continue
+        if not right:
+            deltas['not_observed_after'].extend(left)
+            continue
+        old, = left
+        new, = right
+        if any(old[key] != new[key] for key in ('owner_id', 'context_id', 'http_method', 'normalized_route')):
+            return {}, ['UNPROVEN_INTERFACE_IDENTITY']
+        a, b = old['contract'], new['contract']
+        if a is None or b is None:
+            return {}, ['UNPROVEN_CONTRACT_BINDING']
+        if any(a[key] != b[key] for key in ('revision', 'contract', 'operation_pointer')):
+            return {}, ['UNPROVEN_RELEASE_COMPATIBILITY']
+        fields = {}
+        if old['label'] != new['label']:
+            fields['presentation'] = ['label']
+        if a['raw_sha256'] != b['raw_sha256']:
+            fields['contract'] = ['raw_sha256']
+        if fields:
+            deltas['changed'] += [{'logical_id': logical_id, 'fields': fields, 'before': old, 'after': new}]
+    return {key: records for key, records in deltas.items() if records}, []
+
+
+def diff_http_provider_catalogues(before: ViewDocument, after: ViewDocument) -> dict:
+    """Compare declared HTTP contracts in compatible selected capture contexts."""
+    left, right = _catalogue_document(before, 'before'), _catalogue_document(after, 'after')
+    left_selection, left_contexts = _catalogue_selection(left)
+    right_selection, right_contexts = _catalogue_selection(right)
+    old = _selected_http_providers(left, left_contexts)
+    new = _selected_http_providers(right, right_contexts)
+    changes = {}
+    if left['scope'] != right['scope']:
+        reasons = ['SCOPE_MISMATCH']
+    elif left['view_id'] != right['view_id']:
+        reasons = ['CATALOGUE_MISMATCH']
+    elif left_selection is None or right_selection is None:
+        reasons = ['UNPROVEN_CONTEXT_SELECTION']
+    elif canonical(left_selection) != canonical(right_selection):
+        reasons = ['CONTEXT_SELECTION_MISMATCH']
+    else:
+        records, reasons = _http_provider_deltas(old, new)
+        if records:
+            changes['interfaces'] = records
+    return {'status': 'INCOMPARABLE' if reasons else 'COMPARABLE', 'reasons': reasons, 'changes': changes,
+            'before': _catalogue_binding(left, old), 'after': _catalogue_binding(right, new)}

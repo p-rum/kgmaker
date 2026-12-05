@@ -1133,6 +1133,20 @@ technical changes, presentation changes and evidence within a matching
 process and context. [Comparison rules and Python example](docs/process-paths.md#compare-supplied-process-views-t039) ·
 [Implementation evidence](docs/changes/247_compareExplicitProcessViewsCli.md).
 
+Compare two saved schema-1 HTTP provider catalogues emitted by
+`architecture interfaces --catalog http-providers --format json` using the
+same `architecture diff` command. The catalogues must use the same supported
+scope and captured context selection.
+
+```bash
+kgmaker architecture diff --before before-http-providers.json --after after-http-providers.json --format json
+```
+
+A comparable pair can show a label change or a change to the declared contract
+SHA-256 for the same logical provider. Payload compatibility remains `UNKNOWN`.
+[Catalogue input and report rules](docs/architecture-json-cli.md#compare-supplied-http-provider-catalogues-t039) ·
+[Implementation evidence](docs/changes/253_compareHttpProviderCatalogues.md).
+
 ### Kafka interface catalogue
 
 The pure [Kafka catalogue](docs/kafka-interfaces.md) projects explicit upstream
