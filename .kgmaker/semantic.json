@@ -146,7 +146,7 @@
     "docs/changes/235_preserveFlywayFrontendPublication.md": "c341fab32dc70bf51a9a38551511340c7d63df5c93a7a197fa5df1f1767ad169",
     "docs/changes/236_renderCurrentProcessId.md": "991a40dafa3de9fe72debe40bc3e0794d1700fc600537c2660d8a35982da53ee",
     "docs/changes/237_recheckRawFlywayOwnerChanges.md": "885207839c9be898c1acd1f9756d3bb826993c8e4959d5a4d0f526597c783e4d",
-    "docs/changes/238_addAgentProcessInstructions.md": "5971fe35471bd1391837b17bc2f73219bee5f80899ae6140e1ad9ca6b6695444",
+    "docs/changes/238_addAgentProcessInstructions.md": "1a3dea47c82f82036e2e4357f277df7a938ec939fa59104a54e3b8f73c7e0113",
     "docs/changes/26_addCodeReviewAgent.md": "b3daa09ab9ec31c301fbaa1afe2101becde926ea5db35260c4ab7582f49a023d",
     "docs/changes/28_captureKotlinCompilerOptions.md": "ad0d6c0340c82d47d0998631d768170217ea36a8a1b167f865b178bc11fd4d5f",
     "docs/changes/29_mapCrossRepoArtifacts.md": "ac0f9bcbe744f806d1bdb4c708b21312e73576899de870096609c7ee68acd685",
@@ -341444,9 +341444,9 @@
     },
     {
       "base_commit": "cd27d81e096feef3325ce0ac5a6b61cfc5685ae7",
-      "head_commit": "cd27d81e096feef3325ce0ac5a6b61cfc5685ae7",
-      "worktree_fingerprint": "b201c10326e5831e06526286f0c161341f2b106c3d816b78a85986c0e07e8dc9",
-      "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
+      "head_commit": "0349be4c2d308ddda1381068e3d954ad07402c6f",
+      "worktree_fingerprint": "626187be0392d27ae760eb3950b6da9e0cd782a50a193467838da27f81ca8609",
+      "title": "Add process instructions to the context skill",
       "changed_files": [
         {
           "path": ".agents/skills/kgmaker-context/SKILL.md",
@@ -341471,7 +341471,7 @@
         {
           "path": "docs/changes/238_addAgentProcessInstructions.md",
           "status": "A",
-          "sha256": "5971fe35471bd1391837b17bc2f73219bee5f80899ae6140e1ad9ca6b6695444"
+          "sha256": "1a3dea47c82f82036e2e4357f277df7a938ec939fa59104a54e3b8f73c7e0113"
         },
         {
           "path": "docs/process-paths.md",
@@ -342173,43 +342173,19 @@
       },
       "validations": [
         {
-          "label": "historical-retry-source-red1-control1-observed",
+          "label": "change238-single-line-preparatory-time-anchor",
           "status": "passed"
         },
         {
-          "label": "historical-retry-source-smoke2",
+          "label": "historical-0349be4-exact-native112",
           "status": "passed"
         },
         {
-          "label": "historical-retry-source-regression110",
+          "label": "historical-0349be4-exact-full2979",
           "status": "passed"
         },
         {
-          "label": "historical-source-only-correctness-review",
-          "status": "passed"
-        },
-        {
-          "label": "historical-source-only-steelman-review",
-          "status": "passed"
-        },
-        {
-          "label": "actual-ordinary-exact-source-skill-template-links-transfer",
-          "status": "passed"
-        },
-        {
-          "label": "selector-boundary-old-wording-red1-control1-observed",
-          "status": "passed"
-        },
-        {
-          "label": "corrected-stage-installed-skill-smoke2",
-          "status": "passed"
-        },
-        {
-          "label": "corrected-matching-source-regression110",
-          "status": "passed"
-        },
-        {
-          "label": "real-cli-selectors-mutually-exclusive-boundary-confirmed",
+          "label": "historical-0349be4-explicit-linux-public-cli",
           "status": "passed"
         },
         {
@@ -342237,7 +342213,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:e48b8f824a2ba2d9ae1f23bc76e3cd96e5182a2ebead5580e3fa18f1b6be12d7"
+      "id": "episode:789b7dfc6f2f1b1ef3085ee1020b232e1516ef0e4918e2dd4b6449fb26931e9c"
     }
   ]
 }

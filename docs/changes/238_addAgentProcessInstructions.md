@@ -135,7 +135,7 @@ revizi i závislosti.
 přesná release sada a formální review výsledného PR mají v tomto
 zdrojovém dokladu stav `NOT_RUN`. Ověřená příprava opakovacího spouštěče
 stanovila identity 112 cílených lokálních případů a vazbu na schválené
-zdrojové bajty. Běh této sady čeká na přesnou release revizi.
+zdrojové bajty. V době této přípravy čekal běh sady na přesnou zveřejněnou revizi.
 Scope nevyžadoval změnu compileru ani rendereru. Automatické zjištění
 skillu, reload, `$` navázání a hostitelské odpovědi modelů mají `NOT_RUN`.
 T040-AC06 má v tomto přípravném záznamu `PARTIAL`.
