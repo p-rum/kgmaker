@@ -499,3 +499,178 @@ def test_diff_uses_cli_limits_without_starting_live_work(tmp_path, monkeypatch, 
     streams = capsys.readouterr()
     assert code == 2 and streams.out == '' and json.loads(streams.err)['code'] == diagnostic
     assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
+
+
+def http_provider_catalogue(scope='production', *, contract_sha='1' * 64, revision='v1',
+                            variant='provider-a', label='Submit order'):
+    from kgmaker.analysis_model import digest
+    from kgmaker.architecture_model import ViewDocument, ViewNode
+
+    context = f'compiled-{scope}'
+    selected = {'service_id': 'orders', 'repo_id': 'repository', 'module': 'orders', 'scope': scope,
+                'mode': 'COMPILER', 'status': 'CURRENT', 'freshness': 'CONTENT_VERIFIED',
+                'context_id': context, 'context_fingerprint': 'capture-fingerprint',
+                'context_selection_key': 'selection-key'}
+    source_only = {'repo_id': 'repository', 'module': None, 'scope': scope, 'status': 'PARTIAL',
+                   'context_id': None, 'candidate_context_ids': ['source-candidate']}
+    selection = {'services': {'orders': {'scope': scope, 'status': 'PARTIAL',
+                                         'contexts': [selected, source_only]}}}
+    contract = {'version': 1, 'role': 'PROVIDER_DECLARATION', 'status': 'BOUND_DECLARATION',
+                'contract': {'repo_id': 'repository', 'path': 'contracts/orders.json'},
+                'revision': revision, 'operation_pointer': '#/paths/~1orders/post',
+                'raw_sha256': contract_sha, 'payload_compatibility': 'UNKNOWN'}
+    fingerprint = digest([contract['contract'], contract_sha, revision, contract['role'],
+                          contract['operation_pointer'], [], None, None])
+    contract_ref = 'ev:interface-contract:' + fingerprint
+    contract.update(revision_fingerprint=fingerprint, evidence_ref=contract_ref)
+    attributes = {'logical_id': 'interface:http:orders-post', 'service_id': 'orders', 'scope': scope,
+                  'context_ids': [context], 'protocol': 'HTTP', 'direction': 'PROVIDED',
+                  'http_method': 'POST', 'normalized_route': '/orders',
+                  'registration_kind': 'FRAMEWORK_DECLARATION', 'contract_bindings': [contract]}
+    provider = ViewNode(variant, 'http_interface', label, owner_id='service:orders',
+                        attributes=attributes, evidence_refs=('ev:registration',),
+                        evidence_kinds=('FRAMEWORK_DERIVED',), resolution_status='RESOLVED', freshness='CURRENT')
+    candidate = ViewNode('unproven-variant', 'http_interface', 'Source-only registration', owner_id='service:orders',
+                         attributes={**attributes, 'context_ids': ['source-candidate'],
+                                     'registration_kind': 'SOURCE_CANDIDATE'})
+    provenance = ({'id': 'ev:registration', 'evidence_kind': 'FRAMEWORK_DERIVED', 'freshness': 'CURRENT',
+                   'context_ids': [context]},
+                  {'id': contract_ref, 'evidence_kind': 'SOURCE_ONLY', 'freshness': 'CURRENT',
+                   'raw_sha256': contract_sha, 'role': 'PROVIDER_DECLARATION',
+                   'source_file': '@repository/contracts/orders.json'})
+    return ViewDocument(f'view:http-providers:orders-workspace:{scope}', 'interfaces', 'baseline',
+                        'http-providers-2-ambiguous-variants+interface-contracts-1', scope, selection,
+                        nodes=(provider, candidate), provenance=provenance,
+                        coverage={'status': 'PARTIAL', 'counts': {'found': 2, 'resolved': 1, 'unresolved': 1, 'excluded': 0}}).to_dict()
+
+
+@pytest.mark.parametrize('case', ['reordered', 'contract', 'label', 'other-scope', 'other-context', 'unproven',
+                                  'different-release', 'missing-contract-evidence', 'unresolved', 'ambiguous',
+                                  'unresolved-alternative', 'mismatched-contract-source',
+                                  'mismatched-contract-fingerprint', 'same-wrong-operation', 'invalid-pointer-escape', 'escaped-operation', 'invalid-scope'])
+def test_public_diff_compares_explicit_http_provider_catalogues(tmp_path, case):
+    before = http_provider_catalogue()
+    after = deepcopy(before)
+    if case == 'reordered':
+        after['nodes'].reverse()
+        after['provenance'].reverse()
+        after['context_selection']['services']['orders']['contexts'].reverse()
+        after['generation_metadata'] = {'generated_at': '2070-01-01'}
+    elif case == 'contract':
+        after = http_provider_catalogue(contract_sha='3' * 64, variant='provider-b')
+    elif case == 'label':
+        after = http_provider_catalogue(label='Accept order')
+    elif case == 'other-scope':
+        after = http_provider_catalogue('test')
+    elif case == 'invalid-scope':
+        before = http_provider_catalogue('invalid-example-scope')
+        after = http_provider_catalogue('invalid-example-scope', contract_sha='3' * 64)
+    elif case == 'other-context':
+        after['context_selection']['services']['orders']['contexts'][0]['context_fingerprint'] = 'another-context'
+    elif case == 'unproven':
+        for document in (before, after):
+            del document['context_selection']['services']['orders']['contexts'][0]
+    elif case == 'different-release':
+        after = http_provider_catalogue(revision='v2', contract_sha='3' * 64)
+    elif case == 'missing-contract-evidence':
+        evidence = find(after['nodes'], 'provider-a')['attributes']['contract_bindings'][0]['evidence_ref']
+        after['provenance'].remove(find(after['provenance'], evidence))
+    elif case == 'mismatched-contract-source':
+        after = http_provider_catalogue(contract_sha='3' * 64)
+        binding, = find(after['nodes'], 'provider-a')['attributes']['contract_bindings']
+        evidence = find(after['provenance'], binding['evidence_ref'])
+        evidence['source_file'] = '@repository/contracts/payments.json'
+    elif case == 'mismatched-contract-fingerprint':
+        after = http_provider_catalogue(contract_sha='3' * 64)
+        binding, = find(after['nodes'], 'provider-a')['attributes']['contract_bindings']
+        binding['revision_fingerprint'] = '0' * 64
+    elif case in {'same-wrong-operation', 'invalid-pointer-escape', 'escaped-operation'}:
+        after = http_provider_catalogue(contract_sha='3' * 64)
+        for document in (before, after):
+            attributes = find(document['nodes'], 'provider-a')['attributes']
+            binding, = attributes['contract_bindings']
+            if case == 'same-wrong-operation':
+                binding['operation_pointer'] = '#/paths/~1payments/get'
+            elif case == 'invalid-pointer-escape':
+                binding['operation_pointer'] = '#/paths/~1orders~2/post'
+                attributes['normalized_route'] = '/orders~2'
+            else:
+                binding['operation_pointer'] = '#/paths/~1orders~1{orderId}~1raw~0id/PoSt'
+                attributes['normalized_route'] = '/orders/{param}/raw~id'
+    elif case == 'unresolved':
+        node = find(after['nodes'], 'provider-a')
+        node['resolution_status'] = 'UNRESOLVED'
+        node['freshness'] = 'UNKNOWN'
+        after['coverage']['counts'].update(resolved=0, unresolved=2)
+    else:
+        duplicate = deepcopy(find(after['nodes'], 'provider-a'))
+        duplicate['id'] = 'provider-b'
+        if case == 'unresolved-alternative':
+            duplicate.update(resolution_status='AMBIGUOUS', freshness='UNKNOWN')
+            after['coverage']['counts'].update(found=3, unresolved=2)
+        else:
+            after['coverage']['counts'].update(found=3, resolved=2)
+        after['nodes'].append(duplicate)
+    saved = comparison_files(tmp_path, before, after)
+
+    completed = run_public_diff(tmp_path)
+
+    assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
+    if case == 'invalid-scope':
+        assert completed.returncode == 2 and not completed.stdout
+        assert json.loads(completed.stderr) == {'code': 'INVALID_INPUT', 'exit_code': 2}
+        return
+    assert completed.returncode == 0 and not completed.stderr
+    result = json.loads(completed.stdout)
+    assert 'unproven-variant' in result['before']['unresolved_node_ids']
+    reasons = {'other-scope': 'SCOPE_MISMATCH', 'other-context': 'CONTEXT_SELECTION_MISMATCH',
+               'unproven': 'UNPROVEN_CONTEXT_SELECTION', 'different-release': 'UNPROVEN_RELEASE_COMPATIBILITY',
+               'missing-contract-evidence': 'UNPROVEN_CONTRACT_BINDING',
+               'mismatched-contract-source': 'UNPROVEN_CONTRACT_BINDING',
+               'mismatched-contract-fingerprint': 'UNPROVEN_CONTRACT_BINDING',
+               'same-wrong-operation': 'UNPROVEN_CONTRACT_BINDING',
+               'invalid-pointer-escape': 'UNPROVEN_CONTRACT_BINDING'}
+    if case in reasons:
+        assert (result['status'], result['changes'], result['reasons']) == ('INCOMPARABLE', {}, [reasons[case]])
+    else:
+        assert result['status'] == 'COMPARABLE' and not result['reasons']
+        if case in {'contract', 'label', 'escaped-operation'}:
+            change, = result['changes']['interfaces']['changed']
+            assert change['logical_id'] == 'interface:http:orders-post'
+            assert change['before']['id'] == 'provider-a'
+            if case == 'contract':
+                assert change['after']['id'] == 'provider-b'
+                assert change['fields'] == {'contract': ['raw_sha256']}
+                assert change['before']['contract']['raw_sha256'] == '1' * 64
+                assert change['after']['contract']['raw_sha256'] == '3' * 64
+                assert change['after']['contract']['payload_compatibility'] == 'UNKNOWN'
+            elif case == 'escaped-operation':
+                assert change['fields'] == {'contract': ['raw_sha256']}
+                assert change['after']['contract']['operation_pointer'] == '#/paths/~1orders~1{orderId}~1raw~0id/PoSt'
+            else:
+                assert change['fields'] == {'presentation': ['label']}
+        elif case == 'unresolved':
+            changes = result['changes']['interfaces']
+            assert set(changes) == {'not_observed_after'}
+            assert changes['not_observed_after'][0]['id'] == 'provider-a'
+            assert 'provider-a' in result['after']['unresolved_node_ids']
+        else:
+            assert result['changes'] == {}
+            if case in {'ambiguous', 'unresolved-alternative'}:
+                assert result['after']['ambiguous_logical_ids'] == ['interface:http:orders-post']
+
+
+def test_http_provider_catalogue_diff_is_pure_and_preserves_input():
+    from kgmaker.architecture_model import ViewDocument
+    from kgmaker.view_diff import diff_http_provider_catalogues
+
+    before = ViewDocument.from_dict(http_provider_catalogue())
+    after = ViewDocument.from_dict(http_provider_catalogue(contract_sha='3' * 64))
+    original = before.to_json(), after.to_json()
+    with patch('builtins.open', side_effect=AssertionError('diff opened a file')), \
+            patch('pathlib.Path.open', side_effect=AssertionError('diff opened a path')), \
+            patch('subprocess.Popen', side_effect=AssertionError('diff started a process')), \
+            patch('socket.socket', side_effect=AssertionError('diff opened a socket')):
+        result = diff_http_provider_catalogues(before, after)
+    result['changes']['interfaces']['changed'][0]['after']['contract']['contract']['path'] = 'another.json'
+    assert (before.to_json(), after.to_json()) == original
