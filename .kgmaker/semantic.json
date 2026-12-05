@@ -159,7 +159,7 @@
     "docs/changes/248_bindExplicitWorkspaceFlywayInputs.md": "c88c40d6ffb630c9a01fdbe009af342d6ac973b3dc312490538ac0f1e1c9632a",
     "docs/changes/249_bindImplicitWorkspaceFlywayInputs.md": "dee6a2d21f0bbda570ca343db9cb7fa2666a14f21cef81ef346b5896ccbbe9a9",
     "docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md": "0f61d989a29b685463e44758a80d84aef4fcdf5629d56f3fa234b66c20fd412e",
-    "docs/changes/251_guardWorkspaceFlywayPublication.md": "8240e6315bc70dbc89019fc4391df26b8e35ee7c329a91a21ccdb9147bc92c4a",
+    "docs/changes/251_guardWorkspaceFlywayPublication.md": "7cb775b860fd2c61db8e1a3bede1e87a5dff9ae85808127c3e39ba2542d3bc64",
     "docs/changes/26_addCodeReviewAgent.md": "b3daa09ab9ec31c301fbaa1afe2101becde926ea5db35260c4ab7582f49a023d",
     "docs/changes/28_captureKotlinCompilerOptions.md": "ad0d6c0340c82d47d0998631d768170217ea36a8a1b167f865b178bc11fd4d5f",
     "docs/changes/29_mapCrossRepoArtifacts.md": "ac0f9bcbe744f806d1bdb4c708b21312e73576899de870096609c7ee68acd685",
@@ -703,7 +703,7 @@
     "tests/test_gradle_included.py": "36480fd0c5d4964836daf8f730d3e6b167c48d89a6c2269fce04b42b1f99b5d0",
     "tests/test_gradle_variants.py": "2607c4bbf9a980013dd5dc571c31a4f120c7fef2c572a33c4cc44d18943bee1a",
     "tests/test_graph_provider.py": "e7d04c36507ff5f58fad39f6c16404bd451b3659f6e312c9915a8b5c9a92e96f",
-    "tests/test_graph_publication_concurrency.py": "16aa5c21b894fb76dc82e72230251384d46aecabb21354a54777e1c8fc0e0bde",
+    "tests/test_graph_publication_concurrency.py": "dae302baaa7d78dd17fba7929fe239e81ebebdccc9ddbaaad4ad6e9c4aca5bb0",
     "tests/test_http_client_execution.py": "b1299fb227d5b8baabbdb285864969338ab79c3d032798cf9ccef7177602140c",
     "tests/test_http_provider_ambiguity.py": "c53fac00c7609992d884d7b7b5b3e4438d052ae0d615bb8e27bed6ff89c9532e",
     "tests/test_http_provider_privacy_integration.py": "08757662e386097fb867ec3e26dc04c1cdef26bcea90c5989047c4c0ee9453ba",
@@ -353330,9 +353330,9 @@
     },
     {
       "base_commit": "7e6bd8f062f179d4e6a64cc12f888b5ef3a5be9d",
-      "head_commit": "7e6bd8f062f179d4e6a64cc12f888b5ef3a5be9d",
-      "worktree_fingerprint": "486659491409826ac63c90882b443ecd14f0d98baff04f786dc2f2c7c5bbf0bf",
-      "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
+      "head_commit": "47268c37da959eabdfea05986822cb1e99ab90ca",
+      "worktree_fingerprint": "860df8aece5920b7c6a873001007ce9b49d1e6ba850f35e272e60980a0766731",
+      "title": "Revalidate workspace Flyway plans at graph publication",
       "changed_files": [
         {
           "path": "README.md",
@@ -353347,7 +353347,7 @@
         {
           "path": "docs/changes/251_guardWorkspaceFlywayPublication.md",
           "status": "A",
-          "sha256": "8240e6315bc70dbc89019fc4391df26b8e35ee7c329a91a21ccdb9147bc92c4a"
+          "sha256": "7cb775b860fd2c61db8e1a3bede1e87a5dff9ae85808127c3e39ba2542d3bc64"
         },
         {
           "path": "docs/flyway-workspace-proofs.md",
@@ -353377,7 +353377,7 @@
         {
           "path": "tests/test_graph_publication_concurrency.py",
           "status": "M",
-          "sha256": "16aa5c21b894fb76dc82e72230251384d46aecabb21354a54777e1c8fc0e0bde"
+          "sha256": "dae302baaa7d78dd17fba7929fe239e81ebebdccc9ddbaaad4ad6e9c4aca5bb0"
         }
       ],
       "affected_node_ids": [
@@ -353460,25 +353460,25 @@
         "function:tests/test_graph_publication_concurrency.py:_run_local_flyway_hook::566",
         "function:tests/test_graph_publication_concurrency.py:_write_flyway_owners::297",
         "function:tests/test_graph_publication_concurrency.py:_write_local_flyway_default_migration::460",
-        "function:tests/test_graph_publication_concurrency.py:alpha_projection::862",
+        "function:tests/test_graph_publication_concurrency.py:alpha_projection::863",
         "function:tests/test_graph_publication_concurrency.py:capture::118",
         "function:tests/test_graph_publication_concurrency.py:capture::138",
         "function:tests/test_graph_publication_concurrency.py:capture::56",
         "function:tests/test_graph_publication_concurrency.py:change_after_diagram::370",
         "function:tests/test_graph_publication_concurrency.py:change_after_projection::365",
         "function:tests/test_graph_publication_concurrency.py:change_hook_flyway_owner::596",
-        "function:tests/test_graph_publication_concurrency.py:change_selected_input::767",
-        "function:tests/test_graph_publication_concurrency.py:edit_after_mermaid_replace::778",
+        "function:tests/test_graph_publication_concurrency.py:change_selected_input::768",
+        "function:tests/test_graph_publication_concurrency.py:edit_after_mermaid_replace::779",
         "function:tests/test_graph_publication_concurrency.py:edit_local_scan_flyway_owner::360",
         "function:tests/test_graph_publication_concurrency.py:fail_graph::185",
-        "function:tests/test_graph_publication_concurrency.py:inventory_outside_publication::785",
+        "function:tests/test_graph_publication_concurrency.py:inventory_outside_publication::786",
         "function:tests/test_graph_publication_concurrency.py:local_flyway_cli::280",
         "function:tests/test_graph_publication_concurrency.py:migrate::102",
         "function:tests/test_graph_publication_concurrency.py:newer_graph::69",
         "function:tests/test_graph_publication_concurrency.py:no_cross_directory_replace::253",
         "function:tests/test_graph_publication_concurrency.py:pause_after_first_output::24",
-        "function:tests/test_graph_publication_concurrency.py:publish_after_empty_location_removal::886",
-        "function:tests/test_graph_publication_concurrency.py:publish_after_input_edit::774",
+        "function:tests/test_graph_publication_concurrency.py:publish_after_empty_location_removal::887",
+        "function:tests/test_graph_publication_concurrency.py:publish_after_input_edit::775",
         "function:tests/test_graph_publication_concurrency.py:refuse_local_scan_flyway_process::283",
         "function:tests/test_graph_publication_concurrency.py:replace_before_late_hook_flyway_edit::606",
         "function:tests/test_graph_publication_concurrency.py:run_local_scan_flyway_cli::288",
@@ -353497,7 +353497,7 @@
         "function:tests/test_graph_publication_concurrency.py:test_runtime_import_rejects_stale_supplied_graph_before_losing_context::197",
         "function:tests/test_graph_publication_concurrency.py:test_scan_does_not_replace_a_generation_published_during_capture::47",
         "function:tests/test_graph_publication_concurrency.py:test_stale_scan_does_not_replace_confluence_assertions_or_report::127",
-        "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_binds_diagnostics_after_selected_location_disappears::836",
+        "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_binds_diagnostics_after_selected_location_disappears::837",
         "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_late_publication_preserves_previous_graph::721",
         "function:tests/test_graph_publication_concurrency.py:test_workspace_scan_rejects_an_intervening_graph_generation::111",
         "function:tests/test_graph_publication_concurrency.py:validate::85",
@@ -354003,13 +354003,13 @@
           "function:src/kgmaker/workspace.py:split_id::25",
           "function:src/kgmaker/workspace.py:stale::109",
           "function:src/kgmaker/workspace.py:validate_projected_context::102",
-          "function:tests/test_graph_publication_concurrency.py:alpha_projection::862",
-          "function:tests/test_graph_publication_concurrency.py:change_selected_input::767",
-          "function:tests/test_graph_publication_concurrency.py:edit_after_mermaid_replace::778",
-          "function:tests/test_graph_publication_concurrency.py:inventory_outside_publication::785",
-          "function:tests/test_graph_publication_concurrency.py:publish_after_empty_location_removal::886",
-          "function:tests/test_graph_publication_concurrency.py:publish_after_input_edit::774",
-          "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_binds_diagnostics_after_selected_location_disappears::836",
+          "function:tests/test_graph_publication_concurrency.py:alpha_projection::863",
+          "function:tests/test_graph_publication_concurrency.py:change_selected_input::768",
+          "function:tests/test_graph_publication_concurrency.py:edit_after_mermaid_replace::779",
+          "function:tests/test_graph_publication_concurrency.py:inventory_outside_publication::786",
+          "function:tests/test_graph_publication_concurrency.py:publish_after_empty_location_removal::887",
+          "function:tests/test_graph_publication_concurrency.py:publish_after_input_edit::775",
+          "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_binds_diagnostics_after_selected_location_disappears::837",
           "function:tests/test_graph_publication_concurrency.py:test_workspace_flyway_late_publication_preserves_previous_graph::721",
           "section:README.md:Doklad skutečného testovacího běhu (T047-S10)::1607",
           "section:docs/acceptance-inventory.md:Aktuální audit dodání — 2026-11-14::533",
@@ -354386,23 +354386,39 @@
           "status": "failed"
         },
         {
-          "label": "actual-235-ordinary-core-six-pass-raw0",
+          "label": "first-head-ordinary-core-six-pass-raw0",
           "status": "passed"
         },
         {
-          "label": "actual-235-ordinary-concurrency-fifty-pass-raw0",
+          "label": "first-head-ordinary-concurrency-fifty-pass-raw0",
           "status": "passed"
         },
         {
-          "label": "actual-235-ordinary-workspace-flyway-forty-two-pass-raw0",
+          "label": "first-head-ordinary-workspace-flyway-forty-two-pass-raw0",
           "status": "passed"
         },
         {
-          "label": "actual-235-ordinary-collateral-twenty-pass-raw0",
+          "label": "first-head-ordinary-collateral-twenty-pass-raw0",
           "status": "passed"
         },
         {
-          "label": "actual-235-ordinary-public-active-rekey-and-late-guard-raw0",
+          "label": "first-head-ordinary-public-active-rekey-and-late-guard-raw0",
+          "status": "passed"
+        },
+        {
+          "label": "first-head-47268c3-cloud-standard-one-fixture-fail-raw1",
+          "status": "failed"
+        },
+        {
+          "label": "first-head-standard-retention-targeted-two-pass-one-fail-raw1",
+          "status": "failed"
+        },
+        {
+          "label": "external-retry-retention-targeted-three-pass-raw0",
+          "status": "passed"
+        },
+        {
+          "label": "external-retry-retention-concurrency-fifty-pass-raw0",
           "status": "passed"
         },
         {
@@ -354434,7 +354450,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:e9b7ea0d29d6ec3520e8b5da9893886678a932b3739c1bbe07ac08226699058c"
+      "id": "episode:77bde55ef70c3b76dc2b85cf9deb14ad11e99a32e18c29e6c2715ad236add25c"
     }
   ]
 }

@@ -722,7 +722,7 @@ def test_workspace_flyway_late_publication_preserves_previous_graph(tmp_path, mo
     import json
     from hashlib import sha256
 
-    from kgmaker import workspace_cli
+    from kgmaker import workspace, workspace_cli
     from kgmaker.analysis_model import digest as cache_payload_digest
     from kgmaker.cli import build_parser
     from test_workspace import (
@@ -732,6 +732,7 @@ def test_workspace_flyway_late_publication_preserves_previous_graph(tmp_path, mo
         _write_implicit_workspace_cache_fixture,
     )
 
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
     if route == "default":
         manifest, migration, original, changed = _write_implicit_workspace_cache_fixture(tmp_path, route)
         database_id = "default"
