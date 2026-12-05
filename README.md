@@ -67,6 +67,11 @@ you can always explicitly open the installed `SKILL.md` and follow it. See the
 [target-project skills guide](docs/agent-skills.md) for installation, examples,
 preservation rules and limits ([T050 change117](docs/changes/117_addTargetProjectSkills.md)).
 
+For a process-label proposal from a supplied ProcessView JSON file, ask your
+agent to use `$kgmaker-context`. The skill guides process and evidence
+checks and keeps proposal storage separate from the human review decision.
+[Supplied process workflow](docs/changes/238_addAgentProcessInstructions.md).
+
 For an informal requirement, ask your agent to use `$kgmaker-task-analysis` to produce a standalone analysis with recorded answers, alternatives and explicit blocking discovery tasks, optionally decomposed into independent implementation packages. Analysis does not authorize implementation.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.

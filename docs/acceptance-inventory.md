@@ -1746,6 +1746,17 @@ workerem a více repozitáři zůstává `NOT_RUN`.
 | T039-AC05 | VERIFIED_IN_SCOPE | Procesní snímky zachovávají nevyřešené hranice, freshness, původní důkazy a ID místně zkrácených uzlů a hran. Neúplné, zkrácené nebo odlišné pokrytí kvalifikuje absenci v příslušném snímku. Obsah plně zachycených srovnatelných výřezů má potvrzený rozdíl záznamů. |
 | T039-AC06 | PARTIAL | Po opravách prošlo na vývojové dvojici 88 testů bez SKIP, raw exit 0, z toho 19 T039 a 69 T023. Obě nezávislé reprodukce mají dohromady pět úspěšných případů, obě raw exit 0. Doložené testy a příkazy jsou v [Change215](changes/215_compareCapturedProcessViews.md). Dílčí [#199](https://github.com/p-rum/kgmaker/pull/199) je sloučeno jako `e7391ea58bb4d6e519a1886c309710752d8472e4`. Na této revizi prošlo v Cloud Environment 102 cílených testů bez přeskočení, kód 0. Zahrnují procesní porovnání, procesní model a plánovač. Přesné ověření po sloučení uvádí popis PR. |
 
+## T040 — instrukce pro výslovně dodaný pohled procesu
+
+| Kritérium | Ověření souborového výřezu | Důkaz |
+|---|---|---|
+| T040-AC01 | VERIFIED_IN_SCOPE | Čistý `init` instaluje bajtově shodný spravovaný skill. Čtyři příklady běžely přes veřejné CLI na POSIX nad dodaným ProcessView, paketem a kandidátem. Instalovaný text uvádí požadavky na deskriptory a zámky. |
+| T040-AC02 | VERIFIED_IN_SCOPE | Opakovaný `init` zachoval místní změny i mtime. Výslovný `--force` obnovil spravovanou kopii a zachoval cizí soubor. |
+| T040-AC03 | VERIFIED_IN_SCOPE | Nepovolený cíl, citace, přidaná technická hrana a klientské `APPROVED` selhaly. `apply` ponechal návrh neaktivní, review přijalo zvlášť výslovné odmítnutí i schválení. |
+| T040-AC04 | VERIFIED_IN_SCOPE | Při chybných souborech, cizí revizi a CAS konfliktu se zachovaly bajty a mtime vstupů a posledních artefaktů. Regrese apply ověřila, že neplatný požadavek nevytvoří store. |
+| T040-AC05 | VERIFIED_IN_SCOPE | `process:checkout` revize 3 zachoval production scope, kontext `ctx-prod`, stav `PARTIAL`, hranici `send` i zkrácení. Cizí kontext selhal v regresi T034. Markdown ze stejného pohledu uchoval technické pokrytí a Mermaid. |
+| T040-AC06 | PARTIAL | Opravený přípravný zdroj má 2 cílené a 110 souvisejících regresních PASS bez SKIP, raw exit 0. Přesná release a úplná sada mají v tomto dokladu NOT_RUN. Živý hostitel a odpovědi modelu mají NOT_RUN. [Příkazy, výsledky a limity](changes/238_addAgentProcessInstructions.md). |
+
 ## T041 — první HTTP scénář architektonické přejímky
 
 Úplná přejímka T041 má stav **NOT_RUN**. Externí přípravná dvourepozitářová

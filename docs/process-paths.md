@@ -128,6 +128,13 @@ label packet preparation and validation over explicitly supplied files.
 
 ## Prepare and validate supplied process files (T034)
 
+For an agent-assisted proposal, open the installed
+`.agents/skills/kgmaker-context/SKILL.md` and find “Propose process labels
+from explicit files”. Use the same supplied view, packet and candidate
+throughout. Ask the responsible person to decide an unclear business label
+and record approval or rejection only on explicit instruction.
+[Installed workflow and evidence](changes/238_addAgentProcessInstructions.md).
+
 Use one canonical ProcessView JSON file. Set `PROCESS_ID` to its exact top-level
 `process_id`. For the checked-in checkout fixture, copy
 `fixtures/process-model/checkout.json` to `process.json` in your coordinator
