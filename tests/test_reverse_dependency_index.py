@@ -1707,18 +1707,23 @@ def test_public_impact_requires_exact_captured_table_rename(tmp_path, monkeypatc
     }
 
 
+def _write_unstable_flyway_prefix_fixture(root):
+    migrations = 'src/main/resources/db/migration/'
+    _write(root, migrations + 'V1__table.sql', 'CREATE TABLE customer (id INTEGER);\n')
+    _write(root, migrations + 'V2__constraint.sql', 'ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    changed = migrations + 'V3__rename.sql'
+    sql = 'ALTER TABLE customer RENAME TO account;\n'
+    _write(root, changed, sql)
+    later = migrations + 'V4__view.sql'
+    _write(root, later, 'CREATE VIEW customer_ids AS SELECT id FROM account;\n')
+    return changed, sql, later
+
+
 @pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
 def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeypatch, warm):
     from kgmaker.schema_replay import migration_plan, reconstruct
 
-    migrations = 'src/main/resources/db/migration/'
-    _write(tmp_path, migrations + 'V1__table.sql', 'CREATE TABLE customer (id INTEGER);\n')
-    _write(tmp_path, migrations + 'V2__constraint.sql', 'ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);\n')
-    changed = migrations + 'V3__rename.sql'
-    sql = 'ALTER TABLE customer RENAME TO account;\n'
-    _write(tmp_path, changed, sql)
-    later = migrations + 'V4__view.sql'
-    _write(tmp_path, later, 'CREATE VIEW customer_ids AS SELECT id FROM account;\n')
+    changed, sql, later = _write_unstable_flyway_prefix_fixture(tmp_path)
     if warm:
         assert reconstruct(tmp_path)['status'] == 'COMPLETE'
         stable = reconstruct(tmp_path)
@@ -1731,12 +1736,15 @@ def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeyp
 
     with monkeypatch.context() as scoped, patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
         scoped.setattr('kgmaker.schema_replay.migration_plan', mutate_after_plan)
-        assert scan(tmp_path, generate_docs=False) == 0
-    partial = read_json(tmp_path / GRAPH_FILE)
-    assert {node['name'] for node in partial['nodes'] if node['kind'] == 'db_table'} == {'public.customer'}
-    assert not any(node['path'] in {changed, later} and
-                   (node['kind'].startswith('db_') or node['kind'] == 'migration_operation')
-                   for node in partial['nodes'])
+        partial, _, error = feature.current_graph(tmp_path)
+    assert error is None and not _store_bytes(tmp_path) and store.graph_revision(tmp_path) is None
+    customer, = [node for node in partial.nodes if node.kind == 'db_table']
+    assert (customer.name, customer.summary) == ('public.customer', 'MIGRATION_DERIVED; PARTIAL')
+    assert not any(node.path in {changed, later} and
+                   (node.kind.startswith('db_') or node.kind == 'migration_operation')
+                   for node in partial.nodes)
+    # Seed the legacy partial generation explicitly for the read-only impact check.
+    save_graph(partial, tmp_path, generate_docs=False)
     stored = _store_bytes(tmp_path)
     with patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
             patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
@@ -1751,6 +1759,58 @@ def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeyp
     assert [item['reused'] for item in recovered['checkpoints']] == [True, True, warm, warm]
     operation, = [item for item in recovered['operations'] if item['evidence']['path'] == changed]
     assert operation['renamed_table_id'] == 'schema:default:main:table:public.customer'
+
+
+@pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
+def test_flyway_cli_rejects_unstable_captured_migration(tmp_path, monkeypatch, capsys, warm):
+    changed, sql, _ = _write_unstable_flyway_prefix_fixture(tmp_path)
+    target = tmp_path / changed
+    command = 'update' if warm else 'scan'
+
+    def run_unstable_flyway_cli(route):
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', route, '--root', str(tmp_path)])
+        run_unstable_flyway_entrypoint = main
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as result:
+            run_unstable_flyway_entrypoint()
+        output = capsys.readouterr()
+        return result.value.code, output.out, output.err
+
+    if warm:
+        code, _, error = run_unstable_flyway_cli('scan')
+        assert (code, error) == (0, '')
+    before = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    assert bool(before) == warm and (revision is not None) == warm
+    if warm:
+        assert {store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE} <= set(before)
+    mtimes = {path: (tmp_path / path).stat().st_mtime_ns for path in before}
+    capture = inspection._capture_local_flyway_inputs
+    changed_at_capture = []
+
+    def mutate_after_unstable_flyway_capture(root, publisher):
+        inputs = capture(root, publisher)
+        captured, = [entry for entry in inputs[0]['migrations'] if entry['path'] == changed]
+        assert captured['sha256'] == hashlib.sha256(sql.encode()).hexdigest()
+        assert root == tmp_path and publisher == 'scan' and target.read_text() == sql
+        target.write_text('ALTER TABLE customer RENAME TO unforeseen;\n')
+        changed_at_capture.append((target.read_bytes(), target.stat().st_mtime_ns))
+        return inputs
+
+    with (patch.object(inspection, '_capture_local_flyway_inputs', side_effect=mutate_after_unstable_flyway_capture),
+          patch('kgmaker.schema_replay.migration_plan', side_effect=AssertionError('uncaptured replay'))):
+        code, output, error = run_unstable_flyway_cli(command)
+    assert code == 3 and not output and 'Flyway inputs changed or became unavailable' in error
+    assert changed_at_capture == [(target.read_bytes(), target.stat().st_mtime_ns)]
+    assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
+    assert {path: (tmp_path / path).stat().st_mtime_ns for path in before} == mtimes
+
+    target.write_text(sql)
+    code, _, error = run_unstable_flyway_cli(command)
+    assert (code, error) == (0, '')
+    current = store.load_graph(tmp_path)
+    table, = [node for node in current.nodes if node.kind == 'db_table']
+    assert table.name == 'public.account' and store.graph_revision(tmp_path) != revision
+
 
 
 def test_flyway_drop_column_retires_only_indexes_bound_to_its_identity(tmp_path, capsys):

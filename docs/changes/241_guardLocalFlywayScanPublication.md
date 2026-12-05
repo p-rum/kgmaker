@@ -101,3 +101,35 @@ vstupů příkaz zopakujte. V dokladu přípravy z 2026-12-05 mají úplná sada
 compiler matice, nezávislé review výsledné revize a ověření integrace
 stav `NOT_RUN`. W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [README](../../README.md) · [Acceptance inventář](../acceptance-inventory.md) · [Stav analýzy](../production-analysis-progress.md)
+
+## Ověření kandidáta 2026-12-05
+
+Úplná sada původní revize PR #226 `9a79b8f3c546fbf6215647700ddd2e6a8243563c`
+skončila raw kódem 1. Výsledek byl 3012 PASS, 1411 SKIP, 1 očekávaný XFAIL
+a 2 FAIL. Selhaly původní případy `cold` a `warm` testu
+`test_flyway_replay_stops_before_unstable_migration_capture`.
+SHA-256 úplného JUnit je `164a69fd584483cfa3d7ad412f2d75e3f7e80c9a95cd7e9c9e3c5641d9814f29`.
+
+Původní test měnil migraci uvnitř plánovače rekonstrukce. Zabezpečený
+`scan` předává rekonstrukci už zachycený plán. Testy nyní zkoušejí
+obě cesty. Původní případy ověří v paměti bezpečný částečný prefix
+bez zápisu. Pro zkoušku čtecího dopadu uloží částečnou fixture
+výslovně. Zachovávají kontrolu opakovaného použití checkpointů.
+Nové případy `cold` a `warm` mění V3 po skutečném zachycení plánu
+příkazem `scan` nebo `update`. Oba ověřují kód 3, zachování výstupů
+a případné předchozí revize, nulové implicitní procesy a úspěšný
+zápis po obnovení stabilního vstupu. [Testy](../../tests/test_reverse_dependency_index.py)
+
+| Kontrola | Raw exit | Výsledek | SHA-256 JUnit |
+| --- | ---: | --- | --- |
+| Opakování původních případů na publikované revizi | 1 | 2 FAIL, 177 mimo výběr | f431db2aa59291d73e55df1bb2be59e3e7c67bb80e95a07fc7c78cdd676db88a |
+| Čtecí prefix a zápis CLI po opravě testů | 0 | 4 PASS, 0 SKIP, 177 mimo výběr | 7ff9dc98304470a1df60f49c933d5c928131354ade31c475ec892fdf52589391 |
+| Grafová publikace a Flyway | 0 | 50 PASS, 0 SKIP | 2ffc9b336c7dd0d8db58ef361c5876322166a940b5e4290b1ec0743756b91a54 |
+| Doprovodné čtecí a grafové případy | 0 | 23 PASS, 0 SKIP, 169 mimo výběr | e7a6e1d367d68da88584b9eddc37767b5ac834df789719c43e8b21791fdc5dfe |
+
+~~~bash
+python -B -m pytest --assert=plain -q -p no:cacheprovider --tb=short tests/test_reverse_dependency_index.py -k 'test_flyway_replay_stops_before_unstable_migration_capture or test_flyway_cli_rejects_unstable_captured_migration'
+~~~
+
+Úplný běh a nezávislé review opravené revize měly v tomto záznamu
+stav `NOT_RUN`. W02 a W02-AC01 zůstávají `PARTIAL`.
