@@ -271,6 +271,15 @@ při stejné normalizované podobě zůstává prázdné. Při rozdílných
 historických otiscích nebo cestě mimo strukturální inventář report
 použije stávající ochrany. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
 
+Po `impact --evidence-only` je možné uložit aktuální generaci příkazem
+`kgmaker update --root ./service`. Při přechodné změně migračního vstupu
+vrátí kód 3 a zachová poslední platný index. Stejně postupuje po
+syntaktické chybě nebo hodnotě `flyway`, která v `flyway.toml` netvoří
+tabulku, pokud by implicitní výchozí plán vynechal dříve doloženou
+vlastní migraci. Opakování po ustálení znovu ověří
+migrační plán. Čtecí `impact` graf neupravuje.
+[Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené

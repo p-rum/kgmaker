@@ -55,6 +55,17 @@ text. An original mismatch or a path outside the captured structural
 inventory lacks the evidence required for this recheck.
 [Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change note](changes/237_recheckRawFlywayOwnerChanges.md).
 
+Ordinary local `scan`, `build` and `update` replay the captured plan.
+Publication rechecks the plan and the captured migration bytes under the
+graph store guard. Drift or an unavailable configuration for a prior local
+replay returns exit 3 and preserves the previous graph. A syntax error or a
+non-table value for `flyway` in `flyway.toml` also blocks an implicit
+default-only fallback that would exclude a migration recorded in the prior
+local replay outside the default location. A usable default-only plan may
+still publish `PARTIAL`. Readable deactivation, explicit location selection
+and stable partial replay remain supported.
+[Change note](changes/241_guardLocalFlywayScanPublication.md).
+
 `ALTER TABLE ... DROP COLUMN` also retires exactly the active indexes known to
 contain that column. Replay learns membership from `CREATE INDEX ... ON ...
 (column [, column ...])` using the active table and column identities. It keeps

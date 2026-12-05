@@ -1524,6 +1524,15 @@ s diagnostikou hranic. Podporuje lokální repozitář zvolený přes `--root`.
 Kombinace `--evidence-only` s `--workspace` končí chybou použití.
 [Výstup a podporovaný rozsah](docs/stage-content-cache.md#selektivní-dopad-změn).
 
+Po kontrole dopadu lze spustit `kgmaker update --root ./service`.
+Lokální `scan`, `build` a `update` při změně zachycených vstupů Flyway
+nebo nečitelné konfiguraci předchozího replaye vrátí kód 3.
+Ponechají poslední platný index. Kód 3 vracejí také při syntaktické chybě
+nebo hodnotě `flyway`, která v `flyway.toml` netvoří tabulku, pokud by
+implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
+Čitelná změna výběru je povolená. Po ustálení vstupů příkaz zopakujte.
+[Rozsah a důkazy](docs/changes/241_guardLocalFlywayScanPublication.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny

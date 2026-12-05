@@ -8,7 +8,7 @@ from __future__ import annotations
 import copy
 import re
 from hashlib import sha256
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 from .analysis_model import AnalysisError, digest, file_hash, read_json, read_regular_bytes, safe_path
@@ -95,8 +95,8 @@ def _valid_realm_proof(realm):
         return False
 
 
-def has_local_replay_inventory(graph) -> bool:
-    """Recognize the implicit local database node as a prior publication signal."""
+def _local_replay_realm(graph):
+    """Find the proven implicit local database realm in a saved generation."""
     from .flyway import DEFAULTS
 
     database, stream = DEFAULTS['database_id'], DEFAULTS['stream_id']
@@ -108,8 +108,32 @@ def has_local_replay_inventory(graph) -> bool:
         if (_valid_realm_proof(realm) and realm['schema'] is None and realm['explicit_keys'] == []
                 and realm['derivation'] == 'MIGRATION_DERIVED'
                 and (realm['database_id'], realm['stream_id']) == (database, stream)):
-            return True
-    return False
+            return realm
+    return None
+
+
+def has_local_replay_inventory(graph) -> bool:
+    """Recognize the implicit local database node as a prior publication signal."""
+    return _local_replay_realm(graph) is not None
+
+
+def local_replay_migration_paths(graph) -> set[str]:
+    """Read positively bound migration paths in the saved local replay configuration."""
+    realm = _local_replay_realm(graph)
+    if realm is None or not isinstance(realm['config_fingerprint'], str) or not re.fullmatch(
+            r'[0-9a-f]{64}', realm['config_fingerprint']):
+        return set()
+    prefix = 'migration:' + realm_prefix(realm) + ':'
+    paths = set()
+    for node in graph.nodes:
+        if (node.kind != 'migration' or not isinstance(node.path, str) or node.name != node.path
+                or node.id != prefix + node.path or not isinstance(node.metadata, dict)
+                or node.metadata.get('persistence_realm') != realm):
+            continue
+        path = PurePosixPath(node.path)
+        if path.parts and not path.is_absolute() and '..' not in path.parts and path.as_posix() == node.path:
+            paths.add(node.path)
+    return paths
 
 
 def schema_node_realm(node):

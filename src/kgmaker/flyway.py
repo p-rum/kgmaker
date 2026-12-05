@@ -76,7 +76,7 @@ def _configuration_values(relative: str, text: str, aliases: dict, diagnostics: 
             return None, False
         if not isinstance(values, dict):
             diagnostics.append('Unsupported Flyway configuration table: ' + relative)
-            values = {}
+            return None, True
     elif relative.endswith(('.properties', '.conf')):
         for line in text.splitlines():
             match = re.match(r'\s*(?:spring\.)?flyway\.([\w.-]+)\s*=\s*(.*?)\s*$', line)
@@ -109,7 +109,7 @@ def _configuration_probe(raw: bytes) -> str:
     return raw.decode('utf-8-sig', errors='replace')
 
 
-def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _ConfigIssues | None = None) -> dict:
+def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _ConfigIssues | None = None, _track_invalid_toml_table: bool = False) -> dict:
     overrides = overrides or {}
     if not isinstance(overrides, dict):
         raise AnalysisError('Flyway configuration must be an object')
@@ -158,9 +158,10 @@ def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _C
         if _unavailable is not None and '\0' in text:
             _unavailable[relative] = ('encoding', sha256(raw_config).hexdigest())
             continue
-        values, _ = _configuration_values(relative, text, aliases, config['diagnostics'])
+        values, declared = _configuration_values(relative, text, aliases, config['diagnostics'])
         if values is None:
-            if _unavailable is not None:
+            # Publication may treat a parsed non-table Flyway declaration like a syntax failure.
+            if _unavailable is not None and (not declared or _track_invalid_toml_table):
                 _unavailable[relative] = ('syntax', sha256(raw_config).hexdigest())
             continue
         used = []
@@ -211,10 +212,10 @@ def local_replay_enabled(root: Path, config: dict) -> bool:
     return (root / DEFAULT_LOCATION).is_dir() or any('path' in entry for entry in config['provenance'])
 
 
-def local_migration_plan(root: Path, *, _unavailable: _ConfigIssues | None = None) -> dict | None:
+def local_migration_plan(root: Path, *, _unavailable: _ConfigIssues | None = None, _track_invalid_toml_table: bool = False) -> dict | None:
     """Capture the local plan and optionally report configuration read, encoding and syntax issues."""
     unavailable = {} if _unavailable is None else _unavailable
-    config = configuration(root, _unavailable=unavailable)
+    config = configuration(root, _unavailable=unavailable, _track_invalid_toml_table=_track_invalid_toml_table)
     if not local_replay_enabled(root, config):
         return None
     # Independent activation retains the ordinary PARTIAL replay for syntax diagnostics.
