@@ -271,7 +271,7 @@ inspekcí bez manifestu. Inspekce přepočítá offline projekci a ověří
 migrační plán, konfiguraci a původní bajty před výměnou generace.
 Při změně vstupů vrátí `STALE`.
 [JVM příklad](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci) ·
-[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
+[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ```bash
 kgmaker impact --root ./service --evidence-only --format json \

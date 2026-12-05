@@ -1720,7 +1720,7 @@ kgmaker impact --root ./service --evidence-only --format json \
 
 Rozsah se týká běžné lokální frontend inspekce se zápisem. Manifestová
 inspekce, workspaces a čtecí Python volání s `publish=False` mají
-vlastní kontrakty. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction).
+vlastní kontrakty. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ### Obnova izolovaného JVM kontextu
 

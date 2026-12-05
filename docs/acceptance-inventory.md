@@ -281,7 +281,7 @@ má 46 PASS včetně skutečných workerů, doprovodná offline sada
 127 PASS, obě bez přeskočení. Tento přípravný doklad vede přesnou
 integraci a nezávislé review jako `NOT_RUN`. W02 zůstává `PARTIAL`
 a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
-[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
+[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ## T045 — doplňující automatická kontrola PR
 

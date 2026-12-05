@@ -1384,7 +1384,7 @@ Javac a TypeScript workerů. Doprovodné offline ověření má 127 PASS.
 Tento přípravný doklad vede úplnou sadu, nezávislé review a ověření
 integrace jako `NOT_RUN`. W02 zůstává `MERGED / PARTIAL` a W03
 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
-[Příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
+[Příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
 
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 

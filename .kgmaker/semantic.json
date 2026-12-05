@@ -2,8 +2,8 @@
   "schema_version": 3,
   "files": {
     "AGENTS.md": "e703623cfdee92f65afec1b3b1f17563a9f47c5cecdb7811ffda2cf2e1954799",
-    "README.md": "ef481800c290b2eb6314214a5b93192ca377fc9a89c76015bde12b849ac42f66",
-    "docs/acceptance-inventory.md": "f67eefcf1ff4c277ebcb5353aed03981d627244059d6b41606172bc1e5dd3bc3",
+    "README.md": "80c514cd5ac79455239d1acb9fc05aa6e9d4d7f8170e42bce2fc988b84b44ca5",
+    "docs/acceptance-inventory.md": "770283425ef19c6ded48b17dd76213c33052d7a208aed9849da223649f6b0f8c",
     "docs/agent-skills.md": "8623e0b11c6c129ef19aa7a130873e825d76f47fa45d555aa9b598a151c83ec8",
     "docs/architecture-json-cli.md": "3fffbc0da3bef5a4bb734e627774d42a5f6d09519430cf4f3324a3df5d742030",
     "docs/architecture.md": "570e5966a20295738bf68522b06fbd12a269c5e3c5590dbc2f10c15064536a74",
@@ -220,7 +220,7 @@
     "docs/changes/98_explainViewElements.md": "1de96c0287c4c99bfda96206d6b6cf005edf698bb3b70b04ba22c92be0bd2214",
     "docs/changes/99_addArchitectureJsonCli.md": "93107bf3869e71599834af22e99e9fecaad5c702859e9b9d189bd957d00aeba3",
     "docs/changes/9_bindMethodologyApproval.md": "9ad9fb9480a75bbe6629de98ab67c32acb5696a683c17677bce9df02f038b64f",
-    "docs/compiler-inspection.md": "68657bae5e87f50eb8753c9809bba7cd0af7b484815d8b5efb3161f8a6abe74e",
+    "docs/compiler-inspection.md": "c9314044197a1d43f4c9e5e95032cad45cb524daade68c853c7455bc699f130e",
     "docs/complete-analysis-report.md": "dcdbc01d104d078c12376845c84e84f735d3476dadada0fa156656ceb76a7ac9",
     "docs/completion-orchestrator.md": "fb6b29eeb18a11571b80b8c83e3c0c1211b76718ccb1f6a8ab38555a75acc6c7",
     "docs/delivery-workflow.md": "bb3e1ccae15d801e84017e527aa45f07a4caa1e983a1a6073a3687031ae9892a",
@@ -228,7 +228,7 @@
     "docs/excel-migration.md": "472c34bd27844384c7f563bf1b41c1662eb8950ba2e0ba48f0d26d126a0f5bcd",
     "docs/feature-analysis.md": "71d0bdfc15054f0fc4bf57b36a75614cf0f78e4cb51b4a19de3f4c5239263b7c",
     "docs/field-mapping.md": "d15c90195ecd70fe6cf8fce592ae8383d56e50a5d3cc090c710de9696446b479",
-    "docs/flyway-workspace-proofs.md": "d72684928c6addc1c5761177c92a10e8b1d3d90cdf5e71e526a12b6d22f8162e",
+    "docs/flyway-workspace-proofs.md": "a347c98c8d10dbf7d599aa935fefee4e1477df5f0cc85ef458499a119ec05162",
     "docs/http-consumers.md": "f27598f4245200073a443af131ecdb2d27da54993ed481286b0ed1538934d556",
     "docs/implementation-feature-analysis.md": "591e6deea13d8f346d42251cd99ca99dee77443ddfd353282981f3f3be3dd542",
     "docs/interface-contracts.md": "14849f403c97c1892790be1f8be01b9ac118a75e7d9846137912be40986d3cf2",
@@ -242,7 +242,7 @@
     "docs/process-paths.md": "187d447690588352ceaca817a4051a97d66ad89124193ebf71df88e6fee4d5b5",
     "docs/process-review-store.md": "e47bf737b3dea4ffd3794ae8c824c65e46a54f55c16ed99814a226283e532bd3",
     "docs/process-triggers.md": "ae17f924fcb6cfa926622d7d00d8215b73d003b075e3af03c0cbeb1e2da5594d",
-    "docs/production-analysis-progress.md": "0470b2e7852f26c3928b65764748958c3e3fdf349dbf747f15313fda49396e05",
+    "docs/production-analysis-progress.md": "631662062807ea0593dcc7e25a3adccd5da2dbc180097b0c2e35ffb74483d858",
     "docs/production-scope.md": "9b66c7f7106b4716dded576f2f2220c84b092692ee433718362c45254086f843",
     "docs/programmatic-queries.md": "4f3a5ea20e58edfc9560b57429ee410b7de1850356065494a6d1fa6d8f86ab8c",
     "docs/project-installation.md": "916fd77dc65fff6071d3b2aa6c7606552b72c9b7458d9cd2b3e0542ac3083dd4",
@@ -261,7 +261,7 @@
     "docs/schemas/worker-request-v1.schema.json": "aa2ce9c329ad76620df733fe20b4dbd213fadb1d9ddf078e050216869662bffe",
     "docs/schemas/worker-response-v1.schema.json": "95fa788d66e311cee8293b19797704fb18de53ad12ee7189ebb43a86672c9985",
     "docs/service-topology.md": "f1df9cc9c1d4962bf5088ddce8ce705102a36c13595ee221b6855416d898934e",
-    "docs/stage-content-cache.md": "a2763971e9279c7f8d3d15972b356728cd9160a88d222ae55dcd544c514db88d",
+    "docs/stage-content-cache.md": "0c15a63016f2b5dbe90646a2897c32500375ed62d6cda55f044388712da2f0a7",
     "docs/tasks/1_featureAnalysis.md": "e714ac0c6f275c9edc7e97eb2964e78be5f2f2f9a7d2306b4b125e03b680b4aa",
     "docs/tasks/2_buildAwareInspection.md": "394bde3e2954649fa2e861f1efbbb7a10afd3873cc290133cd3fd44d9eb9d973",
     "docs/tasks/3_finishProductionAnalysis.md": "b505f37025d68234b90229d23909e98f7240d77279d231cfac2bc4bde330ccbb",
@@ -338102,19 +338102,19 @@
     },
     {
       "base_commit": "9ecf1163d0dbc0d5f6a405b8db74c080409e23be",
-      "head_commit": "9ecf1163d0dbc0d5f6a405b8db74c080409e23be",
-      "worktree_fingerprint": "5501c244935c97a04be8c74afbe08e23faf71a50060dd67010114babf570ead1",
-      "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
+      "head_commit": "be6471a80045be8117e0a0a5ce19430bb77b1240",
+      "worktree_fingerprint": "64cebf53f781641719595340d407e18a4c70e21e2047c98065e2a009e2f75704",
+      "title": "Preserve Flyway evidence during local frontend publication",
       "changed_files": [
         {
           "path": "README.md",
           "status": "M",
-          "sha256": "ef481800c290b2eb6314214a5b93192ca377fc9a89c76015bde12b849ac42f66"
+          "sha256": "80c514cd5ac79455239d1acb9fc05aa6e9d4d7f8170e42bce2fc988b84b44ca5"
         },
         {
           "path": "docs/acceptance-inventory.md",
           "status": "M",
-          "sha256": "f67eefcf1ff4c277ebcb5353aed03981d627244059d6b41606172bc1e5dd3bc3"
+          "sha256": "770283425ef19c6ded48b17dd76213c33052d7a208aed9849da223649f6b0f8c"
         },
         {
           "path": "docs/changes/235_preserveFlywayFrontendPublication.md",
@@ -338124,22 +338124,22 @@
         {
           "path": "docs/compiler-inspection.md",
           "status": "M",
-          "sha256": "68657bae5e87f50eb8753c9809bba7cd0af7b484815d8b5efb3161f8a6abe74e"
+          "sha256": "c9314044197a1d43f4c9e5e95032cad45cb524daade68c853c7455bc699f130e"
         },
         {
           "path": "docs/flyway-workspace-proofs.md",
           "status": "M",
-          "sha256": "d72684928c6addc1c5761177c92a10e8b1d3d90cdf5e71e526a12b6d22f8162e"
+          "sha256": "a347c98c8d10dbf7d599aa935fefee4e1477df5f0cc85ef458499a119ec05162"
         },
         {
           "path": "docs/production-analysis-progress.md",
           "status": "M",
-          "sha256": "0470b2e7852f26c3928b65764748958c3e3fdf349dbf747f15313fda49396e05"
+          "sha256": "631662062807ea0593dcc7e25a3adccd5da2dbc180097b0c2e35ffb74483d858"
         },
         {
           "path": "docs/stage-content-cache.md",
           "status": "M",
-          "sha256": "a2763971e9279c7f8d3d15972b356728cd9160a88d222ae55dcd544c514db88d"
+          "sha256": "0c15a63016f2b5dbe90646a2897c32500375ed62d6cda55f044388712da2f0a7"
         },
         {
           "path": "src/kgmaker/inspection.py",
@@ -339293,27 +339293,23 @@
       },
       "validations": [
         {
-          "label": "source-expected-red5-controls4-observed",
+          "label": "previous-exact-be6471a-native192",
           "status": "passed"
         },
         {
-          "label": "source-native46",
+          "label": "previous-exact-be6471a-standard2967-skip1411-xfail1",
           "status": "passed"
         },
         {
-          "label": "source-collateral127",
+          "label": "previous-exact-be6471a-public-FK-and-RECHECK",
           "status": "passed"
         },
         {
-          "label": "source-public-same-FK-and-RECHECK",
+          "label": "six-same-line-Change235-references-resolved",
           "status": "passed"
         },
         {
-          "label": "source-independent-correctness-review",
-          "status": "passed"
-        },
-        {
-          "label": "source-independent-steelman-review",
+          "label": "historical-source-native46-and-collateral127",
           "status": "passed"
         },
         {
@@ -339341,7 +339337,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:ebb9548c4e1c4d66a6307c519adce3bb00e9dc9f0d099721291c0afd7c54a1f0"
+      "id": "episode:f6a89ef5d75e3e85200d2df80e014fa4d5b199eb89d16178b2178befc4096b15"
     }
   ]
 }

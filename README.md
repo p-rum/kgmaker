@@ -1526,7 +1526,7 @@ Lokální `kgmaker inspect frontend --root ./service --tsconfig tsconfig.json`
 bez manifestu používá stejnou ochranu Flyway replaye. Typované důvody FK
 a doložené vlastnictví indexu zůstávají dostupné čtecímu dopadu spolu
 s platnými compiler kontexty.
-[Frontend příklad a rozsah](docs/compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci).
+[Frontend příklad a rozsah](docs/compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](docs/changes/235_preserveFlywayFrontendPublication.md).
 
 Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
 openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
