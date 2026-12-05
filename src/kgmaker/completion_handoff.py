@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .analysis_model import digest
 from .completion_review import TRACKS, eligible_reviews, review_packet
-from .context import prepare_packet, prepare_task_packet
+from .context import prepare_packet
 from .provenance import enforce_gate, load as load_journal, transaction
 from .workflow import (TERMINAL_STATUSES, WorkflowError, advance_task,
                        legal_transitions, load_task, source_binding)
@@ -32,9 +32,26 @@ def _feedback(item):
                                        'findings', 'validations', 'disposition') if key in item}
 
 
-def _fresh(root, task, item):
-    saved = task['delivery']['bindings'].get(item['id'])
-    return saved == source_binding(root)
+def _fresh(task, item, binding):
+    return task['delivery']['bindings'].get(item['id']) == binding
+
+
+def _implementation_problem(task, iteration, binding):
+    implementation = _artifact(task, 'implement', iteration)
+    if implementation is None or implementation['status'] != 'completed':
+        return implementation, 'Completed implementation evidence is missing for this iteration'
+    if not _fresh(task, implementation, binding):
+        return implementation, 'Implementation evidence is stale for the current revision'
+    return implementation, None
+
+
+def _role_blocker(phase, item):
+    return phase != 'review' and item is not None and item['status'] == 'blocked'
+
+
+def _failed_test(item):
+    return item['status'] != 'blocked' and (item['status'] == 'failed' or any(
+        entry['status'] == 'failed' for entry in item['validations']))
 
 
 def _blocked_review(item):
@@ -57,29 +74,48 @@ def _review_findings(reviews):
     return blockers, changes
 
 
-def _prior_failure(journal, task, iteration):
+def _prior_feedback(journal, task, iteration, binding):
     test = _artifact(task, 'test', iteration)
-    if test is None:
-        return None, []
-    binding = task['delivery']['bindings'].get(test['id'])
-    reviews, _ = eligible_reviews(journal, task, binding, iteration=iteration)
-    blockers, changes = _review_findings(reviews)
-    return (changes[0] if changes else test), blockers + changes
+    blockers = []
+    if test is not None:
+        test_binding = task['delivery']['bindings'].get(test['id'])
+        reviews, _ = eligible_reviews(journal, task, test_binding, iteration=iteration)
+        blockers, changes = _review_findings(reviews)
+        if changes:
+            return changes[0], blockers + changes, None
+    implementation, diagnostic = _implementation_problem(task, iteration, binding)
+    if test is not None and _failed_test(test):
+        if (implementation is not None and implementation['status'] == 'completed'
+                and test_binding is not None and _fresh(task, implementation, test_binding)):
+            return test, blockers, diagnostic
+        test = None
+    return (implementation if diagnostic else test), blockers, diagnostic
 
 
-def _next(root, task, review_state, journal):
+def _next(task, item, review_state, journal, binding):
     phase, iteration = task['status'], task['iteration']
     if phase in TERMINAL_STATUSES:
         return None, 'hold', None, task['stop_reason'] or 'Workflow is already complete'
     if phase == 'intake':
         return 'analyze', 'advance', None, None
-    item = _artifact(task, phase, iteration)
+    prior = prior_diagnostic = None
+    if phase == 'implement' and iteration:
+        prior, findings, prior_diagnostic = _prior_feedback(journal, task, iteration - 1, binding)
+        review_state['feedback'] = [_feedback(item) for item in findings]
+    if _role_blocker(phase, item):
+        return None, 'hold', _feedback(item), 'Role reported a blocker'
     if phase == 'review':
         test = _artifact(task, 'test', iteration)
-        binding = source_binding(root)
-        if test is None or task['delivery']['bindings'].get(test['id']) != binding:
+        if test is None or not _fresh(task, test, binding):
             return (None, 'hold', _feedback(test),
                     'Test evidence is stale or missing; retry through implementation and test')
+    if phase in {'test', 'review'}:
+        implementation, diagnostic = _implementation_problem(task, iteration, binding)
+        if diagnostic:
+            if 'implement' not in legal_transitions(task):
+                return None, 'hold', _feedback(implementation), f'{diagnostic}; workflow retry limit reached'
+            return 'implement', 'retry', _feedback(implementation), diagnostic
+    if phase == 'review':
         reviews, attribution_error = eligible_reviews(journal, task, binding, iteration=iteration)
         blockers, changes = _review_findings(reviews)
         review_state['feedback'] = [_feedback(item) for item in blockers + changes]
@@ -97,33 +133,27 @@ def _next(root, task, review_state, journal):
         if pending:
             return phase, 'dispatch', None, attribution_error or 'Awaiting independent review tracks'
         return None, 'awaiting_pr_review', None, 'Independent local review recorded; proceed through T045'
-    prior = None
-    if phase == 'implement' and iteration:
-        prior, findings = _prior_failure(journal, task, iteration - 1)
-        review_state['feedback'] = [_feedback(item) for item in findings]
     if item is None:
-        return phase, 'dispatch', _feedback(prior), None
-    if item['status'] == 'blocked':
-        return None, 'hold', _feedback(item), 'Role reported a blocker'
-    failed_test = phase == 'test' and (item['status'] == 'failed' or any(
-        entry['status'] == 'failed' for entry in item['validations']))
-    if failed_test:
-        if not _fresh(root, task, item):
+        return phase, 'dispatch', _feedback(prior), prior_diagnostic
+    if phase == 'test' and _failed_test(item):
+        if not _fresh(task, item, binding):
             return phase, 'dispatch', None, 'Failure evidence is stale; verify the current revision'
         if 'implement' not in legal_transitions(task):
             return None, 'hold', _feedback(item), 'Workflow retry limit reached'
         return 'implement', 'retry', _feedback(item), None
-    if phase == 'test' and item['status'] == 'completed' and not _fresh(root, task, item):
+    if phase == 'test' and item['status'] == 'completed' and not _fresh(task, item, binding):
         return phase, 'dispatch', None, 'Test evidence is stale; test the current revision'
     if item['status'] != 'completed':
-        return phase, 'dispatch', _feedback(prior), None
-    if phase == 'implement' and not _fresh(root, task, item):
+        return phase, 'dispatch', _feedback(prior), prior_diagnostic
+    if phase == 'implement' and not _fresh(task, item, binding):
         return phase, 'dispatch', _feedback(prior), 'Implementation evidence is stale; record the current revision'
     return FORWARD[phase], 'advance', None, None
 
 
-def _review_packet(root, task, reviews):
-    packet = review_packet(root, task, source_binding(root))
+def _review_packet(root, task, reviews, binding):
+    packet = review_packet(root, task, binding)
+    if source_binding(root) != binding:
+        raise WorkflowError('stale workflow source evidence; reload and verify the current revision')
     prior = next(iter(reviews['approved'].values()), None)
     if prior is not None and (packet is None or packet['packet_id'] != prior['packet_id']):
         raise WorkflowError('Original review packet unavailable; restore it or start a new review iteration')
@@ -136,38 +166,40 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
     if task['schema_version'] != 3:
         raise WorkflowError('Completion handoff requires a profiled task')
     phase = task['status']
+    item = _artifact(task, phase, task['iteration']) if phase in ROLE else None
+    binding = None
+    if phase in {'implement', 'test', 'review'} and not _role_blocker(phase, item):
+        binding = source_binding(root)
     journal = load_journal(root) if phase == 'review' or (phase == 'implement' and task['iteration']) else None
     journal_revision = journal['revision'] if phase == 'review' else None
     reviews = {'approved': {}, 'pending': list(TRACKS), 'feedback': []}
-    target, action, feedback, diagnostic = _next(root, task, reviews, journal)
+    target, action, feedback, diagnostic = _next(task, item, reviews, journal, binding)
     role = ROLE.get(target)
     iteration = task['iteration'] + (action == 'retry')
     packet = None
     if role is not None:
         projected = {**task, 'status': target, 'iteration': iteration}
+        packet_binding = binding if target in {'test', 'review'} else None
         if target != phase:
             enforce_handoff(root, task, projected)
         if target == 'implement':
             enforce_gate(root, projected, target)
         if target == 'review':
-            packet = _review_packet(root, projected, reviews)
+            packet = _review_packet(root, projected, reviews, packet_binding)
         if not apply:
             if packet is None:
-                packet = prepare_packet(root, projected, role, token_budget=token_budget, persist=False)
+                packet = prepare_packet(root, projected, role, token_budget=token_budget, persist=False,
+                                        expected_binding=packet_binding)
         else:
             current = task
             if target != phase:
                 # Validate that the next packet can be prepared before advancing.
                 if packet is None:
-                    prepare_packet(root, projected, role, token_budget=token_budget, persist=False)
-                binding = None
-                if action == 'retry':
-                    binding = task['delivery']['bindings'][feedback['id']]
-                elif phase == 'implement' and target == 'test':
-                    implementation = _artifact(task, phase, task['iteration'])
-                    binding = task['delivery']['bindings'][implementation['id']]
+                    prepare_packet(root, projected, role, token_budget=token_budget, persist=False,
+                                   expected_binding=packet_binding)
+                expected_binding = binding if action == 'retry' else packet_binding
                 current = advance_task(root, task['id'], target, expected_revision=digest(task),
-                                       expected_binding=binding, expected_journal_revision=journal_revision)
+                                       expected_binding=expected_binding, expected_journal_revision=journal_revision)
             revision = journal_revision if target == phase == 'review' else None
             with transaction(root, expected_revision=revision):
                 if load_task(root, task['id']) != current:
@@ -175,9 +207,10 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
                 if target == 'implement':
                     enforce_gate(root, current, target)
                 if target == 'review':
-                    packet = _review_packet(root, current, reviews)
+                    packet = _review_packet(root, current, reviews, packet_binding)
                 if packet is None:
-                    packet = prepare_task_packet(root, task['id'], role, token_budget=token_budget)
+                    packet = prepare_packet(root, current, role, token_budget=token_budget,
+                                            expected_binding=packet_binding)
     return {'task_id': task['id'], 'from_phase': phase, 'phase': target or phase,
             'iteration': iteration, 'role': role, 'action': action, 'feedback': feedback,
             'diagnostic': diagnostic, 'packet': packet, 'applied': bool(apply and role),

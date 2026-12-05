@@ -156,6 +156,12 @@ def enforce_handoff(root, previous, task):
     if forward.get(source) != target:
         return
     artifact = _latest(task, source)
+    if source in {'implement', 'test', 'review'}:
+        from .workflow import source_binding
+        current = source_binding(root)
+        implementation = artifact if source == 'implement' else _latest(task, 'implement')
+        if task['delivery']['bindings'].get(implementation['id']) != current:
+            raise WorkflowError('workflow implementation evidence is stale; record current implementation results')
     if source in {'test', 'review'}:
         test = _latest(task, 'test')
         results = {v['label']: v for v in test['validations']}
@@ -167,9 +173,6 @@ def enforce_handoff(root, previous, task):
             actual = results.get(required['label'])
             if not actual or actual['command'] != required['command'] or actual['status'] != 'passed':
                 raise WorkflowError(f"required validation has not passed: {required['label']}")
-        from .feature import source_inventory
-        from .workflow import _git_head
-        current = {'head_commit': _git_head(root), 'source_fingerprint': digest(source_inventory(root)[0])}
         checked = [test, artifact] if source == 'review' else [test]
         for item in checked:
             if task['delivery']['bindings'].get(item['id']) != current:

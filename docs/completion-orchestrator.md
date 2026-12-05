@@ -41,11 +41,25 @@ použij vyšší `--token-budget` pro přípravu tohoto packetu. Rozpočet profi
 zůstává stejný. Existující platný společný review packet se použije znovu
 v původním rozsahu. Po selhání testu nebo `REQUEST_CHANGES` vrátí `feedback` s původními
 nálezy do implementace, pokud platí source fingerprint a zbývá další iterace.
-Pokud se od dokončeného implementačního artefaktu změnil HEAD nebo otisk
-zdrojů, `completion handoff` ponechá fázi `implement` ve stejné iteraci a
+Pokud se ve fázi `implement` od dokončeného implementačního artefaktu změnil
+HEAD nebo otisk zdrojů, `completion handoff` ponechá stejnou iteraci a
 vrátí packet role `implementation`. S `--apply` uloží tento packet pro
 `kgmaker task record … --role implementation`. Do testu přejde až po
-záznamu pro aktuální revizi. Při zápisu přechodu znovu ověří oba otisky.
+záznamu pro aktuální revizi. Ve fázi `test` nebo ve fázi `review` s aktuálním
+testem vyvolá chybějící či zastaralý implementační artefakt akci `retry` do
+další iterace `implement`. Na hranici počtu iterací vrátí `hold` bez packetu
+a beze změny úlohy. Starší artefakty se zachovají. Změnu HEAD a otisku
+kontroluje příkaz při zápisu přechodu, před vydáním připraveného testovacího
+nebo review packetu a po načtení existujícího společného review packetu.
+Po obnovení práce příkaz porovná implementační doklad předchozí iterace
+s aktuální vazbou. Vrátí související diagnostiku a dostupný artefakt i bez
+testovacího výsledku nebo po testu, který na nové revizi prošel. Původní
+neúspěšný test včetně příkazu zůstane součástí zpětné vazby i po úpravě
+zdrojů, pokud má stejnou uloženou vazbu jako dokončená implementace téže
+iterace.
+Zaznamenaný blocker v implementaci nebo testu se zobrazí i při nedostupném
+inventáři zdrojů.
+[Oprava předání po změně revize](changes/240_guardStaleTestImplementation.md).
 Při souběžné změně úlohy nebo zdroje je potřeba načíst aktuální stav. Příkaz
 nevykonává validační příkazy a schválenou úlohu ponechá pro explicitní T045
 rozhodnutí. Při tvrdém ukončení během držení zámku je nutné ověřit jeho vlastníka

@@ -97,6 +97,42 @@ def test_retry_carries_exact_persisted_feedback_to_implementation(tmp_path, phas
     assert resumed['action'] == 'dispatch' and resumed['feedback'] == applied['feedback']
 
 
+@pytest.mark.parametrize('matching_test_binding', [True, False])
+def test_resume_after_repair_edit_uses_only_bound_historical_test_failure(tmp_path, matching_test_binding):
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _reach(tmp_path, 'test')
+    implementation = task['artifacts'][-1]
+    if not matching_test_binding:
+        source.write_text('value = 2\n')
+    task = _fail(tmp_path, task)
+    test = task['artifacts'][-1]
+    bindings = task['delivery']['bindings']
+    assert (bindings[implementation['id']] == bindings[test['id']]) == matching_test_binding
+
+    retry = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert retry['action'] == 'retry' and retry['iteration'] == 1
+    if matching_test_binding:
+        assert retry['feedback']['id'] == test['id']
+        source.write_text('value = 2\n')
+    else:
+        assert retry['feedback']['id'] == implementation['id']
+
+    before = _files(tmp_path)
+    resumed = coordinator.handoff(tmp_path, task['id'])
+    assert resumed['action'] == 'dispatch' and resumed['iteration'] == 1
+    assert 'Implementation evidence is stale' in resumed['diagnostic']
+    assert resumed['feedback'] == retry['feedback']
+    assert _files(tmp_path) == before
+    if matching_test_binding:
+        assert resumed['feedback']['validations'] == test['validations']
+    else:
+        source.write_text('value = 1\n')
+        # A mismatched historical failure stays in the task and does not become feedback.
+        restored = coordinator.handoff(tmp_path, task['id'])
+        assert restored['diagnostic'] is None and restored['feedback'] is None
+
+
 def test_retry_limit_reports_feedback_without_mutation(tmp_path):
     task = _fail(tmp_path, _reach(tmp_path, 'test', limit=1))
     before = _files(tmp_path)
@@ -107,24 +143,39 @@ def test_retry_limit_reports_feedback_without_mutation(tmp_path):
     assert not response['applied'] and _files(tmp_path) == before
 
 
-@pytest.mark.parametrize('phase', ['test', 'review'])
-def test_stale_failure_requests_current_checks_without_retry(tmp_path, phase):
+def test_stale_test_failure_retries_without_reusing_old_test_evidence(tmp_path):
     source = tmp_path / 'app.py'
     source.write_text('value = 1\n')
-    task = _fail(tmp_path, _reach(tmp_path, phase))
+    task = _fail(tmp_path, _reach(tmp_path, 'test'))
+    implementation, failed_test = task['artifacts'][-2:]
     source.write_text('value = 2\n')
     response = coordinator.handoff(tmp_path, task['id'], apply=True)
-    assert response['phase'] == phase and 'stale' in response['diagnostic']
-    if phase == 'test':
-        assert response['action'] == 'dispatch' and response['feedback'] is None
-    else:
-        assert response['action'] == 'hold' and response['role'] is None
-        assert response['feedback']['phase'] == 'test'
+    assert (response['phase'], response['action'], response['iteration']) == ('implement', 'retry', 1)
+    assert 'Implementation evidence is stale' in response['diagnostic']
+    assert response['feedback']['id'] == implementation['id']
+    assert failed_test['status'] == 'failed'
+    assert load_task(tmp_path, task['id'])['artifacts'] == task['artifacts']
+
+
+def test_review_with_stale_test_still_holds(tmp_path):
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _fail(tmp_path, _reach(tmp_path, 'review'))
+    source.write_text('value = 2\n')
+    response = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert response['phase'] == 'review' and 'Test evidence is stale' in response['diagnostic']
+    assert response['action'] == 'hold' and response['role'] is None
+    assert response['feedback']['phase'] == 'test'
     assert load_task(tmp_path, task['id'])['iteration'] == 0
 
 
 def test_unattributed_generic_approval_does_not_complete_review(tmp_path):
-    task = _record(tmp_path, _reach(tmp_path, 'review'))
+    task = _reach(tmp_path, 'test')
+    test = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert test['action'] == 'dispatch' and test['role'] == 'test_expert'
+    task = _record(tmp_path, task, packet_id=test['packet']['packet_id'])
+    assert coordinator.handoff(tmp_path, task['id'], apply=True)['action'] == 'advance'
+    task = _record(tmp_path, load_task(tmp_path, task['id']))
     before = _files(tmp_path)
     response = coordinator.handoff(tmp_path, task['id'])
     assert response['action'] == 'dispatch' and response['role'] == 'review'
@@ -185,6 +236,37 @@ def test_resumed_parallel_review_reuses_the_first_source_bound_packet(tmp_path):
     task = _record(tmp_path, task, disposition='steelman', packet_id=original['packet_id'])
     attribute(tmp_path, task['id'], task['artifacts'][-1]['id'], 'steelman-agent')
     assert coordinator.handoff(tmp_path, task['id'])['action'] == 'awaiting_pr_review'
+
+
+@pytest.mark.parametrize('apply', [False, True])
+def test_source_change_during_reused_review_packet_read_returns_no_packet(tmp_path, monkeypatch, apply):
+    from kgmaker import completion_review
+
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _reach(tmp_path, 'review')
+    _attributed_change(tmp_path, task)
+    original = _review_packet(tmp_path, task)
+    task = _record(tmp_path, task, disposition='correctness', packet_id=original)
+    attribute(tmp_path, task['id'], task['artifacts'][-1]['id'], 'correctness-agent')
+    path = packet_path(tmp_path, task, 'review', 0)
+    before = _files(tmp_path)
+    reads = 0
+
+    def competing_edit(packet_file):
+        nonlocal reads
+        packet = read_json(packet_file)
+        if packet_file == path:
+            reads += 1
+            if reads == (2 if apply else 1):
+                source.write_text('value = 2\n')
+        return packet
+
+    monkeypatch.setattr(completion_review, 'read_json', competing_edit)
+    with pytest.raises(WorkflowError, match='stale workflow source evidence'):
+        coordinator.handoff(tmp_path, task['id'], apply=apply)
+    before[source.relative_to(tmp_path)] = b'value = 2\n'
+    assert _files(tmp_path) == before
 
 
 def test_corrupt_review_packet_does_not_advance_or_replace_files(tmp_path):
@@ -470,35 +552,147 @@ def test_source_change_between_implementation_check_and_advance_keeps_task_phase
     assert load_task(tmp_path, task['id']) == task
 
 
-def test_completed_success_on_old_source_requests_current_tests(tmp_path):
+def test_source_change_between_decision_and_test_packet_leaves_no_packet(tmp_path, monkeypatch):
+    from kgmaker import context
+
     source = tmp_path / 'app.py'
     source.write_text('value = 1\n')
-    task = _record(tmp_path, _reach(tmp_path, 'test'))
+    task = _reach(tmp_path, 'test')
+    validate = context.validate_task
+
+    def competing_edit(packet_task):
+        source.write_text('value = 2\n')
+        return validate(packet_task)
+
+    monkeypatch.setattr(context, 'validate_task', competing_edit)
+    with pytest.raises(WorkflowError, match='stale workflow source evidence'):
+        coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert load_task(tmp_path, task['id']) == task
+    assert not packet_path(tmp_path, task, 'test_expert', 0).exists()
+
+
+@pytest.mark.parametrize('apply', [False, True])
+def test_source_change_during_test_packet_assembly_leaves_no_packet(tmp_path, monkeypatch, apply):
+    from kgmaker import context
+
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _reach(tmp_path, 'test')
+    before = _files(tmp_path)
+    truncate = context._truncate
+
+    def competing_edit(packet, token_budget):
+        prepared = truncate(packet, token_budget)
+        source.write_text('value = 2\n')
+        return prepared
+
+    monkeypatch.setattr(context, '_truncate', competing_edit)
+    with pytest.raises(WorkflowError, match='stale workflow source evidence'):
+        coordinator.handoff(tmp_path, task['id'], apply=apply)
+    before[source.relative_to(tmp_path)] = b'value = 2\n'
+    assert _files(tmp_path) == before
+    assert not packet_path(tmp_path, task, 'test_expert', 0).exists()
+
+
+@pytest.mark.parametrize('test_current', [False, True])
+def test_test_success_cannot_advance_without_current_implementation(tmp_path, test_current):
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _reach(tmp_path, 'test')
+    implementation = task['artifacts'][-1]
+    if not test_current:
+        task = _record(tmp_path, task)
     source.write_text('value = 2\n')
+    if test_current:
+        test = prepare_task_packet(tmp_path, task['id'], 'test_expert')
+        task = _record(tmp_path, task, packet_id=test['packet_id'])
+        assert task['delivery']['bindings'][task['artifacts'][-1]['id']] == source_binding(tmp_path)
     response = coordinator.handoff(tmp_path, task['id'], apply=True)
-    assert response['action'] == 'dispatch' and response['role'] == 'test_expert'
-    assert 'stale' in response['diagnostic']
-    assert load_task(tmp_path, task['id'])['iteration'] == 0
+    assert (response['phase'], response['action'], response['iteration']) == ('implement', 'retry', 1)
+    assert 'Implementation evidence is stale' in response['diagnostic']
+    assert response['feedback']['id'] == implementation['id']
+    assert not packet_path(tmp_path, task, 'review', 0).exists()
+    current = load_task(tmp_path, task['id'])
+    assert current['artifacts'] == task['artifacts'] and current['delivery'] == task['delivery']
+    if test_current:
+        before = _files(tmp_path)
+        resumed = coordinator.handoff(tmp_path, task['id'])
+        assert resumed['action'] == 'dispatch' and resumed['phase'] == 'implement'
+        assert resumed['diagnostic'] == response['diagnostic']
+        assert resumed['feedback'] == response['feedback']
+        assert _files(tmp_path) == before
 
 
-def test_binding_change_between_preview_and_retry_stops_advance(tmp_path, monkeypatch):
+def test_resume_preserves_missing_implementation_reason(tmp_path, monkeypatch):
+    from kgmaker import workflow_profiles
+
+    task = _reach(tmp_path, 'implement')
+    with monkeypatch.context() as legacy:
+        # Model a stored task that reached test without an implementation artifact.
+        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+        task = advance_task(tmp_path, task['id'], 'test')
+    applied = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert applied['action'] == 'retry' and applied['feedback'] is None
+    assert 'Completed implementation evidence is missing' in applied['diagnostic']
+    before = _files(tmp_path)
+    resumed = coordinator.handoff(tmp_path, task['id'])
+    assert resumed['action'] == 'dispatch' and resumed['feedback'] is None
+    assert resumed['diagnostic'] == applied['diagnostic']
+    assert _files(tmp_path) == before
+
+
+def test_stale_implementation_at_retry_cap_does_not_dispatch_or_write(tmp_path):
+    source = tmp_path / 'README.md'
+    source.write_text('Original\n')
+    task = _reach(tmp_path, 'test', limit=1)
+    source.write_text('Changed\n')
+    before = _files(tmp_path)
+    response = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert (response['phase'], response['action'], response['iteration']) == ('test', 'hold', 0)
+    assert response['packet'] is None and not response['applied']
+    assert response['feedback']['id'] == task['artifacts'][-1]['id']
+    assert 'Implementation evidence is stale' in response['diagnostic']
+    assert 'retry limit' in response['diagnostic']
+    assert _files(tmp_path) == before
+
+
+@pytest.mark.parametrize('stale_implementation', [False, True])
+def test_binding_change_between_preview_and_retry_stops_advance(tmp_path, monkeypatch, stale_implementation):
     source = tmp_path / 'app.py'
     source.write_text('value = 1\n')
-    task = _fail(tmp_path, _reach(tmp_path, 'test'))
+    task = _reach(tmp_path, 'test')
+    if stale_implementation:
+        source.write_text('value = 0\n')
+    else:
+        task = _fail(tmp_path, task)
+    expected = source_binding(tmp_path)
+
     def competing_edit(root, identifier, target, **kwargs):
+        assert kwargs['expected_binding'] == expected
         source.write_text('value = 2\n')
         return advance_task(root, identifier, target, **kwargs)
+
     monkeypatch.setattr(coordinator, 'advance_task', competing_edit)
     with pytest.raises(WorkflowError, match='stale workflow source evidence'):
         coordinator.handoff(tmp_path, task['id'], apply=True)
     assert load_task(tmp_path, task['id']) == task
 
 
-def test_role_blocker_does_not_consume_retry(tmp_path):
-    task = _record(tmp_path, _reach(tmp_path, 'test'), status='blocked', validations=[
-        {'label': 'unit', 'command': 'python -m unittest', 'status': 'failed'}])
+@pytest.mark.parametrize('phase', ['implement', 'test'])
+def test_role_blocker_does_not_consume_retry(tmp_path, monkeypatch, phase):
+    source = tmp_path / 'app.py'
+    source.write_text('value = 1\n')
+    task = _record(tmp_path, _reach(tmp_path, phase), status='blocked')
+    before = _files(tmp_path)
+
+    def unavailable_source(_root):
+        raise FileNotFoundError(source)
+
+    monkeypatch.setattr(coordinator, 'source_binding', unavailable_source)
     response = coordinator.handoff(tmp_path, task['id'], apply=True)
     assert response['action'] == 'hold' and response['diagnostic'] == 'Role reported a blocker'
+    assert response['feedback']['id'] == task['artifacts'][-1]['id'] and response['packet'] is None
+    assert _files(tmp_path) == before
     assert load_task(tmp_path, task['id']) == task
 
 
@@ -526,17 +720,72 @@ def test_resume_implementation_respects_an_explicit_revocation(tmp_path):
     assert _files(tmp_path) == before
 
 
-def test_source_change_forces_a_new_test_packet_and_rejects_old_submission(tmp_path):
+def test_source_change_retries_implementation_before_new_test_and_review(tmp_path):
+    source = tmp_path / 'README.md'
+    source.write_text('Original\n')
+    task = _reach(tmp_path, 'test')
+    _attributed_change(tmp_path, task)
+    implementation = task['artifacts'][-1]
+    old = coordinator.handoff(tmp_path, task['id'], apply=True)['packet']['packet_id']
+    old_path = packet_path(tmp_path, task, 'test_expert', 0).relative_to(tmp_path)
+    source.write_text('Changed\n')
+    with pytest.raises(WorkflowError, match='artifact packet is stale'):
+        _record(tmp_path, task, packet_id=old)
+
+    before = _files(tmp_path)
+    draft = coordinator.handoff(tmp_path, task['id'])
+    assert not draft['applied'] and _files(tmp_path) == before
+    assert (draft['phase'], draft['action'], draft['iteration']) == ('implement', 'retry', 1)
+    assert draft['feedback']['id'] == implementation['id']
+    assert draft['feedback']['status'] == 'completed'
+    applied = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert applied['packet'] == draft['packet']
+    assert _files(tmp_path)[old_path] == before[old_path]
+    current = load_task(tmp_path, task['id'])
+    assert current['artifacts'] == task['artifacts'] and current['delivery'] == task['delivery']
+    before = _files(tmp_path)
+    resumed = coordinator.handoff(tmp_path, task['id'])
+    assert resumed['action'] == 'dispatch' and resumed['phase'] == 'implement'
+    assert resumed['diagnostic'] == applied['diagnostic']
+    assert resumed['feedback'] == applied['feedback']
+    assert _files(tmp_path) == before
+
+    current = _record(tmp_path, current, packet_id=applied['packet']['packet_id'])
+    attribute(tmp_path, task['id'], current['artifacts'][-1]['id'], 'implementer')
+    testing = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert testing['phase'] == 'test' and testing['iteration'] == 1
+    new = testing['packet']['packet_id']
+    assert old != new
+    current = _record(tmp_path, load_task(tmp_path, task['id']), packet_id=new)
+    assert current['artifacts'][-1]['packet_id'] == new
+    packet = _review_packet(tmp_path, current)
+    current = load_task(tmp_path, task['id'])
+    for track in ('correctness', 'steelman'):
+        current = _record(tmp_path, current, disposition=track, packet_id=packet)
+        attribute(tmp_path, task['id'], current['artifacts'][-1]['id'], f'{track}-agent')
+    ready = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert ready['action'] == 'awaiting_pr_review'
+    assert set(ready['reviews']['approved']) == {'correctness', 'steelman'}
+
+
+def test_legacy_review_with_current_test_retries_stale_implementation(tmp_path, monkeypatch):
+    from kgmaker import workflow_profiles
+
     source = tmp_path / 'app.py'
     source.write_text('value = 1\n')
     task = _reach(tmp_path, 'test')
-    old = coordinator.handoff(tmp_path, task['id'], apply=True)['packet']['packet_id']
+    implementation = task['artifacts'][-1]
     source.write_text('value = 2\n')
-    with pytest.raises(WorkflowError, match='artifact packet is stale'):
-        _record(tmp_path, task, packet_id=old)
-    new = coordinator.handoff(tmp_path, task['id'], apply=True)['packet']['packet_id']
-    assert old != new
-    assert _record(tmp_path, task, packet_id=new)['artifacts'][-1]['packet_id'] == new
+    task = _record(tmp_path, task)
+    with monkeypatch.context() as legacy:
+        # A previous release allowed entry into review with this historic implementation.
+        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+        task = advance_task(tmp_path, task['id'], 'review')
+    response = coordinator.handoff(tmp_path, task['id'], apply=True)
+    assert (response['phase'], response['action'], response['iteration']) == ('implement', 'retry', 1)
+    assert 'Implementation evidence is stale' in response['diagnostic']
+    assert response['feedback']['id'] == implementation['id']
+    assert not packet_path(tmp_path, task, 'review', 0).exists()
 
 
 

@@ -117,6 +117,16 @@ Cílená regrese T052-S02 / AC02 ověřuje obnovení role `implementation` při
 starém otisku zdrojů nebo HEAD. Náhled zachovává bajty úlohy a běh s
 `--apply` ponechává iteraci, dokud role nezaznamená aktuální artefakt.
 
+Návazná regrese T052-S02 / AC02 po [#223](https://github.com/p-rum/kgmaker/pull/223)
+ověřuje změnu revize po vstupu do testu. Handoff obnoví implementaci v další
+dostupné iteraci, při dosaženém limitu zastaví předání a zachová historii.
+Stejnou zdrojovou podmínku používají i přímé profilované přechody.
+Regrese následného review ověřuje obnovení diagnostiky, zaznamenané blokery
+a odmítnutí změny zdrojů při sestavení nebo načtení packetu. Obnova po
+rozpracované opravě zachová neúspěšný test pouze při shodě jeho původní
+vazby s dokončenou implementací téže iterace.
+[Lokální ověření a stav dodání](changes/240_guardStaleTestImplementation.md).
+
 Při zahájení běhu měl GitHub `main` ref `8f362471a8254ff9a0e44870c490a1dcb6b067b1`.
 První lokální worktree používaly `465b121992aad50c2885acef0fd038531a31293a`,
 tedy obsahu sloučené cache před přidáním `.github/workflows/pr-review.yml`.
