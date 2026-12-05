@@ -20,6 +20,7 @@ LINUX_JAVA_NATIVE_FILES = (
     'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
     'lib/libjimage.so', 'lib/libzip.so',
 )
+LINUX_JAVA_CONFIG = 'lib/jvm.cfg'
 LINUX_LOADER_ENVIRONMENT = ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
 
 
@@ -83,7 +84,7 @@ def java_launch(tmp_path, monkeypatch):
     java = jdk / 'bin/java'
     files = [java, jdk / 'release', jdk / 'lib/modules', jdk / 'lib/ct.sym']
     if sys.platform == 'linux':
-        files.extend(jdk / relative for relative in LINUX_JAVA_NATIVE_FILES)
+        files.extend(jdk / relative for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES))
     for path in files:
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text(path.name, encoding='utf-8')
@@ -96,7 +97,7 @@ def test_launch_capture_hashes_without_materializing_platform_files(java_launch,
     jdk = java.parent.parent
     files = [java, ct_sym, ct_sym.with_name('modules'), jdk / 'release']
     if sys.platform == 'linux':
-        files.extend(jdk / relative for relative in LINUX_JAVA_NATIVE_FILES)
+        files.extend(jdk / relative for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES))
     expected = {str(path): file_hash(path) for path in files}
     read_bytes = Path.read_bytes
 
@@ -191,10 +192,32 @@ def test_java_launch_capture_binds_linux_native_library(java_launch, relative):
     assert launch_inputs(argv) == before
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux JVM launcher configuration')
+def test_java_launch_capture_binds_linux_jvm_config_through_symlink(java_launch):
+    argv, platform_symbols = java_launch
+    config = platform_symbols.parent / 'jvm.cfg'
+    target = platform_symbols.parents[2] / 'jvm-config'
+    original = config.read_bytes()
+    config.rename(target)
+    config.symlink_to(target)
+    baseline = launch_inputs(argv)
+    assert baseline['files'][str(config)] == file_hash(target)
+
+    target.write_bytes(original + b'\n# changed\n')
+    changed = launch_inputs(argv)
+    assert changed['files'][str(config)] == file_hash(target)
+    assert changed != baseline
+
+    target.write_bytes(original)
+    assert launch_inputs(argv) == baseline
+    target.unlink()
+    assert launch_inputs(argv) is None
+
+
 def test_non_linux_java_launch_needs_no_linux_native_libraries(java_launch, monkeypatch):
     argv, platform_symbols = java_launch
     jdk = platform_symbols.parent.parent
-    for relative in LINUX_JAVA_NATIVE_FILES:
+    for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES):
         (jdk / relative).unlink(missing_ok=True)
     for variable in LINUX_LOADER_ENVIRONMENT:
         monkeypatch.delenv(variable, raising=False)
@@ -262,9 +285,9 @@ def test_relative_java_path_stays_bound_to_selection_cwd(tmp_path, monkeypatch, 
     ('bin/java', 'unreadable'),
     *[
         pytest.param(relative, unavailable, marks=pytest.mark.skipif(
-            sys.platform != 'linux', reason='Linux Java native library',
+            sys.platform != 'linux', reason='Linux Java platform file',
         ))
-        for relative in LINUX_JAVA_NATIVE_FILES
+        for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES)
         for unavailable in ('missing', 'unreadable')
     ],
 ])

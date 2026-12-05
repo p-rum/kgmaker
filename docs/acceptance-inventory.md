@@ -67,6 +67,14 @@ VERIFIED_IN_SCOPE a je [MERGED v #125](https://github.com/p-rum/kgmaker/pull/125
 
 ## T003-S10-W01 — obsahová cache explicitních inspekčních stupňů
 
+Dílčí W01-AC01 a W01-AC03 váže běžné Linux JDK `lib/jvm.cfg` do
+obsahového otisku. Test `test_actual_jvm_config_drift_before_replace_preserves_generation`
+s reálným JVM workerem ověřuje odstranění i platnou změnu konfigurace
+po analýze, veřejný kód 3, zachování předchozích bajtů a časů grafu a
+stabilní opakování. W01-AC02 ponechává graf i cache envelope čitelné.
+Přesné ověření a meze W01-AC04 uvádí [záznam změny](changes/252_bindJvmLaunchConfiguration.md).
+W01-AC01 zůstává `PARTIAL`. [Persistentní warm HIT](https://github.com/p-rum/kgmaker/issues/116)
+
 Historické dodání [#114](https://github.com/p-rum/kgmaker/pull/114) a regrese baseline [#116](https://github.com/p-rum/kgmaker/issues/116). Dílčí [oprava #119](https://github.com/p-rum/kgmaker/pull/119) má 97 cílených PASS na main po T052 a 8 Spring fail-closed PASS z dřívějšího scope. Oprava s W05 je sloučená v [#127](https://github.com/p-rum/kgmaker/pull/127). Stav je MERGED / PARTIAL, protože návrat výkonového HIT má vlastní acceptance. Viz [výsledek integrace](changes/143_recordCompilerIntegrationMerge.md). Následující tabulka zachovává historickou scoped acceptance `1823ad2` nad main `84f94d4`.
 [Kontrakt/API/CLI a limity](stage-content-cache.md), [přesné běhy](changes/133_stageContentCache.md).
 Integrační gate 102 targeted PASS /0 SKIP (121.57 s), včetně actual JDK21 K1/K2 a TS5.7.3.

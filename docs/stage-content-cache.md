@@ -55,8 +55,12 @@ samotných konců řádků i změnu uloženého výběru bez odpovídající nov
 Java otisk zahrnuje `lib/ct.sym` a na POSIX přesné bajty `LANG`, `LC_ALL`
 a `LC_CTYPE` včetně hodnot mimo UTF-8 a rozdílu mezi nepřítomnou a prázdnou hodnotou. V uloženém
 klíči je jen SHA-256 prostředí. Na Linuxu se do otisku přidává obsah
-`lib/libjli.so`, `lib/server/libjvm.so`, `lib/libjava.so`,
+`lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`, `lib/libjava.so`,
 `lib/libjimage.so` a `lib/libzip.so` ve standardním rozložení JDK.
+`lib/jvm.cfg` určuje konfiguraci launcheru. Při změně jeho zachycených
+bajtů nebo zmizení mezi analýzou a zápisem končí `inspect code` stavem
+`STALE` a kódem 3. Předchozí výstupy jsou při odmítnutí před první výměnou
+beze změny. [Ověření s Temurinem 21](changes/252_bindJvmLaunchConfiguration.md).
 [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
 [Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
 Otisk prostředí JVM i TypeScriptu na Linuxu zahrnuje přesné zděděné bajty

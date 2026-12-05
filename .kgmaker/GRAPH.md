@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 701
+- Scope: production; omitted files: 702
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `fec2df3449a369c9bf70442b0374b67a17c5d5caf6520863113a820d4f4c3507`; content: `1d379d25eb65cd571622b8a4da62c5695a7154e35f1679f035c51bcf28c4cfd5`; freshness: CONTENT_VERIFIED
+- Context: `7a4c11fb1f0d0ebc2ba79028a8be0ec1a878eff5add2431cc655deb6e0e08e54`; content: `bd9797ad00f7c24ffea6736938fc228ccb220fb7a87e9554e4c7e662642c71b1`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1865
 - Internal imports: 567
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 554
+- Implementation episodes: 555
 - Inferred/ambiguous relationships: 9569/0
 
 ## Architecture diagram
@@ -2930,6 +2930,7 @@ flowchart LR
 - **fix(t006): bind external cache classpath evidence** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/32_selectServiceContexts.md, docs/production-analysis-progress.md; validation: focused=passed, exporter_negative=passed, live_exporter_builds=skipped
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/217_verifyRuntimeThrewCompanion.md, docs/production-analysis-progress.md, tests/fixtures/runtime-trace/ValuePresenceApplication.java, tests/test_runtime_value_presence.py; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, historical-same-line=passed, historical-controls=passed
 - **Configure deferred Confluence connection without live execution** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/38_configureDeferredConfluence.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: full297=passed, configuration28=passed, live=skipped
+- **Bind Linux JVM launcher configuration to cache freshness** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/252_bindJvmLaunchConfiguration.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: historical-235-w01-baseline-six-regressions-fail-raw1=failed, historical-235-author-unit-98-pass-raw0=passed, historical-235-author-revised-native-12-pass-raw0=passed, accepted-236-fifteen-existing-concepts-eighty-existing-relations=passed, exact-candidate=unknown
 - **Change Acceptance criteria, Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/79_certifyLocalOperations.md, docs/process-paths.md; validation: protocol11=passed, legacy120=passed, baseline_actual_red=failed, complete_workers=unknown
 - **Implement next steps from implementation plan** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker-implementation.agent.md; validation: pytest197=passed, focused53=passed, derived-query-paths=passed, derived-query-intents=passed
 - **merge: integrate verified main into data resource projection** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/68_projectDataResources.md; validation: pure_integration=passed, prior_actual_k1_k2=passed, prior_source_full=passed
@@ -3123,7 +3124,7 @@ flowchart LR
 - **Integrate merged data resource baseline into Spring registrations** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/47_declareSpringRegistrations.md, docs/compiler-inspection.md; validation: combined_projection_integration124=passed, combined_JVM_compiler_CI=unknown
 - **feat(t003-s04-w02): map proven default and bridge declarations** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/46_mapDefaultBodySources.md, docs/compiler-inspection.md; validation: abi8=passed, full425=passed, actualK1K2=passed, optional10=skipped, semantic=passed
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker.agent.md; validation: pytest192=passed, generated-source-e2e=passed, generated-source-tamper=passed
-- **Revalidate workspace Flyway plans at graph publication** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/251_guardWorkspaceFlywayPublication.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-234-workspace-late-publication-three-fail-raw1=failed, historical-first-diagnostic-drift-candidate-two-fail-raw1=failed, first-head-ordinary-core-six-pass-raw0=passed, first-head-ordinary-concurrency-fifty-pass-raw0=passed, first-head-ordinary-workspace-flyway-forty-two-pass-raw0=passed
+- **Revalidate workspace Flyway plans at graph publication** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/251_guardWorkspaceFlywayPublication.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-234-workspace-late-publication-three-fail-raw1=failed, historical-first-diagnostic-drift-candidate-two-fail-raw1=failed, first-head-ordinary-core-six-pass-raw0=passed, first-head-ordinary-concurrency-fifty-pass-raw0=passed, first-head-ordinary-workspace-flyway-forty-two-pass-raw0=passed
 - **docs: record combined argument flow strict validation** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/52_bindArgumentParameterFlow.md, docs/compiler-inspection.md; validation: parent-composition=passed, combined-k2=unknown
 - **Add process instructions to the context skill** — removed; files: .agents/skills/kgmaker-context/SKILL.md, README.md, docs/acceptance-inventory.md, docs/agent-skills.md, docs/changes/238_addAgentProcessInstructions.md; validation: change238-single-line-preparatory-time-anchor=passed, historical-0349be4-exact-native112=passed, historical-0349be4-exact-full2979=passed, historical-0349be4-explicit-linux-public-cli=passed, semantic-before-capture=passed
 - **Require artifact-bound physical field operands for runtime presence** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/187_bindRuntimeValuePresence.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: w03-forward-native-jdk=passed, graph-semantic=passed
