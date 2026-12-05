@@ -3,7 +3,7 @@
   "files": {
     "AGENTS.md": "e703623cfdee92f65afec1b3b1f17563a9f47c5cecdb7811ffda2cf2e1954799",
     "README.md": "8311fba7e3046b6c81e383e9e5b4235d3de319fd6172201b1103dcc8c246f0c8",
-    "docs/acceptance-inventory.md": "0e66ddd146ef2609cc34c494ba202b03dc1cec86fca473211ec54e1908296422",
+    "docs/acceptance-inventory.md": "93b5a2355579641a6cfb034aaa212bd89d894ebba006876fc42bc667eb41d03e",
     "docs/agent-skills.md": "191849bc6245030ffe015d73bc72f3f7e8cfe7c192e587bfcc10c28110fd52a5",
     "docs/architecture-json-cli.md": "3fffbc0da3bef5a4bb734e627774d42a5f6d09519430cf4f3324a3df5d742030",
     "docs/architecture.md": "570e5966a20295738bf68522b06fbd12a269c5e3c5590dbc2f10c15064536a74",
@@ -250,7 +250,7 @@
     "docs/process-paths.md": "c1f6d4cd9a86af5e8688b5fc3f1e8859baea6602ed00f6673c5750bd7e8bd99a",
     "docs/process-review-store.md": "e47bf737b3dea4ffd3794ae8c824c65e46a54f55c16ed99814a226283e532bd3",
     "docs/process-triggers.md": "ae17f924fcb6cfa926622d7d00d8215b73d003b075e3af03c0cbeb1e2da5594d",
-    "docs/production-analysis-progress.md": "bfaaac7f8da642f0ab8524a9d60f3de268117d1f7fc4330f88252f9bab2925ff",
+    "docs/production-analysis-progress.md": "9014f391c2e596e550b49d156320a2da8fafddf4c5074a0e5f0532f2098947ab",
     "docs/production-scope.md": "9b66c7f7106b4716dded576f2f2220c84b092692ee433718362c45254086f843",
     "docs/programmatic-queries.md": "4f3a5ea20e58edfc9560b57429ee410b7de1850356065494a6d1fa6d8f86ab8c",
     "docs/project-installation.md": "916fd77dc65fff6071d3b2aa6c7606552b72c9b7458d9cd2b3e0542ac3083dd4",
@@ -346977,14 +346977,14 @@
     },
     {
       "base_commit": "07be42b5941399f52d424be0930de7dd2ff51b72",
-      "head_commit": "07be42b5941399f52d424be0930de7dd2ff51b72",
-      "worktree_fingerprint": "d8a7eb7772007bf1ac29c65523c07b42c9f9365ea0f9da9bd773843341fd4c8c",
-      "title": "Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06",
+      "head_commit": "96e54236a67baaceab4c7ef7e9fc332ef05dd3c0",
+      "worktree_fingerprint": "1e51d8b7d0391ded183b630d64811a6d4c2cc88564b926752c98c9aacd20b0bc",
+      "title": "Verify rollback for stale v4 runtime value imports",
       "changed_files": [
         {
           "path": "docs/acceptance-inventory.md",
           "status": "M",
-          "sha256": "0e66ddd146ef2609cc34c494ba202b03dc1cec86fca473211ec54e1908296422"
+          "sha256": "93b5a2355579641a6cfb034aaa212bd89d894ebba006876fc42bc667eb41d03e"
         },
         {
           "path": "docs/changes/243_verifyRuntimeValueImportRollback.md",
@@ -346994,7 +346994,7 @@
         {
           "path": "docs/production-analysis-progress.md",
           "status": "M",
-          "sha256": "bfaaac7f8da642f0ab8524a9d60f3de268117d1f7fc4330f88252f9bab2925ff"
+          "sha256": "9014f391c2e596e550b49d156320a2da8fafddf4c5074a0e5f0532f2098947ab"
         },
         {
           "path": "tests/test_runtime_value_presence.py",
@@ -347282,7 +347282,11 @@
           "status": "passed"
         },
         {
-          "label": "private-preparatory-alias-exact-java-v4-first-view-rollback-1",
+          "label": "historical-published-96e5423-java-v4-native17",
+          "status": "passed"
+        },
+        {
+          "label": "historical-published-96e5423-standard3016-with-1412-skip-1-expected-xfail",
           "status": "passed"
         },
         {
@@ -347306,7 +347310,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:0bc4fd1a6bca69520cda1c093b3aa14dfe13d59dcc71b7fb7e2856c4c703999a"
+      "id": "episode:35e21546d165950160d3f5aed215a070996186c82bc3a4a0444cc101c857135c"
     }
   ]
 }
