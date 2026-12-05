@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from .analysis_model import AnalysisError, ID_PATTERN, digest, file_hash, read_json, safe_path
+from .analysis_model import AnalysisError, ID_PATTERN, decode_json, digest, file_hash, read_json, safe_path
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT
 from .model import Edge, KnowledgeGraph, Node
 
@@ -295,7 +295,12 @@ def _validate_release_mapping(data: dict, repo_ids: set[str]) -> None:
 
 def load_workspace(path: Path) -> dict:
     path = path.resolve()
-    data = read_json(path)
+    manifest_bytes = path.read_bytes()
+    try:
+        text = str(manifest_bytes, encoding='utf-8').replace('\r\n', '\n').replace('\r', '\n')
+    except UnicodeError as error:
+        raise AnalysisError(f'Invalid JSON in {path.name}: {error}') from error
+    data = decode_json(text, path.name)
     if (not isinstance(data, dict) or type(data.get('schema_version')) is not int
             or data['schema_version'] != 1 or not ID_PATTERN.fullmatch(str(data.get('workspace_id', '')))
             or not isinstance(data.get('repositories'), list)):
@@ -316,7 +321,7 @@ def load_workspace(path: Path) -> dict:
         if location.is_absolute() or ':' in repo['path']:
             raise AnalysisError('Repository paths must be local and relative to manifest')
         lexical = path.parent / location
-        if any(p.is_symlink() for p in [lexical, *lexical.parents]):
+        if _workspace_path_has_symlink(lexical):
             raise AnalysisError('Symlink repository roots are not supported')
         root = lexical.resolve()
         if any(root.is_relative_to(old) or old.is_relative_to(root) for old in roots):
@@ -358,7 +363,7 @@ def load_workspace(path: Path) -> dict:
     from .kafka_bindings import validate as validate_kafka_bindings
     validate_kafka_bindings(data)
     data['_manifest_path'] = str(path)
-    data['_manifest_hash'] = file_hash(path)
+    data['_manifest_hash'] = hashlib.sha256(manifest_bytes).hexdigest()
     return data
 
 
@@ -703,16 +708,68 @@ def _check_workspace_flyway_inputs(identity, root, declared, explicit, implicit,
         raise AnalysisError(message, 3)
 
 
+def _workspace_path_has_symlink(root):
+    return any(part.is_symlink() for part in (root, *root.parents))
+
+
+def _workspace_checkout_identity(identity, root, lexical_root, *, phase):
+    try:
+        info = root.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        info = None
+    if (info is not None and stat.S_ISLNK(info.st_mode)) or _workspace_path_has_symlink(lexical_root.parent):
+        raise AnalysisError(f'Checkout path changed during workspace {phase}: {identity}', 3)
+    if info is not None and stat.S_ISDIR(info.st_mode):
+        return info.st_dev, info.st_ino
+    return None
+
+
+def _require_workspace_checkout(identity, root, lexical_root, expected, *, phase):
+    current = _workspace_checkout_identity(identity, root, lexical_root, phase=phase)
+    if current == expected:
+        return
+    if expected is None:
+        raise AnalysisError(f'Checkout appeared during workspace {phase}: {identity}', 3)
+    if current is None:
+        raise AnalysisError(f'Checkout became unavailable during workspace {phase}: {identity}', 3)
+    raise AnalysisError(f'Checkout changed during workspace {phase}: {identity}', 3)
+
+
+def _check_workspace_sources(identity, root, lexical_root, checkout, inventory, *, phase):
+    from . import feature
+
+    _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+    if checkout is None:
+        return
+    current_inventory, _ = feature.source_inventory(root)
+    _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+    if current_inventory != inventory:
+        raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
+
+
+def _check_workspace_manifest(manifest, captured_path, captured_hash, *, phase):
+    try:
+        current_path = manifest.resolve(strict=True)
+        if current_path != captured_path:
+            raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
+        current_hash = file_hash(captured_path)
+    except (OSError, RuntimeError) as error:
+        raise AnalysisError(f'Unavailable manifest during workspace {phase}', 3) from error
+    if current_hash != captured_hash:
+        raise AnalysisError(f'Manifest changed during workspace {phase}', 3)
+
+
 _WorkspaceSnapshot = tuple[dict, dict, dict, KnowledgeGraph, dict]
 
 
 def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False) -> _WorkspaceSnapshot:
-    snapshot, _ = _snapshot_workspace(manifest, cache_root=cache_root, persist_cache=persist_cache)
+    snapshot, _, _ = _snapshot_workspace(manifest, cache_root=cache_root, persist_cache=persist_cache)
     return snapshot
 
 
-def _snapshot_workspace(manifest: Path, *, cache_root: Path | None = None,
-                        persist_cache: bool = False) -> tuple[_WorkspaceSnapshot, Callable[[], None]]:
+def _snapshot_workspace(
+    manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False,
+) -> tuple[_WorkspaceSnapshot, Callable[[], None], Callable[[], None]]:
     from . import feature
     from .schema_replay import reconstruct, PARSER_VERSION as SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION
     from .framework import JPA_RULE_VERSION
@@ -720,19 +777,24 @@ def _snapshot_workspace(manifest: Path, *, cache_root: Path | None = None,
     from .test_analysis import federated_links
     from .kafka_bindings import VERSION as kafka_binding_version
     workspace = load_workspace(manifest)
+    manifest_path = Path(workspace['_manifest_path'])
+    manifest_hash = workspace['_manifest_hash']
     baseline_repos, sources, exclusions, nodes, edges, graphs, schemas = {}, {}, [], [], [], {}, {}
     symbols, call_sites, cfgs, annotations = [], [], [], []
-    diagnostics, pending, before = [], [], {}
-    flyway_inputs = {}
+    diagnostics, pending = [], []
+    source_inputs, flyway_inputs = {}, {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
         identity, root = repo['id'], Path(repo['_root'])
-        if not root.is_dir():
+        lexical_root = manifest_path.parent / repo['path']
+        checkout = _workspace_checkout_identity(identity, root, lexical_root, phase='snapshot')
+        if checkout is None:
+            source_inputs[identity] = (root, lexical_root, checkout, None)
             diagnostics.append('Missing checkout: ' + identity); pending.append('Missing checkout: ' + identity)
             baseline_repos[identity] = {'status': 'MISSING'}; continue
         inventory, excluded = feature.source_inventory(root)
-        before[identity] = inventory
+        source_inputs[identity] = (root, lexical_root, checkout, inventory)
         semantic = root / '.kgmaker/semantic.json'
         from .classification import Classifier
         classification = Classifier(root).fingerprint
@@ -877,18 +939,11 @@ def _snapshot_workspace(manifest: Path, *, cache_root: Path | None = None,
     diagnostics += release_messages
     from .test_analysis import test_data_diagnostics
     diagnostics += test_data_diagnostics(workspace, sources, schemas)
-    for repo in workspace['repositories']:
-        identity, root = repo['id'], Path(repo['_root'])
-        if identity in before:
-            after, _ = feature.source_inventory(root)
-            if after != before[identity]:
-                raise AnalysisError('Sources changed during workspace snapshot: ' + identity, 3)
+    for identity, inputs in source_inputs.items():
+        _check_workspace_sources(identity, *inputs, phase='snapshot')
+        if identity in flyway_inputs:
             _check_workspace_flyway_inputs(identity, *flyway_inputs[identity], phase='snapshot')
-        elif root.is_dir():
-            raise AnalysisError('Checkout appeared during workspace snapshot: ' + identity, 3)
-    manifest_hash = workspace['_manifest_hash']
-    if file_hash(manifest) != manifest_hash:
-        raise AnalysisError('Manifest changed during workspace snapshot', 3)
+    _check_workspace_manifest(manifest, manifest_path, manifest_hash, phase='snapshot')
     from .graph_provider import validate_context_snapshot
     for value_root, value_context in value_contexts:
         validate_context_snapshot(value_root, value_context)
@@ -946,20 +1001,22 @@ def _snapshot_workspace(manifest: Path, *, cache_root: Path | None = None,
     if kafka_report is not None:
         coverage['kafka_bindings'] = kafka_report
         coverage['parser_capabilities']['kafka_binding_identity'] = 1
-    metadata = {'manifest_path': str(manifest.resolve()), 'manifest_hash': workspace['_manifest_hash'],
+    metadata = {'manifest_path': str(manifest_path), 'manifest_hash': manifest_hash,
                 'workspace_id': workspace['workspace_id'], 'roots': {r['id']: r['_root'] for r in workspace['repositories']},
                 'release_mapping': workspace.get('release_mapping')}
     publication_inputs = tuple(flyway_inputs.items())
 
     def check_flyway_publication():
         # Explicit Flyway declarations come from the captured workspace manifest.
-        try:
-            current_manifest_hash = file_hash(manifest)
-        except OSError as error:
-            raise AnalysisError('Unavailable manifest during workspace publication', 3) from error
-        if current_manifest_hash != manifest_hash:
-            raise AnalysisError('Manifest changed during workspace publication', 3)
+        _check_workspace_manifest(manifest, manifest_path, manifest_hash, phase='publication')
         for identity, inputs in publication_inputs:
             _check_workspace_flyway_inputs(identity, *inputs, phase='publication')
 
-    return (baseline, coverage, sources, graph, metadata), check_flyway_publication
+    def check_source_publication():
+        for identity, inputs in source_inputs.items():
+            try:
+                _check_workspace_sources(identity, *inputs, phase='publication')
+            except OSError as error:
+                raise AnalysisError(f'Unavailable sources during workspace publication: {identity}', 3) from error
+
+    return (baseline, coverage, sources, graph, metadata), check_flyway_publication, check_source_publication
