@@ -98,6 +98,7 @@ kgmaker architecture topology --workspace workspace.json --focus order-service -
 kgmaker architecture explain --snapshot view.json --element ELEMENT_ID --format json
 kgmaker process list --workspace workspace.json --format json
 kgmaker process render --entry ENTRY_ID --workspace workspace.json --context-selection contexts.json --format json
+kgmaker process render --process PROCESS_ID --workspace workspace.json --context-selection contexts.json --format json
 kgmaker process render --process PROCESS_ID --process-view process.json --workspace workspace.json --context-selection contexts.json --format json
 kgmaker process prepare --process PROCESS_ID --root . --token-budget 4000 --output packet-dir
 kgmaker process validate --packet packet.json --candidate candidate.json --root .
@@ -110,9 +111,11 @@ kgmaker architecture diff --before old.json --after new.json --format json
 
 Render formáty: JSON všude; interfaces Markdown (diagram není povinný); topology/process JSON, Markdown, Mermaid. Přepínače se přidají až s odpovídajícím renderer taskem. Export patří T038, diff T039, nikoli základnímu CLI tasku. `--entry` a `--process` jsou vzájemně výlučné. `--root` slouží pro store/coordinator podle stávajícího workspace kontraktu.
 
-První [čtecí výřez T034](../process-paths.md#read-only-process-render-t034) podporuje
-uvedené dvě varianty `process render` s JSON a explicitním workspace. Obecné
-dohledání jen podle ID a render Markdown/Mermaid zůstávají cílovým chováním.
+[Čtecí výřez T034](../process-paths.md#read-only-process-render-t034) podporuje
+JSON v explicitním workspace. Přesný spouštěč nebo jeho deterministické ID
+z katalogu vydá aktuální revizi 1. S dodaným pohledem příkaz ověří jeho
+ID a revizi. Vyhledání uložené revize a render Markdown/Mermaid zůstávají
+cílovým chováním. [Doklad aktuálního ID](../changes/236_renderCurrentProcessId.md)
 Čisté [T035 Python API](../process-paths.md#mermaid-for-a-supplied-processview-t035)
 vykreslí diagram z dodaného typovaného pohledu.
 Souborový [výřez apply](../process-paths.md#apply-supplied-process-files-t034)

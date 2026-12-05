@@ -17,12 +17,14 @@ CLI životního cyklu procesů. Výstupem tohoto úkolu je jediný otestovateln�
 
 Revize 2 umožňuje dílčí čtecí dodávku T034-S01/S02 před dokončením celého cyklu.
 Opírá se o výběr workspace a pinů T019 a existující lokální modely T023–T025.
-JSON render bere explicitní workspace a buď přesné `--entry`, nebo přesné
-`--process` s dodaným `--process-view`. Ověří celý kanonický obsah proti stejnému
-provideru. Jde o první výřez T034-AC01. Dohledání revize ve store má samostatný rozsah.
+První výřez T034-AC01 používal explicitní workspace s přesným `--entry` nebo
+s přesným `--process` a dodaným `--process-view`. U dodaného pohledu příkaz dál
+ověřuje celý kanonický obsah proti stejnému provideru. Navazující výřez T034-S03
+bere přímo i deterministické `process_id` aktuální revize 1 z katalogu pro stejný
+scope a piny. Dohledání revize ve store má samostatný rozsah.
 T034-AC02, ostatní příkazy a formáty mají původní závislosti a zůstávají otevřené.
 [Kontrakt výřezu](../process-paths.md#read-only-process-render-t034) ·
-[Důkaz a omezení](../changes/193_renderLocalProcess.md).
+[Důkaz a omezení](../changes/193_renderLocalProcess.md) · [Navazující výřez aktuálního ID](../changes/236_renderCurrentProcessId.md).
 
 ## Podrobný rozsah a implementační kroky
 

@@ -1048,23 +1048,24 @@ List current local process candidates from an explicit workspace.
 kgmaker process list --workspace workspace.json --format json
 ```
 
-The catalog includes the trigger ID and its local process ID. Use that trigger
-with `process render --entry` and the same scope and context pins. Empty or
+The catalog includes the trigger ID and its local process ID. Use either ID to
+render the current process with the same scope and context pins. Empty or
 partial coverage describes the selected capture. The command reads the
 workspace and preserves original indexes. [Process list options and limits](docs/process-paths.md#read-only-process-list-t034).
 
-Render one current local technical process as JSON from an exact T024 trigger
-and an existing workspace. The second command revalidates the caller-supplied
-view against the same workspace and selects its exact `process_id`.
+Render the same current revision 1 as JSON from an exact trigger or from its
+deterministic process ID in the catalog. Add `--process-view` to revalidate a
+caller-supplied view using its exact ID and revision.
 
 ```bash
 kgmaker process render --workspace workspace.json --entry "$ENTRY_ID" --format json > process.json
+kgmaker process render --workspace workspace.json --process "$PROCESS_ID"
 kgmaker process render --workspace workspace.json --process "$PROCESS_ID" --process-view process.json
 ```
 
-Use the same `--scope` and `--context-selection` for both commands when supplying
+Use the same `--scope` and `--context-selection` for these commands when supplying
 them. IDs, evidence and incomplete boundaries are preserved. See
-[read-only process render options and limits](docs/process-paths.md#read-only-process-render-t034).
+[read-only process render options and limits](docs/process-paths.md#read-only-process-render-t034) · [Current process ID change note](docs/changes/236_renderCurrentProcessId.md).
 
 Prepare a labeling packet for an explicit ProcessView and validate a candidate
 against the same view and packet. The commands read their supplied files and
