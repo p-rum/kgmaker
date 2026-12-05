@@ -2127,6 +2127,24 @@ Nový integrační běh T037 po merge main `9f88d846`: **298 PASS / 0 SKIP,
 11.07 s** v sedmi modulech uvedených v change121. Source identity vůči oběma
 reviewovaným rodičům PASS; runtime/W06 sady se tímto výsledkem znovu nedokládají.
 
+## T042 — přípravná přejímka importovaného procesu retry/DLT
+
+Celá přejímka T042 má stav **PLANNED / NOT_RUN**. Na základu
+[#227](https://github.com/p-rum/kgmaker/pull/227)
+(`07be42b5941399f52d424be0930de7dd2ff51b72`) byl izolovaně ověřen jediný statický
+scénář pro jednu importovanou skupinu Kafka se skutečným Javacem 21/K1.
+První běh měl 5 PASS a 1 FAIL, raw exit 1. Test nesprávně četl chybějící pole
+`context_ids` na koncovém bodu T014. Po použití kontextu z doloženého
+`code_ref.context_id` a jeho převodu na identitu workspace prošlo 6 testů
+bez přeskočení, raw exit 0. Jde o výsledky izolované přípravy. [Test T042](../tests/test_t042_verify_process_acceptance.py) · [Přesné běhy a stav dodání](changes/246_verifyImportedRetryProcessAcceptance.md).
+
+| Kritérium | Přípravný doklad | Zbývající rozsah |
+|---|---|---|
+| T042-AC01, AC05 | Jedna importovaná skupina konzumenta. Statická cesta z výjimečného výstupu k retry a DLT, žádná cesta z normálního výstupu k retry. Výsledek zachovává kontext, zdrojové doklady a hodnoty `NOT_OBSERVED` a `UNKNOWN`. | Úplná S01 kombinace, Kafka fan-out, běžící broker a živé prostředí či model T040. |
+| T042-AC02, AC04 | Po změně zdroje a novém zachycení se starý návrh a schválení odmítnou proti novému podkladu. Původní explicitní podklad, export a historie zůstávají čitelné. Neplatný návrh ani neplatný export nepřepisují uložené soubory. | Výsledky jednotlivých kandidátů se dokládají na jejich přesných revizích. |
+| T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad a shodnou technickou strukturu. Skutečný parser a renderer ověřily i samostatné Mermaid zobrazení s místně schváleným popiskem. | Vysvětlení nad stejným `ProcessView` má stav `NOT_RUN`. |
+| T042-AC06 | Izolovaná nativní sada a přesné počáteční selhání jsou doložené. | Úplná sada, publikace a přejímka mají vlastní doklady přesné revize. |
+
 ## T043 — limity velikosti a výkonu pohledů
 
 | Kritérium | Ověření | Důkaz a rozsah |
