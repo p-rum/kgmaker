@@ -1281,6 +1281,111 @@ def test_public_impact_requires_proven_owned_flyway_constraint(tmp_path, monkeyp
         }
 
 
+@pytest.mark.parametrize('operation,capture', [
+    pytest.param('create', 'lf', id='creation-with-verified-lf'),
+    pytest.param('rename', 'lf', id='rename-with-verified-lf'),
+    pytest.param('create', 'crlf', id='creation-without-verified-crlf'),
+    pytest.param('rename', 'crlf', id='rename-without-verified-crlf'),
+    pytest.param('create', 'excluded', id='scanner-excluded-history'),
+])
+def test_public_impact_uses_verified_raw_flyway_owner_history(tmp_path, monkeypatch, capsys, operation, capture):
+    folder = 'target/local-migrations' if capture == 'excluded' else 'src/main/resources/db/migration'
+    directory = tmp_path / folder
+    directory.mkdir(parents=True)
+    if capture == 'excluded':
+        (tmp_path / 'flyway.conf').write_bytes(b'flyway.locations=filesystem:target/local-migrations\n')
+    owner = 'V1__customers.sql'
+    renamed = 'V6__rename_tables.sql'
+    inputs = {
+        owner: b'CREATE TABLE customer (id INTEGER PRIMARY KEY);\nCREATE TABLE supplier (id INTEGER PRIMARY KEY);\n',
+        'V2__owned.sql': b'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(id);\n',
+        'V3__index.sql': b'CREATE INDEX ix_id ON customer(id);\n',
+        'V4__payment.sql': b'CREATE TABLE payment (id INTEGER REFERENCES customer(id));\n',
+        'V5__purchase.sql': b'CREATE TABLE purchase (id INTEGER REFERENCES supplier(id));\n',
+    }
+    if operation == 'rename':
+        inputs[renamed] = b'ALTER TABLE customer RENAME TO account;\nALTER TABLE supplier RENAME TO vendor;\n'
+    chosen = owner if operation == 'create' else renamed
+    path = f'{folder}/{chosen}'
+    target = tmp_path / path
+    lf = inputs[chosen]
+    crlf = lf.replace(b'\n', b'\r\n')
+    if capture == 'crlf':
+        inputs[chosen] = crlf
+    for name, raw in inputs.items():
+        (directory / name).write_bytes(raw)
+    historical_hash = hashlib.sha256(inputs[chosen]).hexdigest()
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path) == 0
+    graph = store.load_graph(tmp_path)
+    table_name = 'public.customer' if operation == 'create' else 'public.account'
+    table, = [node for node in graph.nodes if node.kind == 'db_table' and node.name == table_name]
+    constraint, = [node for node in graph.nodes if node.name == table_name + '.unique_customer']
+    assert any(edge.kind == 'contains_constraint' and (edge.source, edge.target) == (table.id, constraint.id)
+               for edge in graph.edges)
+    migration_operation, = [node for node in graph.nodes
+                             if node.kind == 'migration_operation' and node.path == path and node.id.endswith(':1')]
+    evidence = (table.metadata['schema_identity']['origin'] if operation == 'create'
+                else migration_operation.metadata['table_rename_operation_targets']['evidence'])
+    assert (evidence['path'], evidence['sha256']) == (path, historical_hash)
+    assert (graph.files.get(path) == historical_hash) == (capture == 'lf')
+    store_before = _store_bytes(tmp_path)
+    times_before = {file: (tmp_path / file).stat().st_mtime_ns for file in store_before}
+    revision = store.graph_revision(tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                   '--format', 'json', path])
+
+    def run_raw_flyway_owner_impact():
+        inputs_before = [(file, file.read_bytes(), file.stat().st_mtime_ns) for file in directory.glob('*.sql')]
+        with (patch('subprocess.Popen', side_effect=AssertionError('implicit process')),
+              patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')),
+              patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')),
+              pytest.raises(SystemExit) as result):
+            main()
+        stdout, stderr = capsys.readouterr()
+        assert result.value.code == 0 and not stderr
+        data = json.loads(stdout)
+        assert data['coverage'] == 'PARTIAL'
+        assert data['graph_sha256'] == hashlib.sha256(store_before[GRAPH_FILE]).hexdigest()
+        assert _store_bytes(tmp_path) == store_before and store.graph_revision(tmp_path) == revision
+        assert {file: (tmp_path / file).stat().st_mtime_ns for file in store_before} == times_before
+        assert all((file.read_bytes(), file.stat().st_mtime_ns) == (raw, mtime) for file, raw, mtime in inputs_before)
+        return data
+
+    unchanged = run_raw_flyway_owner_impact()
+    assert unchanged['changed_sources'] == unchanged['affected'] == []
+    target.write_bytes(lf + b'-- changed migration\n')
+    edited = run_raw_flyway_owner_impact()
+    target.write_bytes(lf if capture == 'crlf' else crlf)
+    raw_only = run_raw_flyway_owner_impact()
+    assert not raw_only['changed_sources']
+    if capture != 'lf':
+        assert not raw_only['affected']
+        assert not any(reason['relation'] == 'contains_constraint' for row in edited['affected'] for reason in row['reasons'])
+        if capture == 'excluded':
+            assert {'code': 'DEPENDENCY_PATH_NOT_CAPTURED', 'path': path} in raw_only['diagnostics']
+        return
+
+    owned, = [row for row in edited['affected'] if row['id'] == constraint.id]
+    assert owned['reasons'] == [{'before_sha256': historical_hash, 'dependency_id': table.id, 'dependency_path': path,
+                                'evidence_kind': 'MIGRATION_DERIVED', 'operation_id': migration_operation.id,
+                                'operation_line': 1, 'relation': 'contains_constraint', 'source_line': 1}]
+    expected = [{**row, 'reasons': reasons} for row in edited['affected']
+                if (reasons := [reason for reason in row['reasons'] if reason['dependency_id'] == table.id])]
+    assert raw_only['affected'] == expected
+    assert all('.purchase.' not in row['id'] and row['kind'] == 'SCHEMA_DEPENDENT' and row['status'] == 'RECHECK'
+               for row in raw_only['affected'])
+    assert not any(reason['relation'] == 'contains_index' for row in raw_only['affected'] for reason in row['reasons'])
+    if operation == 'create':
+        assert any(reason['relation'] == 'foreign_key_to' for row in raw_only['affected'] for reason in row['reasons'])
+        target.unlink()
+        deleted = run_raw_flyway_owner_impact()
+        assert deleted['changed_sources'] == [{'path': path, 'before_sha256': historical_hash, 'after_sha256': None}]
+        assert any(reason['relation'] == 'contains_index' for row in deleted['affected'] for reason in row['reasons'])
+
+
 @pytest.mark.parametrize('variant', [
     'deleted', 'edited', 'unavailable', 'legacy', 'forged-owner', 'wrong-ordinal',
     'duplicate-owner', 'missing-target', 'missing-parent', 'wrong-snapshot', 'wrong-realm',

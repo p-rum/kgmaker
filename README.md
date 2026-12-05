@@ -1498,6 +1498,10 @@ příkaz obou objektů, jejich původní samostatné deklarace a shodu otisků.
 OpenAPI a citace použité revize
 feature porovnává podle původních bajtů. Změna LF↔CRLF může označit i tranzitivní
 callery dříve doloženého compiler cíle s přesným lokátorem původních bajtů.
+U Flyway může stejná změna označit `RECHECK` pro doložené omezení
+vlastněné tabulkou z `CREATE TABLE` nebo z přesného uloženého
+`ALTER TABLE … RENAME TO …`. Historický raw otisk musí být shodný
+s otiskem uloženým ve strukturálním grafu · [Záznam změny](docs/changes/237_recheckRawFlywayOwnerChanges.md).
 `changed_sources` dál porovnává normalizovaný text. Report vynechá compiler
 důkazy raw JVM kontextu s neplatným uloženým otiskem a zachová výsledky
 z ostatních doložených kontextů. Operace pouze čte a uvádí `PARTIAL`

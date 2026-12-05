@@ -259,6 +259,15 @@ dříve uložené důvody. Příkaz nad právě uloženou generací:
 kgmaker impact --evidence-only --format json src/main/resources/db/migration/V4__customer.sql
 ```
 
+Změní-li se v původní migraci pouze LF na CRLF a uložený raw otisk
+ověřeného `CREATE TABLE` nebo přesného posledního `ALTER TABLE …
+RENAME TO …` se shoduje s původním strukturálním otiskem, `affected`
+vrátí `RECHECK` a důvod `contains_constraint`. Výsledek zahrnuje
+dříve doložené vazby téže cesty a identity tabulky. `changed_sources`
+při stejné normalizované podobě zůstává prázdné. Při rozdílných
+historických otiscích nebo cestě mimo strukturální inventář report
+použije stávající ochrany. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené

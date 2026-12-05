@@ -214,6 +214,14 @@ pokrývá odmítnutí skutečně změněné produkční kontroly. Ověření čt
 přípravných případů s Javacem 21 je v záznamu změny. W02-AC01
 zůstává `PARTIAL`. [Rozsah a důkazy](changes/209_retainFreshProductionContext.md).
 
+Dílčí W02-AC01 a AC03 ověřují bajtovou změnu dříve doložené migrace
+`CREATE TABLE` a přesného posledního `RENAME TO`. Veřejný `impact`
+vrací `RECHECK` pro uložené `contains_constraint` ve stejné identitě,
+i když normalizované `changed_sources` zůstává prázdné. Cílená sada
+má 50 PASS a doprovodné offline testy 31 PASS bez přeskočení.
+W02 zůstává `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Příkaz a meze](stage-content-cache.md#selektivní-dopad-změn) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové
