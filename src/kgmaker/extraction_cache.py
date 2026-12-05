@@ -142,7 +142,7 @@ def launch_inputs(argv):
         platform_files = ('release', 'lib/modules', 'lib/ct.sym')
         if sys.platform == 'linux':
             platform_files += (
-                'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
+                'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
                 'lib/libjimage.so', 'lib/libzip.so',
             )
         try:

@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 700
+- Scope: production; omitted files: 701
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `8eb4fdcb838f34dbbfb2b9f7d15ef24148af196879f50ae9c96f8807e3cc84eb`; content: `0382bc207e250673091ac75ab04ebcf9acd843a940da0eae8f6b7ff19bf444dc`; freshness: CONTENT_VERIFIED
+- Context: `046e122ba6cf69554b158beb412233998581ce6289bc33f3c14b2c8b37c1c00b`; content: `3fd9ed96db5ac3e6b9324bc42adbf0ade911d1173c4997106296d158b5656e63`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1862
 - Internal imports: 567
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 553
+- Implementation episodes: 554
 - Inferred/ambiguous relationships: 9567/0
 
 ## Architecture diagram
@@ -3195,6 +3195,7 @@ flowchart LR
 - **merge: integrate current Criteria main into complete report** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/131_completeAnalysisReport.md, docs/complete-analysis-report.md, docs/feature-analysis.md; validation: scoped-report-integration=passed, actual-javac-typescript=passed, full-suite=unknown
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/145_buildReverseDependencyIndexes.md, docs/production-analysis-progress.md, docs/stage-content-cache.md; validation: w02-scoped=passed, javac-actual=passed, full-suite=unknown
 - **Integrate dependency dispatch with Spring registration hooks** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/47_declareSpringRegistrations.md, docs/compiler-inspection.md; validation: pure=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/252_bindJvmLaunchConfiguration.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: accepted-235-w01-baseline-six-regressions-fail-raw1=failed, accepted-235-author-unit-98-pass-raw0=passed, accepted-235-author-revised-native-12-pass-raw0=passed, accepted-235-fifteen-existing-concepts-eighty-existing-relations=passed, exact-candidate=unknown
 - **Integrate deferred connection settings with verified exporter distribution** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/38_configureDeferredConfluence.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: configuration28=passed, full331=passed, live=skipped
 - **Change Akceptační kritéria, Aktualizace stavu, Aktuální stav a zbývající práce** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/10_selectExternalToolchain.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: toolchain-acceptance=passed
 - **merge verified T018 main into T019 read-only architecture JSON CLI** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/99_addArchitectureJsonCli.md, docs/production-analysis-progress.md; validation: accepted2df2587PASS10SKIP=passed, all2597IDExactSet=passed, all302SourceBytesExact=passed, originalAbadRootSourceReview=passed, newCurrentHeadFull=unknown
@@ -3329,7 +3330,7 @@ flowchart LR
 - **Change 164 — Doplnění otisku spuštění Javac, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/164_bindJavaLaunchInputs.md, docs/compiler-inspection.md, docs/stage-content-cache.md; validation: relative-path-red-green=passed, dual-jdk-native=passed, prior-guard-behavior=passed, semantic=passed
 - **feat(t008): project explicit service inventory** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/41_projectServiceInventory.md, docs/production-analysis-progress.md; validation: focused=passed, full=passed, toolchain_skips=skipped, semantic=passed, scan=passed
 - **fix(ci): isolate restricted Windows smoke desktop access** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/40_supportWindowsUserInstall.md, docs/compiler-inspection.md; validation: integration-focused=passed, actual-offline-k1-build=passed, actual-installed-space-smoke=passed, actual-windows-startup=skipped
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md, docs/production-analysis-progress.md, docs/runtime-trace.md; validation: historical-230-late-cancel-one-native-pass-raw0=passed, historical-230-isolated-cancel-guard-sensitivity-raw1=failed, actual-233-stage17e0bc4-same-test-one-native-pass-raw0=passed, actual-234-ordinary-exact-source-byte-custody=passed, actual-234-semantic-three-concepts-ten-existing-relationships=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md, docs/production-analysis-progress.md, docs/runtime-trace.md; validation: historical-230-late-cancel-one-native-pass-raw0=passed, historical-230-isolated-cancel-guard-sensitivity-raw1=failed, actual-233-stage17e0bc4-same-test-one-native-pass-raw0=passed, actual-234-ordinary-exact-source-byte-custody=passed, actual-234-semantic-three-concepts-ten-existing-relationships=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/architecture.md, docs/changes/121_invalidateDerivedViews.md; validation: targeted-pytest=passed, diff-check=passed, full-suite=skipped, runtime-toolchain=skipped
 - **Refresh runtime observation repair after T032 integration** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/151_preserveRuntimeObservationEvidence.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: jdk21_runtime_w06_t032=passed, completion_plan=passed
 - **Merge remote-tracking branch 'origin/main' into feat/t003-s08-01-typescript-project-references** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/36_resolveTypeScriptProjectReferences.md, docs/compiler-inspection.md; validation: strict302=passed, owner-checker=passed, redirect-disabled=passed, real-ts-workers=passed
