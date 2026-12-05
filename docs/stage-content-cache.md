@@ -15,9 +15,12 @@ kgmaker inspect code --root ./service --repo-id service --module core --source-s
 kgmaker inspect frontend --root ./ui --repo-id ui --module app --source-set main --scope production --tsconfig tsconfig.json
 # Node je dostupný přes ./tools/node v adresáři, odkud spouštíte KGMAKER.
 PATH="./tools:$PATH" kgmaker inspect frontend --root ./ui --tsconfig tsconfig.json
-# Příklad s ASCII cestami na POSIX, Javac 21 a starší sadou platformních symbolů.
-LC_ALL=C kgmaker inspect code --root ./service --java-release 17
+# Příklad s ASCII cestami a Javacem 21 na POSIX.
+LC_ALL=C kgmaker inspect code --root ./service
 ```
+
+Starší cílovou verzi Javy vyberte v [Python API nebo build manifestu](compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01).
+[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
 
 Připravené workery a jejich toolchain musí být dostupné podle
 [compiler inspection](compiler-inspection.md). Každý explicitní příkaz ověří

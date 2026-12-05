@@ -146,6 +146,16 @@ Na přípravném zdroji prošlo 13 cílených a 107 širších offline testů
 bez přeskočení. W01-AC01 zůstává `PARTIAL` a explicitní inspekce hlásí
 `BYPASS`. [Chování CLI a hranice](stage-content-cache.md#použití).
 
+Doplňkové ověření W01-AC04 rozlišuje výchozí release 21 u veřejného
+`inspect code` a volbu release 17 v Python API i ve vybrané variantě
+build manifestu. Na Temurinu JDK 21.0.6+7 prošly varianty `--manifest`
+a import následovaný `--build-id` s exit kódem 0. Inspekce s bytecode
+vrátily `PARTIAL` kvůli hranicím mapování na zdroj a zachovaly jeden
+vybraný `JAVAC_ATTRIBUTED_SYMBOL` a `BYPASS`. W01-AC01 zůstává `PARTIAL`.
+[Příklad CLI](stage-content-cache.md#použití) ·
+[Výběr cílové verze Javy](compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01) ·
+[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
+
 ## T003-S10-W02 — reverse dependency indexy
 
 Čtecí report z [#130](https://github.com/p-rum/kgmaker/pull/130) je MERGED
