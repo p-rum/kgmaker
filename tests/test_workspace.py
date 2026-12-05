@@ -312,3 +312,281 @@ class WorkspaceTests(unittest.TestCase):
         before = {str(p): p.read_bytes() for p in self.coordinator.rglob('*') if p.is_file()}
         feature.validate(self.coordinator, 'decline', inventory_candidate(packet))
         self.assertEqual(before, {str(p): p.read_bytes() for p in self.coordinator.rglob('*') if p.is_file()})
+
+
+_write_workspace_flyway_cache_json = write_json
+
+
+def _write_explicit_workspace_cache_fixture(root):
+    initial = (
+        b"CREATE TABLE customer (id INTEGER PRIMARY KEY);\n"
+        b"CREATE TABLE supplier (id INTEGER PRIMARY KEY);\n"
+        b"CREATE TABLE payment (id INTEGER REFERENCES customer(id));\n"
+    )
+    changed = initial.replace(b"REFERENCES customer", b"REFERENCES supplier")
+    manifest = root / "workspace.json"
+    declarations, ddl = [], {}
+    for repo, location in (("alpha", "target/local-migrations"), ("beta", "database/migrations")):
+        migration = root / repo / location / "V1__schema.sql"
+        migration.parent.mkdir(parents=True)
+        migration.write_bytes(initial)
+        declarations.append({"id": repo, "role": "backend", "path": repo, "flyway": {
+            "database_id": repo + "-db", "stream_id": "main", "locations": [location],
+        }})
+        ddl[repo] = migration
+    _write_workspace_flyway_cache_json(manifest, {"schema_version": 1, "workspace_id": "explicit-flyway-cache", "repositories": declarations})
+    return manifest, ddl, initial, changed
+
+
+def _explicit_flyway_workspace_cli(command, coordinator, manifest):
+    import os
+    import sys
+
+    coordinator.mkdir(exist_ok=True)
+    package = Path(__file__).resolve().parents[1] / "src"
+    env = dict(os.environ, PYTHONPATH=str(package), PYTHONDONTWRITEBYTECODE="1",
+               GIT_CEILING_DIRECTORIES=str(manifest.parent), GIT_OPTIONAL_LOCKS="0")
+    result = subprocess.run([sys.executable, "-B", "-m", "kgmaker", command, "--root", str(coordinator),
+                             "--workspace", str(manifest)], cwd=coordinator, capture_output=True, env=env, check=False)
+    assert not result.stderr, result.stderr
+    return result.returncode, json.loads(result.stdout)
+
+
+def _explicit_workspace_cache_files(coordinator):
+    return {path.relative_to(coordinator): (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in (coordinator / ".kgmaker").rglob("*") if path.is_file()}
+
+
+def _workspace_cache_fk_proof(coordinator, repo):
+    from kgmaker.store import load_graph
+
+    graph = load_graph(coordinator)
+    nodes = {node.id: node for node in graph.nodes}
+    prefix = f"repo:{repo}:"
+    relation, = [edge for edge in graph.edges if edge.kind == "foreign_key_to" and edge.source.startswith(prefix)]
+    assert relation.target.startswith(prefix)
+    constraint, target = nodes[relation.source], nodes[relation.target]
+    assert (constraint.kind, target.kind) == ("db_constraint", "db_table")
+    assert constraint.summary == "MIGRATION_DERIVED; COMPLETE"
+    origin = constraint.metadata["schema_identity"]["origin"]
+    assert constraint.metadata["persistence_realm"]["database_id"] == repo + "-db"
+    assert relation.source_file == f"@{repo}/{origin['path']}"
+    return target.name, origin["sha256"]
+
+
+def test_explicit_workspace_flyway_cache_tracks_excluded_migration_bytes(tmp_path):
+    from hashlib import sha256
+
+    manifest, ddl, original, changed = _write_explicit_workspace_cache_fixture(tmp_path)
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    old_hash, new_hash = sha256(original).hexdigest(), sha256(changed).hexdigest()
+    code, initial = _explicit_flyway_workspace_cli("scan", warm, manifest)
+    assert code == 0
+    assert _workspace_cache_fk_proof(warm, "alpha") == ("public.customer", old_hash)
+    assert _workspace_cache_fk_proof(warm, "beta") == ("public.customer", old_hash)
+    stores = _explicit_workspace_cache_files(warm)
+    old = initial["baseline"]["repositories"]
+    cached = Path(".kgmaker/workspace-cache") / (old["alpha"]["cache_key"] + ".json")
+    assert cached in stores
+
+    ddl["alpha"].write_bytes(changed)
+    inputs = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in [manifest, *ddl.values()]}
+    code, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert (code, status["current"], status["source_graph_current"]) == (2, False, False)
+    assert _explicit_workspace_cache_files(warm) == stores
+
+    code, isolated = _explicit_flyway_workspace_cli("scan", cold, manifest)
+    assert code == 0
+    code, updated = _explicit_flyway_workspace_cli("update", warm, manifest)
+    assert code == 0
+    actual = updated["baseline"]["repositories"]
+    assert actual == status["baseline"]["repositories"] == isolated["baseline"]["repositories"]
+    assert actual["alpha"]["working_tree_fingerprint"] == old["alpha"]["working_tree_fingerprint"]
+    assert actual["alpha"]["cache_key"] != old["alpha"]["cache_key"] and actual["beta"] == old["beta"]
+    assert updated["coverage"]["schemas"] == isolated["coverage"]["schemas"]
+    assert _workspace_cache_fk_proof(warm, "alpha") == _workspace_cache_fk_proof(cold, "alpha") == ("public.supplier", new_hash)
+    assert _workspace_cache_fk_proof(warm, "beta") == ("public.customer", old_hash)
+    assert _explicit_workspace_cache_files(warm)[cached] == stores[cached]
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in inputs} == inputs
+
+    ddl["beta"].write_bytes(changed)
+    code, beta_control = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert (code, beta_control["current"]) == (2, False)
+    updated_keys = beta_control["baseline"]["repositories"]
+    assert updated_keys["alpha"] == actual["alpha"] and updated_keys["beta"]["cache_key"] != actual["beta"]["cache_key"]
+    code, _ = _explicit_flyway_workspace_cli("update", warm, manifest)
+    assert code == 0
+    assert _workspace_cache_fk_proof(warm, "alpha") == _workspace_cache_fk_proof(warm, "beta") == ("public.supplier", new_hash)
+
+
+def test_explicit_workspace_flyway_cache_recaptures_active_initial_snapshot(tmp_path, monkeypatch):
+    from hashlib import sha256
+    from kgmaker import schema_replay, workspace
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    alpha = tmp_path / "alpha"
+    (alpha / "migrations").mkdir(parents=True)
+    state = alpha / "target/initial.json"
+    state.parent.mkdir()
+    _write_workspace_flyway_cache_json(state, {"schema_version": 1, "objects": {}})
+    manifest = tmp_path / "workspace.json"
+    config = {"database_id": "alpha-db", "stream_id": "main", "locations": ["migrations"],
+              "mode": "snapshot", "initial_snapshot": "target/initial.json", "baseline_version": "1"}
+    _write_workspace_flyway_cache_json(manifest, {"schema_version": 1, "workspace_id": "snapshot-cache", "repositories": [
+        {"id": "alpha", "role": "backend", "path": "alpha", "flyway": config},
+    ]})
+    coordinator = tmp_path / "coordinator"
+    old, _, _, graph, _ = snapshot_workspace(manifest, cache_root=coordinator, persist_cache=True)
+    assert not any(node.kind == "db_table" for node in graph.nodes)
+
+    seed = tmp_path / "seed"
+    ddl = seed / "migrations/V1__schema.sql"
+    ddl.parent.mkdir(parents=True)
+    ddl.write_text("CREATE TABLE customer (id INTEGER PRIMARY KEY);\n")
+    initial = schema_replay.reconstruct(seed, {"database_id": "alpha-db", "locations": ["migrations"]})
+    _write_workspace_flyway_cache_json(state, {"schema_version": 1, "objects": initial["objects"]})
+    workspace._REPO_CACHE.clear()
+    fresh, coverage, _, graph, _ = snapshot_workspace(manifest, cache_root=coordinator, persist_cache=True)
+    assert fresh["repositories"]["alpha"]["cache_key"] != old["repositories"]["alpha"]["cache_key"]
+    assert fresh["repositories"]["alpha"]["working_tree_fingerprint"] == old["repositories"]["alpha"]["working_tree_fingerprint"]
+    assert coverage["schemas"]["alpha"][0]["snapshot_provenance"] == {
+        "path": "target/initial.json", "sha256": sha256(state.read_bytes()).hexdigest(),
+    }
+    assert [node.name for node in graph.nodes if node.kind == "db_table"] == ["public.customer"]
+
+
+def test_explicit_workspace_flyway_invalid_plan_leaves_missing_initial_snapshot_dormant(tmp_path):
+    alpha = tmp_path / "alpha"
+    ddl = alpha / "migrations"
+    ddl.mkdir(parents=True)
+    (ddl / "V1__customer.sql").write_text("CREATE TABLE customer (id INTEGER);\n")
+    (ddl / "V1_0__supplier.sql").write_text("CREATE TABLE supplier (id INTEGER);\n")
+    manifest = tmp_path / "workspace.json"
+    _write_workspace_flyway_cache_json(manifest, {"schema_version": 1, "workspace_id": "invalid-snapshot-plan", "repositories": [
+        {"id": "alpha", "role": "backend", "path": "alpha", "flyway": {
+            "locations": ["migrations"], "mode": "snapshot", "baseline_version": "1",
+            "initial_snapshot": "target/absent.json",
+        }},
+    ]})
+    _, coverage, _, _, _ = snapshot_workspace(manifest)
+    schema, = coverage["schemas"]["alpha"]
+    assert schema["status"] == "INVALID" and "snapshot_provenance" not in schema
+
+
+def test_explicit_workspace_flyway_input_drift_does_not_publish_pending_workspace_cache(tmp_path, monkeypatch, capsys):
+    from kgmaker import test_analysis, workspace, workspace_cli
+    from kgmaker.cli import build_parser
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    manifest, ddl, old_input, new_input = _write_explicit_workspace_cache_fixture(tmp_path)
+    coordinator = tmp_path / "coordinator"
+    code, _ = _explicit_flyway_workspace_cli("scan", coordinator, manifest)
+    assert code == 0
+    stores = _explicit_workspace_cache_files(coordinator)
+    ddl["alpha"].write_bytes(new_input)
+    real_diagnostics = test_analysis.test_data_diagnostics
+
+    def change_explicit_workspace_migration_before_cache_publish(*args, **kwargs):
+        assert ddl["alpha"].read_bytes() == new_input
+        ddl["alpha"].write_bytes(old_input)
+        return real_diagnostics(*args, **kwargs)
+
+    args = build_parser().parse_args(["update", "--root", str(coordinator), "--workspace", str(manifest)])
+    patch_for_workspace_flyway = monkeypatch.context
+    with patch_for_workspace_flyway() as seam:
+        seam.setattr(test_analysis, "test_data_diagnostics", change_explicit_workspace_migration_before_cache_publish)
+        code = workspace_cli.workspace_command(args)
+    output = capsys.readouterr()
+    assert code == 3 and not output.err
+    assert json.loads(output.out)["error"] == "Explicit Flyway inputs changed during workspace snapshot: alpha"
+    assert _explicit_workspace_cache_files(coordinator) == stores
+    assert not workspace._REPO_CACHE
+    assert ddl["alpha"].read_bytes() == old_input
+
+
+def test_explicit_workspace_flyway_checks_checkout_identity_before_optional_inputs(tmp_path):
+    alpha = tmp_path / "alpha"
+    (alpha / "migrations").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(alpha)], check=True)
+    subprocess.run(["git", "-C", str(alpha), "config", "--local", "remote.origin.url", "fixture/actual"], check=True)
+    manifest = tmp_path / "workspace.json"
+    _write_workspace_flyway_cache_json(manifest, {"schema_version": 1, "workspace_id": "workspace-identity", "repositories": [
+        {"id": "alpha", "role": "backend", "path": "alpha", "expected_remote": "fixture/expected",
+         "flyway": {"locations": ["migrations"], "mode": "snapshot", "baseline_version": "1",
+                    "initial_snapshot": "target/missing.json"}},
+    ]})
+    code, error = _explicit_flyway_workspace_cli("scan", tmp_path / "coordinator", manifest)
+    assert code == 2 and error["error"] == "Checkout remote identity mismatch: alpha"
+    assert not (tmp_path / "coordinator/.kgmaker").exists()
+
+
+def test_explicit_workspace_flyway_snapshot_uses_one_byte_capture_on_replay(tmp_path, monkeypatch, capsys):
+    from kgmaker import schema_replay, workspace, workspace_cli
+    from kgmaker.cli import build_parser
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    monkeypatch.setattr(schema_replay, "_CHECKPOINTS", {})
+    alpha = tmp_path / "alpha"
+    migrations = alpha / "migrations"
+    migrations.mkdir(parents=True)
+    (migrations / "V2__stable.sql").write_text("CREATE TABLE payment (id INTEGER PRIMARY KEY);\n")
+    state = alpha / "target/initial.json"
+    state.parent.mkdir()
+    _write_workspace_flyway_cache_json(state, {"schema_version": 1, "objects": {}})
+    expected = state.read_bytes()
+    manifest = tmp_path / "workspace.json"
+    _write_workspace_flyway_cache_json(manifest, {"schema_version": 1, "workspace_id": "workspace-snapshot-drift", "repositories": [
+        {"id": "alpha", "role": "backend", "path": "alpha", "flyway": {
+            "database_id": "alpha-db", "stream_id": "main", "locations": ["migrations"],
+            "mode": "snapshot", "initial_snapshot": "target/initial.json", "baseline_version": "1",
+        }},
+    ]})
+    coordinator = tmp_path / "coordinator"
+    code, _ = _explicit_flyway_workspace_cli("scan", coordinator, manifest)
+    assert code == 0
+    stores = _explicit_workspace_cache_files(coordinator)
+
+    seed = tmp_path / "seed"
+    seed_sql = seed / "migrations/V1__schema.sql"
+    seed_sql.parent.mkdir(parents=True)
+    seed_sql.write_text("CREATE TABLE customer (id INTEGER PRIMARY KEY);\n")
+    alternate = schema_replay.reconstruct(seed, {"database_id": "alpha-db", "locations": ["migrations"]})
+    alternate_snapshot = json.dumps({"schema_version": 1, "objects": alternate["objects"]}).encode()
+    original_checkpoints = copy.deepcopy(schema_replay._CHECKPOINTS)
+    (alpha / "workspace-source.txt").write_text("New structural input forces an otherwise normal cache miss.\n")
+
+    replay = schema_replay.reconstruct
+    read_text = Path.read_text
+    read_bytes = schema_replay.read_regular_bytes
+    observed = []
+
+    def restore_snapshot_after_capture(path, captured):
+        if path == state:
+            observed.append(captured.encode() if isinstance(captured, str) else captured)
+            state.write_bytes(expected)
+        return captured
+
+    def observe_workspace_snapshot_text(path, *args, **kwargs):
+        return restore_snapshot_after_capture(path, read_text(path, *args, **kwargs))
+
+    def observe_workspace_snapshot_bytes(path):
+        return restore_snapshot_after_capture(path, read_bytes(path))
+
+    def replay_during_workspace_snapshot_change(root, *args, **kwargs):
+        assert root == alpha and state.read_bytes() == expected
+        state.write_bytes(alternate_snapshot)
+        with (patch.object(Path, "read_text", observe_workspace_snapshot_text),
+              patch.object(schema_replay, "read_regular_bytes", observe_workspace_snapshot_bytes)):
+            return replay(root, *args, **kwargs)
+
+    monkeypatch.setattr(schema_replay, "reconstruct", replay_during_workspace_snapshot_change)
+    args = build_parser().parse_args(["update", "--root", str(coordinator), "--workspace", str(manifest)])
+    result = workspace_cli.workspace_command(args)
+    output = capsys.readouterr()
+    assert observed == [alternate_snapshot] and state.read_bytes() == expected
+    reply = json.loads(output.out)
+    assert result == 3, (result, reply.get("coverage", {}).get("schemas", {}))
+    assert reply["error"] == "Initial schema snapshot changed during replay: target/initial.json" and not output.err
+    assert _explicit_workspace_cache_files(coordinator) == stores
+    assert not workspace._REPO_CACHE
+    assert schema_replay._CHECKPOINTS == original_checkpoints

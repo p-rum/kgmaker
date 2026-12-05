@@ -1423,6 +1423,16 @@ výběru migrací. Osm cílených testů prošlo bez přeskočení, raw kód 0.
 W02 zůstává `MERGED / PARTIAL`, W03 vyžaduje `VERIFIED_IN_SCOPE`.
 [Rozsah a výsledky](changes/245_guardFlywayHookPublication.md).
 
+Dílčí W02 příprava nad #231 ve zdrojovém stromu
+`29573495a2894c6f3457e0518c7d5fc2222e588a` váže cache výslovného
+workspace na zachycené Flyway vstupy každého repozitáře. Příprava doložila
+6 cílených testů, 36 workspace a Flyway testů a 5 souvisejících testů
+bez přeskočení s raw kódem 0. Veřejná disková sonda zachovala do změny jeho
+vlastních vstupů nezávislý Beta. Kontrolovaný drift uvnitř snapshotu byl
+odmítnut před zápisem nové workspace cache. W02 zůstává `MERGED/PARTIAL`
+a W03 dál vyžaduje `VERIFIED_IN_SCOPE`.
+[Ověření vstupů a hranice](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

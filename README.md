@@ -1540,6 +1540,12 @@ implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
 Čitelná změna výběru je povolená. Po ustálení vstupů příkaz zopakujte.
 [Rozsah a důkazy](docs/changes/241_guardLocalFlywayScanPublication.md).
 
+Ve výslovném workspace se cache jednotlivého repozitáře řídí zachyceným
+Flyway plánem a případným aktivním počátečním snapshotem. Změnu
+vybrané migrace zachytí i mimo běžný strukturální inventář.
+[Návod pro workspace](docs/flyway-workspace-proofs.md#workspace-manifest) ·
+[Záznam změny](docs/changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny

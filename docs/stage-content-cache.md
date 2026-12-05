@@ -284,6 +284,13 @@ Stejnou kontrolu před zápisem používá `kgmaker hook-context --root ./servic
 Při přeskočené obnově zachová poslední platnou generaci, vrátí `{}`
 s kódem 0 a vypíše důvod na stderr. [Doklad a omezení](changes/245_guardFlywayHookPublication.md).
 
+Pro explicitní manifest workspace použijte `status --workspace` a
+`update --workspace`. Cache jednotlivého repozitáře zahrnuje otisk
+zachyceného plánu Flyway a případného aktivního počátečního snapshotu
+i pro vstupy mimo běžný strukturální inventář.
+[Příkazy](flyway-workspace-proofs.md#workspace-manifest) ·
+[Záznam změny](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
