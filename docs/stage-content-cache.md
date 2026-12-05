@@ -265,7 +265,11 @@ odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
 vazby už uložené generace. [Rekonstrukce, vstupy a meze](flyway-workspace-proofs.md#flyway-schema-reconstruction).
 
 Po smazání uložené verzované migrace s `CREATE TABLE` předejte její původní
-cestu. Graf musí pocházet z úplného lokálního scanu před smazáním.
+cestu. Podkladem je úplná lokální Flyway projekce uložená před smazáním
+příkazem `kgmaker scan` nebo zapisující JVM inspekcí místního projektu bez
+manifestu. JVM inspekce přepočítá offline projekci a ověří migrační plán,
+konfiguraci a původní bajty před výměnou generace. Při změně vstupů vrátí
+`STALE`. [JVM publikace a příklad](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
 
 ```bash
 kgmaker impact --root ./service --evidence-only --format json \

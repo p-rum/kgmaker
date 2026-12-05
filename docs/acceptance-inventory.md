@@ -252,6 +252,22 @@ a kontrolují veřejnou projekci `schema inspect`. Cílená sada zaznamenala
 příkazy a hranice v dokumentaci. W02-AC01 zůstává `PARTIAL`.
 [Příklad a čtecí hranice](stage-content-cache.md#selektivní-dopad-změn).
 
+Přípravná oprava lokálního JVM zápisu W02-AC01 a AC03 zachovává dva přesné
+FK důvody a doklad vlastnictví indexu z úplné Flyway projekce. Změna
+migračních vstupů mimo strukturální scan a během výměny souborů zachovává
+poslední platnou autoritativní generaci. Veřejná inspekce má kontroly
+pro běžné konfigurace bez Flyway, nedostupnou konfiguraci vlastního
+umístění, čitelné vypnutí i pozdní změnu po první výměně. Ověřené jsou
+také chyby XML/TOML a NUL bajty. Cílené sady na soukromém zmrazeném
+zdroji mají 36 offline PASS, 31 doplňkových Flyway/CAS PASS a
+56 PASS se skutečným Javacem 21.0.6, všechny bez přeskočení. Pět
+nejednoznačných vstupů v cílené sondě CLI vrací `STALE` s kódem 3
+a zachovává bajty i časy všech tří výstupů. `correctness` a
+`steelman` schválily tento soukromý zdrojový strom. Nativní a úplné
+ověření výsledné integrace a review PR čekají. W02-AC01 zůstává
+`PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Příklad přes veřejné CLI](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
 ## T045 — doplňující automatická kontrola PR
 
 T045-S03 / T045-AC04. Workflow PR Review používá plugin `pytest-cov` a
@@ -1641,7 +1657,7 @@ souvisejících offline testů bez přeskočení, raw exit 0. Testy AC04 zachova
 vstupy, graf, uložené rozhodnutí a poslední platný návrh při odmítnutí i
 neúspěšné výměně. Testy AC05 ověřily odmítnutí cizího scope, uložení
 `PENDING` a `CONFLICT` bez účinného rozhodnutí a zachování baseline.
-Integrační, nativní a úplná sada tohoto výřezu mají stav `NOT_RUN`.
+Uvedené počty patří k přípravnému offline běhu. Výsledky pozdější integrační revize uvádí [doklad změny](changes/229_persistExplicitProcessProposals.md).
 [Příkaz a ověření rozsahu](process-paths.md#apply-supplied-process-files-t034).
 
 ## T035 — Mermaid nad dodaným typovaným ProcessView
@@ -2284,3 +2300,27 @@ taskem a journalem. [Doklad integrace](changes/161_recordMutationCorpusMerge.md#
 | Acceptance | Ověření | Důkaz a limit |
 |---|---|---|
 | T047-AC11 | PARTIAL | `test_actual_maven_surefire_pass_and_fail` pokrývá PASS, editaci při stejném HEAD, odmítnutí v `save_task` i `advance_task`, skutečný FAIL, nový PASS a oddělené historické `done` a pozdější `STALE`. Regrese pro oba vstupy dokládají úpravu zdroje během kontroly XML a posun HEAD při závěrečném výpočtu úplného inventáře se stejným obsahem. Trace pozoruje aktuálnost dokladu jednou pro řádek i souhrn. Testy téže sady ověřují retry, zachycení fáze před spuštěním, ochranu revize plánu, čitelnost v1, neautoritativní import a deklarace, novější FAIL či neúplný report, shodu času zahájení, default-off a odvolané review. Scope je jeden explicitní běh lokálního checkoutu. Mapování jednotlivých požadovaných testů, selektivní dopad, širší matice a samostatná projekce v paměti zůstávají otevřené. [Change159](changes/159_gateCompletionOnCurrentVerification.md). |
+
+## T059 — Kotlin concurrency skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T059-AC01 | VERIFIED_IN_SCOPE | `test_init_installs_complete_skills_and_local_references` po opravě ověřil devět konkrétních vstupních cest, obsah instalovaných souborů a lokální odkazy. Čtyři soubory T059 jsou bajtově shodné se šablonami. [Doklad opravy](changes/233_verifyInstalledSkillRoster.md). |
+| T059-AC02 | VERIFIED_IN_SCOPE | `test_upgrade_adds_kotlin_concurrency_skill_and_references` ověřil upgrade o čtyři soubory. Kontrola lokálních úprav a životního cyklu offline instalovaného wheelu prošla v témž opravném výřezu. |
+| T059-AC03 | NOT_RUN | živý hostitel a syntetické concurrency scénáře |
+
+## T057 — FX architecture skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T057-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
+| T057-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T057-AC03 | NOT_RUN | živý agent a RTDS simulátor v cílovém projektu |
+
+## T058 — task analysis skill
+
+| Acceptance | Ověření | Důkaz |
+|---|---|---|
+| T058-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
+| T058-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T058-AC03 | NOT_RUN | živý hostitel: varianty, evidence odpovědí, blokující discovery, balíčky |

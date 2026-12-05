@@ -1353,6 +1353,22 @@ nezávislé review a integrace jsou v tomto kroku `NOT_RUN`. W02 je
 `MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
 [Podmínky dopadu](stage-content-cache.md#selektivní-dopad-změn).
 
+## T003-S10-W02 — Flyway projekce při lokálním JVM zápisu
+
+Na `a80591254ba50a3aeb413f4c0c909130458a8f8b` úspěšná nativní JVM inspekce
+vynechala dva dříve doložené Flyway důvody. Přípravná oprava připojí
+offline projekci do téže lokální JVM generace a odmítne změnu migračních
+vstupů před publikací. Soukromý zmrazený strom
+`11a8525a9450a007967048794698edb383ce08dd` má 56 PASS, 0 SKIP a
+návratový kód 0 se skutečným Javacem 21.0.6. Čtyři sondy CLI prošly.
+Pět nejednoznačných konfigurací v cílené sondě vrátilo `STALE` s
+kódem 3 a zachovalo bajty i časy všech tří výstupů. Čitelné odebrání
+deklarace umožnilo publikaci a nezávislé aktivaci zůstala diagnostika
+`PARTIAL`. Zdroj schválily role `correctness` a `steelman`.
+Nativní a úplné ověření výsledné integrace a review konkrétního PR
+čekají. W02 zůstává `MERGED / PARTIAL` a W03 vyžaduje
+`MERGED/VERIFIED_IN_SCOPE`. [Podporovaný příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 
 Same Replay + compiler-owned FIELD/PROPERTY/inherited witnesses support explicit
@@ -1951,3 +1967,15 @@ Aktuální ordinary merge W09 maincceb do844c zachovává obě source varianty b
 změny. Nové kombinované cílené ověření: **397 PASS /0SKIP /95.57s** (W07, W09,
 ORM/protocol, CFG/ranking/provider/workbook/binding); [change129 krok15](changes/129_criteriaSpecificationQuerydsl.md).
 Předchozí147PASS zůstává samostatný pre-integration checkpoint.
+
+## T059 — Kotlin concurrency skill
+
+Dodání `MERGED`, ověření `PARTIAL`. [PR #216](https://github.com/p-rum/kgmaker/pull/216) je v `main` na `1c4dcd7421aa8f53d422058d000538f46819e506`. Společný instalační test po sloučení selhal kvůli očekávání osmi vstupů. Po opravě výslovného seznamu devíti vstupů prošlo 87 instalačních testů včetně offline wheelu, raw exit 0. Živý hostitelský scénář má stav `NOT_RUN`. [Zadání](tasks/59_addKotlinConcurrencySkill.md) · [Původní změna](changes/232_addKotlinConcurrencySkill.md) · [Doklad opravy](changes/233_verifyInstalledSkillRoster.md).
+
+## T057 — FX architecture skill
+
+Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/57_addFxArchitectureSkill.md), [změna](changes/230_addFxArchitectureSkill.md). Skill není runtime integrace; živý hostitel a RTDS vyžadují vlastní ověření.
+
+## T058 — task analysis skill
+
+Dodání: PR_OPEN; ověření: NOT_RUN. [Zadání](tasks/58_addTaskAnalysisSkill.md), [změna](changes/231_addTaskAnalysisSkill.md). Host-driven workflow; bez nového runtime validátoru či důkazu živého hostitele.

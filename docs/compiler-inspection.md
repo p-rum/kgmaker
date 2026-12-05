@@ -1666,6 +1666,38 @@ input list. Kotlin files excluded from that list can remain in the source-set
 inventory for freshness checks.
 [Exact verification and scope](changes/160_bindJvmSourceBytes.md).
 
+### Flyway důkaz při lokální JVM publikaci
+
+`kgmaker inspect code` při lokální JVM publikaci bez manifestu a importovaného
+bytecode připojí offline projekci jako `scan`, pokud je Flyway replay aktivní.
+Generace spojí compiler důkazy s typovanými FK vazbami doloženými projekcí.
+Pro vlastnictví indexu je nutná úplná odpovídající projekce. Migrační vstupy
+se čtou lokálně. Změna plánu, konfigurace, dostupnosti nebo raw inventáře
+během inspekce vede k `STALE` a poslední platný graf zůstává uložený.
+Doklady se vztahují k deklaracím a statickému dopadu.
+
+Projekt bez aktivního Flyway může publikovat compiler graf i s nesouvisející
+konfigurací Spring nebo Maven v jiném kódování nebo s `flyway = false`
+v TOML. V projektu bez Flyway zůstává nepovinný symbolický odkaz bez
+dereference. Nedostupná konfigurace aktivního replaye nebo nejednoznačná
+konfigurace s již uloženým lokálním schématem vede k `STALE`. Čitelná
+změna odstraňující vlastní Flyway nastavení publikuje novou generaci.
+Syntaxe XML nebo TOML, kterou parser nedokáže zpracovat, a NUL bajty
+nepotvrzují vypnutí Flyway. Při jinak doložené aktivaci zůstávají
+čitelné syntaktické chyby v diagnostice částečné (`PARTIAL`) evidence.
+
+```bash
+kgmaker inspect code --root ./service --format json
+# Po úpravě nebo smazání původní migrace
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__account.sql
+```
+
+Rozsah této kontroly je lokální JVM zápis. Varianty frontend, manifest
+a čtecí Python volání s `publish=False` mají své vlastní kontrakty.
+[Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
+[Čtecí dopad](stage-content-cache.md#selektivní-dopad-změn).
+
 ### Obnova izolovaného JVM kontextu
 
 Python API `inspect_jvm` s explicitním `project_model` může publikovat nový
