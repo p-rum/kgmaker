@@ -291,6 +291,14 @@ i pro vstupy mimo běžný strukturální inventář.
 [Příkazy](flyway-workspace-proofs.md#workspace-manifest) ·
 [Záznam změny](changes/248_bindExplicitWorkspaceFlywayInputs.md).
 
+Klíč workspace cache zahrnuje i účinný místní plán Flyway z výchozí cesty
+nebo čitelné lokální konfigurace. Platí také vedle nezávislého výslovného
+streamu. Pozdní zjištěná změna plánu vrátí kód 3 před uložením cache.
+Starší disková položka bez dokladu v kontrolním součtu se přepočítá.
+`status --workspace` ji ponechá beze změny. Úspěšný zápis ji nahradí pod
+aktuálním klíčem. Klíč repozitáře bez aktivního replaye zůstává stejný.
+[Rozsah a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené

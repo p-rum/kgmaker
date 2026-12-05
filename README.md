@@ -1546,6 +1546,13 @@ vybrané migrace zachytí i mimo běžný strukturální inventář.
 [Návod pro workspace](docs/flyway-workspace-proofs.md#workspace-manifest) ·
 [Záznam změny](docs/changes/248_bindExplicitWorkspaceFlywayInputs.md).
 
+Workspace cache sleduje i místní Flyway replay aktivovaný výchozí cestou
+nebo konfigurací aplikace. Po změně zachycené migrace mimo běžný inventář
+`status --workspace` rozpozná neaktuální graf a `update --workspace` jej obnoví.
+Starší záznam bez dokladu o tomto ověření obnoví zapisující příkaz pod stejným
+klíčem, pokud se samotné vstupy klíče nezměnily.
+[Implicitní Flyway replay](docs/changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny

@@ -287,6 +287,20 @@ cache. Šest cílených testů prošlo bez přeskočení na přípravném zdrojo
 stromu `29573495a2894c6f3457e0518c7d5fc2222e588a` nad #231.
 W02-AC01 zůstává `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Ověření vstupů a hranice](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+Po sloučení výslovné opravy prošlo na revizi `5708988fa89db590bf3ca8d5f8e0c994cce32be1` 36 kontrol workspace a Flyway a 5 doprovodných kontrol bez přeskočení, veřejná disková sonda vrátila raw 0 a W02-AC01 zůstává `PARTIAL`. [Sloučené #233](https://github.com/p-rum/kgmaker/pull/233).
+
+Dílčí příprava W02-AC01 až AC03 pro implicitní workspace Flyway plán
+ověřuje shodu teplého a studeného grafu po změně migrace mimo inventář
+a zachování poslední generace při driftu. Čtyři případy na výchozím
+stromu `a1f7f9f8bfe6f839a0152fdf0cdefe35dec3a2fa` selhaly s raw 1 a po
+opravě prošly s raw 0 bez přeskočení. Veřejná sonda doložila stejný klíč
+repozitáře bez aktivního replaye před opravou a po ní. W02-AC01 zůstává
+`PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+Samostatná kompatibilitní sonda po smazání celé výchozí cesty odstranila
+starý FK ze zahřáté cache zapsané revizí #233. Klíč zůstal shodný. Stávající
+výslovný stream, nulový zápis při `status` a další čtení obnovené cache jsou
+ověřené spolu s případem bez výslovného streamu.
+[Implicitní vstupy a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
 
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,

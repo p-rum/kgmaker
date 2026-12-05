@@ -1432,6 +1432,19 @@ vlastních vstupů nezávislý Beta. Kontrolovaný drift uvnitř snapshotu byl
 odmítnut před zápisem nové workspace cache. W02 zůstává `MERGED/PARTIAL`
 a W03 dál vyžaduje `VERIFIED_IN_SCOPE`.
 [Ověření vstupů a hranice](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+Po sloučení výslovné opravy prošlo na revizi `5708988fa89db590bf3ca8d5f8e0c994cce32be1` 36 kontrol workspace a Flyway a 5 doprovodných kontrol bez přeskočení, veřejná disková sonda vrátila raw 0 a W02 zůstává `MERGED/PARTIAL`. [Sloučené #233](https://github.com/p-rum/kgmaker/pull/233).
+
+Dílčí příprava W02 váže workspace cache i na zachycený implicitní Flyway
+plán. Ověřeno je výchozí umístění, lokální konfigurace aplikace i samostatný
+implicitní plán vedle výslovného streamu. Na opraveném přípravném zdroji
+prošly 4 cílené, 40 workspace a Flyway a 20 doprovodných kontrol bez
+přeskočení, všechny s raw 0. Následná příprava ověřila také obnovu staršího
+diskového záznamu při odstranění výchozí cesty migrací pod stejným klíčem.
+Po běžném zápisu následující čtení záznam znovu použije. Při přípravě měly
+úplná sada, nativní kontrola a ověření merge této dílčí změny
+stav `NOT_RUN`. W02 zůstává `MERGED/PARTIAL` a W03 dál vyžaduje
+`VERIFIED_IN_SCOPE`.
+[Implicitní vstupy a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
 
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
