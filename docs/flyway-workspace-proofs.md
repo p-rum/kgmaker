@@ -122,6 +122,17 @@ alone. A successful `scan` or `update` records replay-input validation in the
 cache payload at the applicable key, allowing reuse on later runs.
 [Implicit plan evidence](changes/249_bindImplicitWorkspaceFlywayInputs.md).
 
+Prepublication tests covered edits to selected migration bytes and manifest
+selection, plus removal of an empty selected location. The tested writes
+returned exit 3 and preserved the previous graph revision. The active cache
+key includes the captured plan diagnostics. In the tested multi-location
+plans, a missing empty location produced the same partial replay in warm and
+cold commands. Existing active keys are bypassed once during upgrade, and
+already validated entries can remain at their original keys. Repositories
+without active replay reuse their existing keys. `status --workspace` reads
+without writing the cache or outputs.
+[Publication evidence](changes/251_guardWorkspaceFlywayPublication.md).
+
 Explicit Kotlin @Table/@Column mappings are compared with the selected schema for
 missing fields, type, nullability and declared precision/scale. Unsupported Java
 annotation layouts or implicit naming conventions remain unproven. Test INSERT
