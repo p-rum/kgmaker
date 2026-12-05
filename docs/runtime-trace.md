@@ -225,6 +225,11 @@ splňují tvar z tabulky, náležejí vybranému compiler kontextu a mají
 Více hodnotových vzorků, `interface_dispatch`, `bean`, `condition` a
 `mapping` tento formát odmítne. Pole `observations` v exportu je prázdné.
 
+Při `--cancel-file` vrátí i signál po synchronizaci dočasného manifestu v4
+kód 3 s diagnostikou `RUNTIME_PRODUCER_CANCELLED`. Předchozí platný manifest
+zůstane uložený a po odstranění signálu lze příkaz zopakovat.
+[Regresní ověření](changes/250_verifyLateRuntimeValueCaptureCancellation.md).
+
 `runtime import` znovu ověří compiler důkaz a vrátí jeden identifikátor v
 `value_evidence_ids`. Do grafu vstupuje jediný hodnotový doklad na hraně
 `runtime_value_presence`. Doprovodná volání zůstávají pouze v exportu.
@@ -246,6 +251,7 @@ FIXTURE_ONLY_VALUE=demo kgmaker runtime produce --root PROJECT --context CONTEXT
   --runtime-id presence-and-calls --build-id BUILD_ID \
   --config-fingerprint CONFIG_FINGERPRINT --service-id presence-fixture \
   --service-version 1 --output .kgmaker/runtime/presence.json \
+  --cancel-file .kgmaker/runtime/cancel \
   -- java -cp classes fixture.ValuePresenceApplication combined-present MAIN_ID COPY_ID PLAIN_ID
 kgmaker runtime import --root PROJECT --manifest PROJECT/.kgmaker/runtime/presence.json
 ```
