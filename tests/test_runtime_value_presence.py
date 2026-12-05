@@ -459,3 +459,69 @@ def test_actual_java_value_import_rolls_back_after_first_view(application, monke
     assert (record['id'], record['relation'], record['presence']) == (evidence_id, RELATION, 'PRESENT')
     assert (root / ARTIFACT).read_bytes() == before[ARTIFACT]
     assert (root / ARTIFACT).stat().st_mtime_ns == mtimes[ARTIFACT]
+
+
+def test_actual_java_value_capture_cancels_before_manifest_replace(application, monkeypatch, capsys):
+    from kgmaker import analysis_model, inspection_cli, store
+
+    root, argv, context = application
+    monkeypatch.setenv('FIXTURE_ONLY_VALUE', VALUE)
+    previous = produce(application, 'present')
+    assert previous['schema_version'] == 4 and previous['facts'][0]['presence'] == 'PRESENT'
+    before = outputs(root)
+    revision = store.graph_revision(root)
+    cancel_flag = root / ARTIFACT.with_suffix('.cancel')
+
+    def output_metadata(path):
+        stat = (root / path).stat()
+        return stat.st_dev, stat.st_ino, stat.st_mode, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+    before_metadata = {path: output_metadata(path) for path in before}
+    real_atomic = analysis_model.atomic_write
+
+    def cancel_during_value_write(destination, text, *, before_replace=None):
+        if destination != root / ARTIFACT:
+            return real_atomic(destination, text, before_replace=before_replace)
+        assert before_replace is not None
+        candidate = json.loads(text)
+        assert candidate['schema_version'] == 4 and candidate['facts'][0]['presence'] == 'ABSENT'
+        assert not cancel_flag.exists()
+
+        def cancel_after_value_fsync():
+            temporary, = destination.parent.glob('.kgmaker-*')
+            assert temporary.read_text(encoding='utf-8') == text
+            cancel_flag.touch()
+            before_replace()
+
+        return real_atomic(destination, text, before_replace=cancel_after_value_fsync)
+
+    args = build_parser().parse_args([
+        'runtime', 'produce', '--root', str(root), '--context', context['id'], '--runtime-id', 'late-value-cancel',
+        '--build-id', context['build_id'], '--config-fingerprint', context['config_fingerprint'],
+        '--service-id', 'presence-fixture', '--service-version', '1', '--output', str(ARTIFACT),
+        '--cancel-file', str(cancel_flag), '--', *argv, 'absent',
+    ])
+    value_capture_patch_scope = monkeypatch.context
+    with value_capture_patch_scope() as publication:
+        publication.setattr(analysis_model, 'atomic_write', cancel_during_value_write)
+        try:
+            assert inspection_cli.run(args) == 3
+            assert json.loads(capsys.readouterr().out)['diagnostics'] == [
+                'RUNTIME_PRODUCER_CANCELLED: no artifact was published',
+            ]
+            assert cancel_flag.is_file()
+            assert outputs(root) == before and store.graph_revision(root) == revision
+            assert {path: output_metadata(path) for path in before} == before_metadata
+            assert not list((root / ARTIFACT).parent.glob('.kgmaker-*'))
+        finally:
+            cancel_flag.unlink(missing_ok=True)
+
+    assert inspection_cli.run(args) == 0
+    retried = json.loads(capsys.readouterr().out)
+    assert retried['schema_version'] == 4 and retried['runtime_id'] == 'late-value-cancel'
+    assert retried['facts'][0]['presence'] == 'ABSENT'
+    assert json.loads((root / ARTIFACT).read_bytes()) == retried
+    assert all((root / path).read_bytes() == before[path] and output_metadata(path) == before_metadata[path]
+               for path in before if path != ARTIFACT)
+    assert store.graph_revision(root) == revision
+    assert not list((root / ARTIFACT).parent.glob('.kgmaker-*'))

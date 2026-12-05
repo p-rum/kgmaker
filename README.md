@@ -635,6 +635,8 @@ a schváleného mapování doložit dostupnost `PARTIAL` v rozsahu daného běhu
 [Runtime capture](docs/runtime-trace.md#přítomnost-hodnoty-po-přímém-přiřazení-v-javě)
 · [Živá kontrola](docs/feature-analysis.md#runtime-presence-in-data-check)
 · [Doprovodná volání](docs/changes/207_allowRuntimeValueCallCompanions.md).
+Pozdní zrušení exportu v4 před nahrazením manifestu zachová poslední platný
+výstup. [Regresní ověření](docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md).
 
 Explicitní build plan přijímá `--java-home`. Plán uloží kanonický JDK home,
 SHA-256 `java` a `javac` a fingerprint volby, při spuštění nastaví `JAVA_HOME`
