@@ -96,16 +96,16 @@ def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = T
     from .workbooks import attach_workbooks
     syntax = attach_workbooks(root, attach_templates(root, structural))
     graph, counts, error = apply_semantic_layer(retain_compiler_layer(root, syntax), root, artifact=semantic_artifact)
+    from .flyway import configuration, local_replay_enabled
     from .schema_replay import reconstruct
-    from .flyway import DEFAULT_LOCATION
-    from .flyway import configuration
-    cfg = configuration(root)
-    configured = any('path' in p for p in cfg['provenance'])
-    if (root / DEFAULT_LOCATION).is_dir() or configured:
+    if local_replay_enabled(root, configuration(root)):
         schema = reconstruct(root, capture_table_renames=True)
-        graph = attach_schema(graph, schema, root, _named_fk_columns=_named_fk_columns,
-                              _index_owner_bindings=True)
+        graph = _attach_local_schema(graph, schema, root, _named_fk_columns=_named_fk_columns)
     return graph, counts, error
+
+
+def _attach_local_schema(graph, schema, root: Path, *, _named_fk_columns: bool = True):
+    return attach_schema(graph, schema, root, _named_fk_columns=_named_fk_columns, _index_owner_bindings=True)
 
 
 def attach_schema(graph, schema, root: Path | None = None, *, _named_fk_columns: bool = False,

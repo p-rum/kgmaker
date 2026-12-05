@@ -1509,6 +1509,13 @@ Report může označit index ze samostatné verzované migrace jako `RECHECK`,
 pokud uložený graf doloží obě operace a jednoznačné vlastnictví ve stejném
 schématu. Vyžaduje potvrzenou absenci zadané cesty. [Příklad a podmínky](docs/stage-content-cache.md#selektivní-dopad-změn).
 
+Lokální JVM publikace příkazem `kgmaker inspect code --root ./service` bez
+manifestu a importovaného bytecode při aktivním Flyway replayi připojí
+offline projekci. Čtecí dopad zachová doložené důvody cizích klíčů.
+Vlastnictví indexu vyžaduje úplnou odpovídající projekci. Při změně vstupů
+před publikací příkaz vrátí `STALE` a zachová poslední platný graf.
+[Příklad a hranice publikace](docs/compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
 Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
 openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
 propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí

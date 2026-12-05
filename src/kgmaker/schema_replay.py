@@ -11,7 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from urllib.parse import quote
 
-from .analysis_model import AnalysisError, digest, file_hash, read_json, safe_path
+from .analysis_model import AnalysisError, digest, file_hash, read_json, read_regular_bytes, safe_path
 from .compiler_sources import JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest
 from .flyway import migration_plan, version
 from .model import Edge, Node
@@ -84,24 +84,43 @@ def schema_index_owner_binding(owner_id, index_id, owner_operation_id, index_ope
     return record
 
 
+def _valid_realm_proof(realm):
+    expected_fields = {'database_id', 'stream_id', 'schema', 'schemas', 'target', 'config_fingerprint',
+                       'explicit_keys', 'derivation', 'proof_hash'}
+    if not isinstance(realm, dict) or set(realm) != expected_fields:
+        return False
+    try:
+        return realm['proof_hash'] == digest({k: v for k, v in realm.items() if k != 'proof_hash'})
+    except (TypeError, ValueError, RecursionError):
+        return False
+
+
+def has_local_replay_inventory(graph) -> bool:
+    """Recognize the implicit local database node as a prior publication signal."""
+    from .flyway import DEFAULTS
+
+    database, stream = DEFAULTS['database_id'], DEFAULTS['stream_id']
+    node_id = 'database:' + realm_prefix(DEFAULTS)
+    for node in graph.nodes:
+        if node.id != node_id or node.kind != 'database' or node.name != database or not isinstance(node.metadata, dict):
+            continue
+        realm = node.metadata.get('persistence_realm')
+        if (_valid_realm_proof(realm) and realm['schema'] is None and realm['explicit_keys'] == []
+                and realm['derivation'] == 'MIGRATION_DERIVED'
+                and (realm['database_id'], realm['stream_id']) == (database, stream)):
+            return True
+    return False
+
+
 def schema_node_realm(node):
     """Validate the replay object's typed identity against its structured proof."""
     metadata = node.metadata
     if not isinstance(metadata, dict):
         return None
     realm, name = metadata.get('persistence_realm'), metadata.get('schema_object')
-    if not isinstance(realm, dict) or not isinstance(name, list) or not name or any(
-            not isinstance(n, str) or not n for n in name):
-        return None
-    expected_fields = {'database_id', 'stream_id', 'schema', 'schemas', 'target', 'config_fingerprint',
-                       'explicit_keys', 'derivation', 'proof_hash'}
-    if set(realm) != expected_fields:
-        return None
-    try:
-        valid_hash = realm['proof_hash'] == digest({k: v for k, v in realm.items() if k != 'proof_hash'})
-    except (TypeError, ValueError, RecursionError):
-        return None
-    if not valid_hash or node.name != '.'.join(name) or node.kind not in {'db_table', 'db_column'}:
+    if (not isinstance(name, list) or not name or any(not isinstance(n, str) or not n for n in name)
+            or not _valid_realm_proof(realm) or node.name != '.'.join(name)
+            or node.kind not in {'db_table', 'db_column'}):
         return None
     if len(name) != (2 if node.kind == 'db_table' else 3):
         return None
@@ -596,9 +615,9 @@ class Replay:
 
 
 def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = True,
-                capture_table_renames: bool = False) -> dict:
+                capture_table_renames: bool = False, _captured_plan: dict | None = None) -> dict:
     """Replay captured migrations, with private operation details for graph publication."""
-    plan = migration_plan(root, config)
+    plan = migration_plan(root, config) if _captured_plan is None else _captured_plan
     replay = Replay(plan['config'])
     replay.diagnostics.extend(plan['diagnostics'])
     if not plan['valid']:
@@ -617,7 +636,7 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
     prefix, checkpoints = [], []
     for migration in plan['migrations']:
         path = safe_path(root, migration['path'])
-        raw = path.read_bytes()
+        raw = read_regular_bytes(path)
         if sha256(raw).hexdigest() != migration['sha256']:
             replay.diagnostics.append('Migration content changed during replay: ' + migration['path'])
             break

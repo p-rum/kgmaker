@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import pytest
 
+from test_stage_content_cache import transport
+
 from kgmaker import feature, inspection, store, workspace
 from kgmaker.analysis_model import AnalysisError, INPUT_METADATA, digest, inventory_candidate, read_json, write_json
 from kgmaker.callgraph import callees
@@ -17,6 +19,7 @@ from kgmaker.cli import main, scan
 from kgmaker.graph_provider import _compiler_input_absent, dependency_impact, validate_context_snapshot
 from kgmaker.inspection import command, inspect_jvm
 from kgmaker.model import Edge, KnowledgeGraph, Node
+from kgmaker.scanner import scan_repository
 from kgmaker.store import GRAPH_FILE, save_graph
 from kgmaker.worker_protocol import WorkerError
 
@@ -1995,6 +1998,430 @@ def test_foreign_key_column_gate_preserves_legacy_table_and_view_reasons(tmp_pat
         with patch('kgmaker.graph_provider._fk_operation_owns_column', return_value=False):
             assert relations() == {'foreign_key_to', 'derived_from'}
         assert _store_bytes(tmp_path) == before
+
+
+def _check_jvm_flyway_publication(root):
+    migrations = 'src/main/resources/db/migration/'
+    relative = migrations + 'V1__account.sql'
+    owner = _write(root, relative, 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n')
+    original = owner.read_bytes()
+    changed = original.replace(b'INTEGER', b'BIGINT')
+    _write(root, 'flyway.conf', 'flyway.schemas=public,other\n')
+    _write(root, migrations + 'V2__payment.sql',
+           'CREATE TABLE payment (account_id INTEGER, CONSTRAINT payment_account '
+           'FOREIGN KEY (account_id) REFERENCES account(id));\n')
+    _write(root, migrations + 'V3__index.sql', 'CREATE INDEX ix_id ON public.account (id);\n')
+    _write(root, migrations + 'V4__independent.sql', 'CREATE SCHEMA other; CREATE TABLE other.supplier(id INTEGER); '
+           'SET search_path TO other; CREATE INDEX ix_id ON supplier (id);\n')
+    _write(root, 'src/main/java/Sample.java',
+           'final class Sample { int one() { return 1; } int call() { return one(); } }\n')
+
+    def observed_dependents(relations):
+        before = _store_bytes(root)
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            result = {row['id']: [reason for reason in row['reasons'] if reason['relation'] in relations]
+                      for row in dependency_impact(root, [relative])['affected']
+                      if row['kind'] == 'SCHEMA_DEPENDENT'}
+        assert _store_bytes(root) == before
+        return {entity: reasons for entity, reasons in result.items() if reasons}
+
+    assert scan(root, generate_docs=False) == 0
+    assert store.load_graph(root).schema_version == 2
+    fk_relations = {'foreign_key_references_column', 'foreign_key_to'}
+    owner.write_bytes(changed)
+    fk_reasons = observed_dependents(fk_relations)
+    assert {reason['relation'] for reasons in fk_reasons.values() for reason in reasons} == fk_relations
+    owner.unlink()
+    index_reasons = observed_dependents({'contains_index'})
+    assert set(index_reasons) == {'schema:default:main:index:public.ix_id'}
+    owner.write_bytes(original)
+    sources = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in root.rglob('*')
+               if path.is_file() and '.kgmaker' not in path.relative_to(root).parts}
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0 and result['context']['freshness'] == 'CONTENT_VERIFIED'
+    assert store.load_graph(root).to_dict() == result['graph']
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in sources} == sources
+    owner.write_bytes(changed)
+    assert observed_dependents(fk_relations) == fk_reasons
+    owner.unlink()
+    assert observed_dependents({'contains_index'}) == index_reasons
+    return result
+
+
+def test_jvm_publication_retains_flyway_fk_and_deleted_owner_witnesses(transport):
+    _check_jvm_flyway_publication(transport[0])
+
+
+def test_actual_javac_publication_retains_flyway_fk_and_deleted_owner_witnesses(tmp_path):
+    _require_javac_worker()
+    result = _check_jvm_flyway_publication(tmp_path)
+    assert any(site.get('declared_target') for site in result['graph']['call_sites'])
+
+
+@pytest.mark.parametrize('relative,raw', [
+    pytest.param('src/main/resources/application.properties', b'message=caf\xe9\n', id='latin1-properties'),
+    pytest.param('pom.xml', ('<?xml version="1.0" encoding="UTF-16"?>\n'
+                            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                            '<modelVersion>4.0.0</modelVersion><groupId>example</groupId>'
+                            '<artifactId>sample</artifactId><version>1</version></project>\n').encode('utf-16'),
+                 id='utf16-maven'),
+    pytest.param('pom.xml', ('<?xml version="1.0" encoding="UTF-16"?>\n'
+                            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                            '<modelVersion>4.0.0</modelVersion><groupId>example</groupId>'
+                            '<artifactId>sample</artifactId><version>1</version>'
+                            '<!-- future flyway-maven-plugin --></project>\n').encode('utf-16'),
+                 id='utf16-maven-comment'),
+    pytest.param('flyway.toml', b'flyway = false\n', id='inactive-scalar-toml'),
+])
+def test_jvm_publication_accepts_ordinary_configs_without_activated_flyway(transport, monkeypatch, capsys, relative, raw):
+    root, _, _, _, calls, _ = transport
+    config = root / relative
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_bytes(raw)
+    config_mtime = config.stat().st_mtime_ns
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 0 and not output.err
+    result = json.loads(output.out)
+    assert result['context']['freshness'] == 'CONTENT_VERIFIED' and calls['analyze'] == 1
+    graph = store.load_graph(root)
+    assert any(context['id'] == result['context']['id'] and context['freshness'] == 'CONTENT_VERIFIED'
+               for context in graph.contexts)
+    assert not any(edge.kind.startswith('foreign_key_') for edge in graph.edges)
+    assert (config.read_bytes(), config.stat().st_mtime_ns) == (raw, config_mtime)
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX optional configuration symlink')
+def test_jvm_publication_ignores_an_optional_symlink_for_cold_inactive_project(transport, monkeypatch):
+    from kgmaker import flyway
+
+    root, _, _, _, calls, _ = transport
+    target = _write(root, 'target/linked.properties', 'spring.flyway.locations=filesystem:target/ignored\n')
+    config = root / 'src/main/resources/application.properties'
+    config.parent.mkdir(parents=True)
+    config.symlink_to(target)
+    read = flyway.read_regular_bytes
+
+    def reject_link(path):
+        assert path not in {config, target}
+        return read(path)
+
+    monkeypatch.setattr(flyway, 'read_regular_bytes', reject_link)
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0 and calls['analyze'] == 1
+    assert not any(node.kind == 'database' for node in store.load_graph(root).nodes)
+    assert config.is_symlink()
+
+
+@pytest.mark.parametrize('location,keep_declaration', [
+    pytest.param('src/main/resources/db/migration', True, id='default-readable-declaration'),
+    pytest.param('src/main/resources/db/migration', False, id='default-destroyed-declaration'),
+    pytest.param('target/local-migrations', True, id='custom-readable-declaration'),
+])
+def test_jvm_publication_still_rejects_unreadable_active_flyway_config(
+    transport, monkeypatch, capsys, location, keep_declaration,
+):
+    root, _, _, _, calls, _ = transport
+    config = _write(root, 'src/main/resources/application.properties', f'spring.flyway.locations=filesystem:{location}\n')
+    _write(root, f'{location}/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as seed:
+        main()
+    assert seed.value.code == 0
+    original = json.loads(capsys.readouterr().out)
+    assert {edge['kind'] for edge in original['graph']['edges'] if edge['kind'].startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes((config.read_bytes() if keep_declaration else b'') + b'message=caf\xe9\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 3 and not output.err and calls['analyze'] == 1
+    assert json.loads(output.out)['status'] == 'STALE'
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+
+
+@pytest.mark.parametrize('replacement', [
+    'utf16', 'corrupt', 'readable-deactivation', 'late-corrupt',
+    pytest.param('link', marks=pytest.mark.skipif(os.name != 'posix', reason='POSIX optional configuration symlink')),
+])
+def test_jvm_publication_distinguishes_unavailable_from_readable_custom_deactivation(
+    transport, monkeypatch, capsys, replacement,
+):
+    root = transport[0]
+    declaration = 'spring.flyway.locations=filesystem:target/local-migrations\n'
+    config = _write(root, 'src/main/resources/application.properties', declaration)
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as seed:
+        main()
+    assert seed.value.code == 0
+    original = json.loads(capsys.readouterr().out)
+    assert {edge['kind'] for edge in original['graph']['edges'] if edge['kind'].startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    if replacement == 'utf16':
+        config.write_bytes(declaration.encode('utf-16'))
+    elif replacement == 'corrupt':
+        config.write_bytes(b'\xff\x80')
+    elif replacement == 'link':
+        config.unlink()
+        config.symlink_to(_write(root, 'target/linked.properties', 'message=ordinary\n'))
+    else:
+        config.write_text('message=ordinary\n', encoding='utf-8')
+    exchanged = []
+    if replacement == 'late-corrupt':
+        replace_file = store.os.replace
+
+        def corrupt_after_first_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not exchanged:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                config.write_bytes(b'\xff\x80')
+                exchanged.append(target)
+
+        monkeypatch.setattr(store.os, 'replace', corrupt_after_first_replace)
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = json.loads(capsys.readouterr().out)
+    if replacement == 'readable-deactivation':
+        assert status.value.code == 0
+        assert not any(edge.kind.startswith('foreign_key_') for edge in store.load_graph(root).edges)
+        assert store.graph_revision(root) != generation
+        return
+    assert status.value.code == 3 and output['status'] == 'STALE'
+    assert 'Flyway' in str(output['diagnostics'])
+    assert _store_bytes(root) == before and store.graph_revision(root) == generation
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in times.items()
+               if replacement != 'late-corrupt' or path != store.MERMAID_FILE)
+    assert exchanged == ([diagram] if replacement == 'late-corrupt' else [])
+
+
+@pytest.mark.parametrize('invalid', [False, True])
+def test_jvm_publication_recognizes_formfeed_custom_flyway_config_before_dispatch(transport, invalid):
+    root, _, _, _, calls, _ = transport
+    config = _write(root, 'src/main/resources/application.properties',
+                    '\fspring.flyway.locations=filesystem:target/local-migrations\n')
+    _write(root, 'target/local-migrations/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    if invalid:
+        config.write_bytes(config.read_bytes() + b'message=caf\xe9\n')
+        with pytest.raises(WorkerError, match='Flyway') as error:
+            inspect_jvm(root)
+        assert error.value.status == 'STALE' and calls['analyze'] == 0
+        assert not _store_bytes(root)
+    else:
+        assert inspect_jvm(root)['exit_code'] == 0 and calls['analyze'] == 1
+        assert any(node.name == 'public.account' for node in store.load_graph(root).nodes)
+
+
+@pytest.mark.parametrize('relative,text', [
+    pytest.param('flyway.toml', 'flyway = false\n', id='unsupported-toml-shape'),
+    pytest.param('flyway.toml', '[\n', id='independent-toml-syntax-error'),
+    pytest.param('pom.xml', '<project/><\n', id='independent-xml-syntax-error'),
+])
+def test_jvm_publication_reports_partial_for_independently_active_replay(transport, relative, text):
+    root = transport[0]
+    _write(root, relative, text)
+    _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0
+    account, = [node for node in store.load_graph(root).nodes if node.kind == 'db_table' and node.name == 'public.account']
+    assert account.summary == 'MIGRATION_DERIVED; PARTIAL'
+
+
+_CUSTOM_FLYWAY_LOCATION = 'filesystem:target/local-migrations'
+_CUSTOM_FLYWAY_PROPERTIES = f'spring.flyway.locations={_CUSTOM_FLYWAY_LOCATION}\n'
+_CUSTOM_FLYWAY_TOML = f'[flyway]\nlocations = ["{_CUSTOM_FLYWAY_LOCATION}"]\n'
+_CUSTOM_FLYWAY_MAVEN = (
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+    '<modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>sample</artifactId><version>1</version>'
+    '<build><plugins><plugin><groupId>org.flywaydb</groupId><artifactId>flyway-maven-plugin</artifactId>'
+    f'<configuration><locations><location>{_CUSTOM_FLYWAY_LOCATION}</location></locations></configuration>'
+    '</plugin></plugins></build></project>\n'
+)
+
+
+@pytest.mark.parametrize('relative,ready,replacement', [
+    pytest.param('pom.xml', _CUSTOM_FLYWAY_MAVEN, (_CUSTOM_FLYWAY_MAVEN + '<\n').encode(), id='invalid-xml'),
+    pytest.param('flyway.toml', _CUSTOM_FLYWAY_TOML, (_CUSTOM_FLYWAY_TOML + '[\n').encode(), id='invalid-toml'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 b'\0', id='nul-only'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 _CUSTOM_FLYWAY_PROPERTIES.encode('utf-16-le'), id='utf16-le-without-bom'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 _CUSTOM_FLYWAY_PROPERTIES.encode('utf-16-be'), id='utf16-be-without-bom'),
+])
+def test_jvm_publication_keeps_prior_custom_schema_on_ambiguous_config(transport, monkeypatch, capsys,
+                                                                     relative, ready, replacement):
+    root = transport[0]
+    config = _write(root, relative, ready)
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    seed = inspect_jvm(root)
+    assert seed['exit_code'] == 0
+    assert {edge.kind for edge in store.load_graph(root).edges if edge.kind.startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes(replacement)
+    assert config.read_bytes().decode('utf-8')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 3 and not output.err
+    result = json.loads(output.out)
+    assert result['status'] == 'STALE' and 'Flyway' in str(result['diagnostics'])
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+    assert config.read_bytes() == replacement
+
+
+@pytest.mark.parametrize('drift,after_replace', [
+    ('raw', False), ('removed', False), ('config', False), ('diagnostics', False), ('activation', False),
+    ('raw', True), ('inventory', True), ('unavailable', True),
+])
+def test_jvm_publication_rejects_flyway_drift_outside_the_structural_scan(transport, monkeypatch, drift, after_replace):
+    root = transport[0]
+    controls = 'flyway.locations=filesystem:target/local-migrations,filesystem:target/empty\n'
+    config = root / 'flyway.conf'
+    if drift != 'activation':
+        config = _write(root, 'flyway.conf', controls)
+    empty = root / 'target/empty'
+    empty.mkdir(parents=True)
+    migration = _write(root, 'target/local-migrations/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    assert scan(root) == 0
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    before_times = {path: (root / path).stat().st_mtime_ns for path in before}
+    generation = store.graph_revision(root)
+    initial_scan = scan_repository(root).to_dict()
+    initial_scan.pop('generated_at')
+    assert config.name not in initial_scan['files'] and migration.relative_to(root).as_posix() not in initial_scan['files']
+    changed = []
+
+    def mutate():
+        if drift == 'raw':
+            migration.write_bytes(migration.read_bytes().replace(b'\n', b'\r\n'))
+        elif drift == 'removed':
+            migration.unlink()
+        elif drift == 'config':
+            config.write_text(controls + 'flyway.target=1\n', encoding='utf-8')
+        elif drift == 'diagnostics':
+            empty.rmdir()
+        elif drift == 'activation':
+            config.write_text(controls, encoding='utf-8')
+        elif drift == 'inventory':
+            _write(root, 'target/local-migrations/V2__new.sql', 'CREATE TABLE new_account (id INTEGER);\n')
+        else:
+            config.write_bytes(b'\xff')
+        current_scan = scan_repository(root).to_dict()
+        current_scan.pop('generated_at')
+        assert current_scan == initial_scan
+        changed.append(drift)
+
+    if after_replace:
+        replace_file = store.os.replace
+
+        def mutate_after_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not changed:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                mutate()
+
+        monkeypatch.setattr(store.os, 'replace', mutate_after_replace)
+    else:
+        request = inspection.request_worker
+
+        def mutate_after_worker(*args, **kwargs):
+            result = request(*args, **kwargs)
+            mutate()
+            return result
+
+        monkeypatch.setattr(inspection, 'request_worker', mutate_after_worker)
+
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspect_jvm(root)
+    assert error.value.status == 'STALE' and changed == [drift]
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in before_times.items()
+               if not after_replace or path != store.MERMAID_FILE)
+
+
+def test_jvm_publication_rejects_transient_raw_drift_observed_by_replay(transport, monkeypatch):
+    from kgmaker import schema_replay
+
+    root = transport[0]
+    migration = _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    assert scan(root) == 0
+    before = _store_bytes(root)
+    reconstruct = schema_replay.reconstruct
+    observed = []
+
+    def transient_replay(*args, **kwargs):
+        raw = migration.read_bytes()
+        migration.write_bytes(raw.replace(b'INTEGER', b'BIGINT'))
+        try:
+            schema = reconstruct(*args, **kwargs)
+            observed.extend(schema['diagnostics'])
+            return schema
+        finally:
+            migration.write_bytes(raw)
+
+    monkeypatch.setattr(schema_replay, 'reconstruct', transient_replay)
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspect_jvm(root)
+    assert error.value.status == 'STALE'
+    assert any(value.startswith('Migration content changed during replay: ') for value in observed)
+    assert _store_bytes(root) == before
+
+
+def test_jvm_publication_preserves_stable_partial_flyway_scope(transport):
+    root = transport[0]
+    migrations = 'src/main/resources/db/migration/'
+    _write(root, migrations + 'V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    _write(root, migrations + 'V2__index.sql', 'CREATE INDEX ix_id ON account(id);\n')
+    _write(root, migrations + 'V3__unsupported.sql', 'DO $$ BEGIN NULL; END $$;\n')
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0 and result['status'] == 'COMPLETE_WITHIN_SUPPORTED_MATRIX'
+    graph = store.load_graph(root)
+    index, = [node for node in graph.nodes if node.kind == 'db_index' and node.name == 'public.ix_id']
+    assert index.summary == 'MIGRATION_DERIVED; PARTIAL'
+    assert 'index_owner_binding' not in index.metadata
+
+
+@pytest.mark.parametrize('options', [{'publish': False}, {'build_context': {}}], ids=['dry-run', 'import-context'])
+def test_jvm_publication_leaves_other_routes_outside_local_flyway_projection(transport, monkeypatch, options):
+    root = transport[0]
+    migration = _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    assert scan(root, generate_docs=False) == 0
+    before = _store_bytes(root)
+
+    def reject_plan(*args, **kwargs):
+        pytest.fail('Out-of-scope inspects must not capture a local Flyway publication plan')
+
+    monkeypatch.setattr('kgmaker.flyway.local_migration_plan', reject_plan, raising=False)
+    result = inspect_jvm(root, **options)
+    assert result['exit_code'] == 0
+    assert migration.read_text() == 'CREATE TABLE account(id INTEGER);\n'
+    if not options.get('publish', True):
+        assert _store_bytes(root) == before
 
 
 def test_explicit_fk_column_rejects_unbound_stored_scope_or_operation(tmp_path):

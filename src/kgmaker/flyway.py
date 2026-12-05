@@ -5,15 +5,19 @@ Source SHA-256 is NOT a Flyway checksum. Nothing here executes migrations.
 """
 from __future__ import annotations
 
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
+from hashlib import sha256
 import re
 import tomllib
 from xml.etree import ElementTree
 from pathlib import Path
 
-from .analysis_model import AnalysisError, digest, file_hash, safe_path
+from .analysis_model import AnalysisError, digest, read_regular_bytes, safe_path
 
 PARSER_VERSION = 'flyway-offline-1'
 DEFAULT_LOCATION = 'src/main/resources/db/migration'
+_DEDICATED_CONFIGS = {'flyway.conf', 'flyway.toml'}
+_ConfigIssues = dict[str, tuple[str, str | None]]
 DEFAULTS = {'database_id': 'default', 'stream_id': 'main', 'dialect': 'postgresql',
             'locations': [DEFAULT_LOCATION], 'target': 'latest', 'default_schema': 'public',
             'schemas': ['public'], 'prefix': 'V', 'repeatable_prefix': 'R',
@@ -30,7 +34,82 @@ def version(value: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
-def configuration(root: Path, overrides: dict | None = None) -> dict:
+def _configuration_values(relative: str, text: str, aliases: dict, diagnostics: list[str]) -> tuple[dict | None, bool]:
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    values = {}
+    declared = False
+    if relative == 'pom.xml':
+        try:
+            xml = ElementTree.fromstring(text)
+            for element in xml.iter():
+                element.tag = element.tag.split('}')[-1]
+            for plugin in xml.iter('plugin'):
+                if plugin.findtext('artifactId') != 'flyway-maven-plugin':
+                    continue
+                declared = True
+                configuration_node = plugin.find('configuration')
+                if configuration_node is not None:
+                    for child in configuration_node:
+                        if child.tag in aliases:
+                            values[child.tag] = [x.text.strip() for x in child if x.text] if len(child) else (child.text or '').strip()
+        except ElementTree.ParseError:
+            diagnostics.append('Unsupported Maven XML configuration')
+            return None, False
+    elif relative in {'build.gradle', 'build.gradle.kts'}:
+        block = re.search(r'\bflyway\s*\{([^{}]*)\}', text, re.S)
+        if block:
+            declared = True
+            for match in re.finditer(r'\b(\w+)\s*=\s*([^\n;]+)', block[1]):
+                key, raw = match[1], match[2].strip()
+                if key not in aliases:
+                    continue
+                strings = re.findall(r'[\"\']([^\"\']+)[\"\']', raw)
+                if strings and re.fullmatch(r'(?:arrayOf\s*\(|\[)?\s*(?:[\"\'][^\"\']+[\"\']\s*,?\s*)+(?:\)|\])?', raw):
+                    values[key] = strings if aliases[key] in {'locations', 'schemas', 'suffixes'} else strings[0]
+                else:
+                    diagnostics.append('Dynamic Gradle Flyway setting: ' + key)
+    elif relative.endswith('.toml'):
+        try:
+            values = tomllib.loads(text).get('flyway', {})
+        except tomllib.TOMLDecodeError:
+            diagnostics.append('Unsupported TOML configuration: ' + relative)
+            return None, False
+        if not isinstance(values, dict):
+            diagnostics.append('Unsupported Flyway configuration table: ' + relative)
+            values = {}
+    elif relative.endswith(('.properties', '.conf')):
+        for line in text.splitlines():
+            match = re.match(r'\s*(?:spring\.)?flyway\.([\w.-]+)\s*=\s*(.*?)\s*$', line)
+            if match:
+                declared = True
+                values[match[1]] = match[2]
+    else:
+        # Indentation-scoped flat YAML scalar subset; never evaluate tags/expressions.
+        active = None
+        for line in text.splitlines():
+            if re.match(r'\s*flyway:\s*$', line):
+                declared = True
+                active = len(line) - len(line.lstrip())
+                continue
+            if active is not None and line.strip() and len(line) - len(line.lstrip()) <= active:
+                active = None
+            if active is not None:
+                m = re.match(r'\s*([\w-]+):\s*([^#\n]+)', line)
+                if m:
+                    values[m[1]] = m[2].strip().strip('\"\'')
+    return values, declared
+
+
+def _configuration_probe(raw: bytes) -> str:
+    """Decode unsupported bytes only to recognize declarations, never for replay."""
+    if raw.startswith((BOM_UTF32_BE, BOM_UTF32_LE)):
+        return raw.decode('utf-32', errors='replace')
+    if raw.startswith((BOM_UTF16_BE, BOM_UTF16_LE)):
+        return raw.decode('utf-16', errors='replace')
+    return raw.decode('utf-8-sig', errors='replace')
+
+
+def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _ConfigIssues | None = None) -> dict:
     overrides = overrides or {}
     if not isinstance(overrides, dict):
         raise AnalysisError('Flyway configuration must be an object')
@@ -52,61 +131,38 @@ def configuration(root: Path, overrides: dict | None = None) -> dict:
                     'undoSqlMigrationPrefix': 'undo_prefix', 'baseline-migration-prefix': 'baseline_prefix'})
     selected_values = {}
     for relative in paths:
-        path = safe_path(root, relative)
-        if not path.is_file():
+        try:
+            path = safe_path(root, relative)
+            if _unavailable is None and not path.is_file():
+                continue
+            raw_config = read_regular_bytes(path)
+        except FileNotFoundError:
+            if _unavailable is None:
+                raise
             continue
-        text = path.read_text(encoding='utf-8')
-        values = {}
-        if relative == 'pom.xml':
-            try:
-                xml = ElementTree.fromstring(text)
-                for element in xml.iter():
-                    element.tag = element.tag.split('}')[-1]
-                for plugin in xml.iter('plugin'):
-                    if plugin.findtext('artifactId') != 'flyway-maven-plugin':
-                        continue
-                    configuration_node = plugin.find('configuration')
-                    if configuration_node is not None:
-                        for child in configuration_node:
-                            if child.tag in aliases:
-                                values[child.tag] = [x.text.strip() for x in child if x.text] if len(child) else (child.text or '').strip()
-            except ElementTree.ParseError:
-                config['diagnostics'].append('Unsupported Maven XML configuration')
-        elif relative in {'build.gradle', 'build.gradle.kts'}:
-            block = re.search(r'\bflyway\s*\{([^{}]*)\}', text, re.S)
-            if block:
-                for match in re.finditer(r'\b(\w+)\s*=\s*([^\n;]+)', block[1]):
-                    key, raw = match[1], match[2].strip()
-                    if key not in aliases:
-                        continue
-                    strings = re.findall(r'[\"\']([^\"\']+)[\"\']', raw)
-                    if strings and re.fullmatch(r'(?:arrayOf\s*\(|\[)?\s*(?:[\"\'][^\"\']+[\"\']\s*,?\s*)+(?:\)|\])?', raw):
-                        values[key] = strings if aliases[key] in {'locations', 'schemas', 'suffixes'} else strings[0]
-                    else:
-                        config['diagnostics'].append('Dynamic Gradle Flyway setting: ' + key)
-        elif path.suffix == '.toml':
-            try:
-                values = tomllib.loads(text).get('flyway', {})
-            except tomllib.TOMLDecodeError:
-                config['diagnostics'].append('Unsupported TOML configuration: ' + relative)
-        elif path.suffix in {'.properties', '.conf'}:
-            for line in text.splitlines():
-                match = re.match(r'\s*(?:spring\.)?flyway\.([\w.-]+)\s*=\s*(.*?)\s*$', line)
-                if match:
-                    values[match[1]] = match[2]
-        else:
-            # Indentation-scoped flat YAML scalar subset; never evaluate tags/expressions.
-            active = None
-            for line in text.splitlines():
-                if re.match(r'\s*flyway:\s*$', line):
-                    active = len(line) - len(line.lstrip())
-                    continue
-                if active is not None and line.strip() and len(line) - len(line.lstrip()) <= active:
-                    active = None
-                if active is not None:
-                    m = re.match(r'\s*([\w-]+):\s*([^#\n]+)', line)
-                    if m:
-                        values[m[1]] = m[2].strip().strip('\"\'')
+        except (OSError, AnalysisError):
+            if _unavailable is None or relative in _DEDICATED_CONFIGS:
+                raise
+            _unavailable[relative] = ('read', None)
+            continue
+        try:
+            text = raw_config.decode('utf-8')
+        except UnicodeDecodeError:
+            if _unavailable is None or relative in _DEDICATED_CONFIGS:
+                raise
+            _, declared = _configuration_values(relative, _configuration_probe(raw_config), aliases, [])
+            if declared:
+                raise
+            _unavailable[relative] = ('encoding', sha256(raw_config).hexdigest())
+            continue
+        if _unavailable is not None and '\0' in text:
+            _unavailable[relative] = ('encoding', sha256(raw_config).hexdigest())
+            continue
+        values, _ = _configuration_values(relative, text, aliases, config['diagnostics'])
+        if values is None:
+            if _unavailable is not None:
+                _unavailable[relative] = ('syntax', sha256(raw_config).hexdigest())
+            continue
         used = []
         for key, value in values.items():
             if key not in aliases:
@@ -124,7 +180,7 @@ def configuration(root: Path, overrides: dict | None = None) -> dict:
                 selected_values[name] = (value, rank)
             used.append(key)
         if used:
-            config['provenance'].append({'path': relative, 'sha256': file_hash(path), 'keys': sorted(used)})
+            config['provenance'].append({'path': relative, 'sha256': sha256(raw_config).hexdigest(), 'keys': sorted(used)})
     allowed = set(DEFAULTS) | {'profile', 'baseline_version', 'initial_snapshot'}
     unknown = set(overrides) - allowed
     if unknown:
@@ -148,7 +204,27 @@ def configuration(root: Path, overrides: dict | None = None) -> dict:
 
 
 def migration_plan(root: Path, overrides: dict | None = None) -> dict:
-    config = configuration(root, overrides)
+    return _migration_plan(root, configuration(root, overrides))
+
+
+def local_replay_enabled(root: Path, config: dict) -> bool:
+    return (root / DEFAULT_LOCATION).is_dir() or any('path' in entry for entry in config['provenance'])
+
+
+def local_migration_plan(root: Path, *, _unavailable: _ConfigIssues | None = None) -> dict | None:
+    """Capture the local plan and optionally report configuration read, encoding and syntax issues."""
+    unavailable = {} if _unavailable is None else _unavailable
+    config = configuration(root, _unavailable=unavailable)
+    if not local_replay_enabled(root, config):
+        return None
+    # Independent activation retains the ordinary PARTIAL replay for syntax diagnostics.
+    unreadable = [path for path, (reason, _) in unavailable.items() if reason != 'syntax']
+    if unreadable:
+        raise AnalysisError('Unavailable Flyway configuration: ' + ', '.join(unreadable))
+    return _migration_plan(root, config)
+
+
+def _migration_plan(root: Path, config: dict) -> dict:
     diagnostics = list(config['diagnostics'])
     inventory, seen = [], set()
     for location in config['locations']:
@@ -187,7 +263,7 @@ def migration_plan(root: Path, overrides: dict | None = None) -> dict:
                 kind = 'PROGRAMMATIC'
             elif not sql:
                 continue
-            inventory.append({'path': relative, 'sha256': file_hash(path), 'kind': kind,
+            inventory.append({'path': relative, 'sha256': sha256(read_regular_bytes(path)).hexdigest(), 'kind': kind,
                               'version': ver, 'description': description, 'sql': sql})
     versions = {}
     for item in inventory:
