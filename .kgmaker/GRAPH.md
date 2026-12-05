@@ -3,14 +3,14 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 696
+- Scope: production; omitted files: 697
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `7e2ef42a328ef56ce2a2badeaf3596345de68b4bd8c95087bed029d32fa66be3`; content: `5e601077ec0bc28201290f686c55fcead68103f7e05bfcd253514812503ada19`; freshness: CONTENT_VERIFIED
+- Context: `d30009696651e653138e4ed50cfc411cdbc6da156f922bb41ed63a0a71711ecd`; content: `e26dce7011d49ef32c83895cd7d9bb209397df4925c2e56a01b978dde04444e6`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
-- Symbols and sections: 1857
-- Internal imports: 564
-- Heuristic cross-file calls: 9552
+- Symbols and sections: 1858
+- Internal imports: 567
+- Heuristic cross-file calls: 9553
 - PostgreSQL tables/columns: 0/0
 - Kafka topics: 0
 - API endpoints: 0
@@ -18,8 +18,8 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 549
-- Inferred/ambiguous relationships: 9552/0
+- Implementation episodes: 550
+- Inferred/ambiguous relationships: 9553/0
 
 ## Architecture diagram
 
@@ -167,13 +167,16 @@ flowchart LR
   n9 -->|imports| n10
   n9 -->|imports| n11
   n9 -->|uses| n11
+  n9 -->|imports| n12
   n9 -->|imports| n61
   n9 -->|imports| n71
+  n9 -->|imports| n75
   n9 -->|imports| n84
   n9 -->|imports| n93
   n9 -->|imports| n98
   n9 -->|imports| n102
   n9 -->|imports| n105
+  n9 -->|imports| n106
   n9 -->|imports| n107
   n9 -->|imports| n108
   n9 -->|imports| n114
@@ -814,29 +817,30 @@ flowchart LR
 - **function** `error` line 32 — `error(self,message)`
 - **function** `_fail` line 34 — `_fail(code,exit_code=2)`
 - **function** `_configure` line 38 — `_configure(parser)`
-- **function** `_configure_topology_filters` line 84 — `_configure_topology_filters(parser)`
-- **function** `register` line 93 — `register(subparsers)`
-- **function** `_path` line 97 — `_path(args,value)`
-- **function** `_read` line 103 — `_read(args,value)`
-- **function** `pairs` line 123 — `pairs(values)`
-- **function** `constant` line 129 — `constant(value):_fail('INVALID_JSON')`
-- **function** `_selectors` line 134 — `_selectors(args)`
-- **function** `_assert_selection` line 150 — `_assert_selection(args,scope,rows,selected)`
-- **function** `_cancel` line 156 — `_cancel(args)`
-- **function** `_readonly_git` line 163 — `_readonly_git`
-- **function** `_preflight` line 169 — `_preflight(args)`
-- **function** `_interfaces` line 185 — `_interfaces(args,selected)`
-- **function** `_cache_target` line 221 — `_cache_target(args, workspace=None)`
-- **function** `_validate_topology_filters` line 240 — `_validate_topology_filters(args)`
-- **function** `_filter_topology` line 249 — `_filter_topology(args, view)`
-- **function** `_topology` line 257 — `_topology(args,selected)`
-- **function** `_export` line 279 — `_export(args)`
-- **function** `decode_snapshot` line 287 — `decode_snapshot(value)`
-- **function** `_explain` line 295 — `_explain(args,selected)`
-- **function** `_incomplete` line 318 — `_incomplete(value)`
-- **function** `_safe_output` line 328 — `_safe_output(value)`
-- **function** `_diagnostic` line 339 — `_diagnostic(code,exit_code)`
-- **function** `run` line 348 — `run(argv)`
+- **function** `_configure_topology_filters` line 89 — `_configure_topology_filters(parser)`
+- **function** `register` line 98 — `register(subparsers)`
+- **function** `_path` line 102 — `_path(args,value)`
+- **function** `_read` line 108 — `_read(args,value)`
+- **function** `pairs` line 128 — `pairs(values)`
+- **function** `constant` line 134 — `constant(value):_fail('INVALID_JSON')`
+- **function** `_selectors` line 139 — `_selectors(args)`
+- **function** `_assert_selection` line 155 — `_assert_selection(args,scope,rows,selected)`
+- **function** `_cancel` line 161 — `_cancel(args)`
+- **function** `_readonly_git` line 168 — `_readonly_git`
+- **function** `_preflight` line 174 — `_preflight(args)`
+- **function** `_interfaces` line 190 — `_interfaces(args,selected)`
+- **function** `_cache_target` line 226 — `_cache_target(args, workspace=None)`
+- **function** `_validate_topology_filters` line 245 — `_validate_topology_filters(args)`
+- **function** `_filter_topology` line 254 — `_filter_topology(args, view)`
+- **function** `_topology` line 262 — `_topology(args,selected)`
+- **function** `_export` line 284 — `_export(args)`
+- **function** `decode_snapshot` line 292 — `decode_snapshot(value)`
+- **function** `_explain` line 300 — `_explain(args,selected)`
+- **function** `_diff` line 323 — `_diff(args)`
+- **function** `_incomplete` line 335 — `_incomplete(value)`
+- **function** `_safe_output` line 345 — `_safe_output(value)`
+- **function** `_diagnostic` line 356 — `_diagnostic(code,exit_code)`
+- **function** `run` line 365 — `run(argv)`
 
 ### `src/kgmaker/architecture_model.py`
 - **class** `ViewValidationError` line 24 — `ViewValidationError(ValueError)`
@@ -2926,6 +2930,7 @@ flowchart LR
 - **Merge commit '84f94d4462437fe1228f07d0ba8f51071224952e' into feat/t003-s10-01-stage-content-cache** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/133_stageContentCache.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: w01_integrated_102=passed, full_suite=unknown
 - **merge Factory and current main into typed Spring conditions** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/50_expandSpringConditions.md, docs/compiler-inspection.md; validation: integrated-actual=passed, integrated-pure=passed, required-prerequisites=passed
 - **Record Kafka privacy and context compatibility validation** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/54_scopeKafkaBindingIdentity.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: privacy-t006-full-656=passed, actual-k1k2-2=passed, offline-114=passed, optional-10=skipped
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/247_compareExplicitProcessViewsCli.md, docs/process-paths.md; validation: historical-229-baseline-nine-expected-public-cli-failures-one-control-raw1=failed, historical-229-source-stage-public-cli-ten-passed-without-skip=passed, historical-229-source-stage-134-targeted-passed-without-skip=passed, actual-231-ordinary-source-custody-and-strict-plan=passed, actual-semantic-rebind-ten-existing-concepts-and-29-existing-relationships=passed
 - **Refresh operation-proof graph on final HTTP catalogue parent** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/79_certifyLocalOperations.md, docs/process-paths.md; validation: actual-focus-341=passed, descendant-superset-full-1566=passed, external-prerequisites-10=skipped
 - **Replay normalized process review context with exact bindings** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/147_replayNormalizedProcessContext.md, docs/process-label-packets.md, docs/process-review-store.md; validation: t032-scoped=passed, javac-captured-review=passed, full-suite=unknown
 - **Integrate current governance and preserve T046 step history (S04)** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/56_addDeliveryReferences.md, docs/changes/57_addArtifactTemplates.md, docs/changes/58_addExistingFunctionTests.md; validation: targeted-tests=passed
@@ -2986,7 +2991,7 @@ flowchart LR
 - **Verify rollback for stale v4 runtime value imports** — changed; files: docs/acceptance-inventory.md, docs/changes/243_verifyRuntimeValueImportRollback.md, docs/production-analysis-progress.md, tests/test_runtime_value_presence.py; validation: actual-ordinary-plan-and-link-scope=passed, historical-published-96e5423-java-v4-native17=passed, historical-published-96e5423-standard3016-with-1412-skip-1-expected-xfail=passed, semantic-default-no-curated-replacements-needed=passed, formal-review=unknown
 - **Change Aktualizace stavu, Aktuální oddělený T020 checkpoint — 2026-11-06, Aktuální pracovní inventář T048-S01 — 2026-11-07** — changed; files: docs/production-analysis-progress.md; validation: t022-draft-179-open-source=passed, t022-pr179-planner-parity=passed, t022-pr179-exact-product=passed, full-standard=unknown
 - **Change Akceptační kritéria, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/213_bindObservedJdkLibraries.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, exact-focus=unknown, exact-native=unknown
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: docs/acceptance-inventory.md, docs/changes/246_verifyImportedRetryProcessAcceptance.md, docs/production-analysis-progress.md, tests/test_t029_project_process_failures.py, tests/test_t042_verify_process_acceptance.py; validation: historical-227-original-fixture-five-pass-one-test-assumption-fail-raw1=failed, historical-227-corrected-native-java-k1-mermaid-six-zero-skip=passed, actual-230-exact-source-preserved-lexical-json-alias-ast=passed, actual-230-ordinary-docs-and-strict-plan=passed, actual-semantic-one-unchanged-t029-validation-edge=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/246_verifyImportedRetryProcessAcceptance.md, docs/production-analysis-progress.md, tests/test_t029_project_process_failures.py, tests/test_t042_verify_process_acceptance.py; validation: historical-227-original-fixture-five-pass-one-test-assumption-fail-raw1=failed, historical-227-corrected-native-java-k1-mermaid-six-zero-skip=passed, actual-230-exact-source-preserved-lexical-json-alias-ast=passed, actual-230-ordinary-docs-and-strict-plan=passed, actual-semantic-one-unchanged-t029-validation-edge=passed
 - **Verify reverse dependency reports after workbook freshness integration** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/145_buildReverseDependencyIndexes.md, docs/production-analysis-progress.md, docs/stage-content-cache.md; validation: actual_combined_124=passed, standard_python313_full=passed, excel_worker_setup=skipped, semantic_reconcile=passed
 - **Change Agent reads packet.json and candidate-template.json, writes candidate.json., Aktualizace stavu, Aktuální stav a zbývající práce** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/9_bindMethodologyApproval.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: pytest203=passed, methodology27=passed, semantic=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/183_reconcileExcelCompletionInventory.md, docs/production-analysis-progress.md, docs/tasks/54_addExcelMigration.md, docs/tasks/55_automateExcelMigration.md; validation: planner_red_green=passed, completion_focused=passed, semantic=passed
@@ -3440,13 +3445,16 @@ flowchart LR
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/analysis_model.py` (.analysis_model)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/architecture_model.py` (.architecture_model)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/architecture_render.py` (.architecture_render)
+- `src/kgmaker/architecture_cli.py` imports `src/kgmaker/architecture_render_common.py` (.architecture_render_common)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/inspection.py` (.inspection)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/model.py` (.model)
+- `src/kgmaker/architecture_cli.py` imports `src/kgmaker/process_model.py` (.process_model)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/remote_mapping.py` (.remote_mapping)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/service_topology.py` (.service_topology)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/store.py` (.store)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/topology_filter.py` (.topology_filter)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/view_cache.py` (.view_cache)
+- `src/kgmaker/architecture_cli.py` imports `src/kgmaker/view_diff.py` (.view_diff)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/view_explanation.py` (.view_explanation)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/view_store.py` (.view_store)
 - `src/kgmaker/architecture_cli.py` imports `src/kgmaker/workspace.py` (.workspace)
@@ -4195,41 +4203,42 @@ flowchart LR
 - `src/kgmaker/analysis_validation.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 254; src/kgmaker/analysis_validation.py:254; INFERRED 0.85)
 - `src/kgmaker/analysis_validation.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 278; src/kgmaker/analysis_validation.py:278; INFERRED 0.85)
 - `src/kgmaker/analysis_validation.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 79; src/kgmaker/analysis_validation.py:79; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `11 in `src/kgmaker/_view_export_cli.py`` (name match at line 293; src/kgmaker/architecture_cli.py:293; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 122; src/kgmaker/architecture_cli.py:122; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 389; src/kgmaker/architecture_cli.py:389; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `66 in `src/kgmaker/architecture_render.py`` (name match at line 368; src/kgmaker/architecture_cli.py:368; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `256 in `src/kgmaker/architecture_render.py`` (name match at line 365; src/kgmaker/architecture_cli.py:365; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `241 in `src/kgmaker/architecture_render.py`` (name match at line 371; src/kgmaker/architecture_cli.py:371; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `297 in `src/kgmaker/build_model.py`` (name match at line 101; src/kgmaker/architecture_cli.py:101; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `372 in `src/kgmaker/domain.py`` (name match at line 375; src/kgmaker/architecture_cli.py:375; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `81 in `src/kgmaker/extraction_cache.py`` (name match at line 130; src/kgmaker/architecture_cli.py:130; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `154 in `src/kgmaker/inspection.py`` (name match at line 331; src/kgmaker/architecture_cli.py:331; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `137 in `src/kgmaker/remote_mapping.py`` (name match at line 196; src/kgmaker/architecture_cli.py:196; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `184 in `src/kgmaker/remote_mapping.py`` (name match at line 194; src/kgmaker/architecture_cli.py:194; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `233 in `src/kgmaker/remote_mapping.py`` (name match at line 214; src/kgmaker/architecture_cli.py:214; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 164; src/kgmaker/architecture_cli.py:164; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 206; src/kgmaker/architecture_cli.py:206; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 306; src/kgmaker/architecture_cli.py:306; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 323; src/kgmaker/architecture_cli.py:323; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 393; src/kgmaker/architecture_cli.py:393; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `140 in `src/kgmaker/service_topology.py`` (name match at line 276; src/kgmaker/architecture_cli.py:276; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `140 in `src/kgmaker/service_topology.py`` (name match at line 289; src/kgmaker/architecture_cli.py:289; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 117; src/kgmaker/architecture_cli.py:117; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `34 in `src/kgmaker/service_topology.py`` (name match at line 268; src/kgmaker/architecture_cli.py:268; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `148 in `src/kgmaker/service_topology.py`` (name match at line 274; src/kgmaker/architecture_cli.py:274; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `127 in `src/kgmaker/view_cache.py`` (name match at line 227; src/kgmaker/architecture_cli.py:227; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `412 in `src/kgmaker/view_explanation.py`` (name match at line 314; src/kgmaker/architecture_cli.py:314; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `266 in `src/kgmaker/view_explanation.py`` (name match at line 310; src/kgmaker/architecture_cli.py:310; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `266 in `src/kgmaker/view_explanation.py`` (name match at line 316; src/kgmaker/architecture_cli.py:316; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 346; src/kgmaker/architecture_cli.py:346; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 375; src/kgmaker/architecture_cli.py:375; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 177; src/kgmaker/architecture_cli.py:177; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 313; src/kgmaker/architecture_cli.py:313; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `646 in `src/kgmaker/workspace.py`` (name match at line 193; src/kgmaker/architecture_cli.py:193; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 140; src/kgmaker/architecture_cli.py:140; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 202; src/kgmaker/architecture_cli.py:202; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 394; src/kgmaker/architecture_cli.py:394; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `11 in `src/kgmaker/_view_export_cli.py`` (name match at line 298; src/kgmaker/architecture_cli.py:298; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 127; src/kgmaker/architecture_cli.py:127; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 411; src/kgmaker/architecture_cli.py:411; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `66 in `src/kgmaker/architecture_render.py`` (name match at line 390; src/kgmaker/architecture_cli.py:390; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `256 in `src/kgmaker/architecture_render.py`` (name match at line 387; src/kgmaker/architecture_cli.py:387; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `241 in `src/kgmaker/architecture_render.py`` (name match at line 393; src/kgmaker/architecture_cli.py:393; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `297 in `src/kgmaker/build_model.py`` (name match at line 106; src/kgmaker/architecture_cli.py:106; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `372 in `src/kgmaker/domain.py`` (name match at line 397; src/kgmaker/architecture_cli.py:397; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `81 in `src/kgmaker/extraction_cache.py`` (name match at line 135; src/kgmaker/architecture_cli.py:135; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `154 in `src/kgmaker/inspection.py`` (name match at line 348; src/kgmaker/architecture_cli.py:348; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `137 in `src/kgmaker/remote_mapping.py`` (name match at line 201; src/kgmaker/architecture_cli.py:201; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `184 in `src/kgmaker/remote_mapping.py`` (name match at line 199; src/kgmaker/architecture_cli.py:199; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `233 in `src/kgmaker/remote_mapping.py`` (name match at line 219; src/kgmaker/architecture_cli.py:219; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 169; src/kgmaker/architecture_cli.py:169; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 211; src/kgmaker/architecture_cli.py:211; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 311; src/kgmaker/architecture_cli.py:311; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 340; src/kgmaker/architecture_cli.py:340; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 415; src/kgmaker/architecture_cli.py:415; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `140 in `src/kgmaker/service_topology.py`` (name match at line 281; src/kgmaker/architecture_cli.py:281; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `140 in `src/kgmaker/service_topology.py`` (name match at line 294; src/kgmaker/architecture_cli.py:294; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 122; src/kgmaker/architecture_cli.py:122; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `34 in `src/kgmaker/service_topology.py`` (name match at line 273; src/kgmaker/architecture_cli.py:273; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `148 in `src/kgmaker/service_topology.py`` (name match at line 279; src/kgmaker/architecture_cli.py:279; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `127 in `src/kgmaker/view_cache.py`` (name match at line 232; src/kgmaker/architecture_cli.py:232; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `195 in `src/kgmaker/view_diff.py`` (name match at line 334; src/kgmaker/architecture_cli.py:334; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `412 in `src/kgmaker/view_explanation.py`` (name match at line 319; src/kgmaker/architecture_cli.py:319; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `266 in `src/kgmaker/view_explanation.py`` (name match at line 315; src/kgmaker/architecture_cli.py:315; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `266 in `src/kgmaker/view_explanation.py`` (name match at line 321; src/kgmaker/architecture_cli.py:321; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 363; src/kgmaker/architecture_cli.py:363; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 397; src/kgmaker/architecture_cli.py:397; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 182; src/kgmaker/architecture_cli.py:182; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 318; src/kgmaker/architecture_cli.py:318; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `646 in `src/kgmaker/workspace.py`` (name match at line 198; src/kgmaker/architecture_cli.py:198; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 145; src/kgmaker/architecture_cli.py:145; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 207; src/kgmaker/architecture_cli.py:207; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 416; src/kgmaker/architecture_cli.py:416; INFERRED 0.85)
 - `src/kgmaker/architecture_model.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 100; src/kgmaker/architecture_model.py:100; INFERRED 0.85)
 - `src/kgmaker/architecture_model.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 103; src/kgmaker/architecture_model.py:103; INFERRED 0.85)
 - `src/kgmaker/architecture_model.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 130; src/kgmaker/architecture_model.py:130; INFERRED 0.85)
@@ -4345,8 +4354,8 @@ flowchart LR
 - `src/kgmaker/architecture_model.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 459; src/kgmaker/architecture_model.py:459; INFERRED 0.85)
 - `src/kgmaker/architecture_model.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 460; src/kgmaker/architecture_model.py:460; INFERRED 0.85)
 - `src/kgmaker/architecture_model.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 461; src/kgmaker/architecture_model.py:461; INFERRED 0.85)
-- `src/kgmaker/architecture_render.py` may call `328 in `src/kgmaker/architecture_cli.py`` (name match at line 195; src/kgmaker/architecture_render.py:195; INFERRED 0.85)
-- `src/kgmaker/architecture_render.py` may call `328 in `src/kgmaker/architecture_cli.py`` (name match at line 397; src/kgmaker/architecture_render.py:397; INFERRED 0.85)
+- `src/kgmaker/architecture_render.py` may call `345 in `src/kgmaker/architecture_cli.py`` (name match at line 195; src/kgmaker/architecture_render.py:195; INFERRED 0.85)
+- `src/kgmaker/architecture_render.py` may call `345 in `src/kgmaker/architecture_cli.py`` (name match at line 397; src/kgmaker/architecture_render.py:397; INFERRED 0.85)
 - `src/kgmaker/architecture_render.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 115; src/kgmaker/architecture_render.py:115; INFERRED 0.85)
 - `src/kgmaker/architecture_render.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 119; src/kgmaker/architecture_render.py:119; INFERRED 0.85)
 - `src/kgmaker/architecture_render.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 121; src/kgmaker/architecture_render.py:121; INFERRED 0.85)
@@ -10313,10 +10322,10 @@ flowchart LR
 - `src/kgmaker/process_cli.py` may call `29 in `src/kgmaker/architecture_cli.py`` (name match at line 307; src/kgmaker/process_cli.py:307; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `11 in `src/kgmaker/_view_export_cli.py`` (name match at line 301; src/kgmaker/process_cli.py:301; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `85 in `src/kgmaker/analysis_model.py`` (name match at line 189; src/kgmaker/process_cli.py:189; INFERRED 0.85)
-- `src/kgmaker/process_cli.py` may call `169 in `src/kgmaker/architecture_cli.py`` (name match at line 84; src/kgmaker/process_cli.py:84; INFERRED 0.85)
-- `src/kgmaker/process_cli.py` may call `163 in `src/kgmaker/architecture_cli.py`` (name match at line 83; src/kgmaker/process_cli.py:83; INFERRED 0.85)
-- `src/kgmaker/process_cli.py` may call `328 in `src/kgmaker/architecture_cli.py`` (name match at line 109; src/kgmaker/process_cli.py:109; INFERRED 0.85)
-- `src/kgmaker/process_cli.py` may call `134 in `src/kgmaker/architecture_cli.py`` (name match at line 82; src/kgmaker/process_cli.py:82; INFERRED 0.85)
+- `src/kgmaker/process_cli.py` may call `174 in `src/kgmaker/architecture_cli.py`` (name match at line 84; src/kgmaker/process_cli.py:84; INFERRED 0.85)
+- `src/kgmaker/process_cli.py` may call `168 in `src/kgmaker/architecture_cli.py`` (name match at line 83; src/kgmaker/process_cli.py:83; INFERRED 0.85)
+- `src/kgmaker/process_cli.py` may call `345 in `src/kgmaker/architecture_cli.py`` (name match at line 109; src/kgmaker/process_cli.py:109; INFERRED 0.85)
+- `src/kgmaker/process_cli.py` may call `139 in `src/kgmaker/architecture_cli.py`` (name match at line 82; src/kgmaker/process_cli.py:82; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `372 in `src/kgmaker/domain.py`` (name match at line 134; src/kgmaker/process_cli.py:134; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `372 in `src/kgmaker/domain.py`` (name match at line 183; src/kgmaker/process_cli.py:183; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `372 in `src/kgmaker/domain.py`` (name match at line 194; src/kgmaker/process_cli.py:194; INFERRED 0.85)
@@ -10537,8 +10546,8 @@ flowchart LR
 - `src/kgmaker/process_paths.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 236; src/kgmaker/process_paths.py:236; INFERRED 0.85)
 - `src/kgmaker/process_paths.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 237; src/kgmaker/process_paths.py:237; INFERRED 0.85)
 - `src/kgmaker/process_paths.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 291; src/kgmaker/process_paths.py:291; INFERRED 0.85)
-- `src/kgmaker/process_render.py` may call `328 in `src/kgmaker/architecture_cli.py`` (name match at line 163; src/kgmaker/process_render.py:163; INFERRED 0.85)
-- `src/kgmaker/process_render.py` may call `328 in `src/kgmaker/architecture_cli.py`` (name match at line 90; src/kgmaker/process_render.py:90; INFERRED 0.85)
+- `src/kgmaker/process_render.py` may call `345 in `src/kgmaker/architecture_cli.py`` (name match at line 163; src/kgmaker/process_render.py:163; INFERRED 0.85)
+- `src/kgmaker/process_render.py` may call `345 in `src/kgmaker/architecture_cli.py`` (name match at line 90; src/kgmaker/process_render.py:90; INFERRED 0.85)
 - `src/kgmaker/process_render.py` may call `104 in `src/kgmaker/architecture_render.py`` (name match at line 104; src/kgmaker/process_render.py:104; INFERRED 0.85)
 - `src/kgmaker/process_render.py` may call `104 in `src/kgmaker/architecture_render.py`` (name match at line 117; src/kgmaker/process_render.py:117; INFERRED 0.85)
 - `src/kgmaker/process_render.py` may call `104 in `src/kgmaker/architecture_render.py`` (name match at line 122; src/kgmaker/process_render.py:122; INFERRED 0.85)
@@ -13547,8 +13556,8 @@ flowchart LR
 - `src/kgmaker/process_render.py` **uses** file `architecture_render.py` in `src/kgmaker/architecture_render.py` — The process renderer imports the existing bounded Mermaid text and JSON comment encoders.; src/kgmaker/process_render.py:9
 - `src/kgmaker/process_triggers.py` **uses_messaging** technology `Kafka` in `src/kgmaker/domain.py` — Kafka import, client, annotation, or configuration
 - `render_report in `src/kgmaker/analysis_report.py`` **uses** function `report_projection` in `src/kgmaker/report_projection.py` — The Markdown report consumes the same deterministic report projection exposed by JSON.; src/kgmaker/analysis_report.py:28
-- `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_markdown` in `src/kgmaker/architecture_render.py` — The explicit topology Markdown route uses the same filtered result as JSON and Mermaid.; src/kgmaker/architecture_cli.py:365
-- `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_mermaid` in `src/kgmaker/architecture_render.py` — The architecture topology CLI passes its prefiltered topology result to the Mermaid renderer on explicit format selection.; src/kgmaker/architecture_cli.py:371
+- `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_markdown` in `src/kgmaker/architecture_render.py` — The explicit topology Markdown route uses the same filtered result as JSON and Mermaid.; src/kgmaker/architecture_cli.py:387
+- `run in `src/kgmaker/architecture_cli.py`` **uses** function `render_topology_mermaid` in `src/kgmaker/architecture_render.py` — The architecture topology CLI passes its prefiltered topology result to the Mermaid renderer on explicit format selection.; src/kgmaker/architecture_cli.py:393
 - `handoff in `src/kgmaker/completion_handoff.py`` **uses** file `workflow.py` in `src/kgmaker/workflow.py` — A completion handoff advances the existing workflow with observed task, source and journal state.; src/kgmaker/completion_handoff.py:201
 - `attribute in `src/kgmaker/completion_review.py`` **uses** function `event` in `src/kgmaker/provenance.py` — Review attribution registers a submitted event in the existing local provenance journal.; src/kgmaker/completion_review.py:129
 - `augment_framework_graph in `src/kgmaker/framework.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The framework only reads source text admitted through the raw compiler capture and graph inventory.; src/kgmaker/framework.py:1209

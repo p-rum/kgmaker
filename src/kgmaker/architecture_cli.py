@@ -80,6 +80,11 @@ def _configure(parser):
     export.add_argument('--timeout', type=float, default=30.0, help='cooperative publication deadline in seconds')
     export.add_argument('--cancel-file', type=Path, help='coordinator-local file that cancels an unpublished export')
     _configure_topology_filters(export)
+    diff = actions.add_parser('diff', help='compare two supplied ProcessView JSON snapshots', allow_abbrev=False)
+    diff.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator and relative input path root')
+    diff.add_argument('--before', required=True, type=Path, help='earlier ProcessView JSON')
+    diff.add_argument('--after', required=True, type=Path, help='later ProcessView JSON')
+    diff.add_argument('--format', choices=('json',), default='json')
     return parser
 
 
@@ -317,6 +322,18 @@ def _explain(args,selected):
     return result,result['view_fingerprint']
 
 
+def _diff(args):
+    from .architecture_render_common import _bounded as bound_process_document
+    from .process_model import ProcessView
+    from .view_diff import diff_process_views
+
+    before = _read(args, args.before)
+    bound_process_document(before)
+    after = _read(args, args.after)
+    bound_process_document(after)
+    return diff_process_views(ProcessView.from_dict(before), ProcessView.from_dict(after))
+
+
 def _incomplete(value):
     if 'document' in value:
         return value['document']['coverage']['status']!='COMPLETE_WITHIN_SELECTED_SCOPE' or value['filtering']['truncated']
@@ -352,14 +369,19 @@ def run(argv):
         args=_configure(SafeParser(prog='kgmaker architecture')).parse_args(argv)
         args.root=args.root.resolve()
         if not args.root.is_dir():_fail('INVALID_ROOT')
-        if args.expected_fingerprint is not None and re.fullmatch('[0-9a-f]{64}',args.expected_fingerprint) is None:
-            _fail('INVALID_EXPECTED_FINGERPRINT')
-        if args.architecture_command == 'export':
-            return _export(args)
-        _cancel(args);selected=_selectors(args)
-        result,fingerprint={'interfaces':_interfaces,'topology':_topology,'explain':_explain}[args.architecture_command](args,selected)
-        if args.expected_fingerprint is not None and args.expected_fingerprint!=fingerprint:_fail('EXPECTED_FINGERPRINT_MISMATCH',3)
-        _cancel(args);_bounded(result);_safe_output(result)
+        if args.architecture_command == 'diff':
+            result = _diff(args)
+        else:
+            if args.expected_fingerprint is not None and re.fullmatch('[0-9a-f]{64}',args.expected_fingerprint) is None:
+                _fail('INVALID_EXPECTED_FINGERPRINT')
+            if args.architecture_command == 'export':
+                return _export(args)
+            _cancel(args);selected=_selectors(args)
+            result,fingerprint={'interfaces':_interfaces,'topology':_topology,'explain':_explain}[args.architecture_command](args,selected)
+            if args.expected_fingerprint is not None and args.expected_fingerprint!=fingerprint:_fail('EXPECTED_FINGERPRINT_MISMATCH',3)
+            _cancel(args)
+        _bounded(result)
+        _safe_output(result)
         if args.architecture_command=='topology' and args.format=='markdown':
             from .architecture_render import render_topology_markdown
             payload=render_topology_markdown(result)
@@ -371,7 +393,7 @@ def run(argv):
             payload=render_topology_mermaid(result)
         else:payload=canonical(result)+'\n'
         if len(payload)>_MAX_OUTPUT_CHARS:_fail('OUTPUT_LIMIT')
-        code=4 if args.strict and _incomplete(result) else 0
+        code=4 if getattr(args, 'strict', False) and _incomplete(result) else 0
         sys.stdout.write(payload);sys.stdout.flush()
         prepared=getattr(args,'prepared_view',None)
         if code==0 and prepared is not None:

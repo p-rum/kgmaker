@@ -30,6 +30,7 @@ kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.js
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50 --format mermaid
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50 --format markdown
 kgmaker architecture explain --root /repo --snapshot filtered.json --capture-snapshot topology-inputs.json --element service:checkout
+kgmaker architecture diff --root /repo --before before.json --after after.json --format json
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --view-cache .kgmaker/views/topology.json
 # Rejected context returns 2 and leaves the capture and last valid cache unchanged:
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --view-cache .kgmaker/views/topology.json --filter-contexts ctx-that-does-not-exist
@@ -76,7 +77,7 @@ checking files now. Neither changes original view fingerprints or context freshn
 Successful default stdout is one JSON document. [Interfaces](interface-markdown.md) accept `--format markdown`
 over the same validated catalog. Topology accepts `--format mermaid` and
 `--format markdown` over the same validated T017 envelope. Each format preserves
-the captured evidence and the command's exit semantics. Explain remains JSON-only.
+the captured evidence and the command's exit semantics. Explain and diff use JSON.
 Diagnostics use fixed JSON on stderr and
 never echo raw argument values. Exits: 0 valid (including partial), 4 valid partial
 with `--strict`, 2 invalid input/original index, 3 typed baseline/capture conflict,
@@ -84,6 +85,21 @@ with `--strict`, 2 invalid input/original index, 3 typed baseline/capture confli
 `--cancel-file` checks an explicit cancellation marker before/after computation.
 Inputs/output are bounded; unsafe output fails without partial stdout or ID rewriting.
 Legacy `graph view`, `flow render`, and global version behavior remain available.
+
+## Compare supplied process views (T039)
+
+`architecture diff` reads two explicit schema-1 `ProcessView` JSON files.
+Supply `--before` and `--after`. `--root` resolves relative input paths.
+The report preserves the captured scope, context, evidence, coverage and
+omitted or unresolved boundaries. A comparable pair reports differences
+between recorded identities. An incompatible pair returns `INCOMPARABLE`
+with reasons and no changes. Both valid reports return exit 0. Malformed or
+unavailable inputs and exceeded input or output bounds return exit 2 with
+a bounded JSON diagnostic on stderr and empty stdout. The existing read
+guard uses exit 3 when a snapshot changes while it is being read. The
+command reads only the two supplied snapshots and writes the result to stdout.
+[Comparison rules and Python API](process-paths.md#compare-supplied-process-views-t039) ·
+[CLI implementation evidence](changes/247_compareExplicitProcessViewsCli.md).
 
 ## Architecture topology Mermaid (T021)
 

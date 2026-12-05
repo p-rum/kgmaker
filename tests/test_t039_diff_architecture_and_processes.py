@@ -2,13 +2,17 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
 
 from kgmaker.architecture_model import ViewValidationError
 from kgmaker.process_model import ProcessDefinition, ProcessView
+from test_t035_render_business_process_mermaid import file_snapshot
 from test_t036_render_business_process_report import partial_view
 
 
@@ -395,3 +399,103 @@ def test_invalid_and_over_limit_inputs_cannot_mutate_any_supplied_data(tmp_path)
     assert limit_error.value.errors == ({'code': 'PROCESS_DIFF_LIMIT', 'path': 'after'},)
     after = (valid.to_json(), over_limit.to_json(), published.read_bytes(), published.stat().st_mtime_ns)
     assert before == after and invalid == {'technical_view': {}}
+
+
+def run_public_diff(root, *extra):
+    source = str(FIXTURE.parents[2] / 'src')
+    environment = {**os.environ, 'PYTHONPATH': source, 'PYTHONDONTWRITEBYTECODE': '1'}
+    return subprocess.run([sys.executable, '-B', '-m', 'kgmaker', 'architecture', 'diff',
+                           '--root', str(root), '--before', 'before.json', '--after', 'after.json',
+                           '--format', 'json', *extra], env=environment, text=True, capture_output=True,
+                          timeout=30, cwd=root)
+
+
+def comparison_files(root, before, after):
+    (root / 'before.json').write_text(json.dumps(before), encoding='utf-8')
+    (root / 'after.json').write_text(json.dumps(after), encoding='utf-8')
+    (root / 'previous-report.json').write_bytes(b'last valid report\n')
+    return file_snapshot(root)
+
+
+@pytest.mark.parametrize('case', ['reordered', 'label-and-edge', 'other-scope', 'partial'])
+def test_public_diff_reports_only_changes_in_the_supplied_pair(tmp_path, case):
+    before = partial_view().to_dict() if case == 'partial' else checkout()
+    after = deepcopy(before)
+    technical = after['technical_view']
+    if case == 'reordered':
+        for collection in ('nodes', 'edges', 'provenance'):
+            technical[collection].reverse()
+    elif case == 'label-and-edge':
+        find(technical['nodes'], 'card')['label'] = 'Review card'
+        technical['edges'].remove(find(technical['edges'], 'pay-card'))
+    elif case == 'other-scope':
+        after = retag(after, {'production': 'test', 'ctx-prod': 'ctx-test'})
+        after['definition_fingerprint'] = ProcessDefinition.from_dict(after['definition']).content_fingerprint
+    else:
+        technical['edges'].remove(find(technical['edges'], 'pay-card-alternative'))
+    saved = comparison_files(tmp_path, before, after)
+
+    result = run_public_diff(tmp_path)
+    assert result.returncode == 0 and result.stderr == ''
+    report = json.loads(result.stdout)
+    assert report['before']['process_id'] == report['after']['process_id'] == 'process:checkout'
+    changes = report['changes']
+    if case == 'other-scope':
+        assert report['status'] == 'INCOMPARABLE' and changes == {}
+        assert report['reasons'] == ['SCOPE_MISMATCH', 'CONTEXT_MISMATCH']
+        assert report['before']['scope'] == 'production' and report['after']['scope'] == 'test'
+    else:
+        assert report['status'] == 'COMPARABLE' and report['reasons'] == []
+        if case == 'reordered':
+            assert changes == {}
+        elif case == 'label-and-edge':
+            assert set(changes) == {'nodes', 'edges'}
+            card, = changes['nodes']['changed']
+            assert card['id'] == 'card' and card['fields'] == {'presentation': ['label']}
+            removed, = changes['edges']['removed']
+            assert removed == find(before['technical_view']['edges'], 'pay-card')
+        else:
+            assert set(changes) == {'edges'} and set(changes['edges']) == {'not_observed_after'}
+            missing, = changes['edges']['not_observed_after']
+            assert missing == find(before['technical_view']['edges'], 'pay-card-alternative')
+            assert report['after']['unresolved_edge_ids'] == ['dispatch']
+            assert report['after']['coverage']['omitted_edges'] == 1
+    assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
+
+
+@pytest.mark.parametrize(('raw', 'extra', 'diagnostic'), [
+    ('{"secret": "SENTINEL", "secret": false}', (), 'INVALID_JSON'),
+    ('{"schema_version": 9, "value": "SENTINEL"}', (), 'INVALID_INPUT'),
+    (None, (), 'INVALID_INPUT'),
+    (None, ('--workspace', 'SENTINEL'), 'INVALID_ARGUMENTS'),
+])
+def test_public_diff_rejects_bad_inputs_without_stdout_or_store_writes(tmp_path, raw, extra, diagnostic):
+    (tmp_path / 'before.json').write_bytes(FIXTURE.read_bytes())
+    (tmp_path / 'previous-report.json').write_bytes(b'last valid report\n')
+    if raw is not None:
+        (tmp_path / 'after.json').write_text(raw, encoding='utf-8')
+    saved = file_snapshot(tmp_path)
+
+    result = run_public_diff(tmp_path, *extra)
+
+    assert result.returncode == 2 and result.stdout == '' and 'SENTINEL' not in result.stderr
+    assert json.loads(result.stderr)['code'] == diagnostic
+    assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
+
+
+@pytest.mark.parametrize(('limit', 'diagnostic'), [('_MAX_INPUT_BYTES', 'INPUT_LIMIT'),
+                                                 ('_MAX_OUTPUT_CHARS', 'OUTPUT_LIMIT')])
+def test_diff_uses_cli_limits_without_starting_live_work(tmp_path, monkeypatch, capsys, limit, diagnostic):
+    from kgmaker import architecture_cli
+
+    saved = comparison_files(tmp_path, checkout(), checkout())
+    monkeypatch.setattr(architecture_cli, limit, 10)
+    with patch('subprocess.Popen', side_effect=AssertionError('diff started a process')), \
+            patch('socket.socket', side_effect=AssertionError('diff opened a socket')), \
+            patch.object(architecture_cli, '_preflight', side_effect=AssertionError('diff started a capture')):
+        code = architecture_cli.run(['diff', '--root', str(tmp_path), '--before', 'before.json',
+                                     '--after', 'after.json'])
+
+    streams = capsys.readouterr()
+    assert code == 2 and streams.out == '' and json.loads(streams.err)['code'] == diagnostic
+    assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
