@@ -14,9 +14,11 @@ from .semantic import CHARS_PER_TOKEN_ESTIMATE, SEMANTIC_FILE
 from .store import load_graph
 from .workflow import (
     ROLES,
+    WorkflowError,
     legal_transitions,
     packet_id,
     packet_path,
+    source_binding,
     validate_task,
 )
 
@@ -323,6 +325,8 @@ def prepare_packet(
     role: str,
     token_budget: int | None = None,
     persist: bool = True,
+    *,
+    expected_binding: dict[str, str | None] | None = None,
 ) -> dict[str, Any]:
     """Build a bounded RAG packet from graph, memory, and prior artifacts."""
     task = validate_task(task)
@@ -432,9 +436,9 @@ def prepare_packet(
     }
     if 'workflow' in task:
         snapshot = task['workflow']
-        from .workflow import source_binding
+        binding = source_binding(root) if expected_binding is None else expected_binding
         packet['workflow'] = {
-            'source_binding': source_binding(root),
+            'source_binding': binding,
             'name': snapshot['name'], 'sha256': snapshot['sha256'],
             'phase': task['status'], 'instructions': snapshot['profile']['instructions'][role],
             'validations': snapshot['profile']['validations'],
@@ -453,15 +457,18 @@ def prepare_packet(
     packet["packet_id"] = packet_id(packet)
     packet["token_estimate"] = _token_estimate(packet)
     if persist:
+        encoded = json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
+        markdown = _render_markdown(packet, task)
+    if expected_binding is not None and source_binding(root) != expected_binding:
+        raise WorkflowError('stale workflow source evidence; reload and verify the current revision')
+    if persist:
         path = packet_path(root, task, role, task["iteration"])
         path.parent.mkdir(parents=True, exist_ok=True)
         temporary = path.with_suffix(path.suffix + ".tmp")
         try:
-            encoded = json.dumps(packet, indent=2, ensure_ascii=False) + "\n"
             temporary.write_text(encoded, encoding="utf-8")
             temporary.replace(path)
-            markdown = path.with_suffix(".md")
-            markdown.write_text(_render_markdown(packet, task), encoding="utf-8")
+            path.with_suffix(".md").write_text(markdown, encoding="utf-8")
         except OSError as error:
             try:
                 temporary.unlink(missing_ok=True)

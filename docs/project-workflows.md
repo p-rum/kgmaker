@@ -176,12 +176,16 @@ passed výsledek a nesmí být žádný failed. Nepovinné skipped/unknown se za
 nejde o důkaz úplného testového pokrytí. Pro skutečně neprovedený příkaz se používá
 `unknown` (uživatelský význam NOT_RUN), ne smyšlený passed.
 
-Test a review jsou v profilu vázané na HEAD a fingerprint aktuálního inventáře
-zdrojů. Při přechodu do review/done se kontroluje aktuálnost; před done musí review
-schvalovat a nesmí zbývat otevřený major/blocker. Po změně zdrojů opakujte relevantní
-testy a review v nové iteraci. Identický artefakt v téže iteraci je idempotentní
-a neobnovuje starou obsahovou vazbu. Při potřebě opravy `task advance <id> implement` z test/review
-spotřebuje další iteraci. `task stop <id> --reason "důvod"` zůstává dostupný.
+Implementace, test a review jsou v profilu vázané na HEAD a otisk aktuálního
+inventáře zdrojů. Přechody do `test`, `review` i `done` vyžadují aktuální
+dokončenou implementaci ze stejné iterace. Přechody do `review` a `done`
+kontrolují také aktuální test. Před `done` musí být aktuální schválení bez
+otevřeného major/blocker nálezu. Pokud se zdroje změnily ve fázi `test` nebo
+`review`, použijte `kgmaker task advance <id> implement` a v další dostupné
+iteraci znovu doložte implementaci, test a review. Identický artefakt v téže
+iteraci je idempotentní a neobnovuje starou obsahovou vazbu.
+`task stop <id> --reason "důvod"` zůstává dostupný.
+[Kontrola aktuální implementace](changes/240_guardStaleTestImplementation.md).
 
 Tyto kontroly validují **lokálně deklarované artefakty**, nikoli původ stdout runneru
 nebo oprávnění autora. Fingerprint používá současný source_inventory a jeho limity,

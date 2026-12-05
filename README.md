@@ -326,7 +326,15 @@ current task inventory and emits dependency, verification and dispatch candidate
 A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
 for example before dispatching work that depends on selective invalidation writes.
 The host skill runs role handoffs through the existing workflow. Use completion handoff with the persisted task ID to preview or apply one step.
-If HEAD or source content changed after the completed implementation artifact, the handoff requests a current implementation packet in the same iteration before testing.
+If HEAD or source content changes while the task is in implementation, the
+handoff requests a current implementation packet in the same iteration. In
+test, a missing or stale implementation requires a new implementation iteration.
+The handoff returns a hold without a packet when the retry limit is reached.
+When work resumes, the handoff reports the implementation evidence from the
+previous iteration that needs attention for the current source. It keeps
+the exact earlier failure if the completed implementation and failing test
+shared the same revision.
+See the [revision drift regression](docs/changes/240_guardStaleTestImplementation.md).
 If the profile budget cannot fit the required context, retry that handoff with
 `kgmaker completion handoff TASK_ID --apply --token-budget 12000`.
 Use `kgmaker completion attribute TASK_ID ARTIFACT_ID --actor HOST_AGENT_ID`
