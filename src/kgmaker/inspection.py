@@ -759,7 +759,9 @@ def _capture_local_flyway_inputs(root: Path, publisher: str) -> tuple[dict | Non
 
     unavailable = {}
     try:
-        return local_migration_plan(root, _unavailable=unavailable), unavailable
+        # Explicit local scan aliases also protect against recognized but unusable Flyway TOML.
+        plan = local_migration_plan(root, _unavailable=unavailable, _track_invalid_toml_table=publisher == 'scan')
+        return plan, unavailable
     except (AnalysisError, OSError, UnicodeError) as error:
         raise WorkerError(f'Local Flyway inputs unavailable during {publisher} publication', 'STALE') from error
 
@@ -769,20 +771,36 @@ def _check_local_flyway_inputs(root: Path, inputs, publisher: str):
         raise WorkerError(f'Local Flyway inputs changed before {publisher} publication', 'STALE')
 
 
-def _prepare_local_flyway_plan(root: Path, inputs, revision, publisher: str):
+def _prepare_local_flyway_plan(root: Path, inputs, revision, publisher: str, *, _guard_default_fallback=False):
     if inputs is None:
         return None
     plan, unavailable = inputs
-    if plan is not None or not unavailable or revision is None:
+    if not unavailable or revision is None:
         return plan
+    if plan is not None:
+        if not _guard_default_fallback or not any(reason == 'syntax' for reason, _ in unavailable.values()):
+            return plan
+        from .flyway import DEFAULT_LOCATION
 
-    from .schema_replay import has_local_replay_inventory
+        config = plan['config']
+        if (config['locations'] != [DEFAULT_LOCATION]
+                or any('locations' in item.get('keys', ()) for item in config['provenance'])):
+            return plan
+
+    from .schema_replay import has_local_replay_inventory, local_replay_migration_paths
     from .store import load_graph_generation
 
     generation = load_graph_generation(root)
-    if graph_revision(root) != revision or generation is None or has_local_replay_inventory(generation[0]):
-        raise WorkerError(f'Unavailable local Flyway configuration prevents replacing the previous {publisher} graph', 'STALE')
-    return None
+    if graph_revision(root) == revision:
+        if plan is None:
+            if generation is not None and not has_local_replay_inventory(generation[0]):
+                return None
+        else:
+            inventory = {item['path'] for item in plan['inventory']}
+            prior_paths = local_replay_migration_paths(generation[0]) if generation is not None else set()
+            if not any(path not in inventory and not path.startswith(DEFAULT_LOCATION + '/') for path in prior_paths):
+                return plan
+    raise WorkerError(f'Unavailable local Flyway configuration prevents replacing the previous {publisher} graph', 'STALE')
 
 
 def _attach_local_flyway(graph, root, plan, publisher: str):

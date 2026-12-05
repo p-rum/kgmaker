@@ -1364,6 +1364,20 @@ v tomto dokladu `NOT_RUN`. W02 zůstává `MERGED / PARTIAL` a W03
 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Příkaz a meze](stage-content-cache.md#selektivní-dopad-změn) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
 
+## T003-S10-W02 — ochrana Flyway při lokálním zápisu
+
+Přípravná oprava nad `dbc522dad289d9b4fe3241d6b901b2abcd9702ce` váže
+`scan`, `build` a `update` na zachycený plán a existující ochranu zápisu.
+Pět případů na výchozím zdroji reprodukovalo nesprávný raw kód 0.
+Předběžné review navíc reprodukovalo ztrátu vlastních migrací po
+implicitním přechodu na výchozí umístění při syntaktické chybě.
+Druhá předběžná kontrola doložila stejnou ztrátu pro čitelný TOML,
+jehož hodnota `flyway` netvoří tabulku. Oprava má 50 cílených a
+23 doprovodných PASS bez přeskočení. Doklad přípravy z 2026-12-05
+eviduje úplnou sadu, review výsledné revize a integraci jako `NOT_RUN`.
+Stav W02 zůstává `MERGED / PARTIAL`.
+[Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

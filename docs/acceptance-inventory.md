@@ -232,6 +232,16 @@ má 50 PASS a doprovodné offline testy 31 PASS bez přeskočení.
 W02 zůstává `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Příkaz a meze](stage-content-cache.md#selektivní-dopad-změn) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
 
+Dílčí W02-AC01 a AC03 ověřují také zápis po čtecím dopadu. Lokální
+`scan` a `update` odmítnou kódem 3 pozdní drift migrace nebo nedostupnou
+konfiguraci dříve doloženého Flyway. Příkaz `build` ověřuje i syntaktickou
+chybu a hodnotu `flyway`, která v TOML netvoří tabulku. Obě mohou vést
+k implicitnímu výchozímu plánu, jenž by vynechal dřívější vlastní migraci.
+Stabilní opakování zachová doložené vztahy a čitelný výběr plánu je
+povolený. W02 zůstává `PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

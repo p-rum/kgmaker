@@ -80,22 +80,25 @@ def source_inventory(root: Path) -> tuple[dict, list]:
     return sources, excluded
 
 
-def current_graph(root: Path, workspace: Path | None = None, *, _named_fk_columns: bool = True):
+def current_graph(root: Path, workspace: Path | None = None, *, _named_fk_columns: bool = True, _flyway_projection=None):
     """Current AS_IS graph in memory; shared by packets and deterministic audits."""
     if workspace is not None:
         from .workspace import snapshot_workspace
         return snapshot_workspace(workspace, cache_root=root)[3], (0, 0), None
-    return local_graph_from_scan(root, scan_repository(root), _named_fk_columns=_named_fk_columns)
+    return local_graph_from_scan(root, scan_repository(root), _named_fk_columns=_named_fk_columns,
+                                 _flyway_projection=_flyway_projection)
 
 
 def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = True,
-                          semantic_artifact: dict | None = None):
+                          semantic_artifact: dict | None = None, _flyway_projection=None):
     """Project an existing structural scan as the standard local graph."""
     from .graph_provider import retain_compiler_layer
     from .templates import attach_templates
     from .workbooks import attach_workbooks
     syntax = attach_workbooks(root, attach_templates(root, structural))
     graph, counts, error = apply_semantic_layer(retain_compiler_layer(root, syntax), root, artifact=semantic_artifact)
+    if _flyway_projection is not None:
+        return _flyway_projection(graph), counts, error
     from .flyway import configuration, local_replay_enabled
     from .schema_replay import reconstruct
     if local_replay_enabled(root, configuration(root)):

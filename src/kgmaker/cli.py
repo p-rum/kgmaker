@@ -283,8 +283,24 @@ def init(root: Path, force: bool = False) -> int:
 
 def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
     from .feature import current_graph
+    from .inspection import (
+        _attach_local_flyway,
+        _capture_local_flyway_inputs,
+        _check_local_flyway_inputs,
+        _prepare_local_flyway_plan,
+    )
+    from .worker_protocol import WorkerError
+
     previous = graph_revision(root)
-    graph, semantic_counts, semantic_error = current_graph(root)
+    try:
+        flyway_inputs = _capture_local_flyway_inputs(root, 'scan')
+        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'scan', _guard_default_fallback=True)
+        graph, semantic_counts, semantic_error = current_graph(
+            root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, 'scan'),
+        )
+    except WorkerError as error:
+        print(str(error), file=sys.stderr)
+        return error.code
     export_root = resolve_confluence_dir(root, confluence_dir)
     side_outputs = ()
     if export_root is not None:
@@ -304,11 +320,14 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
         side_outputs = ((report_path.absolute(), report_text(assertions, export_root)),
                         (CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache)))
 
+    def check_flyway_inputs():
+        _check_local_flyway_inputs(root, flyway_inputs, 'scan')
+
     try:
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
-                                               expected_revision=previous,
+                                               before_replace=check_flyway_inputs, expected_revision=previous,
                                                side_outputs=side_outputs)
-    except GraphPublicationConflict as error:
+    except (GraphPublicationConflict, WorkerError) as error:
         print(str(error), file=sys.stderr)
         return error.code
     if export_root is not None:
