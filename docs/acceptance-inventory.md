@@ -252,6 +252,22 @@ a kontrolují veřejnou projekci `schema inspect`. Cílená sada zaznamenala
 příkazy a hranice v dokumentaci. W02-AC01 zůstává `PARTIAL`.
 [Příklad a čtecí hranice](stage-content-cache.md#selektivní-dopad-změn).
 
+Přípravná oprava lokálního JVM zápisu W02-AC01 a AC03 zachovává dva přesné
+FK důvody a doklad vlastnictví indexu z úplné Flyway projekce. Změna
+migračních vstupů mimo strukturální scan a během výměny souborů zachovává
+poslední platnou autoritativní generaci. Veřejná inspekce má kontroly
+pro běžné konfigurace bez Flyway, nedostupnou konfiguraci vlastního
+umístění, čitelné vypnutí i pozdní změnu po první výměně. Ověřené jsou
+také chyby XML/TOML a NUL bajty. Cílené sady na soukromém zmrazeném
+zdroji mají 36 offline PASS, 31 doplňkových Flyway/CAS PASS a
+56 PASS se skutečným Javacem 21.0.6, všechny bez přeskočení. Pět
+nejednoznačných vstupů v cílené sondě CLI vrací `STALE` s kódem 3
+a zachovává bajty i časy všech tří výstupů. `correctness` a
+`steelman` schválily tento soukromý zdrojový strom. Nativní a úplné
+ověření výsledné integrace a review PR čekají. W02-AC01 zůstává
+`PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Příklad přes veřejné CLI](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
 ## T045 — doplňující automatická kontrola PR
 
 T045-S03 / T045-AC04. Workflow PR Review používá plugin `pytest-cov` a

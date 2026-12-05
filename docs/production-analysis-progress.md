@@ -1353,6 +1353,22 @@ nezávislé review a integrace jsou v tomto kroku `NOT_RUN`. W02 je
 `MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
 [Podmínky dopadu](stage-content-cache.md#selektivní-dopad-změn).
 
+## T003-S10-W02 — Flyway projekce při lokálním JVM zápisu
+
+Na `a80591254ba50a3aeb413f4c0c909130458a8f8b` úspěšná nativní JVM inspekce
+vynechala dva dříve doložené Flyway důvody. Přípravná oprava připojí
+offline projekci do téže lokální JVM generace a odmítne změnu migračních
+vstupů před publikací. Soukromý zmrazený strom
+`11a8525a9450a007967048794698edb383ce08dd` má 56 PASS, 0 SKIP a
+návratový kód 0 se skutečným Javacem 21.0.6. Čtyři sondy CLI prošly.
+Pět nejednoznačných konfigurací v cílené sondě vrátilo `STALE` s
+kódem 3 a zachovalo bajty i časy všech tří výstupů. Čitelné odebrání
+deklarace umožnilo publikaci a nezávislé aktivaci zůstala diagnostika
+`PARTIAL`. Zdroj schválily role `correctness` a `steelman`.
+Nativní a úplné ověření výsledné integrace a review konkrétního PR
+čekají. W02 zůstává `MERGED / PARTIAL` a W03 vyžaduje
+`MERGED/VERIFIED_IN_SCOPE`. [Podporovaný příkaz a rozsah](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
 ## T003-S06-W08 — bounded schema compatibility (VERIFIED_IN_SCOPE)
 
 Same Replay + compiler-owned FIELD/PROPERTY/inherited witnesses support explicit
