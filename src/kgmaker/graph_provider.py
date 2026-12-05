@@ -1053,9 +1053,10 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             if declaration is None or operation is None or operation.path == declaration.path:
                 continue
             if (declaration.path, declaration.line) == (constraint.path, constraint.line):
+                raw_sha256 = table.metadata['schema_identity']['origin']['sha256']
                 add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
                     source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
-                    operation_id=operation.id, operation_line=operation.line)
+                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256)
             if ((table.path, table.line) != (constraint.path, constraint.line)
                     or not verified_record(table.metadata['persistence_realm'])
                     or not verified_record(constraint.metadata['persistence_realm'])):
@@ -1073,12 +1074,12 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                 if all(owns_last_change(node, operation.id, evidence)
                        and latest_same_line_target(node.id, operation.id, ordinal, scope)
                        for node in (table, constraint)):
-                    renames.append(operation)
+                    renames.append((operation, evidence['sha256']))
             if len(renames) == 1:
-                operation = renames[0]
+                operation, raw_sha256 = renames[0]
                 add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
                     source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
-                    operation_id=operation.id, operation_line=operation.line)
+                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256)
         elif (edge.kind, source.kind, target.kind) in {
             ("foreign_key_to", "db_constraint", "db_table"),
             ("derived_from", "db_view_field", "db_column"),
@@ -1198,7 +1199,7 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
             changed.append({"path": path, "before_sha256": before, "after_sha256": graph_after})
             seeds.add((path, None))
         elif before is not None and raw_after is not None:
-            # A matching compiler locator proves the target's historical raw bytes.
+            # A matching compiler locator or migration witness proves historical raw bytes.
             seeds.update((path, item["reason"]["dependency_id"])
                          for item in index.get(path, ()) if item["target_raw_sha256"] is not None
                          and item["target_raw_sha256"] != raw_after)

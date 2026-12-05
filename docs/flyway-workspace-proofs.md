@@ -46,6 +46,15 @@ populated-data evidence. Lifecycle tracks origin, last change, old names and dro
 only active objects enter the current graph. Quoted dots cannot collide with schema
 qualification. Views and constraints have explicit source dependencies.
 
+The read-only impact report can recheck an owned constraint after a raw-only
+newline change to a previously evidenced `CREATE TABLE` or exact latest
+`ALTER TABLE ... RENAME TO ...`. The captured migration SHA-256 must match
+the historical structural hash. The existing dependency path and table
+identity limit the recheck. `changed_sources` continues to use normalized
+text. An original mismatch or a path outside the captured structural
+inventory lacks the evidence required for this recheck.
+[Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change note](changes/237_recheckRawFlywayOwnerChanges.md).
+
 `ALTER TABLE ... DROP COLUMN` also retires exactly the active indexes known to
 contain that column. Replay learns membership from `CREATE INDEX ... ON ...
 (column [, column ...])` using the active table and column identities. It keeps

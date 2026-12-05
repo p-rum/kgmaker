@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 672
+- Scope: production; omitted files: 673
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `8d1754aac00705de16ae7a36afc9953813172069f4fcd5ad781337d897645a78`; content: `16627678ab352c4c4aac95206c3acd628b9c86b7c56da2ba69f4417136c58f56`; freshness: CONTENT_VERIFIED
+- Context: `41ffe7188957cdaa5e9cc1999abd95d9190f3e3433b85b7ccc9a6c09c3253869`; content: `31cabef3af3de19a3a474a796b0001121ac9ed549fa372deeb2d18b9f3ea2c7d`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1850
 - Internal imports: 563
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 539
+- Implementation episodes: 540
 - Inferred/ambiguous relationships: 9544/0
 
 ## Architecture diagram
@@ -1637,8 +1637,8 @@ flowchart LR
 - **function** `rename_witness` line 919 — `rename_witness(operation_id, scope)`
 - **function** `owns_last_change` line 948 — `owns_last_change(node, operation_id, evidence)`
 - **function** `latest_same_line_target` line 955 — `latest_same_line_target(node_id, operation_id, ordinal, scope)`
-- **function** `dependency_impact` line 1147 — `dependency_impact(root: Path, changed_files: list[str])`
-- **function** `add` line 1207 — `add(kind, path, identity, status, reason)`
+- **function** `dependency_impact` line 1148 — `dependency_impact(root: Path, changed_files: list[str])`
+- **function** `add` line 1208 — `add(kind, path, identity, status, reason)`
 
 ### `src/kgmaker/http_execution.py`
 - **function** `uri_parts` line 24 — `uri_parts(value)`
@@ -2987,6 +2987,7 @@ flowchart LR
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/127_crossAsyncProcessBoundary.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: targeted=passed, final-bounds=passed, full-suite=skipped
 - **Reject frontend compiler input membership changes before publication** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/36_resolveTypeScriptProjectReferences.md, docs/compiler-inspection.md; validation: strict-full=passed, actual-TS-closure-and-legacy-selection=passed, unavailable-build-fixtures=skipped
 - **Bind immediate prior Java value writes to the verified runtime hook** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/197_bindAdjacentRuntimeValueHook.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: first-parent-native=passed, current-combined-native=unknown, semantic=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/237_recheckRawFlywayOwnerChanges.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-source-expected-red2-controls3-observed=passed, historical-frozen-source-targeted50=passed, historical-frozen-source-collateral31=passed, historical-frozen-source-public-flyway-lf-crlf-readback=passed, historical-frozen-source-independent-correctness-review=passed
 - **Validate canonical Kafka file representations for explicit models** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/179_validateKafkaProjectModelFiles.md, docs/kafka-interfaces.md; validation: native-kafka-w01=passed, raw-crlf-model-controls=passed, product-union=passed, semantic-preview=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/191_indexNamedForeignKeyColumns.md, docs/production-analysis-progress.md, docs/stage-content-cache.md, src/kgmaker/graph_provider.py; validation: published-replay-missing-own-witness=failed, fk-owned-operation-focus=passed, fk-ownership-cli-and-planner=passed, full-standard=unknown
 - **feat(t007): define service ownership** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/33_defineServiceOwnership.md, docs/production-analysis-progress.md; validation: focused-tests=passed, full-pytest=passed, toolchain-gates=skipped, semantic-validation=passed, docs-check=passed
@@ -3039,7 +3040,7 @@ flowchart LR
 - **fix(ci): launch Windows smoke with an explicit restricted token** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/40_supportWindowsUserInstall.md, docs/compiler-inspection.md; validation: linux-strict-final=passed, cleanup-init-regressions=passed, actual-corrected-windows=skipped
 - **Implement next steps from implementation plan** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-architect.agent.md, .github/agents/kgmaker-data-auditor.agent.md, .github/agents/kgmaker-extract.agent.md, .github/agents/kgmaker-implementation.agent.md; validation: pytest195=passed, focused51=passed, spring-collection-injection=passed, spring-provider-boundary=passed
 - **Change Aktualizace stavu, Aktuální stav a zbývající práce, Alternativa s vlastní kompletní distribucí, bez fallbacku:** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/46_mapDefaultBodySources.md, docs/compiler-inspection.md; validation: focused16=passed, full410=passed, actualK1K2=passed, optional9=skipped, semantic=passed
-- **Render current processes by their exact catalog ID** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/236_renderCurrentProcessId.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: scope-doc-line25-corrected-links-and-bounded-open-items=passed, old-389b01d-exact-native264=passed, old-389b01d-exact-full2972=passed, old-389b01d-correctness-request-changes=passed, old-389b01d-steelman-request-changes=passed
+- **Render current processes by their exact catalog ID** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/236_renderCurrentProcessId.md, docs/process-paths.md, docs/production-analysis-progress.md; validation: scope-doc-line25-corrected-links-and-bounded-open-items=passed, old-389b01d-exact-native264=passed, old-389b01d-exact-full2972=passed, old-389b01d-correctness-request-changes=passed, old-389b01d-steelman-request-changes=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: docs/acceptance-inventory.md, docs/changes/203_recordRendererExporterEvidence.md, docs/production-analysis-progress.md; validation: planner-tests=passed, source-bound-ledger=passed, semantic=passed
 - **docs: record accepted remote mapping source and descendant evidence** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/91_planRemoteContractMapping.md, docs/compiler-inspection.md; validation: source_cohort_334=passed, descendant_2df_parent_1963pass_10skip=passed
 - **Label historical process review checkpoints precisely** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/147_replayNormalizedProcessContext.md, docs/changes/152_recordNormalizedProcessReviewMerge.md, docs/process-review-store.md; validation: t032_targeted_pass=passed, completion_plan=passed
@@ -5265,7 +5266,7 @@ flowchart LR
 - `src/kgmaker/cli.py` may call `81 in `src/kgmaker/feature.py`` (name match at line 884; src/kgmaker/cli.py:884; INFERRED 0.85)
 - `src/kgmaker/cli.py` may call `429 in `src/kgmaker/framework.py`` (name match at line 1162; src/kgmaker/cli.py:1162; INFERRED 0.85)
 - `src/kgmaker/cli.py` may call `429 in `src/kgmaker/framework.py`` (name match at line 685; src/kgmaker/cli.py:685; INFERRED 0.85)
-- `src/kgmaker/cli.py` may call `1147 in `src/kgmaker/graph_provider.py`` (name match at line 1146; src/kgmaker/cli.py:1146; INFERRED 0.85)
+- `src/kgmaker/cli.py` may call `1148 in `src/kgmaker/graph_provider.py`` (name match at line 1146; src/kgmaker/cli.py:1146; INFERRED 0.85)
 - `src/kgmaker/cli.py` may call `255 in `src/kgmaker/memory.py`` (name match at line 731; src/kgmaker/cli.py:731; INFERRED 0.85)
 - `src/kgmaker/cli.py` may call `268 in `src/kgmaker/scanner.py`` (name match at line 411; src/kgmaker/cli.py:411; INFERRED 0.85)
 - `src/kgmaker/cli.py` may call `268 in `src/kgmaker/scanner.py`` (name match at line 434; src/kgmaker/cli.py:434; INFERRED 0.85)
@@ -8212,8 +8213,8 @@ flowchart LR
 - `src/kgmaker/frontend_flow.py` may call `34 in `src/kgmaker/workspace.py`` (name match at line 229; src/kgmaker/frontend_flow.py:229; INFERRED 0.85)
 - `src/kgmaker/frontend_flow.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 28; src/kgmaker/frontend_flow.py:28; INFERRED 0.85)
 - `src/kgmaker/frontend_flow.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 41; src/kgmaker/frontend_flow.py:41; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 1159; src/kgmaker/graph_provider.py:1159; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 1162; src/kgmaker/graph_provider.py:1162; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 1160; src/kgmaker/graph_provider.py:1160; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 1163; src/kgmaker/graph_provider.py:1163; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 320; src/kgmaker/graph_provider.py:320; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 322; src/kgmaker/graph_provider.py:322; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 327; src/kgmaker/graph_provider.py:327; INFERRED 0.85)
@@ -8268,8 +8269,8 @@ flowchart LR
 - `src/kgmaker/graph_provider.py` may call `81 in `src/kgmaker/extraction_cache.py`` (name match at line 420; src/kgmaker/graph_provider.py:420; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `170 in `src/kgmaker/extraction_cache.py`` (name match at line 415; src/kgmaker/graph_provider.py:415; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `170 in `src/kgmaker/extraction_cache.py`` (name match at line 416; src/kgmaker/graph_provider.py:416; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `522 in `src/kgmaker/feature.py`` (name match at line 1165; src/kgmaker/graph_provider.py:1165; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `506 in `src/kgmaker/feature.py`` (name match at line 1237; src/kgmaker/graph_provider.py:1237; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `522 in `src/kgmaker/feature.py`` (name match at line 1166; src/kgmaker/graph_provider.py:1166; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `506 in `src/kgmaker/feature.py`` (name match at line 1238; src/kgmaker/graph_provider.py:1238; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `26 in `src/kgmaker/flyway.py`` (name match at line 1028; src/kgmaker/graph_provider.py:1028; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `30 in `src/kgmaker/inspection.py`` (name match at line 302; src/kgmaker/graph_provider.py:302; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `220 in `src/kgmaker/inspection.py`` (name match at line 239; src/kgmaker/graph_provider.py:239; INFERRED 0.85)
@@ -8288,33 +8289,33 @@ flowchart LR
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 104; src/kgmaker/graph_provider.py:104; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1045; src/kgmaker/graph_provider.py:1045; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1046; src/kgmaker/graph_provider.py:1046; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1064; src/kgmaker/graph_provider.py:1064; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1069; src/kgmaker/graph_provider.py:1069; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1065; src/kgmaker/graph_provider.py:1065; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 107; src/kgmaker/graph_provider.py:107; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1089; src/kgmaker/graph_provider.py:1089; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1097; src/kgmaker/graph_provider.py:1097; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1106; src/kgmaker/graph_provider.py:1106; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1112; src/kgmaker/graph_provider.py:1112; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1070; src/kgmaker/graph_provider.py:1070; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1090; src/kgmaker/graph_provider.py:1090; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1098; src/kgmaker/graph_provider.py:1098; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1107; src/kgmaker/graph_provider.py:1107; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1113; src/kgmaker/graph_provider.py:1113; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1114; src/kgmaker/graph_provider.py:1114; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1116; src/kgmaker/graph_provider.py:1116; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1122; src/kgmaker/graph_provider.py:1122; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1115; src/kgmaker/graph_provider.py:1115; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1117; src/kgmaker/graph_provider.py:1117; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1123; src/kgmaker/graph_provider.py:1123; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1127; src/kgmaker/graph_provider.py:1127; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1124; src/kgmaker/graph_provider.py:1124; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1128; src/kgmaker/graph_provider.py:1128; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1134; src/kgmaker/graph_provider.py:1134; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1129; src/kgmaker/graph_provider.py:1129; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1135; src/kgmaker/graph_provider.py:1135; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1140; src/kgmaker/graph_provider.py:1140; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1136; src/kgmaker/graph_provider.py:1136; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1141; src/kgmaker/graph_provider.py:1141; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1142; src/kgmaker/graph_provider.py:1142; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 117; src/kgmaker/graph_provider.py:117; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1171; src/kgmaker/graph_provider.py:1171; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1172; src/kgmaker/graph_provider.py:1172; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 119; src/kgmaker/graph_provider.py:119; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1196; src/kgmaker/graph_provider.py:1196; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1203; src/kgmaker/graph_provider.py:1203; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1217; src/kgmaker/graph_provider.py:1217; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1223; src/kgmaker/graph_provider.py:1223; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1197; src/kgmaker/graph_provider.py:1197; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1204; src/kgmaker/graph_provider.py:1204; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1218; src/kgmaker/graph_provider.py:1218; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1224; src/kgmaker/graph_provider.py:1224; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 123; src/kgmaker/graph_provider.py:123; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1231; src/kgmaker/graph_provider.py:1231; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 1232; src/kgmaker/graph_provider.py:1232; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 124; src/kgmaker/graph_provider.py:124; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 125; src/kgmaker/graph_provider.py:125; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `286 in `src/kgmaker/schema_replay.py`` (name match at line 126; src/kgmaker/graph_provider.py:126; INFERRED 0.85)
@@ -8513,15 +8514,15 @@ flowchart LR
 - `src/kgmaker/graph_provider.py` may call `42 in `src/kgmaker/schema_replay.py`` (name match at line 908; src/kgmaker/graph_provider.py:908; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `42 in `src/kgmaker/schema_replay.py`` (name match at line 929; src/kgmaker/graph_provider.py:929; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `61 in `src/kgmaker/schema_replay.py`` (name match at line 952; src/kgmaker/graph_provider.py:952; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1076; src/kgmaker/graph_provider.py:1076; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1167; src/kgmaker/graph_provider.py:1167; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1170; src/kgmaker/graph_provider.py:1170; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1172; src/kgmaker/graph_provider.py:1172; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1176; src/kgmaker/graph_provider.py:1176; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1193; src/kgmaker/graph_provider.py:1193; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1198; src/kgmaker/graph_provider.py:1198; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1229; src/kgmaker/graph_provider.py:1229; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1246; src/kgmaker/graph_provider.py:1246; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1077; src/kgmaker/graph_provider.py:1077; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1168; src/kgmaker/graph_provider.py:1168; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1171; src/kgmaker/graph_provider.py:1171; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1173; src/kgmaker/graph_provider.py:1173; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1177; src/kgmaker/graph_provider.py:1177; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1194; src/kgmaker/graph_provider.py:1194; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1199; src/kgmaker/graph_provider.py:1199; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1230; src/kgmaker/graph_provider.py:1230; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 1247; src/kgmaker/graph_provider.py:1247; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 353; src/kgmaker/graph_provider.py:353; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 389; src/kgmaker/graph_provider.py:389; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 395; src/kgmaker/graph_provider.py:395; INFERRED 0.85)
@@ -8540,11 +8541,11 @@ flowchart LR
 - `src/kgmaker/graph_provider.py` may call `29 in `src/kgmaker/spring_conditions.py`` (name match at line 186; src/kgmaker/graph_provider.py:186; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `235 in `src/kgmaker/store.py`` (name match at line 658; src/kgmaker/graph_provider.py:658; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `235 in `src/kgmaker/store.py`` (name match at line 700; src/kgmaker/graph_provider.py:700; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `243 in `src/kgmaker/store.py`` (name match at line 1160; src/kgmaker/graph_provider.py:1160; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `243 in `src/kgmaker/store.py`` (name match at line 1161; src/kgmaker/graph_provider.py:1161; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `78 in `src/kgmaker/symbol_identity.py`` (name match at line 295; src/kgmaker/graph_provider.py:295; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `107 in `src/kgmaker/symbol_identity.py`` (name match at line 355; src/kgmaker/graph_provider.py:355; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `114 in `src/kgmaker/typescript_snapshot.py`` (name match at line 257; src/kgmaker/graph_provider.py:257; INFERRED 0.85)
-- `src/kgmaker/graph_provider.py` may call `573 in `src/kgmaker/workspace.py`` (name match at line 1188; src/kgmaker/graph_provider.py:1188; INFERRED 0.85)
+- `src/kgmaker/graph_provider.py` may call `573 in `src/kgmaker/workspace.py`` (name match at line 1189; src/kgmaker/graph_provider.py:1189; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 1011; src/kgmaker/graph_provider.py:1011; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 381; src/kgmaker/graph_provider.py:381; INFERRED 0.85)
 - `src/kgmaker/graph_provider.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 731; src/kgmaker/graph_provider.py:731; INFERRED 0.85)
@@ -13527,8 +13528,8 @@ flowchart LR
 - `augment_framework_graph in `src/kgmaker/framework.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The framework only reads source text admitted through the raw compiler capture and graph inventory.; src/kgmaker/framework.py:1209
 - `_reverse_dependency_index in `src/kgmaker/graph_provider.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The read-only reverse index admits original compiler byte hashes against the historical graph inventory.; src/kgmaker/graph_provider.py:764
 - `_reverse_dependency_index in `src/kgmaker/graph_provider.py`` **uses** function `jvm_raw_capture_id` in `src/kgmaker/compiler_sources.py` — The read-only index checks the complete raw JVM capture identity before admitting any compiler witness from it.; src/kgmaker/graph_provider.py:757
-- `dependency_impact in `src/kgmaker/graph_provider.py`` **uses** function `applied_dependency_citations` in `src/kgmaker/feature.py` — The report includes only receipt-bound feature citations affected by changed inputs.; src/kgmaker/graph_provider.py:1165
-- `dependency_impact in `src/kgmaker/graph_provider.py`` **uses** function `load_graph_generation` in `src/kgmaker/store.py` — The report reads one saved graph generation with its content fingerprint.; src/kgmaker/graph_provider.py:1160
+- `dependency_impact in `src/kgmaker/graph_provider.py`` **uses** function `applied_dependency_citations` in `src/kgmaker/feature.py` — The report includes only receipt-bound feature citations affected by changed inputs.; src/kgmaker/graph_provider.py:1166
+- `dependency_impact in `src/kgmaker/graph_provider.py`` **uses** function `load_graph_generation` in `src/kgmaker/store.py` — The report reads one saved graph generation with its content fingerprint.; src/kgmaker/graph_provider.py:1161
 - `project_kafka_interfaces in `src/kgmaker/interfaces.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — The Kafka catalogue uses the compiler-admitted byte hash to check the qualified workspace source inventory.; src/kgmaker/interfaces.py:1037
 - `_source_checksum in `src/kgmaker/process_paths.py`` **uses** function `compiler_source_digest` in `src/kgmaker/compiler_sources.py` — T025 source proof admission reuses the compiler capture digest and its structural inventory validation.; src/kgmaker/process_paths.py:37
 - `_validate_prepared in `src/kgmaker/process_store.py`` **uses** function `_context_selection` in `src/kgmaker/process_semantics.py` — Review storage validates the exact normalized context selection with the packet projection replay mode.; src/kgmaker/process_store.py:129

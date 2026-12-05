@@ -1342,6 +1342,18 @@ bajtech repozitáře. Na přípravném zdroji prošlo 136 offline testů bez př
 W02 zůstává `MERGED / PARTIAL` a W03 dále vyžaduje `VERIFIED_IN_SCOPE`.
 [Příkazy, výsledky a hranice](changes/225_retireFlywayColumnIndexes.md).
 
+## T003-S10-W02 — bajtová změna doložené migrační operace
+
+Na `9ecf1163d0dbc0d5f6a405b8db74c080409e23be` čtecí `impact` vynechal
+dříve doložené omezení po čisté změně LF→CRLF. Přípravná oprava
+používá ověřený historický bajtový otisk `CREATE TABLE` nebo přesného
+posledního přejmenování ve stávajícím výběru cesty a identity tabulky.
+Na přípravném zdroji prošlo 50 cílených a 31 doprovodných offline
+testů bez přeskočení. Úplná sada a ověření výsledné integrace mají
+v tomto dokladu `NOT_RUN`. W02 zůstává `MERGED / PARTIAL` a W03
+vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Příkaz a meze](stage-content-cache.md#selektivní-dopad-změn) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává
