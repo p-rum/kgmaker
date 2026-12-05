@@ -118,9 +118,9 @@ def test_workspace_scan_rejects_an_intervening_graph_generation(tmp_path, monkey
 
     def capture(*args, **kwargs):
         store.save_graph(newer, tmp_path)
-        return {}, {}, {}, previous, {}
+        return ({}, {}, {}, previous, {}), None
 
-    monkeypatch.setattr(workspace, "snapshot_workspace", capture)
+    monkeypatch.setattr(workspace, "_snapshot_workspace", capture)
     args = build_parser().parse_args(["scan", "--root", str(tmp_path), "--workspace", str(tmp_path / "w.json")])
     assert workspace_cli.workspace_command(args) == 3
     assert store.load_graph(tmp_path).files == newer.files
@@ -715,3 +715,223 @@ def test_hook_flyway_publication_accepts_default_only_partial(tmp_path, local_fl
     assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
         ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
     ]
+
+
+@pytest.mark.parametrize("route", ["explicit", "default", "manifest"])
+def test_workspace_flyway_late_publication_preserves_previous_graph(tmp_path, monkeypatch, capsys, route):
+    import json
+    from hashlib import sha256
+
+    from kgmaker import workspace, workspace_cli
+    from kgmaker.analysis_model import digest as cache_payload_digest
+    from kgmaker.cli import build_parser
+    from test_workspace import (
+        _explicit_flyway_workspace_cli,
+        _workspace_cache_fk_proof,
+        _write_explicit_workspace_cache_fixture,
+        _write_implicit_workspace_cache_fixture,
+    )
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    if route == "default":
+        manifest, migration, original, changed = _write_implicit_workspace_cache_fixture(tmp_path, route)
+        database_id = "default"
+    else:
+        manifest, migrations, original, changed = _write_explicit_workspace_cache_fixture(tmp_path)
+        migration, database_id = migrations["alpha"], "alpha-db"
+    final = changed.replace(b"supplier", b"archive")
+    if route == "manifest":
+        alternate = migration.parent.with_name("alternate-migrations") / migration.name
+        alternate.parent.mkdir()
+        alternate.write_bytes(final)
+        declaration = json.loads(manifest.read_text())
+        declaration["repositories"][0]["flyway"]["locations"] = ["target/alternate-migrations"]
+
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    assert _explicit_flyway_workspace_cli("scan", warm, manifest)[0] == 0
+    assert _workspace_cache_fk_proof(warm, "alpha", database_id=database_id) == ("public.customer", sha256(original).hexdigest())
+    destinations = [warm / relative for relative in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous_bytes = {path: path.read_bytes() for path in destinations}
+    previous_mtimes = {path: path.stat().st_mtime_ns for path in destinations}
+    previous_mermaid_inode = destinations[2].stat().st_ino
+    previous = store.graph_revision(warm)
+    migration.write_bytes(changed)
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    b_key = status["baseline"]["repositories"]["alpha"]["cache_key"]
+    captured_cache = warm / ".kgmaker/workspace-cache" / (b_key + ".json")
+
+    real_save = store.save_graph
+    real_replace = store.os.replace
+    real_inventory = feature.source_inventory
+    mermaid_replacements = []
+
+    def change_selected_input():
+        assert migration.read_bytes() == changed and captured_cache.is_file()
+        if route == "manifest":
+            manifest.write_text(json.dumps(declaration))
+        else:
+            migration.write_bytes(final)
+
+    def publish_after_input_edit(*args, **kwargs):
+        change_selected_input()
+        return real_save(*args, **kwargs)
+
+    def edit_after_mermaid_replace(source, target):
+        real_replace(source, target)
+        if target == warm / store.MERMAID_FILE:
+            mermaid_replacements.append(target.stat().st_ino)
+            if migration.read_bytes() == changed:
+                change_selected_input()
+
+    def inventory_outside_publication(root):
+        assert not (warm / store.PUBLICATION_LOCK).exists()
+        return real_inventory(root)
+
+    patch_scope = monkeypatch.context
+    with patch_scope() as publication:
+        publication.setattr(feature, "source_inventory", inventory_outside_publication)
+        if route == "default":
+            publication.setattr(store.os, "replace", edit_after_mermaid_replace)
+        else:
+            publication.setattr(store, "save_graph", publish_after_input_edit)
+        args = build_parser().parse_args(["update", "--root", str(warm), "--workspace", str(manifest)])
+        result = workspace_cli.workspace_command(args)
+    output = capsys.readouterr()
+    assert result == 3 and not output.err
+    scope = "Implicit" if route == "default" else "Explicit"
+    diagnostic = ("Manifest changed during workspace publication" if route == "manifest"
+                  else f"{scope} Flyway inputs changed during workspace publication: alpha")
+    assert json.loads(output.out) == {"error": diagnostic, "exit_code": 3}
+    assert {path: path.read_bytes() for path in destinations} == previous_bytes
+    assert store.graph_revision(warm) == previous
+    untouched = destinations[:2] if route == "default" else destinations
+    assert all(path.stat().st_mtime_ns == previous_mtimes[path] for path in untouched)
+    if route == "default":
+        replacement, restoration = mermaid_replacements
+        assert len({previous_mermaid_inode, replacement, restoration}) == 3
+    assert not list(warm.rglob(".kgmaker-*"))
+    assert not (warm / store.PUBLICATION_LOCK).exists()
+    b_bytes = captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns
+    b_cache = json.loads(b_bytes[0])
+    assert b_cache["cache_key"] == b_key and cache_payload_digest(b_cache["payload"]) == b_cache["payload_hash"]
+    b_graph = b_cache["payload"]["graph"]
+    b_fk, = [edge for edge in b_graph["edges"] if edge["kind"] == "foreign_key_to"]
+    assert any(node["id"] == b_fk["target"] and node["name"] == "public.supplier" for node in b_graph["nodes"])
+
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    current_code, current = _explicit_flyway_workspace_cli("update", warm, manifest)
+    isolated_code, isolated = _explicit_flyway_workspace_cli("scan", cold, manifest)
+    assert (current_code, isolated_code) == (0, 0)
+    assert current["baseline"] == isolated["baseline"]
+    assert current["baseline"]["repositories"]["alpha"]["cache_key"] != b_key
+    post = "public.archive", sha256(final).hexdigest()
+    assert _workspace_cache_fk_proof(warm, "alpha", database_id=database_id) == post
+    assert _workspace_cache_fk_proof(cold, "alpha", database_id=database_id) == post
+    assert (captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns) == b_bytes
+    assert _explicit_flyway_workspace_cli("status", warm, manifest)[0] == 0
+
+
+@pytest.mark.parametrize("route", ["explicit", "implicit"])
+def test_workspace_flyway_binds_diagnostics_after_selected_location_disappears(tmp_path, monkeypatch, capsys, route):
+    import json
+    from hashlib import sha256
+
+    from kgmaker import flyway, workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import (
+        _explicit_flyway_workspace_cli,
+        _explicit_workspace_cache_files,
+        _write_implicit_workspace_cache_fixture,
+        _write_workspace_flyway_cache_json,
+    )
+
+    manifest, migration, original, changed = _write_implicit_workspace_cache_fixture(tmp_path, "local-config")
+    companion = migration.parent.with_name("empty-migrations")
+    companion.mkdir()
+    locations = ["target/local-migrations", "target/empty-migrations"]
+    properties = tmp_path / "alpha/src/main/resources/application.properties"
+    declarations = {"database_id": "alpha-db", "stream_id": "main", "locations": locations} if route == "explicit" else None
+    if declarations is None:
+        properties.write_text("spring.flyway.locations=" + ",".join("filesystem:" + path for path in locations) + "\n")
+    else:
+        properties.unlink()
+        contents = json.loads(manifest.read_text())
+        contents["repositories"][0]["flyway"] = declarations
+        _write_workspace_flyway_cache_json(manifest, contents)
+
+    def alpha_projection(coordinator):
+        graph = store.load_graph(coordinator)
+        nodes = {node.id: node for node in graph.nodes}
+        edge, = [item for item in graph.edges if item.kind == "foreign_key_to" and item.source.startswith("repo:alpha:")]
+        constraint = nodes[edge.source]
+        return nodes[edge.target].name, constraint.summary, constraint.metadata["schema_identity"]["origin"]["sha256"]
+
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    seed_code, seed = _explicit_flyway_workspace_cli("scan", warm, manifest)
+    assert seed_code == 0
+    assert alpha_projection(warm) == ("public.customer", "MIGRATION_DERIVED; COMPLETE", sha256(original).hexdigest())
+    revision = store.graph_revision(warm)
+    outputs = [warm / relative for relative in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs}
+
+    migration.write_bytes(changed)
+    raw_b, status_b = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw_b == 2
+    b_key = status_b["baseline"]["repositories"]["alpha"]["cache_key"]
+    pending_b = warm / ".kgmaker/workspace-cache" / (b_key + ".json")
+    before_plan = flyway.migration_plan(tmp_path / "alpha", declarations)
+    inventory = feature.source_inventory(tmp_path / "alpha")[0]
+    real_save = store.save_graph
+
+    def publish_after_empty_location_removal(*args, **kwargs):
+        assert pending_b.is_file() and store.graph_revision(warm) == revision
+        companion.rmdir()
+        after_plan = flyway.migration_plan(tmp_path / "alpha", declarations)
+        assert before_plan["inventory"] == after_plan["inventory"]
+        assert before_plan["fingerprint"] == after_plan["fingerprint"]
+        assert not before_plan["diagnostics"]
+        assert after_plan["diagnostics"] == ["Missing migration location: target/empty-migrations"]
+        assert feature.source_inventory(tmp_path / "alpha")[0] == inventory
+        return real_save(*args, **kwargs)
+
+    patch_scope = monkeypatch.context
+    with patch_scope() as publication:
+        publication.setattr(store, "save_graph", publish_after_empty_location_removal)
+        args = build_parser().parse_args(["update", "--root", str(warm), "--workspace", str(manifest)])
+        late = workspace_cli.workspace_command(args)
+    reply = capsys.readouterr()
+    assert late == 3 and not reply.err
+    assert json.loads(reply.out) == {
+        "error": f"{route.title()} Flyway inputs changed during workspace publication: alpha", "exit_code": 3,
+    }
+    assert store.graph_revision(warm) == revision
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs} == previous
+    previous = _explicit_workspace_cache_files(warm)
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    assert _explicit_workspace_cache_files(warm) == previous
+    current_repos = status["baseline"]["repositories"]
+    assert current_repos["alpha"]["cache_key"] != b_key
+    assert current_repos["alpha"]["working_tree_fingerprint"] == status_b["baseline"]["repositories"]["alpha"]["working_tree_fingerprint"]
+    assert current_repos["beta"] == seed["baseline"]["repositories"]["beta"]
+
+    warm_code, warmed = _explicit_flyway_workspace_cli("update", warm, manifest)
+    cold_code, isolated = _explicit_flyway_workspace_cli("scan", cold, manifest)
+    assert (warm_code, cold_code) == (0, 0)
+    assert status["baseline"] == warmed["baseline"] == isolated["baseline"]
+    assert status["coverage"]["schemas"] == warmed["coverage"]["schemas"] == isolated["coverage"]["schemas"]
+    if route == "explicit":
+        schema, = warmed["coverage"]["schemas"]["alpha"]
+        assert schema["status"] == "PARTIAL"
+        assert "Missing migration location: target/empty-migrations" in schema["diagnostics"]
+    else:
+        assert "alpha" not in warmed["coverage"]["schemas"]
+    expected = "public.supplier", "MIGRATION_DERIVED; PARTIAL", sha256(changed).hexdigest()
+    assert alpha_projection(warm) == alpha_projection(cold) == expected
+    assert _explicit_workspace_cache_files(warm)[pending_b.relative_to(warm)] == previous[pending_b.relative_to(warm)]
+
+    stable = _explicit_workspace_cache_files(warm)
+    assert _explicit_flyway_workspace_cli("status", warm, manifest)[0] == 0
+    assert _explicit_workspace_cache_files(warm) == stable

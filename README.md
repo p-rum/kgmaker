@@ -1555,6 +1555,11 @@ Starší záznam bez dokladu o tomto ověření obnoví zapisující příkaz po
 klíčem, pokud se samotné vstupy klíče nezměnily.
 [Implicitní Flyway replay](docs/changes/249_bindImplicitWorkspaceFlywayInputs.md).
 
+Přípravné ověření zápisu workspace grafu pokrylo změnu vybrané migrace,
+výslovného výběru v manifestu a diagnostiky po odstranění prázdného
+migračního umístění po sestavení snapshotu.
+[Rozsah kontroly zápisu](docs/changes/251_guardWorkspaceFlywayPublication.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
