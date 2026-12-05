@@ -1,0 +1,19 @@
+{
+  "source_sets": {
+    "monorepo": [
+      {"module": "writer", "id": "main", "scope": "production", "roots": ["writer/src/main"]},
+      {"module": "orders", "id": "main", "scope": "production", "roots": ["orders/src/main"]},
+      {"module": "orders", "id": "test", "scope": "test", "roots": ["orders/src/test"]}
+    ],
+    "consumer": [
+      {"module": "replica", "id": "main", "scope": "production", "roots": ["src/main"]}
+    ]
+  },
+  "bindings": [
+    {"id": "writer-alpha", "repo": "monorepo", "module": "writer", "source_set": "main", "scope": "production", "direction": "producer", "realm": "cluster-a", "binding": "alpha-out-0", "source": "writer/src/main/java/demo/writer/Writer.java", "method": "publishAlpha", "config": "writer/src/main/resources/application.properties"},
+    {"id": "writer-beta", "repo": "monorepo", "module": "writer", "source_set": "main", "scope": "production", "direction": "producer", "realm": "cluster-b", "binding": "beta-out-0", "source": "writer/src/main/java/demo/writer/Writer.java", "method": "publishBeta", "config": "writer/src/main/resources/application.properties"},
+    {"id": "orders-alpha", "repo": "monorepo", "module": "orders", "source_set": "main", "scope": "production", "direction": "consumer", "realm": "cluster-a", "binding": "orders-in-0", "source": "orders/src/main/java/demo/orders/OrdersListener.java", "method": "consumeAlpha", "config": "orders/src/main/resources/application.properties"},
+    {"id": "orders-test", "repo": "monorepo", "module": "orders", "source_set": "test", "scope": "test", "direction": "consumer", "realm": "cluster-a", "binding": "test-in-0", "source": "orders/src/test/java/demo/orders/OrdersTestListener.java", "method": "consumeTest", "config": "orders/src/test/resources/application.properties"},
+    {"id": "replica-beta", "repo": "consumer", "module": "replica", "source_set": "main", "scope": "production", "direction": "consumer", "realm": "cluster-b", "binding": "replica-in-0", "source": "src/main/java/demo/replica/ReplicaListener.java", "method": "consumeBeta", "config": "src/main/resources/application.properties"}
+  ]
+}

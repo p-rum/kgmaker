@@ -1862,8 +1862,19 @@ ověřila následující část matice. [Doklad změny](changes/220_retainDisjoi
 | T041-AC03 | Jediný přípravný nativní výřez má 1 PASS / 0 SKIP s Markdown parserem, Mermaid 11.4.1 a jsdom 26. Pytest, runner a samostatná kontrola otisků mají raw exit 0. Nadřazený Cloud tool vrátil 1. Na přesném headu `59f92e0` i na merge `a09ff98` prošel tentýž nativní HTTP scénář, 1 PASS / 0 SKIP, raw exit 0 na obou revizích. [Přímé ověření merge](changes/223_recordMergedEvidence.md). |
 | T041-AC04, AC05 | Oddělené produkční a testové handlery, chybné tvrzení o scope zachová předchozí generaci a kontrolované vstupy. Výstup T016/T017 zachová `NOT_OBSERVED` a `UNKNOWN`. Celková coverage topologie je `UNKNOWN`. Všechny tři exporty mají doložený otisk. |
 
-Kafka s rozdílnými realms, DB, externí systém, chybějící checkout a širší
-matice patří do následné přejímky. T041-AC06 nadále čeká na úplnou přejímku a její vlastní dodávku.
+T041-AC06 nadále čeká na úplnou přejímku a její vlastní dodávku.
+
+## T041 — statický Kafka scénář architektonické přejímky
+
+Dílčí přípravný důkaz vznikl nad přijatým main po #226 `8720a8e71488532a419352c158a8555735131692` s přidanou fixture.
+Shodný topic a skupina konzumentů ve dvou Kafka realmech zůstávají
+oddělené. Chybné mapování napříč realms je nerozřešené, druhá větev zůstává
+platná. Vysvětlení zachovává Java lokátory a jejich otisky a tři formáty
+exportu zachovávají tentýž zachycený pohled. Chybný scope vrátí kód 2 bez
+přepisu artefaktů. Pokryté části T041-AC01 až AC05 mají v dokladu 1 nativní
+a 33 offline PASS, bez přeskočení, raw kód 0. Úplná přejímka, skutečný
+broker a ověření výsledné integrace mají v přípravě stav `NOT_RUN`.
+[Rozsah a doklady](changes/244_verifyKafkaStaticArchitecture.md).
 
 ## T014 — current-parent descendant-result transfer
 
