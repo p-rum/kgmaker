@@ -1416,6 +1416,13 @@ W02 a W02-AC01 zůstávají `PARTIAL`. W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Přesné příkazy a původní neúspěšný běh](changes/241_guardLocalFlywayScanPublication.md)
 · [Aktualizace inventáře](changes/242_reconcileAcceptedImplementationEvidence.md).
 
+Dílčí příprava nad `a4fa44eae26b1131629877ded91e77ef92182fb4` připojuje
+`hook-context` k lokální ochraně Flyway zápisu. Ověřeno je přeskočení
+obnovy bez přepisu poslední generace, stabilní opakování a čitelná změna
+výběru migrací. Osm cílených testů prošlo bez přeskočení, raw kód 0.
+W02 zůstává `MERGED / PARTIAL`, W03 vyžaduje `VERIFIED_IN_SCOPE`.
+[Rozsah a výsledky](changes/245_guardFlywayHookPublication.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

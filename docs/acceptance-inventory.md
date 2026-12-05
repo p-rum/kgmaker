@@ -272,6 +272,13 @@ W02 a W02-AC01 zůstávají `PARTIAL`. W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Přesné příkazy a původní neúspěšný běh](changes/241_guardLocalFlywayScanPublication.md)
 · [Aktualizace inventáře](changes/242_reconcileAcceptedImplementationEvidence.md).
 
+Přípravná oprava W02-AC01 až AC03 pro `hook-context` zachovává poslední
+platnou generaci při pozdní změně migrace nebo nedostupné konfiguraci
+doloženého lokálního replaye. Hook vrátí `{}` s kódem 0 a diagnostikou na
+stderr. Osm cílených testů prošlo bez přeskočení na přípravném zdroji
+nad #228. W02-AC01 zůstává `PARTIAL` a podmínka W03 platí.
+[Rozsah a výsledky](changes/245_guardFlywayHookPublication.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

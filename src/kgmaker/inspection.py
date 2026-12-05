@@ -759,8 +759,9 @@ def _capture_local_flyway_inputs(root: Path, publisher: str) -> tuple[dict | Non
 
     unavailable = {}
     try:
-        # Explicit local scan aliases also protect against recognized but unusable Flyway TOML.
-        plan = local_migration_plan(root, _unavailable=unavailable, _track_invalid_toml_table=publisher == 'scan')
+        # Local scan aliases and the startup hook protect against recognized but unusable Flyway TOML.
+        track_invalid_toml = publisher in {'scan', 'hook-context'}
+        plan = local_migration_plan(root, _unavailable=unavailable, _track_invalid_toml_table=track_invalid_toml)
         return plan, unavailable
     except (AnalysisError, OSError, UnicodeError) as error:
         raise WorkerError(f'Local Flyway inputs unavailable during {publisher} publication', 'STALE') from error

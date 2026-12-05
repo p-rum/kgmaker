@@ -280,6 +280,10 @@ vlastní migraci. Opakování po ustálení znovu ověří
 migrační plán. Čtecí `impact` graf neupravuje.
 [Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
 
+Stejnou kontrolu před zápisem používá `kgmaker hook-context --root ./service`.
+Při přeskočené obnově zachová poslední platnou generaci, vrátí `{}`
+s kódem 0 a vypíše důvod na stderr. [Doklad a omezení](changes/245_guardFlywayHookPublication.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené

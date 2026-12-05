@@ -519,6 +519,9 @@ CFG a evidence. Žádný worker/build se při tom nespustí. Stale vstup odstran
 fakta dotčeného compiler kontextu; kontext zůstane s `freshness=STALE`, důvodem a
 přesným příkazem `inspect code` / `inspect frontend`. Ostatní čerstvé kontexty
 zůstávají použitelné a hook předá stale diagnostiku v bootstrapu.
+Pokud hook kvůli nestabilním vstupům nebo nedostupné konfiguraci Flyway
+přeskočí obnovu grafu, vrátí `{}` a diagnostiku na stderr s kódem 0.
+[Ochrana zápisu při startu](changes/245_guardFlywayHookPublication.md).
 
 Nová inspection začne ze scan baseline a před atomickým zápisem sloučí nový
 module/profile selection s ostatními validními kontexty. Worker symbol IDs obsahují
