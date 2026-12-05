@@ -14,16 +14,14 @@ import pytest
 
 from kgmaker import process_cli
 from kgmaker.analysis_model import canonical, digest, write_json
+from kgmaker.architecture_model import ViewDocument, ViewNode
 from kgmaker.cli import main
+from kgmaker.model import KnowledgeGraph
 from kgmaker.process_catalog import MAX_SNAPSHOTS
 from kgmaker.process_model import ProcessDefinition, ProcessView
-from kgmaker.process_triggers import discover_process_triggers
+from kgmaker.process_triggers import VERSION as TRIGGER_VERSION, discover_process_triggers
 from kgmaker.workspace import load_workspace, snapshot_workspace, split_id
 from test_t025_build_local_process_path import capture_two_java_services
-
-
-def files(root):
-    return {path.relative_to(root): path.read_bytes() for path in root.rglob('*') if path.is_file()}
 
 
 def cli(monkeypatch, capsys, *args):
@@ -49,7 +47,34 @@ def test_process_list_rejects_snapshot_limit_before_path_projection(tmp_path, mo
     assert list(tmp_path.iterdir()) == []
 
 
+@pytest.mark.parametrize('process_id', ['process:custom', 'process:' + 'A' * 64, 'trigger:' + 'a' * 64])
+def test_process_render_bare_id_requires_exact_current_id_syntax(tmp_path, monkeypatch, capsys, process_id):
+    def unexpected_capture(args):
+        pytest.fail('A malformed or custom bare ID must fail before workspace capture')
+
+    monkeypatch.setattr(process_cli, '_capture_current_triggers', unexpected_capture)
+    assert cli(monkeypatch, capsys, 'process', 'render', '--root', str(tmp_path),
+               '--workspace', 'workspace.json', '--process', process_id) == (
+                   2, '', '{"code": "PROCESS_VIEW_REQUIRED", "exit_code": 2}\n')
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(('matches', 'diagnostic'), [(0, 'TRIGGER_UNAVAILABLE'), (2, 'INVALID_PROCESS_INPUT')])
+def test_process_render_bare_id_requires_one_current_trigger(tmp_path, monkeypatch, capsys, matches, diagnostic):
+    graph = KnowledgeGraph(3, str(tmp_path), 'fixture', [], [], {})
+    trigger = ViewNode('trigger:' + 'a' * 64, 'trigger', 'Fixture trigger')
+    inventory = ViewDocument('trigger-inventory:fixture:production', 'process', 'fixture',
+                             TRIGGER_VERSION, 'production', {}, nodes=(trigger,) * matches)
+    monkeypatch.setattr(process_cli, '_capture_current_triggers', lambda args: (graph, inventory))
+    assert cli(monkeypatch, capsys, 'process', 'render', '--root', str(tmp_path),
+               '--workspace', 'workspace.json', '--process', 'process:' + 'a' * 64) == (
+                   2, '', json.dumps({'code': diagnostic, 'exit_code': 2}) + '\n')
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_path, monkeypatch, capsys):
+    from kgmaker.process_paths import build_local_process
+
     manifest = capture_two_java_services(tmp_path)
     workspace = load_workspace(manifest)
     _, coverage, _, graph, _ = snapshot_workspace(manifest, persist_cache=False)
@@ -84,7 +109,7 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     listing = ('process', 'list', '--root', str(tmp_path), '--workspace', 'workspace.json', '--format', 'json')
     pins = ('--context-selection', 'contexts.json')
     entry = ('--entry', trigger.id)
-    before = files(tmp_path)
+    before = file_state(tmp_path)
 
     code, out, err = cli(monkeypatch, capsys, *prefix, *pins, *entry, '--format', 'json')
     assert (code, err) == (0, ''), (code, out, err)
@@ -102,7 +127,7 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     assert {'true', 'false'} <= {edge.relation for edge in view.transitions}
     assert cli(monkeypatch, capsys, *prefix, *entry) == (0, out, '')
     assert cli(monkeypatch, capsys, *prefix, *pins, *entry, '--strict') == (4, out, '')
-    assert files(tmp_path) == before
+    assert file_state(tmp_path) == before
 
     code, listed, err = cli(monkeypatch, capsys, *listing, *pins)
     assert (code, err) == (0, ''), (code, listed, err)
@@ -122,6 +147,11 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     listed_trigger, = current['triggers']
     assert listed_trigger['id'] == trigger.id and listed_trigger['evidence_refs'] == sorted(trigger.evidence_refs)
     assert cli(monkeypatch, capsys, *listing, *pins) == (0, listed, '')
+    listed_identity, = [row['process_id'] for row in catalog['rows'] if row['process_id'] == identity]
+    by_process = ('--process', listed_identity)
+    assert cli(monkeypatch, capsys, *prefix, *pins, *by_process) == (0, out, '')
+    assert cli(monkeypatch, capsys, *prefix, *pins, *by_process, '--strict',
+               '--expected-fingerprint', current['process_content_hash']) == (4, out, '')
 
     code, empty, err = cli(monkeypatch, capsys, *listing, '--scope', 'test')
     assert (code, err) == (0, ''), (code, empty, err)
@@ -130,7 +160,7 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     assert empty_catalog['inventory_coverage']['status'] == 'UNKNOWN'
     code, invalid, err = cli(monkeypatch, capsys, *listing, '--context-selection', 'wrong-sibling-pin.json')
     assert (code, invalid, json.loads(err)['code']) == (2, '', 'INVALID_SELECTOR')
-    assert files(tmp_path) == before
+    assert file_state(tmp_path) == before
 
     (tmp_path / 'saved.json').write_text(out, encoding='utf-8')
     saved = ('--process', identity, '--process-view', 'saved.json')
@@ -148,17 +178,26 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     invalid_revision = {**document, 'revision': 0}
     write_json(tmp_path / 'invalid-revision.json', invalid_revision)
     write_json(tmp_path / 'invalid-pins.json', {'schema_version': 2, 'contexts': []})
-    before = files(tmp_path)
+    explicit = []
+    for process_id, name in [(identity, 'explicit-revision.json'), ('process:custom', 'explicit-custom.json')]:
+        captured = build_local_process(graph, inventory, trigger.id, process_id=process_id, revision=3)
+        expected = captured.to_json(include_generation_metadata=False) + '\n'
+        (tmp_path / name).write_text(expected, encoding='utf-8')
+        explicit.append((('--process', process_id, '--process-view', name), expected))
+    before = file_state(tmp_path)
     assert cli(monkeypatch, capsys, *prefix, *pins, *saved,
                '--expected-fingerprint', view.content_fingerprint) == (0, out, '')
+    for selection, expected in explicit:
+        assert cli(monkeypatch, capsys, *prefix, *pins, *selection) == (0, expected, '')
     invalid_pins = [cli(monkeypatch, capsys, *prefix, *selection, '--context-selection', 'wrong-sibling-pin.json')
-                    for selection in (entry, saved)]
-    assert [(code, len(stdout)) for code, stdout, _ in invalid_pins] == [(2, 0), (2, 0)]
-    assert [json.loads(stderr)['code'] for _, _, stderr in invalid_pins] == ['INVALID_SELECTOR'] * 2
+                    for selection in (entry, saved, by_process)]
+    assert [(code, len(stdout)) for code, stdout, _ in invalid_pins] == [(2, 0)] * 3
+    assert [json.loads(stderr)['code'] for _, _, stderr in invalid_pins] == ['INVALID_SELECTOR'] * 3
     for extra, exit_code, diagnostic in (
         ((), 2, 'INVALID_ARGUMENTS'),
         ((*entry, *saved), 2, 'INVALID_ARGUMENTS'),
-        (('--process', identity), 2, 'PROCESS_VIEW_REQUIRED'),
+        ((*entry, *by_process), 2, 'INVALID_ARGUMENTS'),
+        (('--process', 'process:' + '0' * 64), 2, 'TRIGGER_UNAVAILABLE'),
         ((*entry, '--process-view', 'saved.json'), 2, 'PROCESS_VIEW_UNEXPECTED'),
         (('--process', 'process:other', '--process-view', 'saved.json'), 2, 'PROCESS_ID_MISMATCH'),
         (('--process', identity, '--process-view', 'invalid.json'), 2, 'INVALID_JSON'),
@@ -167,11 +206,13 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
         ((*entry, '--context-selection', 'invalid-pins.json'), 2, 'INVALID_SELECTOR'),
         ((*saved, '--scope', 'test'), 2, 'PROCESS_SCOPE_MISMATCH'),
         ((*entry, '--scope', 'test'), 2, 'TRIGGER_UNAVAILABLE'),
+        ((*by_process, '--scope', 'test'), 2, 'TRIGGER_UNAVAILABLE'),
         ((*entry, '--expected-fingerprint', '0' * 64), 3, 'EXPECTED_FINGERPRINT_MISMATCH'),
+        ((*by_process, '--expected-fingerprint', '0' * 64), 3, 'EXPECTED_FINGERPRINT_MISMATCH'),
     ):
         result, stdout, stderr = cli(monkeypatch, capsys, *prefix, *extra)
         assert (result, stdout, json.loads(stderr)['code']) == (exit_code, '', diagnostic)
-    assert files(tmp_path) == before
+    assert file_state(tmp_path) == before
 
     code, legacy, err = cli(monkeypatch, capsys, 'flow', 'render', '--root', str(tmp_path / 'orders'),
         '--entry', split_id(trigger.attributes['entry_symbol_id'])[1],
@@ -180,16 +221,18 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
     report = json.loads(legacy)
     assert report['schema_version'] == 1 and report['cfg']['blocks']
     assert 'definition' not in report
-    assert files(tmp_path) == before
+    assert file_state(tmp_path) == before
 
     original_index = tmp_path / 'payments/.kgmaker/graph.json'
     original_index.rename(original_index.with_name('held.json'))
-    before = files(tmp_path)
+    before = file_state(tmp_path)
     code, out, err = cli(monkeypatch, capsys, *prefix, *pins, *entry)
     assert (code, out, json.loads(err)['code']) == (2, '', 'ORIGINAL_INDEX_REQUIRED')
+    bare_code, bare_out, bare_err = cli(monkeypatch, capsys, *prefix, *pins, *by_process)
+    assert (bare_code, bare_out, json.loads(bare_err)['code']) == (2, '', 'ORIGINAL_INDEX_REQUIRED')
     list_code, list_out, list_err = cli(monkeypatch, capsys, *listing, *pins)
     assert (list_code, list_out, json.loads(list_err)['code']) == (2, '', 'ORIGINAL_INDEX_REQUIRED')
-    assert files(tmp_path) == before
+    assert file_state(tmp_path) == before
 
 
 @pytest.fixture

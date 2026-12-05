@@ -33,8 +33,8 @@ def _configure(parser):
     _configure_workspace(render)
     selection = render.add_mutually_exclusive_group(required=True)
     selection.add_argument('--entry', help='exact T024 trigger ID for a new local view')
-    selection.add_argument('--process', help='exact process ID in an explicitly supplied view')
-    render.add_argument('--process-view', type=Path, help='canonical ProcessView JSON for --process')
+    selection.add_argument('--process', help='exact current process ID or ID in a supplied view')
+    render.add_argument('--process-view', type=Path, help='canonical ProcessView JSON for a supplied ID and revision')
     render.add_argument('--format', choices=('json',), default='json')
     render.add_argument('--expected-fingerprint', help='exact canonical ProcessView SHA-256')
     render.add_argument('--strict', action='store_true', help='emit incomplete JSON with exit status 4')
@@ -137,15 +137,20 @@ def _list(args):
 
 def _render(args):
     stored = None
+    revision = 1
     if args.process is None:
         if args.process_view is not None:
             _fail('PROCESS_VIEW_UNEXPECTED')
         trigger_id = args.entry
         process_id = _entry_process_id(trigger_id)
-        revision = 1
-    else:
-        if args.process_view is None:
+    elif args.process_view is None:
+        # Current IDs from process list share the exact digest of their trigger.
+        process_id = args.process
+        current = re.fullmatch(r'process:([0-9a-f]{64})', process_id)
+        if current is None:
             _fail('PROCESS_VIEW_REQUIRED')
+        trigger_id = 'trigger:' + current[1]
+    else:
         stored = ProcessView.from_dict(_read(args, args.process_view))
         definition = stored.definition
         process_id, revision = definition.process_id, definition.revision

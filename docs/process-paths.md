@@ -44,10 +44,10 @@ kgmaker process list --workspace workspace.json --format json
 The command emits a JSON schema 1 T033 catalog of local process candidates
 derived from the current T024 trigger inventory. It builds one T025 revision 1
 view per admitted trigger. Each group's process ID and the current member's
-`process_content_hash` match `process render --entry` for that trigger with the
-same scope and pins. The current record contains the exact trigger ID, context
-and evidence references. A compatible local T032 review can contribute its
-effective state to that record.
+`process_content_hash` match `process render --entry` and `process render --process`
+for the same scope and pins. The current record contains the exact trigger ID,
+context and evidence references. A compatible local T032 review can contribute
+its effective state to that record.
 
 `--workspace` is required. `--root` resolves relative input paths and selects
 the local coordinator, defaulting to the current directory. `--scope` defaults
@@ -82,18 +82,24 @@ capture returns `CURRENT_CAPTURE_CONFLICT`, exit 3.
 ```bash
 kgmaker process render --entry "$ENTRY_ID" --workspace workspace.json \
   --context-selection contexts.json --format json > process.json
+kgmaker process render --process "$PROCESS_ID" --workspace workspace.json \
+  --context-selection contexts.json --format json
 kgmaker process render --process "$PROCESS_ID" --process-view process.json \
   --workspace workspace.json --context-selection contexts.json --format json
 ```
 
-`ENTRY_ID` is an exact `trigger:` ID from the T024 inventory. The rendered
-revision is 1, with `process:` followed by that trigger's digest as its local ID.
-Take `PROCESS_ID` from the resulting `process_id` field. This ID follows the
-selected trigger snapshot and carries no business identity. The caller saves the
-JSON. `--process` requires `--process-view`, which supplies a single-trigger T025
-document. The same provider rebuilds the supplied ID and revision and checks
-the entire canonical content, omitting generation metadata as defined by
-`ProcessView`. Other revisions in an external store are outside this check.
+Use the exact `trigger:` ID or its corresponding `process_id` from the list
+with the same workspace, scope and pins. The process ID is `process:` followed
+by the trigger's 64 lowercase hexadecimal digits. A single matching current
+trigger yields revision 1 with the same canonical JSON in both forms.
+An absent current trigger reports `TRIGGER_UNAVAILABLE`. Other forms of ID
+require an explicit view and otherwise report `PROCESS_VIEW_REQUIRED`.
+
+`--process-view` accepts a supplied single-trigger T025 document with its
+exact ID and revision, including a custom ID. The same provider rebuilds
+the supplied ID and revision and checks the entire canonical content, omitting
+generation metadata as defined by `ProcessView`. Stored and historical view
+lookup remains open. `--entry` and `--process` are mutually exclusive.
 
 `--workspace` is required. `--root` resolves relative input paths and defaults
 to the current directory. `--scope` defaults to `production` and also accepts
@@ -118,7 +124,7 @@ The T025 result retains its technical status, selected context and provenance.
 The render command's supported format is JSON. The following section covers
 label packet preparation and validation over explicitly supplied files.
 [Implementation evidence](changes/193_renderLocalProcess.md) ·
-[Verified merge and remaining acceptance](changes/196_recordProcessRenderMerge.md).
+[Verified merge and remaining acceptance](changes/196_recordProcessRenderMerge.md) · [Current process ID change note](changes/236_renderCurrentProcessId.md).
 
 ## Prepare and validate supplied process files (T034)
 
