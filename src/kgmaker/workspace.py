@@ -672,6 +672,13 @@ def _workspace_flyway_input_identity(captures):
     return [(plan['fingerprint'], snapshot) for plan, snapshot in captures]
 
 
+def _capture_implicit_workspace_flyway(root: Path):
+    from .flyway import _migration_plan, configuration, local_replay_enabled
+
+    config = configuration(root)
+    return _migration_plan(root, config) if local_replay_enabled(root, config) else None
+
+
 def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False) -> tuple[dict, dict, dict, KnowledgeGraph, dict]:
     from . import feature
     from .schema_replay import reconstruct, PARSER_VERSION as SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION
@@ -684,6 +691,7 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
     symbols, call_sites, cfgs, annotations = [], [], [], []
     diagnostics, pending, before = [], [], {}
     flyway_inputs = {}
+    implicit_flyway_plans = {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
@@ -716,13 +724,23 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
             captures = _capture_explicit_workspace_flyway(root, repo['flyway'], identity)
             flyway_inputs[identity] = _workspace_flyway_input_identity(captures)
             key_inputs['flyway_inputs'] = flyway_inputs[identity]
+        # The local replay can coexist with a separately declared workspace realm.
+        implicit_plan = _capture_implicit_workspace_flyway(root)
+        implicit_flyway_plans[identity] = implicit_plan
+        if implicit_plan is not None:
+            key_inputs['implicit_flyway_inputs'] = implicit_plan['fingerprint']
         key = digest(key_inputs)
         disk = safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json') if cache_root is not None else None
         if key not in _REPO_CACHE and disk is not None and disk.is_file():
             try:
                 cached = read_json(disk)
-                if cached['schema_version'] == 1 and cached['cache_key'] == key and digest(cached['payload']) == cached['payload_hash']:
-                    pending_cache[key] = (KnowledgeGraph.from_dict(cached['payload']['graph']), cached['payload']['schemas'])
+                payload = cached['payload']
+                # A legacy unsalted key could hold an earlier implicit replay
+                # even after its excluded inputs and activation disappeared.
+                if (cached['schema_version'] == 1 and cached['cache_key'] == key
+                        and payload['implicit_flyway_inputs_bound'] is True
+                        and digest(payload) == cached['payload_hash']):
+                    pending_cache[key] = (KnowledgeGraph.from_dict(payload['graph']), payload['schemas'])
             except (AnalysisError, KeyError, TypeError, ValueError, OSError):
                 pass  # corrupted cache is a cache miss, not evidence
         cached = _REPO_CACHE.get(key, pending_cache.get(key))
@@ -750,7 +768,15 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
         if cached is not None:
             local, local_schema = copy.deepcopy(cached)
         else:
-            local, _, error = feature.current_graph(root, _named_fk_columns=False)
+            def project_implicit_flyway(candidate):
+                if implicit_plan is None:
+                    return candidate
+                schema = reconstruct(root, capture_table_renames=True, _captured_plan=implicit_plan)
+                if implicit_plan['valid'] and len(schema['checkpoints']) != len(implicit_plan['migrations']):
+                    raise AnalysisError('Implicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
+                return feature._attach_local_schema(candidate, schema, root, _named_fk_columns=False)
+
+            local, _, error = feature.current_graph(root, _named_fk_columns=False, _flyway_projection=project_implicit_flyway)
             local_schema = None
             if captures:
                 local_schema = []
@@ -830,6 +856,12 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
                     raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3) from error
                 if _workspace_flyway_input_identity(current_flyway) != flyway_inputs[identity]:
                     raise AnalysisError('Explicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
+            try:
+                current_implicit_plan = _capture_implicit_workspace_flyway(root)
+            except (AnalysisError, OSError, UnicodeError) as error:
+                raise AnalysisError('Implicit Flyway inputs changed during workspace snapshot: ' + identity, 3) from error
+            if current_implicit_plan != implicit_flyway_plans[identity]:
+                raise AnalysisError('Implicit Flyway inputs changed during workspace snapshot: ' + identity, 3)
         elif root.is_dir():
             raise AnalysisError('Checkout appeared during workspace snapshot: ' + identity, 3)
     if file_hash(manifest) != workspace['_manifest_hash']:
@@ -843,7 +875,11 @@ def snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persis
     if persist_cache and cache_root is not None:
         from .analysis_model import write_json
         for key, (local, local_schema) in pending_cache.items():
-            payload = {'graph': local.to_dict(), 'schemas': local_schema}
+            payload = {
+                'graph': local.to_dict(),
+                'schemas': local_schema,
+                'implicit_flyway_inputs_bound': True,
+            }
             write_json(safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json'),
                        {'schema_version': 1, 'cache_key': key, 'payload': payload, 'payload_hash': digest(payload)})
     graph = KnowledgeGraph(3, '.', '', sorted(nodes, key=lambda n: n.id),

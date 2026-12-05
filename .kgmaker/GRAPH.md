@@ -3,14 +3,14 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 698
+- Scope: production; omitted files: 699
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `9bdf1243f2f5a01b726092a9232ffd7dcb22df248dae48c7cca443616a833f7b`; content: `ea29be024cbe3628c6cff8b9f2a26ac3806ca9e69ab7a046f441f159811f008b`; freshness: CONTENT_VERIFIED
+- Context: `8eb4fdcb838f34dbbfb2b9f7d15ef24148af196879f50ae9c96f8807e3cc84eb`; content: `0382bc207e250673091ac75ab04ebcf9acd843a940da0eae8f6b7ff19bf444dc`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
-- Symbols and sections: 1860
+- Symbols and sections: 1862
 - Internal imports: 567
-- Heuristic cross-file calls: 9560
+- Heuristic cross-file calls: 9567
 - PostgreSQL tables/columns: 0/0
 - Kafka topics: 0
 - API endpoints: 0
@@ -18,8 +18,8 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 551
-- Inferred/ambiguous relationships: 9560/0
+- Implementation episodes: 552
+- Inferred/ambiguous relationships: 9567/0
 
 ## Architecture diagram
 
@@ -2623,7 +2623,9 @@ flowchart LR
 - **function** `source_path` line 636 — `source_path(packet: dict, key: str)`
 - **function** `_capture_explicit_workspace_flyway` line 646 — `_capture_explicit_workspace_flyway(root: Path, declared, identity: str)`
 - **function** `_workspace_flyway_input_identity` line 669 — `_workspace_flyway_input_identity(captures)`
-- **function** `snapshot_workspace` line 673 — `snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False)`
+- **function** `_capture_implicit_workspace_flyway` line 673 — `_capture_implicit_workspace_flyway(root: Path)`
+- **function** `snapshot_workspace` line 680 — `snapshot_workspace(manifest: Path, *, cache_root: Path | None = None, persist_cache: bool = False)`
+- **function** `project_implicit_flyway` line 771 — `project_implicit_flyway(candidate)`
 
 ### `src/kgmaker/workspace_cli.py`
 - **function** `register_schema` line 6 — `register_schema(subparsers)`
@@ -3215,6 +3217,7 @@ flowchart LR
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/182_bindRuntimeInterfaceDispatch.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: actual-jdk21-runtime-retry=passed, legacy-runtime-and-maven=passed, no-publication-on-unlocated-site=passed
 - **merge: compose argument binding with JPA and process main** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/52_bindArgumentParameterFlow.md, docs/compiler-inspection.md; validation: pure-parent=passed, combined-worker=unknown
 - **Integrate current governance and preserve T046 step history (S03)** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/56_addDeliveryReferences.md, docs/changes/57_addArtifactTemplates.md, docs/changes/58_addExistingFunctionTests.md; validation: targeted-tests=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/249_bindImplicitWorkspaceFlywayInputs.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-explicit-source-four-implicit-expected-failures-raw1=failed, historical-implicit-source-four-targeted-40-workspace-flyway-raw0=passed, historical-implicit-source-20-collateral-raw0=passed, historical-implicit-source-real-workspace-disk-cli-boundaries=passed, actual-233-revised-six-targeted-42-workspace-20-collateral-raw0=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/153_classifyLoopedJpaXmlInputs.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: py312-46=passed, py313-46=passed, semantic=passed
 - **Compose Return proof parent with validated schema compatibility** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/78_compareSchemaCompatibility.md, docs/compiler-inspection.md; validation: strict-full-ced-1591pass10skip=passed, return67-174pass0skip=passed, current-parent-pure4=passed, p1p2-review-closed=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/163_revalidateRuntimeImportPublication.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: baseline-repeated-payload=passed, actual-jdk21-runtime-w06-t032=passed, standard-python-313=passed, steelman-probe-8500=passed, v1-v2-compatibility=passed
@@ -3336,7 +3339,7 @@ flowchart LR
 - **Capture Kotlin compiler options in build manifests** — removed; files: README.md, docs/acceptance-inventory.md, docs/changes/11_captureKotlinCompilerOptions.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: focused=passed, full-workers=passed, real-gradle=passed, semantic=passed, diff-check=passed
 - **Merge remote-tracking branch 'origin/main' into feat/t003-s11-04-mandatory-worker-ci** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/48_enforceMandatoryWorkerCi.md, docs/compiler-inspection.md; validation: mandatory-prerequisites=passed, full498=passed, optional-toolchains=skipped
 - **Record scoped Spring condition evidence and explicit PR32 dependency** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/50_expandSpringConditions.md, docs/compiler-inspection.md; validation: conditions-full573=passed, focused40=passed, github-actions=skipped
-- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/248_bindExplicitWorkspaceFlywayInputs.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-231-baseline-four-expected-failures-two-controls-raw1=failed, historical-231-source-stage-six-workspace-targeted-passed-without-skip=passed, historical-231-source-36-workspace-flyway-plus-five-collateral=passed, historical-231-source-stage-real-disk-warm-cold-and-beta-boundaries=passed, historical-231-source-stage-snapshot-provenance-drift-raw3-before-cache-write=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/248_bindExplicitWorkspaceFlywayInputs.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: historical-231-baseline-four-expected-failures-two-controls-raw1=failed, historical-231-source-stage-six-workspace-targeted-passed-without-skip=passed, historical-231-source-36-workspace-flyway-plus-five-collateral=passed, historical-231-source-stage-real-disk-warm-cold-and-beta-boundaries=passed, historical-231-source-stage-snapshot-provenance-drift-raw3-before-cache-write=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/222_recheckOwnedFlywayTableRename.md, docs/production-analysis-progress.md, docs/stage-content-cache.md; validation: planner=passed, source-diff=passed, semantic-before-capture=passed, historical-retry1-focus=passed, historical-retry1-probe=passed
 - **Change AC → konkrétní test, Aktualizace stavu, Aktuální stav a zbývající práce** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/architecture.md, docs/changes/67_catalogHttpProviders.md; validation: focused=passed, full=passed, compiler=passed, source-closure=passed
 - **Bind Kafka code mirrors to original compiler declarations and API calls** — changed; files: docs/changes/77_scopeKafkaCodeBindings.md, src/kgmaker/inspection.py, src/kgmaker/kafka_code.py, tests/test_kafka_code_bindings.py; validation: actual-kafka-code10=passed, independent-source-closure=passed, strict-full=unknown
@@ -4238,7 +4241,7 @@ flowchart LR
 - `src/kgmaker/architecture_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 397; src/kgmaker/architecture_cli.py:397; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 182; src/kgmaker/architecture_cli.py:182; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 318; src/kgmaker/architecture_cli.py:318; INFERRED 0.85)
-- `src/kgmaker/architecture_cli.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 198; src/kgmaker/architecture_cli.py:198; INFERRED 0.85)
+- `src/kgmaker/architecture_cli.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 198; src/kgmaker/architecture_cli.py:198; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 145; src/kgmaker/architecture_cli.py:145; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 207; src/kgmaker/architecture_cli.py:207; INFERRED 0.85)
 - `src/kgmaker/architecture_cli.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 416; src/kgmaker/architecture_cli.py:416; INFERRED 0.85)
@@ -6877,8 +6880,8 @@ flowchart LR
 - `src/kgmaker/feature.py` may call `39 in `src/kgmaker/workbooks.py`` (name match at line 79; src/kgmaker/feature.py:79; INFERRED 0.85)
 - `src/kgmaker/feature.py` may call `54 in `src/kgmaker/workbooks.py`` (name match at line 303; src/kgmaker/feature.py:303; INFERRED 0.85)
 - `src/kgmaker/feature.py` may call `54 in `src/kgmaker/workbooks.py`` (name match at line 67; src/kgmaker/feature.py:67; INFERRED 0.85)
-- `src/kgmaker/feature.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 178; src/kgmaker/feature.py:178; INFERRED 0.85)
-- `src/kgmaker/feature.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 87; src/kgmaker/feature.py:87; INFERRED 0.85)
+- `src/kgmaker/feature.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 178; src/kgmaker/feature.py:178; INFERRED 0.85)
+- `src/kgmaker/feature.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 87; src/kgmaker/feature.py:87; INFERRED 0.85)
 - `src/kgmaker/feature.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 330; src/kgmaker/feature.py:330; INFERRED 0.85)
 - `src/kgmaker/feature.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 549; src/kgmaker/feature.py:549; INFERRED 0.85)
 - `src/kgmaker/feature.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 624; src/kgmaker/feature.py:624; INFERRED 0.85)
@@ -10346,7 +10349,7 @@ flowchart LR
 - `src/kgmaker/process_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 193; src/kgmaker/process_cli.py:193; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 236; src/kgmaker/process_cli.py:236; INFERRED 0.85)
 - `src/kgmaker/process_cli.py` may call `85 in `src/kgmaker/worker_protocol.py`` (name match at line 329; src/kgmaker/process_cli.py:329; INFERRED 0.85)
-- `src/kgmaker/process_cli.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 85; src/kgmaker/process_cli.py:85; INFERRED 0.85)
+- `src/kgmaker/process_cli.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 85; src/kgmaker/process_cli.py:85; INFERRED 0.85)
 - `src/kgmaker/process_model.py` may call `24 in `src/kgmaker/architecture_model.py`` (name match at line 79; src/kgmaker/process_model.py:79; INFERRED 0.85)
 - `src/kgmaker/process_model.py` may call `419 in `src/kgmaker/architecture_model.py`` (name match at line 146; src/kgmaker/process_model.py:146; INFERRED 0.85)
 - `src/kgmaker/process_model.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 128; src/kgmaker/process_model.py:128; INFERRED 0.85)
@@ -11821,8 +11824,8 @@ flowchart LR
 - `src/kgmaker/service_topology.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 47; src/kgmaker/service_topology.py:47; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 61; src/kgmaker/service_topology.py:61; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 63; src/kgmaker/service_topology.py:63; INFERRED 0.85)
-- `src/kgmaker/service_topology.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 46; src/kgmaker/service_topology.py:46; INFERRED 0.85)
-- `src/kgmaker/service_topology.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 62; src/kgmaker/service_topology.py:62; INFERRED 0.85)
+- `src/kgmaker/service_topology.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 46; src/kgmaker/service_topology.py:46; INFERRED 0.85)
+- `src/kgmaker/service_topology.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 62; src/kgmaker/service_topology.py:62; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 101; src/kgmaker/service_topology.py:101; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 115; src/kgmaker/service_topology.py:115; INFERRED 0.85)
 - `src/kgmaker/service_topology.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 88; src/kgmaker/service_topology.py:88; INFERRED 0.85)
@@ -13001,43 +13004,50 @@ flowchart LR
 - `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 641; src/kgmaker/workspace.py:641; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 644; src/kgmaker/workspace.py:644; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 657; src/kgmaker/workspace.py:657; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 713; src/kgmaker/workspace.py:713; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 762; src/kgmaker/workspace.py:762; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 825; src/kgmaker/workspace.py:825; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 830; src/kgmaker/workspace.py:830; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 832; src/kgmaker/workspace.py:832; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 834; src/kgmaker/workspace.py:834; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 836; src/kgmaker/workspace.py:836; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `33 in `src/kgmaker/classification.py`` (name match at line 698; src/kgmaker/workspace.py:698; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 721; src/kgmaker/workspace.py:721; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 776; src/kgmaker/workspace.py:776; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 788; src/kgmaker/workspace.py:788; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 851; src/kgmaker/workspace.py:851; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 856; src/kgmaker/workspace.py:856; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 858; src/kgmaker/workspace.py:858; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 862; src/kgmaker/workspace.py:862; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 864; src/kgmaker/workspace.py:864; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 866; src/kgmaker/workspace.py:866; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `32 in `src/kgmaker/analysis_model.py`` (name match at line 868; src/kgmaker/workspace.py:868; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `33 in `src/kgmaker/classification.py`` (name match at line 706; src/kgmaker/workspace.py:706; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `27 in `src/kgmaker/model.py`` (name match at line 552; src/kgmaker/workspace.py:552; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/model.py`` (name match at line 849; src/kgmaker/workspace.py:849; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/model.py`` (name match at line 885; src/kgmaker/workspace.py:885; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `10 in `src/kgmaker/model.py`` (name match at line 536; src/kgmaker/workspace.py:536; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `10 in `src/kgmaker/model.py`` (name match at line 540; src/kgmaker/workspace.py:540; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `20 in `src/kgmaker/worker_protocol.py`` (name match at line 110; src/kgmaker/workspace.py:110; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 360; src/kgmaker/workspace.py:360; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 492; src/kgmaker/workspace.py:492; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 494; src/kgmaker/workspace.py:494; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 702; src/kgmaker/workspace.py:702; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 703; src/kgmaker/workspace.py:703; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 835; src/kgmaker/workspace.py:835; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 710; src/kgmaker/workspace.py:710; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 711; src/kgmaker/workspace.py:711; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `46 in `src/kgmaker/analysis_model.py`` (name match at line 867; src/kgmaker/workspace.py:867; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `101 in `src/kgmaker/analysis_model.py`` (name match at line 297; src/kgmaker/workspace.py:297; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `101 in `src/kgmaker/analysis_model.py`` (name match at line 493; src/kgmaker/workspace.py:493; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `101 in `src/kgmaker/analysis_model.py`` (name match at line 723; src/kgmaker/workspace.py:723; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `101 in `src/kgmaker/analysis_model.py`` (name match at line 736; src/kgmaker/workspace.py:736; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `74 in `src/kgmaker/analysis_model.py`` (name match at line 665; src/kgmaker/workspace.py:665; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `125 in `src/kgmaker/analysis_model.py`` (name match at line 847; src/kgmaker/workspace.py:847; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `81 in `src/kgmaker/feature.py`` (name match at line 753; src/kgmaker/workspace.py:753; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/feature.py`` (name match at line 694; src/kgmaker/workspace.py:694; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/feature.py`` (name match at line 823; src/kgmaker/workspace.py:823; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `125 in `src/kgmaker/analysis_model.py`` (name match at line 883; src/kgmaker/workspace.py:883; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `108 in `src/kgmaker/feature.py`` (name match at line 777; src/kgmaker/workspace.py:777; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `81 in `src/kgmaker/feature.py`` (name match at line 779; src/kgmaker/workspace.py:779; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/feature.py`` (name match at line 702; src/kgmaker/workspace.py:702; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `42 in `src/kgmaker/feature.py`` (name match at line 849; src/kgmaker/workspace.py:849; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `226 in `src/kgmaker/flyway.py`` (name match at line 661; src/kgmaker/workspace.py:661; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `226 in `src/kgmaker/flyway.py`` (name match at line 679; src/kgmaker/workspace.py:679; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `110 in `src/kgmaker/flyway.py`` (name match at line 654; src/kgmaker/workspace.py:654; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `1172 in `src/kgmaker/framework.py`` (name match at line 773; src/kgmaker/workspace.py:773; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `97 in `src/kgmaker/frontend_flow.py`` (name match at line 805; src/kgmaker/workspace.py:805; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `110 in `src/kgmaker/flyway.py`` (name match at line 678; src/kgmaker/workspace.py:678; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `209 in `src/kgmaker/flyway.py`` (name match at line 679; src/kgmaker/workspace.py:679; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `1172 in `src/kgmaker/framework.py`` (name match at line 799; src/kgmaker/workspace.py:799; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `97 in `src/kgmaker/frontend_flow.py`` (name match at line 831; src/kgmaker/workspace.py:831; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `100 in `src/kgmaker/graph_provider.py`` (name match at line 129; src/kgmaker/workspace.py:129; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `100 in `src/kgmaker/graph_provider.py`` (name match at line 130; src/kgmaker/workspace.py:130; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `313 in `src/kgmaker/graph_provider.py`` (name match at line 509; src/kgmaker/workspace.py:509; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `134 in `src/kgmaker/graph_provider.py`` (name match at line 133; src/kgmaker/workspace.py:133; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `134 in `src/kgmaker/graph_provider.py`` (name match at line 744; src/kgmaker/workspace.py:744; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `134 in `src/kgmaker/graph_provider.py`` (name match at line 839; src/kgmaker/workspace.py:839; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `134 in `src/kgmaker/graph_provider.py`` (name match at line 762; src/kgmaker/workspace.py:762; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `134 in `src/kgmaker/graph_provider.py`` (name match at line 871; src/kgmaker/workspace.py:871; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `168 in `src/kgmaker/kafka_bindings.py`` (name match at line 89; src/kgmaker/workspace.py:89; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `205 in `src/kgmaker/kafka_retry.py`` (name match at line 58; src/kgmaker/workspace.py:58; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `82 in `src/kgmaker/remote_mapping.py`` (name match at line 356; src/kgmaker/workspace.py:356; INFERRED 0.85)
@@ -13130,28 +13140,28 @@ flowchart LR
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 639; src/kgmaker/workspace.py:639; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 65; src/kgmaker/workspace.py:65; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 68; src/kgmaker/workspace.py:68; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 699; src/kgmaker/workspace.py:699; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 708; src/kgmaker/workspace.py:708; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 710; src/kgmaker/workspace.py:710; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 715; src/kgmaker/workspace.py:715; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 728; src/kgmaker/workspace.py:728; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 737; src/kgmaker/workspace.py:737; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 741; src/kgmaker/workspace.py:741; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 772; src/kgmaker/workspace.py:772; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 785; src/kgmaker/workspace.py:785; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 796; src/kgmaker/workspace.py:796; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 797; src/kgmaker/workspace.py:797; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 707; src/kgmaker/workspace.py:707; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 716; src/kgmaker/workspace.py:716; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 718; src/kgmaker/workspace.py:718; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 723; src/kgmaker/workspace.py:723; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 746; src/kgmaker/workspace.py:746; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 755; src/kgmaker/workspace.py:755; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 759; src/kgmaker/workspace.py:759; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 798; src/kgmaker/workspace.py:798; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 80; src/kgmaker/workspace.py:80; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 852; src/kgmaker/workspace.py:852; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 862; src/kgmaker/workspace.py:862; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 872; src/kgmaker/workspace.py:872; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 892; src/kgmaker/workspace.py:892; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 811; src/kgmaker/workspace.py:811; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 822; src/kgmaker/workspace.py:822; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 823; src/kgmaker/workspace.py:823; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 888; src/kgmaker/workspace.py:888; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 898; src/kgmaker/workspace.py:898; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 908; src/kgmaker/workspace.py:908; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 928; src/kgmaker/workspace.py:928; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 94; src/kgmaker/workspace.py:94; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 96; src/kgmaker/workspace.py:96; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 97; src/kgmaker/workspace.py:97; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `25 in `src/kgmaker/schema_replay.py`` (name match at line 655; src/kgmaker/workspace.py:655; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `959 in `src/kgmaker/schema_replay.py`` (name match at line 776; src/kgmaker/workspace.py:776; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `880 in `src/kgmaker/schema_replay.py`` (name match at line 765; src/kgmaker/workspace.py:765; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `959 in `src/kgmaker/schema_replay.py`` (name match at line 802; src/kgmaker/workspace.py:802; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `880 in `src/kgmaker/schema_replay.py`` (name match at line 791; src/kgmaker/workspace.py:791; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 238; src/kgmaker/workspace.py:238; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 323; src/kgmaker/workspace.py:323; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 464; src/kgmaker/workspace.py:464; INFERRED 0.85)
@@ -13160,12 +13170,12 @@ flowchart LR
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 545; src/kgmaker/workspace.py:545; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 552; src/kgmaker/workspace.py:552; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 560; src/kgmaker/workspace.py:560; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 692; src/kgmaker/workspace.py:692; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 709; src/kgmaker/workspace.py:709; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 778; src/kgmaker/workspace.py:778; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 779; src/kgmaker/workspace.py:779; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 700; src/kgmaker/workspace.py:700; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 717; src/kgmaker/workspace.py:717; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 804; src/kgmaker/workspace.py:804; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `213 in `src/kgmaker/service_topology.py`` (name match at line 805; src/kgmaker/workspace.py:805; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `235 in `src/kgmaker/store.py`` (name match at line 119; src/kgmaker/workspace.py:119; INFERRED 0.85)
-- `src/kgmaker/workspace.py` may call `78 in `src/kgmaker/symbol_identity.py`` (name match at line 745; src/kgmaker/workspace.py:745; INFERRED 0.85)
+- `src/kgmaker/workspace.py` may call `78 in `src/kgmaker/symbol_identity.py`` (name match at line 763; src/kgmaker/workspace.py:763; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 193; src/kgmaker/workspace.py:193; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 233; src/kgmaker/workspace.py:233; INFERRED 0.85)
 - `src/kgmaker/workspace.py` may call `129 in `workers/jvm/src/main/java/org/kgmaker/worker/State.java`` (name match at line 264; src/kgmaker/workspace.py:264; INFERRED 0.85)
@@ -13199,7 +13209,7 @@ flowchart LR
 - `src/kgmaker/workspace_cli.py` may call `235 in `src/kgmaker/store.py`` (name match at line 94; src/kgmaker/workspace_cli.py:94; INFERRED 0.85)
 - `src/kgmaker/workspace_cli.py` may call `929 in `src/kgmaker/views.py`` (name match at line 114; src/kgmaker/workspace_cli.py:114; INFERRED 0.85)
 - `src/kgmaker/workspace_cli.py` may call `293 in `src/kgmaker/workspace.py`` (name match at line 34; src/kgmaker/workspace_cli.py:34; INFERRED 0.85)
-- `src/kgmaker/workspace_cli.py` may call `673 in `src/kgmaker/workspace.py`` (name match at line 85; src/kgmaker/workspace_cli.py:85; INFERRED 0.85)
+- `src/kgmaker/workspace_cli.py` may call `680 in `src/kgmaker/workspace.py`` (name match at line 85; src/kgmaker/workspace_cli.py:85; INFERRED 0.85)
 - `workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java` may call `89 in `src/kgmaker/_windows_job.py`` (name match at line 153; workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java:153; INFERRED 0.85)
 - `workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java` may call `291 in `src/kgmaker/schema_replay.py`` (name match at line 142; workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java:142; INFERRED 0.85)
 - `workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java` may call `310 in `src/kgmaker/schema_replay.py`` (name match at line 107; workers/excel/src/main/java/org/kgmaker/excel/ExcelWorker.java:107; INFERRED 0.85)

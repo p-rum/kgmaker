@@ -109,6 +109,19 @@ before cache or graph publication. A replay I/O error returns exit 1.
 Final graph replacement retains its existing revision guard.
 [Change note](changes/248_bindExplicitWorkspaceFlywayInputs.md).
 
+The repository cache also binds an active local Flyway plan, whether the
+default migration directory or repository configuration activates it. This
+includes a local plan alongside an independent explicit workspace stream.
+An edit outside the ordinary source inventory can therefore make `status`
+return exit 2 for a stale graph. `update` replays the captured plan. A detected
+input change during snapshot preparation returns exit 3 before cache publication.
+Repositories without an active local replay retain their existing cache keys.
+Entries written before implicit plans were bound require recomputation because
+the old key can still refer to a removed migration. `status` leaves those entries
+alone. A successful `scan` or `update` records replay-input validation in the
+cache payload at the applicable key, allowing reuse on later runs.
+[Implicit plan evidence](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
 Explicit Kotlin @Table/@Column mappings are compared with the selected schema for
 missing fields, type, nullability and declared precision/scale. Unsupported Java
 annotation layouts or implicit naming conventions remain unproven. Test INSERT
