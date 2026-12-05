@@ -146,6 +146,13 @@ Na přípravném zdroji prošlo 13 cílených a 107 širších offline testů
 bez přeskočení. W01-AC01 zůstává `PARTIAL` a explicitní inspekce hlásí
 `BYPASS`. [Chování CLI a hranice](stage-content-cache.md#použití).
 
+[#212](https://github.com/p-rum/kgmaker/pull/212) je sloučeno jako
+`68f66118503e1e5acfb2d70dc031752b4e0bb36d`. Přímo na merge prošlo 9
+cílených testů bez přeskočení s Javacem a TypeScriptem, raw kód 0.
+Záznam ověření potvrzuje stejný toolchain před během i po něm. Trvalý
+ověřený warm HIT zůstává otevřený v [#116](https://github.com/p-rum/kgmaker/issues/116).
+[Přesné vstupy a hranice](changes/228_bindInheritedLinuxLoaderEnvironment.md).
+
 Doplňkové ověření W01-AC04 rozlišuje výchozí release 21 u veřejného
 `inspect code` a volbu release 17 v Python API i ve vybrané variantě
 build manifestu. Na Temurinu JDK 21.0.6+7 prošly varianty `--manifest`
@@ -155,6 +162,8 @@ vybraný `JAVAC_ATTRIBUTED_SYMBOL` a `BYPASS`. W01-AC01 zůstává `PARTIAL`.
 [Příklad CLI](stage-content-cache.md#použití) ·
 [Výběr cílové verze Javy](compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01) ·
 [Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
+
+[Merge #224](https://github.com/p-rum/kgmaker/pull/224) `d2f2109beca048c7cb5465c69db55e030d6420d0`. Na zveřejněném headu i přímo na merge skončilo šest kontrol kódem 0. Starý veřejný přepínač `--java-release` skončil očekávaným kódem 2. Veřejný výchozí příkaz doložil release 21, volby `--manifest` a `--build-id` release 17. U všech tří variant zůstaly stupně cache ve stavu `BYPASS / UNVERIFIED_REPLAY`. Úplná sada schváleného headu měla 2 979 PASS, 1 411 SKIP a jeden očekávaný XFAIL s raw kódem 0. Ověření W01-AC04 platí pro doložené příklady. W01 zůstává `PARTIAL` a persistentní warm HIT sleduje otevřené [#116](https://github.com/p-rum/kgmaker/issues/116). [Posudek T045](https://github.com/p-rum/kgmaker/pull/224#issuecomment-7434323889). Obě hostované matice #224 skončily s 9 úspěšnými úlohami, v každém běhu kompilátorů bylo 1 457 PASS a 1 SKIP. PR Review Agent také prošel. První pokus PR matice skončil při vypršení časového limitu stahování K2. Opakované spuštění neúspěšné úlohy na stejném headu prošlo. [PR](https://github.com/p-rum/kgmaker/actions/runs/47494225307) · [Push](https://github.com/p-rum/kgmaker/actions/runs/47494201704).
 
 ## T003-S10-W02 — reverse dependency indexy
 
@@ -175,9 +184,9 @@ omezení Excel workeru jsou zachovány v change145.
 
 | Acceptance | Ověření | Důkaz a hranice |
 |---|---|---|
-| T003-S10-W02-AC01 | PARTIAL | `test_actual_javac_signature_change_reaches_transitive_callers_without_workers` používá skutečný Javac, řetězec přes dvě metody v témže souboru, oddělenou metodu a nezávislý compiler kontext. `test_actual_javac_line_ending_change_rechecks_proven_caller` při LF↔CRLF ověří přímé i tranzitivní callery, LF i CRLF volající zdroj, přesný lokátor cíle, chybějící a neshodný hash lokátoru, změnu textu a nezávislé volání. `test_schema_dependency_follows_prior_migration_operations` pokrývá CREATE i ALTER. `test_replayed_schema_and_openapi_citation_invalidate_only_proven_dependents` ověřuje Flyway, OpenAPI s CRLF a použitou revizi feature. `test_public_impact_requires_proven_owned_flyway_constraint` ověřuje výběr samostatně deklarovaného omezení pomocí původního `CREATE TABLE`, nezávislou tabulku, původní pořadí operací na stejném řádku, neplatné doklady a zachování uloženého grafu. [Doklady a rozsah](changes/218_recheckOwnedFlywayConstraints.md). [#202](https://github.com/p-rum/kgmaker/pull/202) je sloučeno jako `b9ad22ed558412c017eb35000ac6b6b4a04f7eb1`. Přímé ověření merge má 73 PASS / 0 SKIP a tři nezávislé sondy, vše s raw exit 0. [Doklad sloučení #202](changes/223_recordMergedEvidence.md). `test_public_impact_requires_exact_captured_table_rename` ověřuje čtecí výběr po zachyceném versioned přejmenování vlastní tabulky, přesné pořadí a poslední změny při více příkazech na jednom řádku, kompatibilní starší generaci a odmítnutí neúplného, poškozeného nebo nesouhlasného dokladu. Sloučený [#206](https://github.com/p-rum/kgmaker/pull/206) doplňuje čtecí důvod pro doložené verzované přejmenování vlastní tabulky. Na schváleném headu prošlo s JDK 21 a K1/K2 96 cílených testů bez přeskočení a tři nezávislé sondy, vše s raw exit 0. Přímo na merge prošlo 96 cílených testů bez přeskočení s JDK 21 a K1/K2 a tři historické sondy, vše s raw exit 0. [Doklad sloučení #206](changes/223_recordMergedEvidence.md). Report určuje položky k revalidaci a stav citací. Publikace selektivní invalidace do grafu a revizí má vlastní kroky. |
-| T003-S10-W02-AC02 | VERIFIED_IN_SCOPE | `test_legacy_and_unproven_name_matches_never_gain_positive_evidence` ukládá a čte graf v1/v2/v3. JSON režim reportu je aditivní a nevyžaduje migraci. |
-| T003-S10-W02-AC03 | VERIFIED_IN_SCOPE | `test_actual_javac_tampered_capture_cannot_ground_reverse_impact` odmítá změněný výběr compiler vstupů pod stejným raw ID. `test_actual_javac_malformed_capture_digest_is_ignored_in_public_impact` ověřuje obě uložené mapy otisků. CLI vynechá vazby poškozeného kontextu a zachová vazby druhého skutečného Javac capture. Testy pokrývají také chybný graf v3, nedostupný zdroj, čtyři FIFO vstupy na POSIX, chybné migrační vazby, relativní citaci, lidské rozhodnutí a stabilní CRLF OpenAPI. Smíšené `--workspace --evidence-only` vrací chybu použití před načtením manifestu. Report zachovává bajty store a sám nespouští proces. |
+| T003-S10-W02-AC01 | PARTIAL | `test_actual_javac_signature_change_reaches_transitive_callers_without_workers` používá skutečný Javac, řetězec přes dvě metody v témže souboru, oddělenou metodu a nezávislý compiler kontext. `test_actual_javac_line_ending_change_rechecks_proven_caller` při LF↔CRLF ověří přímé i tranzitivní callery, LF i CRLF volající zdroj, přesný lokátor cíle, chybějící a neshodný hash lokátoru, změnu textu a nezávislé volání. `test_schema_dependency_follows_prior_migration_operations` pokrývá CREATE i ALTER. `test_replayed_schema_and_openapi_citation_invalidate_only_proven_dependents` ověřuje Flyway, OpenAPI s CRLF a použitou revizi feature. `test_public_impact_requires_proven_owned_flyway_constraint` ověřuje výběr samostatně deklarovaného omezení pomocí původního `CREATE TABLE`, nezávislou tabulku, původní pořadí operací na stejném řádku, neplatné doklady a zachování uloženého grafu. [Doklady a rozsah](changes/218_recheckOwnedFlywayConstraints.md). [#202](https://github.com/p-rum/kgmaker/pull/202) je sloučeno jako `b9ad22ed558412c017eb35000ac6b6b4a04f7eb1`. Přímé ověření merge má 73 PASS / 0 SKIP a tři nezávislé sondy, vše s raw exit 0. [Doklad sloučení #202](changes/223_recordMergedEvidence.md). `test_public_impact_requires_exact_captured_table_rename` ověřuje čtecí výběr po zachyceném versioned přejmenování vlastní tabulky, přesné pořadí a poslední změny při více příkazech na jednom řádku, kompatibilní starší generaci a odmítnutí neúplného, poškozeného nebo nesouhlasného dokladu. Sloučený [#206](https://github.com/p-rum/kgmaker/pull/206) doplňuje čtecí důvod pro doložené verzované přejmenování vlastní tabulky. Na schváleném headu prošlo s JDK 21 a K1/K2 96 cílených testů bez přeskočení a tři nezávislé sondy, vše s raw exit 0. Přímo na merge prošlo 96 cílených testů bez přeskočení s JDK 21 a K1/K2 a tři historické sondy, vše s raw exit 0. [Doklad sloučení #206](changes/223_recordMergedEvidence.md). Sloučený [#209](https://github.com/p-rum/kgmaker/pull/209) ověřuje vyřazení jednoduchého indexu po `DROP COLUMN` podle doloženého členství sloupce a identity tabulky. Přímo na merge prošlo 108 nativních testů bez přeskočení a tři dřívější sondy s raw kódem 0. Sloučený [#211](https://github.com/p-rum/kgmaker/pull/211) dokládá čtecí dopad na přesný vlastněný index po potvrzené absenci přímo zadané původní migrace tabulky. Na merge prošlo 124 nativních testů bez přeskočení a samostatná veřejná čtecí sonda s raw kódem 0. Sloučený [#219](https://github.com/p-rum/kgmaker/pull/219) uložil do jedné lokální JVM generace dva doložené FK důvody a zachoval doklad vlastnictví indexu z úplného Flyway replaye. Přímo na merge prošlo 56 nativních testů bez přeskočení a čtyři veřejné sondy s Javacem, raw kód 0. Sloučený [#220](https://github.com/p-rum/kgmaker/pull/220) zachoval dílčí Flyway dopad při lokální frontend inspekci. Na merge prošlo 192 nativních testů bez přeskočení s raw kódem 0. Report určuje položky k revalidaci a stav citací. Publikace selektivní invalidace do grafu a revizí má vlastní kroky. |
+| T003-S10-W02-AC02 | VERIFIED_IN_SCOPE | `test_legacy_and_unproven_name_matches_never_gain_positive_evidence` ukládá a čte graf v1/v2/v3. JSON režim reportu je aditivní a nevyžaduje migraci. [#209](https://github.com/p-rum/kgmaker/pull/209) a [#211](https://github.com/p-rum/kgmaker/pull/211) ověřují rozdílné klíče workspace cache v4 a v5, zachování původního artefaktu a opakované čtení v5 bez replaye. Veřejný tvar `schema inspect` zůstává stejný. [Rozsah kompatibility](changes/225_retireFlywayColumnIndexes.md). |
+| T003-S10-W02-AC03 | VERIFIED_IN_SCOPE | `test_actual_javac_tampered_capture_cannot_ground_reverse_impact` odmítá změněný výběr compiler vstupů pod stejným raw ID. `test_actual_javac_malformed_capture_digest_is_ignored_in_public_impact` ověřuje obě uložené mapy otisků. CLI vynechá vazby poškozeného kontextu a zachová vazby druhého skutečného Javac capture. Testy pokrývají také chybný graf v3, nedostupný zdroj, čtyři FIFO vstupy na POSIX, chybné migrační vazby, relativní citaci, lidské rozhodnutí a stabilní CRLF OpenAPI. Smíšené `--workspace --evidence-only` vrací chybu použití před načtením manifestu. Report zachovává bajty store a sám nespouští proces. [#209](https://github.com/p-rum/kgmaker/pull/209) ověřuje návrat celého příkazu při nejednoznačné vazbě indexu téže tabulky a zachování indexu nezávislého vlastníka. Veřejná sonda na [#211](https://github.com/p-rum/kgmaker/pull/211) potvrdila shodu bajtů i mtime poslední platné generace. |
 | T003-S10-W02-AC04 | VERIFIED_IN_SCOPE | README, capability, stavová matice a change145 odlišují skutečný Javac/JDK21 a offline replay/contract fixture od širšího verification scope. T003-S10 zůstává PARTIAL. |
 
 Dílčí publikace W02-AC01 a AC03 pokrývá Python API `inspect_jvm` s výhradně
@@ -232,6 +241,8 @@ má 50 PASS a doprovodné offline testy 31 PASS bez přeskočení.
 W02 zůstává `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Příkaz a meze](stage-content-cache.md#selektivní-dopad-změn) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
 
+[Merge #222](https://github.com/p-rum/kgmaker/pull/222) `cd27d81e096feef3325ce0ac5a6b61cfc5685ae7`. Přímo na merge prošlo 127 nativních testů bez přeskočení s raw kódem 0. Pět skutečných diskových scénářů mělo 25 volání veřejného CLI s raw kódem 0. Po změně LF→CRLF se v obou doložených případech vrátil přesný `RECHECK`, normalizované `changed_sources` zůstalo prázdné a čtení zachovalo bajty i mtime. [Posudek T045](https://github.com/p-rum/kgmaker/pull/222#issuecomment-7433307338).
+
 Dílčí W02-AC01 a AC03 ověřují také zápis po čtecím dopadu. Lokální
 `scan` a `update` odmítnou kódem 3 pozdní drift migrace nebo nedostupnou
 konfiguraci dříve doloženého Flyway. Příkaz `build` ověřuje i syntaktickou
@@ -241,6 +252,25 @@ Stabilní opakování zachová doložené vztahy a čitelný výběr plánu je
 povolený. W02 zůstává `PARTIAL` a W03
 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
+
+[Merge #226](https://github.com/p-rum/kgmaker/pull/226)
+`8720a8e71488532a419352c158a8555735131692` zachovává poslední doloženou
+generaci při změně migrace mezi zachycením a zápisem při lokálním
+`scan`, `build` a `update`. Dvě nezávislé recenze schválily publikovaný
+head `f8e7982b0cc2ca5ff6d69f298cf01f51dcf6d8be`. Jeho úplná sada skončila
+raw kódem 0 s 3 016 PASS, 1 411 SKIP a jedním očekávaným XFAIL.
+Přímo na merge prošlo bez přeskočení 50 cílených, 23 doprovodných,
+127 vybraných nativních a čtyři testy studeného a teplého průchodu, vše
+s raw kódem 0. Veřejná disková sonda zachování poslední generace
+a čitelné změny konfigurace skončila také raw kódem 0.
+Při sloučení prošlo 17 hostovaných úloh. Dvě volitelné úlohy kompilátorů
+stále běžely i při kontrole 5. prosince 2026 v 09:06 UTC.
+[PR](https://github.com/p-rum/kgmaker/actions/runs/47501118343) ·
+[Push](https://github.com/p-rum/kgmaker/actions/runs/47501113518) ·
+[Review Agent](https://github.com/p-rum/kgmaker/actions/runs/47501118415).
+W02 a W02-AC01 zůstávají `PARTIAL`. W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Přesné příkazy a původní neúspěšný běh](changes/241_guardLocalFlywayScanPublication.md)
+· [Aktualizace inventáře](changes/242_reconcileAcceptedImplementationEvidence.md).
 
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
@@ -280,6 +310,14 @@ a kontrolují veřejnou projekci `schema inspect`. Cílená sada zaznamenala
 příkazy a hranice v dokumentaci. W02-AC01 zůstává `PARTIAL`.
 [Příklad a čtecí hranice](stage-content-cache.md#selektivní-dopad-změn).
 
+Na sloučeném [#211](https://github.com/p-rum/kgmaker/pull/211)
+`a80591254ba50a3aeb413f4c0c909130458a8f8b` prošlo 124 nativních testů
+bez přeskočení, tři dřívější sondy, veřejná čtecí sonda a přechod
+diskové cache v4 → v5, vše s raw kódem 0. Obě GitHub Test matice
+schválené revize dokončily všech devět úloh úspěšně. W02-AC01 zůstává
+`PARTIAL` a W03 dál vyžaduje `VERIFIED_IN_SCOPE`.
+[Dopad smazané migrace vlastní tabulky](changes/227_recheckDeletedFlywayIndexOwners.md).
+
 Sloučená oprava #219 pro lokální JVM zápis W02-AC01 a AC03 zachovává dva přesné
 FK důvody a doklad vlastnictví indexu z úplné Flyway projekce. Změna
 migračních vstupů mimo strukturální scan a během výměny souborů zachovává
@@ -296,6 +334,8 @@ kandidát i přímý běh merge #219 mají 56 nativních PASS / 0 SKIP,
 návrat 0. Úplná sada kandidáta má 2 937 PASS / 1 410 SKIP /
 1 očekávaný XFAIL, návrat 0. W02-AC01 zůstává `PARTIAL` a W03
 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+Na merge prošly také čtyři veřejné sondy s Javacem. Pět nejednoznačných vstupů vrátilo `STALE` s kódem 3 a výstupy zachovaly bajty i časy.
+Pozdější kontrola GitHub Actions doložila 9 z 9 úloh v obou maticích včetně kompilátorů. [PR](https://github.com/p-rum/kgmaker/actions/runs/47474817165) · [Push](https://github.com/p-rum/kgmaker/actions/runs/47474720721).
 [Změna 234](changes/234_preserveFlywayJvmPublication.md) ·
 [Schválené sloučení #219](https://github.com/p-rum/kgmaker/pull/219).
 [Příklad přes veřejné CLI](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
@@ -310,6 +350,14 @@ má 46 PASS včetně skutečných workerů, doprovodná offline sada
 integraci a nezávislé review jako `NOT_RUN`. W02 zůstává `PARTIAL`
 a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
+
+Přímo na [merge #220](https://github.com/p-rum/kgmaker/pull/220)
+`c9692ed817202028e7ccd28ff4a26d2e12be8712` prošlo 192 nativních
+testů bez přeskočení s raw kódem 0. Skutečné `inspect frontend`
+zachovalo při následném čtení stejný `RECHECK` a důvody
+`foreign_key_references_column` a `foreign_key_to`. Čtecí fáze
+zachovaly výstupy i jejich mtime. W02-AC01 zůstává `PARTIAL`
+a W03 dál vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 
 ## T045 — doplňující automatická kontrola PR
 
@@ -327,13 +375,13 @@ Hostovaný job na `11c59015675774013fdd8cd9055292a11b045079` vykázal
 
 ## T052 — completion orchestration 2026-11-19
 
-Dodání `MERGED` ([#120](https://github.com/p-rum/kgmaker/pull/120), [#133](https://github.com/p-rum/kgmaker/pull/133)), [zadání revize 3](tasks/52_addCompletionOrchestrator.md),
+Dodání `MERGED` ([#120](https://github.com/p-rum/kgmaker/pull/120), [#133](https://github.com/p-rum/kgmaker/pull/133), [#208](https://github.com/p-rum/kgmaker/pull/208), [#225](https://github.com/p-rum/kgmaker/pull/225)), [zadání revize 3](tasks/52_addCompletionOrchestrator.md),
 [per-step evidence](changes/134_addCompletionOrchestrator.md).
 
 | Acceptance | Ověření | Důkaz a zbývající krok |
 |---|---|---|
 | T052-AC01 | VERIFIED_IN_SCOPE | Skutečný inventář, deterministická priorita, přímé a nepřímé FAIL, paralelní kandidáti, cyklus a nulový zápis. Zaměřené testy v change134. Povinně ověřené přímé závislosti mají samostatný [doklad](changes/175_requireVerifiedDependencies.md). |
-| T052-AC02 | VERIFIED_IN_SCOPE | Handoff ve stávajícím workflow, obnova společného packetu, omezený retry, předání všech findings a race/stale kontroly. Skutečný REQUEST_CHANGES, oprava a dvojí lokální re-review proběhly pro T052 a #125. Oprava dlouhého kontextu v [#133](https://github.com/p-rum/kgmaker/pull/133) má 99 zaměřených testů PASS / 0 SKIP a skutečný opakovaný handoff. Úplná sada NOT_RUN. [Regresní důkazy](changes/148_resumeCompletionPacketBudget.md). [Regrese T051-AC02](changes/167_useCanonicalPacketSourceSnapshot.md) ověřuje shodu hlášené čerstvosti se soubory zahrnutými do grafu. `test_stale_implementation_reissues_current_packet_without_advancing` a `test_source_change_between_implementation_check_and_advance_keeps_task_phase` dokládají návrat aktuálního implementačního packetu při změně HEAD nebo zdrojů i odmítnutí změny během přechodu do testu. Regrese po vstupu do testu dokládá omezené opakování, aktuálnost při zápisu packetu, zachování historie a zábranu přímého postupu i po novém testu. Následná regrese dokládá obnovu diagnostiky, přednost zaznamenaného blockeru a finální kontrolu zdrojů při sestavení či načtení packetu. Test na pokračování po úpravě zdroje dokládá zachování původního selhání se shodnou historickou vazbou. [Doklad](changes/240_guardStaleTestImplementation.md). |
+| T052-AC02 | VERIFIED_IN_SCOPE | Handoff ve stávajícím workflow, obnova společného packetu, omezený retry, předání všech findings a race/stale kontroly. Skutečný REQUEST_CHANGES, oprava a dvojí lokální re-review proběhly pro T052 a #125. Oprava dlouhého kontextu v [#133](https://github.com/p-rum/kgmaker/pull/133) má 99 zaměřených testů PASS / 0 SKIP a skutečný opakovaný handoff. Úplná sada měla v dokladu #133 stav NOT_RUN. [Regresní důkazy](changes/148_resumeCompletionPacketBudget.md). [Regrese T051-AC02](changes/167_useCanonicalPacketSourceSnapshot.md) ověřuje shodu hlášené čerstvosti se soubory zahrnutými do grafu. `test_stale_implementation_reissues_current_packet_without_advancing` a `test_source_change_between_implementation_check_and_advance_keeps_task_phase` dokládají návrat aktuálního implementačního packetu při změně HEAD nebo zdrojů i odmítnutí změny během přechodu do testu. Sloučený [#208](https://github.com/p-rum/kgmaker/pull/208) má při přímé kontrole merge 87 cílených průchodů bez přeskočení s raw kódem 0. Skutečné předání #209 vydalo nový paket pro implementaci ve stejné iteraci a po záznamu aktuálního artefaktu přešlo k testům. [Rozsah a regrese](changes/224_refreshStaleImplementationHandoff.md). Regrese po vstupu do testu dokládá omezené opakování, aktuálnost při zápisu packetu, zachování historie a zábranu přímého postupu i po novém testu. Následná regrese dokládá obnovu diagnostiky, přednost zaznamenaného blockeru a finální kontrolu zdrojů při sestavení či načtení packetu. Test na pokračování po úpravě zdroje dokládá zachování původního selhání se shodnou historickou vazbou. [Doklad](changes/240_guardStaleTestImplementation.md). [Na merge #225](https://github.com/p-rum/kgmaker/pull/225) prošlo 103 cílených testů bez přeskočení, raw kód 0. |
 | T052-AC03 | VERIFIED_IN_SCOPE | Oddělené correctness/steelman identity a společná revize. T045 ověřil aktuální pár, podmínky, skutečný merge a cílový ref pro [#125](https://github.com/p-rum/kgmaker/pull/125). Lokální identity mají trust LOCAL_DECLARED. |
 | T052-AC04 | VERIFIED_IN_SCOPE | Worktree/task checkpoint, kompletní 119položkový plán, W01 s doloženým blokem a dokončený #125. Lokální regrese `memory capture` ověřuje shodnou projekci scanu, skutečné smazání workbooku, neměnnost historie, idempotentní migraci v1 a koordinaci se `semantic apply`. [Dílčí oprava evidence](changes/202_alignMemoryCaptureProjection.md). Širší backlog má vlastní PARTIAL/FAIL stavy. |
 
@@ -447,6 +495,9 @@ Historický stav k 2026-11-15 měl v T003/T004 63 položek se sloučenou prací
 a 37 bez ní. T046-S01 až S06 byly MERGED a T047 bylo PLANNED se sdílenými
 upstream vlastníky. Úplná produkční acceptance všech variant byla NOT_RUN.
 [Dobové testy sloučeného main](changes/119_reconcileJpqlDelivery.md).
+
+[Sladění přijatých výsledků k 5. prosinci 2026](changes/242_reconcileAcceptedImplementationEvidence.md)
+doplňuje dílčí důkazy a kanonické řádky instalovaných skillů.
 
 **T047-S01 / T047-R01 a T047-AC01 — MERGED / PARTIAL.** Korpus byl
 2026-11-21 sloučen do `main` jako `b3bbba43304f499f96950ea4ecc2a2467919e616`.
@@ -1688,12 +1739,12 @@ Rozsah zahrnuje [čtecí katalog současných lokálních kandidátů](process-p
 
 | Kritérium | Ověření | Důkaz |
 |---|---|---|
-| T034-AC01 | PARTIAL | `test_workspace_entry_and_stored_process_use_one_current_canonical_view` ověřuje shodné JSON bajty pro přesný trigger a explicitní ProcessView v reálném Javac workspace se dvěma službami. Přípravné rozšíření ověřuje i průchod z `process list` podle stejného deterministického ID bez dodaného pohledu. V explicitně připnutém workspace odpovídá ID, revize 1, JSON i jeho otisk. Dodaný pohled může použít vlastní ID a jinou revizi. Vyhledání uložených a historických revizí zůstává otevřené. [Příkaz pro aktuální proces](process-paths.md#read-only-process-render-t034) · [Doklad aktuálního ID](changes/236_renderCurrentProcessId.md). |
-| T034-AC02 | PARTIAL | Na přípravném výřezu `process review` odmítl chybný vstup kódem 2 a zastaralý token či head kódem 3 bez změny vstupů a posledního validního store. Kanonický doklad UTF-8 a bezpečné opakování po ztrátě dokladu zachovaly bajty i mtime store. Přípravný běh `process apply` ověřil odmítnutí neplatného vstupu a store kódem 2, zastaralé revize a tokenů kódem 3, i přesné opakování po ztrátě výstupu. [Doklad souborového review](changes/226_reviewExplicitProcessFiles.md) · [Souborový apply](process-paths.md#apply-supplied-process-files-t034). |
+| T034-AC01 | PARTIAL | `test_workspace_entry_and_stored_process_use_one_current_canonical_view` ověřuje shodné JSON bajty pro přesný trigger a explicitní ProcessView v reálném Javac workspace se dvěma službami. Přímo na [merge #221](https://github.com/p-rum/kgmaker/pull/221) stejný nativní test ověřil i průchod z `process list` podle stejného deterministického ID bez dodaného pohledu. V explicitně připnutém workspace odpovídá ID, revize 1, JSON i jeho otisk. Dodaný pohled může použít vlastní ID a jinou revizi. Vyhledání uložených a historických revizí zůstává otevřené. [Příkaz pro aktuální proces](process-paths.md#read-only-process-render-t034) · [Doklad aktuálního ID](changes/236_renderCurrentProcessId.md). |
+| T034-AC02 | PARTIAL | Na přípravném výřezu `process review` odmítl chybný vstup kódem 2 a zastaralý token či head kódem 3 bez změny vstupů a posledního validního store. Kanonický doklad UTF-8 a bezpečné opakování po ztrátě dokladu zachovaly bajty i mtime store. Přímo na [merge #210](https://github.com/p-rum/kgmaker/pull/210) veřejné `process review` vydalo `COMMITTED` i při ASCII stdout. Přesné opakování vrátilo doklad téhož rozhodnutí s příznakem `idempotent` a raw kódem 0. Bajty i mtime vstupů a uložené revize zůstaly shodné. Přípravný běh `process apply` ověřil odmítnutí neplatného vstupu a store kódem 2, zastaralé revize a tokenů kódem 3, i přesné opakování po ztrátě výstupu. Na [merge #213](https://github.com/p-rum/kgmaker/pull/213) přesný příklad s ASCII stdout uložil návrh `PENDING` se stavem rozhodnutí `EMPTY`. Opakování bylo idempotentní. [Doklad souborového review](changes/226_reviewExplicitProcessFiles.md) · [Souborový apply](process-paths.md#apply-supplied-process-files-t034). |
 | T034-AC03 | VERIFIED_IN_SCOPE | Stejný test ověřuje původní `flow render --view process` s Javac a CFG schema 1. |
 | T034-AC04 | VERIFIED_IN_SCOPE | Shoda bajtů vstupů, indexů a posledního validního JSON při chybném výběru, revizi, souboru, pinování a chybějícím původním indexu. Chybný výslovný pin druhé služby skončí u všech tří variant exit 2. Průchod podle aktuálního ID zachová také mtime zdrojů, vybraných vstupů a indexů. Historický jinak platný ProcessView se stejným baseline skončí exit 3. Seznam zachoval vstupní bajty při úspěchu a při chybě pinu nebo indexu. Kontrola 256 spouštěčů odmítla nadlimitní výběr před sestavením pohledů. `test_explicit_prepare_failure_preserves_files` a `test_explicit_validate_failure_preserves_files` ověřily neměnnost vstupů a posledního artefaktu při chybné vazbě, cestě, kandidátovi a výstupním limitu. Kontrola souboru změněného při čtení vrátila exit 3 před výstupem. |
 | T034-AC05 | VERIFIED_IN_SCOPE | Přesný kontext `orders`, scope, provenance a obě větve zůstávají v PARTIAL výsledku. Render cizího scope podle spouštěče nebo aktuálního ID nevydá JSON. `--strict` vydá shodný JSON s exit 4 pro obě tyto varianty. Seznam zachoval `PARTIAL`, přesný kontext a důkazy. Prázdný test scope má nula řádků a `UNKNOWN`. `test_explicit_prepare_and_validate_keep_capture_evidence_and_require_review` ověřil původní scope, kontext, technický otisk a nejistotu. Návrh má stav `PROPOSED` a vyžaduje review. Cizí kontext a klientem přepočítaný paket se odmítnou. |
-| T034-AC06 | PARTIAL | [PR #177](https://github.com/p-rum/kgmaker/pull/177) je sloučené do `main` na `a2adbe2e8666fbc76bf87b0aa2fd2be288bdf6bc`. Schválený head má 51 PASS / 0 SKIP a cílená sada na sloučeném stromu 16 PASS / 0 SKIP s Javac 21. Původní selhání při chybějícím příkazu a následných 237 PASS / 0 SKIP patří dřívějšímu výřezu. [Implementace](changes/193_renderLocalProcess.md) · [Přesný doklad](changes/196_recordProcessRenderMerge.md). Nový čtecí katalog má 44 cílených PASS, 0 SKIP a raw pytest exit 0 na zdrojovém kandidátovi po #194. Doklad pokrývá i dva T038 export testy a přímé veřejné CLI nad skutečným Javac workspace. [PR #198](https://github.com/p-rum/kgmaker/pull/198) je sloučené jako `e63a821`. Přímý cílený běh po sloučení má 57 PASS / 0 SKIP, raw exit 0. [Doklad seznamu](changes/214_listCurrentProcessCandidates.md). Zdrojový výřez explicitní přípravy a validace má 165 PASS / 0 SKIP, raw exit 0, a samostatný veřejný průchod CLI. Doklady přesné revize jsou u [PR #205](https://github.com/p-rum/kgmaker/pull/205). Na merge prošlo 180 cílených testů bez přeskočení s Javacem a Mermaid, raw exit 0. Přímé příkazy měly kódy 0, 0 a 2 při chybném otisku a zachovaly poslední platný artefakt. [Doklad sloučení #205](changes/223_recordMergedEvidence.md). [Doklad přípravy a validace](changes/221_prepareValidateProcessFiles.md). |
+| T034-AC06 | PARTIAL | [PR #177](https://github.com/p-rum/kgmaker/pull/177) je sloučené do `main` na `a2adbe2e8666fbc76bf87b0aa2fd2be288bdf6bc`. Schválený head má 51 PASS / 0 SKIP a cílená sada na sloučeném stromu 16 PASS / 0 SKIP s Javac 21. Původní selhání při chybějícím příkazu a následných 237 PASS / 0 SKIP patří dřívějšímu výřezu. [Implementace](changes/193_renderLocalProcess.md) · [Přesný doklad](changes/196_recordProcessRenderMerge.md). Nový čtecí katalog má 44 cílených PASS, 0 SKIP a raw pytest exit 0 na zdrojovém kandidátovi po #194. Doklad pokrývá i dva T038 export testy a přímé veřejné CLI nad skutečným Javac workspace. [PR #198](https://github.com/p-rum/kgmaker/pull/198) je sloučené jako `e63a821`. Přímý cílený běh po sloučení má 57 PASS / 0 SKIP, raw exit 0. [Doklad seznamu](changes/214_listCurrentProcessCandidates.md). Zdrojový výřez explicitní přípravy a validace má 165 PASS / 0 SKIP, raw exit 0, a samostatný veřejný průchod CLI. Doklady přesné revize jsou u [PR #205](https://github.com/p-rum/kgmaker/pull/205). Na merge prošlo 180 cílených testů bez přeskočení s Javacem a Mermaid, raw exit 0. Přímé příkazy měly kódy 0, 0 a 2 při chybném otisku a zachovaly poslední platný artefakt. [Doklad sloučení #205](changes/223_recordMergedEvidence.md). [Doklad přípravy a validace](changes/221_prepareValidateProcessFiles.md). Na [merge #210](https://github.com/p-rum/kgmaker/pull/210) `875eeabd9c40a77c091663909581ff3ea7f3be47` prošlo 237 cílených testů bez přeskočení s Javacem a Mermaid, raw kód 0. Úplná sada schválené revize vykázala 2 874 PASS, 1 409 SKIP a jeden očekávaný XFAIL s raw kódem 0. [Příkazy a hranice souborového review](changes/226_reviewExplicitProcessFiles.md). Na [merge #213](https://github.com/p-rum/kgmaker/pull/213) `9ecf1163d0dbc0d5f6a405b8db74c080409e23be` prošlo 259 cílených testů bez přeskočení, raw kód 0. Úplná sada schválené revize měla 2 959 PASS, 1 410 SKIP a jeden očekávaný XFAIL s raw kódem 0. [Rozsah příkazu apply](changes/229_persistExplicitProcessProposals.md). |
 
 Přípravný výřez T034-S01/S02/S04/S05 pro `apply` má 22 cílených a 261
 souvisejících offline testů bez přeskočení, raw exit 0. Testy AC04 zachovaly
@@ -1702,6 +1753,26 @@ neúspěšné výměně. Testy AC05 ověřily odmítnutí cizího scope, uložen
 `PENDING` a `CONFLICT` bez účinného rozhodnutí a zachování baseline.
 Uvedené počty patří k přípravnému offline běhu. Výsledky pozdější integrační revize uvádí [doklad změny](changes/229_persistExplicitProcessProposals.md).
 [Příkaz a ověření rozsahu](process-paths.md#apply-supplied-process-files-t034).
+
+[#213](https://github.com/p-rum/kgmaker/pull/213) bylo sloučeno jako
+`9ecf1163d0dbc0d5f6a405b8db74c080409e23be`. Skutečný běh na merge
+ověřil kanonický UTF-8 doklad při ASCII stdout a bezpečné opakování
+stejné operace. Obě volání skončila kódem 0. Návrh má `PENDING` a
+aktivní rozhodnutí `EMPTY`. Vstupy i uložený návrh zachovaly bajty
+a mtime. T034 zůstává `PARTIAL`. V době sloučení #213 mělo T040 stav `NOT_RUN`.
+[Posudek T045](https://github.com/p-rum/kgmaker/pull/213#issuecomment-7431701598).
+Při merge ještě v obou maticích běžely úlohy kompilátorů. Pozdější
+kontrola přesného headu #213 doložila 9 z 9 dokončených úloh v obou
+maticích, včetně těchto úloh. [PR](https://github.com/p-rum/kgmaker/actions/runs/47476838684) ·
+[Push](https://github.com/p-rum/kgmaker/actions/runs/47476830471).
+
+[#221](https://github.com/p-rum/kgmaker/pull/221) bylo sloučeno jako
+`d5a720b4674477d7079aa082506f9adf37a68fa9`. Schválený head je
+`195e8fb9082177b80e48d85510924881eb5a1981`. Na schváleném headu prošlo 2 972 standardních testů, 1 411 bylo přeskočeno a jeden měl očekávaný XFAIL. Úplný běh měl raw kód 0. Přímo na merge prošlo 264 nativních testů bez přeskočení s raw kódem 0.
+V připnutém Javac workspace se dvěma službami nativní test ověřil shodný JSON a otisk po skutečném výpisu a čtení podle ID aktuální revize 1. Výslovně dodaný pohled zachoval vlastní ID i revizi 3.
+T034 a T034-AC01 zůstávají `PARTIAL`. Vyhledání uložených a historických revizí má samostatný rozsah. V době sloučení #221 mělo T040 stav `NOT_RUN`.
+[Doklad aktuálního ID](changes/236_renderCurrentProcessId.md) · [Posudek T045](https://github.com/p-rum/kgmaker/pull/221#issuecomment-7432968844).
+Při sloučení v obou hostovaných maticích #221 ještě běžely úlohy kompilátorů. Pozdější kontrola přesného headu #221 doložila 9 z 9 úspěšných úloh v obou hostovaných maticích včetně kompilátorů. [PR](https://github.com/p-rum/kgmaker/actions/runs/47485467492) · [Push](https://github.com/p-rum/kgmaker/actions/runs/47485463578).
 
 ## T035 — Mermaid nad dodaným typovaným ProcessView
 
@@ -1775,7 +1846,9 @@ workerem a více repozitáři zůstává `NOT_RUN`.
 | T040-AC03 | VERIFIED_IN_SCOPE | Nepovolený cíl, citace, přidaná technická hrana a klientské `APPROVED` selhaly. `apply` ponechal návrh neaktivní, review přijalo zvlášť výslovné odmítnutí i schválení. |
 | T040-AC04 | VERIFIED_IN_SCOPE | Při chybných souborech, cizí revizi a CAS konfliktu se zachovaly bajty a mtime vstupů a posledních artefaktů. Regrese apply ověřila, že neplatný požadavek nevytvoří store. |
 | T040-AC05 | VERIFIED_IN_SCOPE | `process:checkout` revize 3 zachoval production scope, kontext `ctx-prod`, stav `PARTIAL`, hranici `send` i zkrácení. Cizí kontext selhal v regresi T034. Markdown ze stejného pohledu uchoval technické pokrytí a Mermaid. |
-| T040-AC06 | PARTIAL | Opravený přípravný zdroj má 2 cílené a 110 souvisejících regresních PASS bez SKIP, raw exit 0. Přesná release a úplná sada mají v tomto dokladu NOT_RUN. Živý hostitel a odpovědi modelu mají NOT_RUN. [Příkazy, výsledky a limity](changes/238_addAgentProcessInstructions.md). |
+| T040-AC06 | PARTIAL | Opravený přípravný zdroj má 2 cílené a 110 souvisejících regresních PASS bez SKIP, raw exit 0. [Merge #223](https://github.com/p-rum/kgmaker/pull/223) je v `main` jako `dbc522dad289d9b4fe3241d6b901b2abcd9702ce`. Na zveřejněném headu i přímo na merge prošlo 112 cílených testů bez přeskočení s raw kódem 0. Čistý `init` na Linuxu a souborové `prepare`, `validate`, `apply` a `review` ověřily instalovaný POSIX postup, zachování důkazů a záznam výslovného rozhodnutí z testovacího scénáře. Úplná sada schváleného headu měla 2 979 PASS, 1 411 SKIP a jeden očekávaný XFAIL, raw kód 0. Automatické zjištění skillu, reload a odpovědi hostitelského modelu mají stav `NOT_RUN`. [Příkazy, výsledky a limity](changes/238_addAgentProcessInstructions.md). |
+
+[Posudek T045](https://github.com/p-rum/kgmaker/pull/223#issuecomment-7433953847). V okamžiku sloučení ještě v obou hostovaných maticích #223 běžely úlohy kompilátorů. [PR](https://github.com/p-rum/kgmaker/actions/runs/47491536308) · [Push](https://github.com/p-rum/kgmaker/actions/runs/47491532612). Obě matice se následně uzavřely s 9 úspěšnými úlohami. Každý běh kompilátorů zaznamenal 1 457 PASS a 1 SKIP. Úspěšně skončila i úloha PR Review Agent.
 
 ## T041 — první HTTP scénář architektonické přejímky
 
@@ -2363,18 +2436,23 @@ taskem a journalem. [Doklad integrace](changes/161_recordMutationCorpusMerge.md#
 | T059-AC02 | VERIFIED_IN_SCOPE | `test_upgrade_adds_kotlin_concurrency_skill_and_references` ověřil upgrade o čtyři soubory. Kontrola lokálních úprav a životního cyklu offline instalovaného wheelu prošla v témž opravném výřezu. |
 | T059-AC03 | NOT_RUN | živý hostitel a syntetické concurrency scénáře |
 
+Přímo na [merge #218](https://github.com/p-rum/kgmaker/pull/218)
+prošlo 132 cílených testů bez přeskočení, raw kód 0. Veřejný init doložil
+devět vstupních souborů SKILL.md a shodu všech 21 instalovaných souborů
+se šablonami. Prošel i offline životní cyklus instalovaného wheelu.
+
 ## T057 — FX architecture skill
 
 | Acceptance | Ověření | Důkaz |
 |---|---|---|
-| T057-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
-| T057-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T057-AC01 | VERIFIED_IN_SCOPE | Na [merge #218](https://github.com/p-rum/kgmaker/pull/218) prošel `test_init_installs_complete_skills_and_local_references`. Veřejný init doložil shodu instalovaného obsahu s šablonami. Kontrola lokálních referencí v uloženém výstupu původního init doložila všech 5 souborů. |
+| T057-AC02 | VERIFIED_IN_SCOPE | Na merge #218 prošel `test_upgrade_adds_fx_architecture_skill_and_references` pro 5 souborů a `test_conflict_is_global_force_is_explicit[upgrade]` pro ochranu místních úprav. |
 | T057-AC03 | NOT_RUN | živý agent a RTDS simulátor v cílovém projektu |
 
 ## T058 — task analysis skill
 
 | Acceptance | Ověření | Důkaz |
 |---|---|---|
-| T058-AC01 | NOT_RUN | tests/test_skills.py — init a reference |
-| T058-AC02 | NOT_RUN | tests/test_skills.py — upgrade a zachování změn |
+| T058-AC01 | VERIFIED_IN_SCOPE | Na [merge #218](https://github.com/p-rum/kgmaker/pull/218) prošel `test_init_installs_complete_skills_and_local_references`. Veřejný init doložil shodu instalovaného obsahu s šablonami. Kontrola lokálních referencí v uloženém výstupu původního init doložila všech 3 souborů. |
+| T058-AC02 | VERIFIED_IN_SCOPE | Na merge #218 prošel `test_upgrade_adds_task_analysis_skill_and_references` pro 3 souborů a `test_conflict_is_global_force_is_explicit[upgrade]` pro ochranu místních úprav. |
 | T058-AC03 | NOT_RUN | živý hostitel: varianty, evidence odpovědí, blokující discovery, balíčky |
