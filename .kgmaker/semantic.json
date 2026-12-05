@@ -312,7 +312,7 @@
     "docs/tasks/T-031_validate-process-annotations.md": "26546bda28f94552b401f399957db33ef1045ca9ecab615c8e2b9935831691f9",
     "docs/tasks/T-032_persist-process-review.md": "5475252be28e459e8354fb990d615bd87420d2f032267030987c3b8b1d504a45",
     "docs/tasks/T-033_catalog-business-processes.md": "f63b885ed5d63cbd2056cbcec37b9c4fe385470fc9f01f5f33a9898b59fa3b6a",
-    "docs/tasks/T-034_add-process-cli.md": "fd0d1000dbf86f292de099a3eed3d280e99247c99e91a7d27ad464920df86c58",
+    "docs/tasks/T-034_add-process-cli.md": "568a8612c8ac74d36bbb26b25e78e77030b0a69e43b7806530ea381903fabcdf",
     "docs/tasks/T-035_render-business-process-mermaid.md": "d64472dc7d17b58e625588a4bec39b1d603764cb9dad630b38efef02e37fa12d",
     "docs/tasks/T-036_render-business-process-report.md": "63bbfaad8708eb6198062b2dfdeb210341091c88a2a29be76826170b792139c4",
     "docs/tasks/T-037_invalidate-derived-views.md": "000f46e45572593ccce95c3a2f4b811028c1bd19c24591b8ee4f7b48575cfb2d",
@@ -339342,9 +339342,9 @@
     },
     {
       "base_commit": "c9692ed817202028e7ccd28ff4a26d2e12be8712",
-      "head_commit": "c9692ed817202028e7ccd28ff4a26d2e12be8712",
-      "worktree_fingerprint": "f742583cc88fb356db0e97426759d8e16c1d96ec9e681f3cb4ff92f9102fd26b",
-      "title": "Change 1. Výsledek a rozsah, 10. Příklad a zbývající omezení, 2. Ověřená baseline a architektonická rekognoskace",
+      "head_commit": "389b01d2e0e501e78cc7f57fa43bbad3c65af29f",
+      "worktree_fingerprint": "9176f69a780e7f98f04c69ceab316c340c086486d3c5a494be0966e2b42cde2b",
+      "title": "Render current processes by their exact catalog ID",
       "changed_files": [
         {
           "path": "README.md",
@@ -339379,7 +339379,7 @@
         {
           "path": "docs/tasks/T-034_add-process-cli.md",
           "status": "M",
-          "sha256": "fd0d1000dbf86f292de099a3eed3d280e99247c99e91a7d27ad464920df86c58"
+          "sha256": "568a8612c8ac74d36bbb26b25e78e77030b0a69e43b7806530ea381903fabcdf"
         },
         {
           "path": "src/kgmaker/process_cli.py",
@@ -340129,6 +340129,26 @@
       },
       "validations": [
         {
+          "label": "scope-doc-line25-corrected-links-and-bounded-open-items",
+          "status": "passed"
+        },
+        {
+          "label": "old-389b01d-exact-native264",
+          "status": "passed"
+        },
+        {
+          "label": "old-389b01d-exact-full2972",
+          "status": "passed"
+        },
+        {
+          "label": "old-389b01d-correctness-request-changes",
+          "status": "passed"
+        },
+        {
+          "label": "old-389b01d-steelman-request-changes",
+          "status": "passed"
+        },
+        {
           "label": "source-expected-red3-controls3-observed",
           "status": "passed"
         },
@@ -340138,18 +340158,6 @@
         },
         {
           "label": "source-offline93",
-          "status": "passed"
-        },
-        {
-          "label": "source-independent-correctness-review",
-          "status": "passed"
-        },
-        {
-          "label": "source-independent-steelman-review",
-          "status": "passed"
-        },
-        {
-          "label": "ordinary-transfer-and-planner",
           "status": "passed"
         },
         {
@@ -340173,7 +340181,7 @@
           "status": "unknown"
         }
       ],
-      "id": "episode:ef9335cf5bd2e3c6b269326af714688157e790b991e8ac56fc79afaaf1c13729"
+      "id": "episode:59c34500fca406f479b4a6619bd9c1057d90fc9fb30244b4e08429777d14ca64"
     }
   ]
 }
