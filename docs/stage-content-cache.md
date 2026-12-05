@@ -312,6 +312,20 @@ diagnostice. Už uložené položky mohou zůstat pod původními klíči a
 repozitáře bez aktivního replaye využívají dosavadní klíč.
 [Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
+Workspace před autoritativní výměnou `graph.json` znovu ověří zachycený
+běžný inventář i přítomnost a identitu kořenového adresáře. Při úspěšném
+zápisu projde každý přítomný checkout jednou pod existujícím zámkem.
+Před průchodem i po něm ověří deklarovanou cestu a identitu kořenového
+adresáře. Těsně poté proběhne kontrola Flyway, cílů a manifestu, pro který
+se při načtení použijí stejné bajty k parsování a výpočtu otisku. Kontrola
+manifestu rozlišuje i přesun mezi soubory se stejnými bajty v různých
+adresářích. Při zjištěné změně vrátí kód 3,
+zachová předchozí JSON a obnoví bajty dříve nahrazených pohledů, které
+zápis ještě vlastní. Platná
+cache položka z dřívějšího snímku může zůstat pod vlastním klíčem. Čtecí
+`status --workspace` výstupy ani diskovou cache nemění.
+[Ověření běžných zdrojů](changes/254_guardWorkspaceSourcePublication.md).
+
 Při novém offline replayi se index s doloženým členstvím ve vyřazeném
 sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
 odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
