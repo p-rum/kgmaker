@@ -24,7 +24,7 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T002 | [2_buildAwareInspection.md](2_buildAwareInspection.md) | JVM build, call graph, Spring a Hibernate | Normativní; částečně implementováno |
 | T003 | [3_finishProductionAnalysis.md](3_finishProductionAnalysis.md) | Integrovaný plán dokončení T001/T002 a produkční analýzy | Normativní plán; není tvrzením dokončení |
 | T004 | [4_addHighLevelProjectViews.md](4_addHighLevelProjectViews.md) | Integrační katalog, topologie služeb a business procesy; T005–T044 níže | SPECIFICATION |
-| T045 | [45_addCodeReviewAgent.md](45_addCodeReviewAgent.md) | Projektový code-review agent pro vytvořené PR a schválený merge | SPECIFICATION, revize 2; GH CI je doplňující, ostatní kontroly zůstávají povinné; profil není důkazem merge |
+| T045 | [45_addCodeReviewAgent.md](45_addCodeReviewAgent.md) | Projektový code-review agent pro vytvořené PR a schválený merge | SPECIFICATION, revize 3; GH CI je doplňující, ostatní kontroly zůstávají povinné; profil není důkazem merge |
 | T047 | [47_addReliableIncrementalContext.md](47_addReliableIncrementalContext.md) | Inkrementální integrita, bezpečnostní kontext, hranice dopadu a platnost ověření; 13 kroků | SPECIFICATION, revize 1 |
 
 | T048 | [48_completeImplementationHandoff.md](48_completeImplementationHandoff.md) | Předávací plán dokončení, závislosti T003/T004/T046/T047 a dokumentační gate každého kroku | SPECIFICATION, revize 1 |
