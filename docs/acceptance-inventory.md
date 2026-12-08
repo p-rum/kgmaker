@@ -2555,3 +2555,7 @@ se šablonami. Prošel i offline životní cyklus instalovaného wheelu.
 | T058-AC01 | VERIFIED_IN_SCOPE | Na [merge #218](https://github.com/p-rum/kgmaker/pull/218) prošel `test_init_installs_complete_skills_and_local_references`. Veřejný init doložil shodu instalovaného obsahu s šablonami. Kontrola lokálních referencí v uloženém výstupu původního init doložila všech 3 souborů. |
 | T058-AC02 | VERIFIED_IN_SCOPE | Na merge #218 prošel `test_upgrade_adds_task_analysis_skill_and_references` pro 3 souborů a `test_conflict_is_global_force_is_explicit[upgrade]` pro ochranu místních úprav. |
 | T058-AC03 | NOT_RUN | živý hostitel: varianty, evidence odpovědí, blokující discovery, balíčky |
+
+## T045 revize 3 — review smysluplnosti a konzistence
+
+Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.

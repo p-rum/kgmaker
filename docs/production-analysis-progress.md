@@ -2161,3 +2161,7 @@ na T050, T051 a T053. Pro jejich zápis `Depends on:` vrací plánovač
 `dependencies: null` a blokaci `dependency declaration requires source review`.
 Nadřazené identity T050, T051 a T053 vyžadují odpovídající kanonické řádky,
 až se v zadáních sjednotí zápis závislostí.
+
+## T045 revize 3 — review smysluplnosti a konzistence
+
+Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.

@@ -1632,3 +1632,7 @@ Volitelná kontrola před `done` vyžaduje aktuální PASS pro stejnou revizi a
 iteraci tasku. Zapíná se pomocí `kgmaker trace policy --verification-before-done on
 --expected-revision REVISION`. `kgmaker trace show TASK_ID` v registrované
 lineage ukáže stav tasku a ověření zvlášť. [Příklad a rozsah](docs/delivery-workflow.md#aktuální-ověření-před-dokončením-t047-s11).
+
+## Pragmatic and consistency review
+
+The project PR reviewer and installed `kgmaker-review` task agent require whole-flow reasoning, purpose and removal checks, existing-functionality discovery, semantic duplication and structural consistency. Missing material evidence blocks approval; no change to artifact schema or merge permissions. Existing projects receive the managed task reviewer through `kgmaker upgrade` (local edits remain protected).

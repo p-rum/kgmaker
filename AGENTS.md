@@ -76,3 +76,13 @@ jiné chování než dodaný kód.
   podporované varianty a limity se zdrojem a relevantními testy. Reviewer
   odmítne dokončení při chybějícím záznamu kroku nebo rozporu dokumentace s kódem.
   Výjimka „doplníme dokumentaci později“ není splněním Definition of Done.
+
+## Povinná kontrola smysluplnosti, konzistence a znovupoužití
+
+Před schválením posuď celý dotčený tok, nikoli pouze diff. Čti zadání, relevantní ADR, původní a aktuální zdroj, volající, testy a kontrakty. Pomocí vyhledávání a případně KGMAKER query/impact/callgraph hledej existující metody podle účelu i symbolů; graf je navigace, nikoli důkaz. Ověř kompatibilitu skutečných kontraktů, doménové sémantiky a lifecycle.
+
+U každé významné změny zjisti účel, skutečný efekt, odpovědnost, požadavek či omezení a co by se změnilo odstraněním. Hledej zbytečné operace, ignorované výsledky, redundantní podmínky, I/O, mapování, synchronizaci, abstrakce, spekulativní rozšiřitelnost a funkcionalitu mimo rozsah. Zvaž jednodušší řešení se zachováním business pravidel, chybových stavů, transakcí, souběhu, bezpečnosti, auditu a výkonu. Nevymýšlej hypotetická zdůvodnění.
+
+Ověř sémantické duplicity, opětovné využití kompatibilních existujících metod a framework mechanismů, konzistenci s relevantními vzory, jediný zdroj pravdy, správnou vrstvu a vlastníka odpovědnosti, soudržnost, coupling a přiměřené členění metod/tříd/modulů. Nevyžaduj mechanické DRY/SOLID, extrakci podle počtu řádků ani sjednocení náhodně podobné logiky. Nekopíruj slepě existující antipatterny. Zachovej stávající chování a nerozšiřuj refaktoring mimo zadání.
+
+Nález uvádí přesný soubor/řádek, účel a skutečný efekt, důkaz, související existující implementaci (je-li relevantní), dopad, alternativu a prioritu. Materiální doložené vady blokují schválení; chybějící materiální kontext znamená BLOCKED, nikoli důkaz zbytečnosti. Výslovně uveď prohledané části a závěr obou kontrol. Samotné zelené testy nestačí.
