@@ -2165,3 +2165,6 @@ až se v zadáních sjednotí zápis závislostí.
 ## T045 revize 3 — review smysluplnosti a konzistence
 
 Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.
+
+## T060 — adaptive analysis skills
+Dodání: PR_OPEN po publikaci této větve; ověření: NOT_RUN (pytest, wheel, host pilot). Nové skilly a read-only modul rovo_handoff, bez změny grafu nebo runtime workflow. [Zadání](tasks/60_addAdaptiveAnalysisSkills.md), [změna](changes/256_addAdaptiveAnalysisSkills.md).

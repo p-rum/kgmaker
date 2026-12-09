@@ -1,6 +1,6 @@
 # Skilly KGMakeru v cílovém projektu
 
-`kgmaker init --root /cesta/k/projektu` instaluje devět samostatných skillů do
+`kgmaker init --root /cesta/k/projektu` instaluje devatenáct samostatných skillů do
 `.agents/skills/`. Každý obsahuje `SKILL.md` s name/description; podrobné kontrakty
 pro semantic, data audit a testgen jsou v jeho `references/`. Tyto soubory jsou
 součástí distribuce, nepotřebují checkout ani vývojovou dokumentaci KGMakeru.
@@ -128,3 +128,8 @@ i nevýhodami, podmíněné doporučení a blokující discovery úkoly s accept
 Volitelně obsahuje samostatné implementační balíčky a závislosti.
 Používá existující feature a task workflow; žádný nový runtime příkaz ani
 automatická implementace. Živý hostitel vyžaduje samostatné ověření.
+
+## Adaptivní analýza a Rovo (T060)
+Deset nových samostatných skillů: `kgmaker-preimplementation-analysis`, `kgmaker-requirements-discovery`, `kgmaker-requirements-challenge`, `kgmaker-enterprise-knowledge-discovery`, `kgmaker-evidence-validation`, `kgmaker-licensing-compliance`, `kgmaker-decision-management`, `kgmaker-implementation-readiness`, `kgmaker-analysis-review`, `kgmaker-rovo-handoff`.
+Po aktualizaci balíčku použij `kgmaker upgrade`; v novém projektu `kgmaker init`. Pro Rovo použij jednotlivý obsah SKILL.md, zejména kgmaker-preimplementation-analysis a kgmaker-rovo-handoff. Dostupnost importu a nástrojů závisí na konfiguraci Rovo. Skilly jsou host instrukce, nikoli nový orchestrátor.
+Rovo požádej o jediný JSON snapshot podle kontraktu v kgmaker-rovo-handoff. Ulož jej lokálně a spusť `python -m kgmaker.rovo_handoff analysis.json --item P1` (P1 nahraď skutečným ID; bez --item celý snapshot). Výstup obsahuje závislosti, evidence, blokery a digest. Neověřuje pravdivost externích dat, nepřiděluje schválení a nic nezapisuje do grafu. Pro technickou analýzu použij existující kgmaker-task-analysis; případná feature/trace integrace vyžaduje jejich běžné kontrakty a oprávnění. Zachovej původní snapshoty a revize. Rovo host a instalace/testy zatím neověřeny.

@@ -2559,3 +2559,10 @@ se šablonami. Prošel i offline životní cyklus instalovaného wheelu.
 ## T045 revize 3 — review smysluplnosti a konzistence
 
 Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.
+
+## T060 — adaptive analysis skills
+| ID | Ověření | Důkaz |
+|---|---|---|
+| T060-AC01 | NOT_RUN | Rozšířené tests/test_skills.py, instalace/upgrade |
+| T060-AC02 | NOT_RUN | tests/test_rovo_handoff.py |
+| T060-AC03 | NOT_RUN | Rovo a lokální host, syntetické scénáře |
