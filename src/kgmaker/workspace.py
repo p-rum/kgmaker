@@ -741,7 +741,10 @@ def _check_workspace_sources(identity, root, lexical_root, checkout, inventory, 
     _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
     if checkout is None:
         return
-    current_inventory, _ = feature.source_inventory(root)
+    if phase == 'publication':
+        current_inventory, _ = feature.source_inventory(root, strict=True)
+    else:
+        current_inventory, _ = feature.source_inventory(root)
     _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
     if current_inventory != inventory:
         raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
@@ -753,6 +756,8 @@ def _check_workspace_manifest(manifest, captured_path, captured_hash, *, phase):
         if current_path != captured_path:
             raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
         current_hash = file_hash(captured_path)
+        if manifest.resolve(strict=True) != captured_path:
+            raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
     except (OSError, RuntimeError) as error:
         raise AnalysisError(f'Unavailable manifest during workspace {phase}', 3) from error
     if current_hash != captured_hash:

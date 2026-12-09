@@ -41,10 +41,18 @@ def _analysis_details(graph) -> dict:
     }
 
 
-def source_inventory(root: Path) -> tuple[dict, list]:
+def source_inventory(root: Path, *, strict: bool = False) -> tuple[dict, list]:
     """Full file manifest, including unsupported artifacts and concrete exclusions."""
     sources, excluded = {}, []
-    for current, dirs, names in os.walk(root):
+
+    if strict:
+        def raise_walk_error(error):
+            raise error
+
+        walker = os.walk(root, onerror=raise_walk_error)
+    else:
+        walker = os.walk(root)
+    for current, dirs, names in walker:
         dirs[:] = sorted(d for d in dirs if d.lower() not in SKIP_DIRS and not d.startswith(".") and not d.endswith(".egg-info"))
         for name in sorted(names):
             path = Path(current) / name
