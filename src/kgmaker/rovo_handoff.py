@@ -103,7 +103,7 @@ def project(snapshot, item_id=None):
         local = row["status"] in {"unknown", "blocked", "rejected", "superseded"} or (
             row["kind"] in {"question", "decision", "requirement", "constraint"} and row["status"] == "proposed")
         inherited = set()
-        for ref in row["depends_on"]:
+        for ref in row["depends_on"] + row["evidence"]:
             inherited.update(blockers[ref])
         blockers[key] = inherited | ({key} if local else set())
     return {
