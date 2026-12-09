@@ -976,7 +976,9 @@ def test_workspace_source_drift_before_graph_replace_preserves_generation(tmp_pa
     assert run_workspace_process("status", warm, manifest)[0] == 0
 
 
-@pytest.mark.parametrize("checkout_drift", ["appeared", "removed-empty", "alias-appeared", "routing-alias"])
+@pytest.mark.parametrize(
+    "checkout_drift", ["appeared", "removed-empty", "alias-appeared", "routing-alias", "routing-removed"],
+)
 def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, monkeypatch, capsys, checkout_drift):
     import json
 
@@ -991,24 +993,25 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
     elif checkout_drift == "alias-appeared":
         local_alias_target = tmp_path / "local-target"
         local_alias_target.mkdir()
-    elif checkout_drift == "routing-alias":
+    elif checkout_drift in {"routing-alias", "routing-removed"}:
         checkout.mkdir()
         router = tmp_path / "routing"
         router.mkdir()
         path_declaration = "routing/../checkout"
-        alternative_root = tmp_path / "alternative"
-        alternative_router = alternative_root / "routing"
-        alternative_router.mkdir(parents=True)
-        alternative_checkout = alternative_root / "checkout"
-        alternative_checkout.mkdir()
-        (alternative_checkout / "Alternate.java").write_text("class Alternate {}\n")
+        if checkout_drift == "routing-alias":
+            alternative_root = tmp_path / "alternative"
+            alternative_router = alternative_root / "routing"
+            alternative_router.mkdir(parents=True)
+            alternative_checkout = alternative_root / "checkout"
+            alternative_checkout.mkdir()
+            (alternative_checkout / "Alternate.java").write_text("class Alternate {}\n")
     manifest = tmp_path / "workspace.json"
     manifest.write_text(json.dumps({"schema_version": 1, "workspace_id": "checkout-publication",
                                     "repositories": [{"id": "checkout", "role": "backend", "path": path_declaration}]}))
     coordinator = tmp_path / "coordinator"
     raw, seed = run_workspace_process("scan", coordinator, manifest)
     assert raw == 0
-    expected_initial = "PRESENT" if checkout_drift in {"removed-empty", "routing-alias"} else "MISSING"
+    expected_initial = "PRESENT" if checkout_drift in {"removed-empty", "routing-alias", "routing-removed"} else "MISSING"
     assert seed["baseline"]["repositories"]["checkout"]["status"] == expected_initial
     previous = store.graph_revision(coordinator)
     graph_file = coordinator / store.GRAPH_FILE
@@ -1025,6 +1028,8 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
             router.symlink_to(alternative_router, target_is_directory=True)
             assert (tmp_path / path_declaration).resolve() == alternative_checkout
             assert checkout.is_dir() and not list(checkout.iterdir())
+        elif checkout_drift == "routing-removed":
+            router.rmdir()
         else:
             checkout.mkdir()
         return original_save_graph(*args, **kwargs)
@@ -1037,7 +1042,8 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
     output = capsys.readouterr()
     assert result == 3 and not output.err
     verb = {"appeared": "appeared", "removed-empty": "became unavailable",
-            "alias-appeared": "path changed", "routing-alias": "path changed"}[checkout_drift]
+            "alias-appeared": "path changed", "routing-alias": "path changed",
+            "routing-removed": "became unavailable"}[checkout_drift]
     assert json.loads(output.out) == {"error": f"Checkout {verb} during workspace publication: checkout", "exit_code": 3}
     assert store.graph_revision(coordinator) == previous and graph_file.read_bytes() == previous_bytes
     assert not list(coordinator.rglob(".kgmaker-*")) and not (coordinator / store.PUBLICATION_LOCK).exists()
@@ -1053,6 +1059,8 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
             assert router.is_symlink() and router.resolve() == alternative_router
             router.unlink()
             router.mkdir()
+    elif checkout_drift == "routing-removed":
+        router.mkdir()
     retry_raw, retry = run_workspace_process("scan", coordinator, manifest)
     expected_final = "MISSING" if checkout_drift == "removed-empty" else "PRESENT"
     assert retry_raw == 0 and retry["baseline"]["repositories"]["checkout"]["status"] == expected_final

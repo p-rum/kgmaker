@@ -714,7 +714,7 @@ def _workspace_path_has_symlink(root):
 
 def _workspace_checkout_identity(identity, root, lexical_root, *, phase):
     try:
-        info = root.lstat()
+        info = lexical_root.lstat()
     except (FileNotFoundError, NotADirectoryError):
         info = None
     if (info is not None and stat.S_ISLNK(info.st_mode)) or _workspace_path_has_symlink(lexical_root.parent):
