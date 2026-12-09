@@ -97,6 +97,8 @@ def project(snapshot, item_id=None):
                 stack.extend(items[key]["depends_on"] + items[key]["evidence"])
     blockers = {}
     for key in order:
+        if key not in selected:
+            continue
         row = items[key]
         local = row["status"] in {"unknown", "blocked", "rejected", "superseded"} or (
             row["kind"] in {"question", "decision", "requirement", "constraint"} and row["status"] == "proposed")
