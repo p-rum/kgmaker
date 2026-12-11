@@ -56,13 +56,17 @@ Java otisk zahrnuje `lib/ct.sym` a na POSIX přesné bajty `LANG`, `LC_ALL`
 a `LC_CTYPE` včetně hodnot mimo UTF-8 a rozdílu mezi nepřítomnou a prázdnou hodnotou. V uloženém
 klíči je jen SHA-256 prostředí. Na Linuxu se do otisku přidává obsah
 `lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`, `lib/libjava.so`,
-`lib/libjimage.so` a `lib/libzip.so` ve standardním rozložení JDK.
+`lib/libjimage.so`, `lib/libzip.so` a `lib/libverify.so` ve standardním rozložení JDK.
 `lib/jvm.cfg` určuje konfiguraci launcheru. Při změně jeho zachycených
 bajtů nebo zmizení mezi analýzou a zápisem končí `inspect code` stavem
 `STALE` a kódem 3. Předchozí výstupy jsou při odmítnutí před první výměnou
 beze změny. [Ověření s Temurinem 21](changes/252_bindJvmLaunchConfiguration.md).
 [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
 [Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
+Na zkoušeném Javacu 21 mapoval analyze také `lib/libverify.so`.
+Pokud soubor po živé inspekci zmizí, příkaz vrátí `STALE` s kódem 3
+a obnoví předchozí bajty výstupů, pokud už některý nahradil.
+[Nativní ověření verifikační knihovny](changes/257_bindLinuxJdkVerifyLibrary.md).
 Otisk prostředí JVM i TypeScriptu na Linuxu zahrnuje přesné zděděné bajty
 `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`. U každé proměnné rozlišuje
 nepřítomnou a prázdnou hodnotu. Uložený klíč obsahuje pouze souhrnný

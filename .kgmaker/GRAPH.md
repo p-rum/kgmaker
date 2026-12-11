@@ -3,10 +3,10 @@
 > Generated locally by kgmaker. Structural edges come from source text; name-based call edges are heuristic.
 > Review semantic conclusions with the repository's Copilot knowledge-graph agent.
 
-- Scope: production; omitted files: 705
+- Scope: production; omitted files: 706
 - Mode: SOURCE_ONLY; coverage: PARTIAL; no build/test/runtime result is implied.
 - Freshness below describes the captured snapshot; use `kgmaker status` to compare current inputs.
-- Context: `a3df3cf6b0b73b6cee272002b01bdc79aafc2eac5d9b24bb758e9c9ce73114bf`; content: `6933251b83c450922ea67b9819c0bc80f52f0b3e913113338131bb9d462284f6`; freshness: CONTENT_VERIFIED
+- Context: `6222043875242b12e2f716bb8a5273224f825120178f47ea12af3693e0aca92f`; content: `82e9f6363b6f9e8ee30dd1385e6f5c48a2b28e12eec5f86fc43c77cf7b733713`; freshness: CONTENT_VERIFIED
 - Files indexed: 130
 - Symbols and sections: 1881
 - Internal imports: 570
@@ -18,7 +18,7 @@
 - Workbooks/cells: 0/0
 - Templates/fragments/variables/conditions: 0/0/0/0
 - Semantic concepts: 0
-- Implementation episodes: 557
+- Implementation episodes: 558
 - Inferred/ambiguous relationships: 9582/0
 
 ## Architecture diagram
@@ -3002,7 +3002,7 @@ flowchart LR
 - **merge typed Spring conditions and preserve XML snapshot evidence** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/65_ormXmlOverrides.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: combined-actual=passed, current-pure=passed, semantic=passed
 - **Change 173 — Doručení runtime importu, instalace a migrace Excelu, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — removed; files: docs/acceptance-inventory.md, docs/changes/173_reconcileMergedDelivery.md, docs/production-analysis-progress.md, docs/production-scope.md; validation: completion-planner=passed, delivery-receipt-audit=passed
 - **Change --target přijímá přesné existující entity ID, soubor nebo jednoznačný textový výběr., Acceptance a ověření, Agent reads packet.json and candidate-template.json, writes candidate.json.** — removed; files: .github/agents/kgmaker-analyst.agent.md, .github/agents/kgmaker-implementation.agent.md, .github/agents/kgmaker-orchestrator.agent.md, .github/agents/kgmaker-review.agent.md, .github/agents/kgmaker-test-expert.agent.md; validation: full1577=passed, focus251=passed, cumulative-history21=passed, optional-toolchains=skipped
-- **Guard lexical workspace checkout path** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/254_guardWorkspaceSourcePublication.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: dec05-f741c08-focused-60-42-118-and-full-3082-1417-expected-one-raw0=passed, prior-2479410-three-exact-review-regressions-fail-raw1=failed, historical-original-accepted-five-regressions-fail-raw1=failed, historical-original-first-alias-regression-raw1=failed, current-final-ordinary-source-concurrency-66-raw0=passed
+- **Guard lexical workspace checkout path** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/254_guardWorkspaceSourcePublication.md, docs/flyway-workspace-proofs.md, docs/production-analysis-progress.md; validation: dec05-f741c08-focused-60-42-118-and-full-3082-1417-expected-one-raw0=passed, prior-2479410-three-exact-review-regressions-fail-raw1=failed, historical-original-accepted-five-regressions-fail-raw1=failed, historical-original-first-alias-regression-raw1=failed, current-final-ordinary-source-concurrency-66-raw0=passed
 - **Change Akceptační kritéria, Atomické work packages pro dokončení T003, Cíl** — changed; files: docs/changes/6_splitRemainingImplementation.md, docs/tasks/README.md, docs/tasks/T003-S03-01-externalToolchainSelection.md, docs/tasks/T003-S03-02-gradleCustomVariants.md, docs/tasks/T003-S03-03-gradleIncludedBuilds.md; validation: task_specs=passed, links=passed, pytest=passed, semantic=passed
 - **Reconcile methodology integration with merged view model** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/9_bindMethodologyApproval.md, docs/feature-analysis.md, docs/production-analysis-progress.md; validation: integration_tests=passed, compiler_acceptance=passed, optional_toolchains=skipped, semantic=passed
 - **fix(ui): guard mutable bindings and integrate current projections** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/69_versionReactUiEvents.md, docs/compiler-inspection.md; validation: strict_full727_pass10_skip=passed, actual_ui_binding36=passed, immutable_source201=passed, semantic_scan_check=passed
@@ -3247,6 +3247,7 @@ flowchart LR
 - **Compose Return proof parent with validated schema compatibility** — removed; files: .github/workflows/test.yml, README.md, docs/acceptance-inventory.md, docs/changes/78_compareSchemaCompatibility.md, docs/compiler-inspection.md; validation: strict-full-ced-1591pass10skip=passed, return67-174pass0skip=passed, current-parent-pure4=passed, p1p2-review-closed=passed
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — changed; files: README.md, docs/acceptance-inventory.md, docs/changes/163_revalidateRuntimeImportPublication.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: baseline-repeated-payload=passed, actual-jdk21-runtime-w06-t032=passed, standard-python-313=passed, steelman-probe-8500=passed, v1-v2-compatibility=passed
 - **Change Acceptance a ověření, Aktualizace stavu, Aktuální stav a zbývající práce** — changed; files: docs/acceptance-inventory.md, docs/changes/58_propagateViewEvidence.md, docs/changes/64_propagateViewEvidence.md, docs/production-analysis-progress.md, src/kgmaker/architecture_model.py; validation: focused=passed, full_suite=passed, compiler_prerequisites=skipped, semantic_validate=passed
+- **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — current; files: README.md, docs/acceptance-inventory.md, docs/changes/257_bindLinuxJdkVerifyLibrary.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: historical-libverify-red-5-fail-pytest1=failed, accepted-239-prepublish-102-unit-pytest0=passed, prior-67540f7-stock-native-13-pytest0=passed, current-published-native=unknown, current-published-full=unknown
 - **Change Aktualizace stavu, Aktuální stav a zbývající práce, Alternativa s vlastní kompletní distribucí, bez fallbacku:** — changed; files: docs/acceptance-inventory.md, docs/changes/62_verifyJvmGoldenCorpus.md, docs/compiler-inspection.md, docs/production-analysis-progress.md; validation: prepared_full646_pass10_skip=passed, corpus21=passed, remote_ci=unknown
 - **Change 179 — Ověření zdrojových uzlů Kafka katalogu s modelem buildu, Aktualizace stavu, Aktuální audit dodání — 2026-11-14** — changed; files: README.md, docs/acceptance-inventory.md, docs/architecture-json-cli.md, docs/changes/179_validateKafkaProjectModelFiles.md, docs/changes/180_bindLinuxJdkNativeInputs.md; validation: after163-native-planner-and-kafka-29=passed, exact-parent-product-documents=passed, full-composed-standard=unknown
 - **Change Aktualizace stavu, Aktuální audit dodání — 2026-11-14, Aktuální oddělený T020 checkpoint — 2026-11-06** — removed; files: .codex/agents/README.md, .codex/agents/code-review.toml, docs/acceptance-inventory.md, docs/changes/116_parseExtendedJpqlHql.md, docs/changes/119_reconcileJpqlDelivery.md; validation: base2b_full2318_481=passed, runtime_inputs_unchanged=passed, review_profile_toml_prompt_registry=passed, docs_links_atomic119=passed, gh_ci=unknown
