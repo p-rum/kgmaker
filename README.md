@@ -55,7 +55,7 @@ of the title and task specification filename, followed by a hyphen and a
 descriptive English name, for example `ABC-007-fix-empty-input`. Use
 `kgmaker upgrade` to refresh managed instructions in an existing project.
 
-The nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
+The original nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
 (`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) Excel migration
 (`kgmaker-excel-migration`), RTDS-first FX architecture
@@ -73,6 +73,8 @@ checks and keeps proposal storage separate from the human review decision.
 [Supplied process workflow](docs/changes/238_addAgentProcessInstructions.md).
 
 For an informal requirement, ask your agent to use `$kgmaker-task-analysis` to produce a standalone analysis with recorded answers, alternatives and explicit blocking discovery tasks, optionally decomposed into independent implementation packages. Analysis does not authorize implementation.
+
+Ten additional portable analysis skills support requirements discovery, challenge, organizational knowledge, evidence, compliance, decisions, readiness, review and Rovo handoff. See [the skill guide](docs/agent-skills.md#adaptivní-analýza-a-rovo-t060). Validate an exported JSON snapshot locally with `python -m kgmaker.rovo_handoff analysis.json --item P1` (use a real item ID, or omit the option). This is a read-only projection, not approval or a graph import.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.
 

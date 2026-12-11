@@ -23,6 +23,16 @@ def test_init_installs_complete_skills_and_local_references(tmp_path, capsys):
         Path(".agents/skills") / name / "SKILL.md"
         for name in (
             "kgmaker-context",
+            "kgmaker-preimplementation-analysis",
+            "kgmaker-requirements-discovery",
+            "kgmaker-requirements-challenge",
+            "kgmaker-enterprise-knowledge-discovery",
+            "kgmaker-evidence-validation",
+            "kgmaker-licensing-compliance",
+            "kgmaker-decision-management",
+            "kgmaker-implementation-readiness",
+            "kgmaker-analysis-review",
+            "kgmaker-rovo-handoff",
             "kgmaker-data-audit",
             "kgmaker-excel-migration",
             "kgmaker-feature-analysis",
@@ -239,3 +249,8 @@ def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch
 
 def test_upgrade_adds_task_analysis_skill_and_references(tmp_path, monkeypatch):
     _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-task-analysis", 3)
+
+
+@pytest.mark.parametrize("skill", ["kgmaker-preimplementation-analysis","kgmaker-requirements-discovery","kgmaker-requirements-challenge","kgmaker-enterprise-knowledge-discovery","kgmaker-evidence-validation","kgmaker-licensing-compliance","kgmaker-decision-management","kgmaker-implementation-readiness","kgmaker-analysis-review","kgmaker-rovo-handoff"])
+def test_upgrade_adds_adaptive_analysis_skill(tmp_path, monkeypatch, skill):
+    _check_skill_upgrade(tmp_path, monkeypatch, skill, 1)

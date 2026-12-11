@@ -213,3 +213,6 @@ změny slučte, nepoužívejte automaticky force. T049 profilový průvodce, hos
 oprávnění a atomická migrace init tímto nejsou dodané. Libovolné fáze/DAG,
 automatický běh build/test, multi-repo task runner a automatická publikace nejsou
 součástí tohoto kontraktu.
+
+## T060 — adaptivní preimplementační analýza
+Použij přenositelné skilly dle [návodu](agent-skills.md#adaptivní-analýza-a-rovo-t060). Rovo JSON je externí evidence, nikoliv task record, feature candidate nebo schválení. Zpracuj lokální výřez přes modul rovo_handoff a následně použij existující role a handoff kontrakty. Blokery vztahuj pouze na závislé balíčky. Žádný nový scheduler ani automatické publikování.
