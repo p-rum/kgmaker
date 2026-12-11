@@ -1461,6 +1461,14 @@ stav `NOT_RUN`. W02 zůstává `MERGED/PARTIAL`, W03 vyžaduje
 `VERIFIED_IN_SCOPE`.
 [Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
+Dílčí W02 ověření běžného inventáře před výměnou workspace grafu zachovává
+předchozí generaci při pozdní změně Java zdroje i po výměně Mermaid.
+Regresní sady pokrývají ztrátu části deklarované cesty, nesoulad identity
+checkoutu, chyby závěrečného inventáře a změnu cíle či souboru manifestu
+při jeho čtení. Rozsah a výsledky jednotlivých revizí uvádí
+[záznam změny](changes/254_guardWorkspaceSourcePublication.md). W02 zůstává
+`MERGED/PARTIAL` a W03 vyžaduje `VERIFIED_IN_SCOPE`.
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

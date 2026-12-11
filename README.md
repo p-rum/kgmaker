@@ -1576,6 +1576,12 @@ výslovného výběru v manifestu a diagnostiky po odstranění prázdného
 migračního umístění po sestavení snapshotu.
 [Rozsah kontroly zápisu](docs/changes/251_guardWorkspaceFlywayPublication.md).
 
+Zapisující příkazy workspace před výměnou `graph.json` znovu ověří
+běžný inventář, zvolené cesty checkoutů a cíl workspace manifestu.
+Zjištěná změna nebo chyba závěrečného čtení vrátí kód 3 a zachová poslední
+platný graf. Po stabilizaci zdrojů zopakujte `update --workspace`.
+[Ověření běžných zdrojů při zápisu](docs/changes/254_guardWorkspaceSourcePublication.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
