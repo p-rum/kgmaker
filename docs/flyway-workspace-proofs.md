@@ -134,10 +134,12 @@ without writing the cache or outputs.
 [Publication evidence](changes/251_guardWorkspaceFlywayPublication.md).
 
 Workspace publication performs one final ordinary source inventory before
-replacing `graph.json`. It checks the declared checkout path and identity
-around that read and the resolved manifest path before publishing. A detected
-change returns exit 3 and restores the previous bytes of any generated view
-already written and still owned by that publication. Stable input can be published by rerunning `update`.
+replacing `graph.json`. It checks the declared checkout path and captured
+directory identity around that read. It also checks the resolved manifest
+target and physical file around hashing. An observed change or final read
+failure returns exit 3 and restores the previous bytes of any generated view
+already written and still owned by that publication. Rerun `update` after
+the inputs stabilize.
 [Ordinary source publication evidence](changes/254_guardWorkspaceSourcePublication.md).
 
 Explicit Kotlin @Table/@Column mappings are compared with the selected schema for

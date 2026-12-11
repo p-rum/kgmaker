@@ -73,15 +73,18 @@ def analysis_dir(root: Path, analysis_id: str) -> Path:
     return safe_path(root, f".kgmaker/analyses/{analysis_id}")
 
 
-def read_regular_bytes(path: Path) -> bytes:
-    """Read one open regular file, rejecting replaced symlinks and special files."""
+def read_regular_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
+    """Read one open regular file and enforce a byte cap when requested."""
     if not stat.S_ISREG(path.lstat().st_mode):
         raise OSError(f"Not a regular file: {path.name}")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     with os.fdopen(os.open(path, flags), "rb") as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError(f"Not a regular file: {path.name}")
-        return stream.read()
+        raw = stream.read(-1 if max_bytes is None else max_bytes + 1)
+    if max_bytes is not None and len(raw) > max_bytes:
+        raise OSError(f"File exceeds {max_bytes} bytes: {path.name}")
+    return raw
 
 
 def decode_json(raw: str | bytes, label: str) -> Any:

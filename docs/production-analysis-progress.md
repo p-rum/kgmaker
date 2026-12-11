@@ -1462,10 +1462,10 @@ stav `NOT_RUN`. W02 zůstává `MERGED/PARTIAL`, W03 vyžaduje
 [Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
 Dílčí W02 ověření běžného inventáře před výměnou workspace grafu zachovává
-předchozí generaci při pozdní změně Java zdroje. Příprava pokrývá edit před
-voláním ukládání a edit po fyzické výměně Mermaid, změny identity
-checkoutu i při čtení, změnu cíle manifestu, změnu při jeho načítání
-a pořadí finální kontroly výstupu. Přesné přípravné výsledky uvádí
+předchozí generaci při pozdní změně Java zdroje i po výměně Mermaid.
+Regresní sady pokrývají ztrátu části deklarované cesty, nesoulad identity
+checkoutu, chyby závěrečného inventáře a změnu cíle či souboru manifestu
+při jeho čtení. Rozsah a výsledky jednotlivých revizí uvádí
 [záznam změny](changes/254_guardWorkspaceSourcePublication.md). W02 zůstává
 `MERGED/PARTIAL` a W03 vyžaduje `VERIFIED_IN_SCOPE`.
 
@@ -2169,3 +2169,7 @@ na T050, T051 a T053. Pro jejich zápis `Depends on:` vrací plánovač
 `dependencies: null` a blokaci `dependency declaration requires source review`.
 Nadřazené identity T050, T051 a T053 vyžadují odpovídající kanonické řádky,
 až se v zadáních sjednotí zápis závislostí.
+
+## T045 revize 3 — review smysluplnosti a konzistence
+
+Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.

@@ -8,6 +8,10 @@ Oficiální úkol T052 má identitu
 `task:8cd8421066161586850da80e6da982c12e4be40db8666eaef83137f37b6f1d8c`.
 Implementační paket je `packet:f592d936581e1ed5c0aa82ab0032416b329e68cd327fd05bf5fe607217f02cab`.
 
+11. prosince 2026. Aktualizace PR [#239](https://github.com/p-rum/kgmaker/pull/239)
+navazuje na `24794102a5109695ed10e00419eae4504a0b2eca` a aktuální
+`main` na `67540f7a4f2e8ec7e1bd214b514db4cea59442ee`.
+
 ## S01 — chyba při pozdní změně běžného zdroje (AC01, AC03)
 
 Původní veřejný `update --workspace` uložil graf zachyceného Java zdroje B,
@@ -22,7 +26,9 @@ předchozí kontrola odmítala. [Předchozí kontrola Flyway](251_guardWorkspace
 `scan`, `build`, `update` a `docs` nad workspace používají stávající
 publikaci grafu. Závěrečné ověření porovnává přesný zachycený běžný inventář
 a identitu kořenového adresáře checkoutu. Deklarovaná cesta se posuzuje
-včetně částí před `..`. Zjištěný symbolický odkaz na ní odmítne publikaci.
+včetně částí před `..`. Změna dostupnosti, nepodporovaný symbolický odkaz
+nebo nesoulad identity deklarované cesty a zachyceného kořene odmítne
+publikaci.
 Je-li samotný manifest dostupný přes platný symbolický odkaz, relativní
 checkouty se kotví ke skutečně načtenému souboru. Jiný vybraný soubor se
 stejným obsahem v jiném adresáři je změna identity. Parsování a SHA-256
@@ -38,19 +44,26 @@ zůstat pod vlastním obsahem vázaným klíčem. Stabilní C dostane jiný klí
 ## S03 — jediná závěrečná kontrola v existujícím zámku (AC01, AC03)
 
 Store ověří běžný obsah jedním inventárním průchodem před výměnou
-autoritativního `graph.json`. Identitu kořene a jeho skutečnou deklarovanou
-cestu ověří před tímto čtením i po něm. Potom provede závěrečnou kontrolu
-Flyway, manifestu a výstupů v dosavadní frekvenci.
+autoritativního `graph.json`. Identitu zachyceného kořene a jeho
+deklarovanou cestu ověří před čtením i po něm. Tento průchod hlásí chyby
+čtení adresářů. Běžné soubory, které prošly předběžnou kontrolou velikosti,
+čte stávajícím ověřeným čtením s limitem pro daný typ souboru.
+Nadlimitním sešitům zůstává proudový výpočet otisku. Náhrada zdrojového
+souboru rourou skončí jako chyba čtení. Kontroly Flyway, manifestu a
+výstupů běží ve své dosavadní frekvenci. Kontrola manifestu ověří cíl před
+výpočtem stabilního otisku souboru i po něm a odhalí i výměnu souboru na
+stejné cestě během čtení.
 Dřívější kontroly výstupů běží ve svém původním pořadí a počtu. Tím se
 běžný inventář pod zámkem neprochází před každým pohledem. Pokud je při
 finálním čtení zjistitelná změna inventáře nebo checkoutu, nebo čtení
 skončí I/O chybou, příkaz vrátí kód 3. Předchozí graf si ponechá svou
 revizi. Store obnoví bajty vlastních už nahrazených pohledů. Vrácená kopie
 pohledu může mít nový čas změny. [Publikace a vrácení](../../src/kgmaker/store.py)
+[Inventář](../../src/kgmaker/feature.py) · [Čtení souboru](../../src/kgmaker/analysis_model.py).
 
 ## S04 — veřejné a regresní ověření (AC01–AC03)
 
-Deset nových případů zahrnuje oba okamžiky skutečné změny Java zdroje,
+Původních deset nových případů zahrnuje oba okamžiky skutečné změny Java zdroje,
 ztrátu či vznik checkoutu, pozdní přesměrování deklarované cesty, zmizení
 prázdného checkoutu uvnitř čtení inventáře a dvě změny identity manifestu.
 Případy s checkouty a manifestem používají režim bez generování pohledů.
@@ -61,6 +74,12 @@ Testy zdrojů sledují bajty grafu a pohledů, revizi autoritativního grafu,
 diskovou položku B s původním obsahem, shodu stabilního C se studeným
 průchodem a shodu nezávislého repozitáře. U úspěšného průchodu pod zámkem
 pozorují právě jednu kontrolu každého přítomného checkoutu.
+
+Následující revize přidaly chybu čtení adresáře, ztrátu části deklarované
+cesty bez symbolického odkazu, přechodný nesoulad kořenů, náhradu zdroje
+rourou, přesměrování manifestu během výpočtu otisku a náhradu manifestu
+na stejné cestě. Při odmítnutí ověřují zachování předchozích bajtů a revize
+grafu. Po stabilizaci vstupu ověřují úspěšný průchod.
 
 | Příprava v Cloud Environment | Raw kód | Výsledek bez SKIP | SHA-256 JUnit nebo dokladu |
 | --- | ---: | --- | --- |
@@ -73,6 +92,28 @@ pozorují právě jednu kontrolu každého přítomného checkoutu.
 | Doprovodné kontroly store, cache, provideru, hooku a dopadu | 0 | 118 PASS | `fc281f93cc3aa9dadba42c17a445b17aaf9e463eb2b5800a55a671c7fd759647` |
 | Veřejná disková sonda před opravou | 0 | Pozdní `update` v obou případech 0 | `b8bec4d31af3f0de7ae417aa94c60cc3dd435810944a33019a7cccbfb1641f63` |
 | Stejná disková sonda po opravě | 0 | Pozdní `update` v obou případech 3 | `96b6b57aa7e28a1ddbffc57efd61b654d88ab4f2c5cce5ef339eed3032b34fbe` |
+
+Publikovaná revize `f741c08fe941eba212e82bf747d830057435eb51` měla
+5. prosince 2026 v Cloud Environment 60 kontrol souběhu, 42 testů
+workspace a Flyway a 118 doprovodných kontrol bez přeskočení. Úplná sada
+vrátila kód 0 s 3 082 PASS, 1 417 SKIP a jedním očekávaným XFAIL.
+SHA-256 úplného JUnit je
+`003a8c50006d0cfa44cfbb74d47c0f9e2afbdd51c1aa1b8a4bb26026913fdf88`.
+Tyto výsledky jsou historické a mají vlastní dvojici base/head.
+
+Tři dodatečné regrese proti kódu `24794102a5109695ed10e00419eae4504a0b2eca`
+vrátily kód 1. Dvě sondy zachytily neočekávaný kód 0 po výměně manifestu
+nebo zachycení odlišného kořene checkoutu. Sonda s rourou zachytila pokus o blokující
+čtení během závěrečné kontroly a ukončila ho testovací pojistkou.
+SHA-256 JUnit je
+`f9ce712db4870017327e44fe740c34a8be15f43382bd7ac52fd558448b250f09`.
+
+| Připravený přenos na `67540f7a` | Raw kód | Výsledek bez SKIP | SHA-256 JUnit nebo dokladu |
+| --- | ---: | --- | --- |
+| Kontroly souběhu včetně tří dodatečných regresí | 0 | 66 PASS | `0c06a6dfc227016dbc91d989f8dccec79271a14cf218966599e8301f6b43da0c` |
+| Workspace a Flyway | 0 | 42 PASS | `d9d57a0aebfee02d4a9e04409e17e141a7e9c7ee8209347c72c03742231bbbf6` |
+| Doprovodné kontroly | 0 | 118 PASS | `036d8a92d468ed648682d854a52efb426d1e6809cd493175f4e06b728ee98c86` |
+| Samostatná kontrola hranice čtení a zachování otisku nadlimitního sešitu | 0 | PASS | `7c1a309702d32488bb694d15342aaebf85c00df93e837d23ce2e0d4f32ce9b71` |
 
 Před opravou mají pozdní scénáře kódy `0, 2, 0, 2, 0, 0, 0`. Po opravě
 mají `0, 2, 3, 2, 0, 0, 0`. Pořadí je počáteční scan, status verze B,
@@ -100,9 +141,9 @@ kgmaker update --root ./coordinator --workspace ./workspace.json
 ## S05 — návody a meze (AC04)
 
 Popsaný stav odpovídá změnám pozorovaným v závěrečné kontrole. Editoři
-jednotlivých checkoutů se neúčastní zámku koordinátoru. Při přípravě mají
-úplná standardní sada, formální review, zveřejněná revize a přímé ověření
-merge stav `NOT_RUN`. W02 a W02-AC01 zůstávají `PARTIAL`. W03 vyžaduje
+jednotlivých checkoutů se neúčastní zámku koordinátoru. Pro aktualizovanou
+revizi se úplný standardní běh, formální review a přímé ověření merge
+zaznamenají samostatně. W02 a W02-AC01 zůstávají `PARTIAL`. W03 vyžaduje
 `MERGED/VERIFIED_IN_SCOPE`.
 [README](../../README.md) · [Workspace a Flyway](../flyway-workspace-proofs.md#workspace-manifest) ·
 [Cache a příkazy](../stage-content-cache.md#selektivní-dopad-změn) ·

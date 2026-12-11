@@ -1,8 +1,8 @@
 # T045 — Projektový code-review agent pro PR
 
 - Task ID: `T045`
-- Revision: 2
-- Datum: 2026-11-03
+- Revision: 3
+- Datum: 2026-12-08
 - Stav: SPECIFICATION; popisuje cílový proces, nikoli důkaz, že již proběhlo review nebo merge všech PR.
 - Baseline: `feat/impl` na commitu `b947fc3201161eacf71aaae050bcab0ba5f752eb`; cílová větev při publikaci `a39a24dde36ab104cf3d3f7dd07ef3a19f9d04cf`. T004–T044 jsou již obsazeny na `main`, proto má toto dosud nepublikované zadání T045.
 - Závislosti: registr a profily 60 work packages z T003; jednotlivé PR musí splnit vlastní zadání a acceptance.
@@ -77,3 +77,9 @@ nesnižuje acceptance ani požadavky na skutečný toolchain a nedovoluje zataji
 chybu z CI. Starší CI-only BLOCKED/CI_PENDING poznámky jsou historický stav
 kontrol, nikoli samostatný důvod blokovat jinak ověřený merge. T045-R01–R04 a
 AC01–AC04 zůstávají ve stejném zadání; nejde o nový Task ID.
+
+## Revize 3 — smysluplnost a konzistence
+
+- `T045-R05`: Povinná kontrola celého dotčeného toku, účelu, nezbytnosti, opětovného využití existujících kompatibilních metod, sémantické duplicity, odpovědností a přiměřeného členění. Doložené materiální vady blokují schválení; chybějící materiální kontext znamená BLOCKED.
+- `T045-S04`: Rozšířit profil PR review i interní reviewer a jeho instalační šablonu; neměnit merge oprávnění ani formát artefaktu.
+- `T045-AC05`: Reviewer odhalí zbytečné operace a duplicitní pravidla, doloží existující alternativu, zachová legitimní framework side effects a odmítne mechanické DRY či nevyžádaný refaktoring. Při chybějícím kontextu neschválí. Ověřit shodu šablony s instalací a scénáře nad skutečným zdrojem.

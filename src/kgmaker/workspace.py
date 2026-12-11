@@ -720,6 +720,12 @@ def _workspace_checkout_identity(identity, root, lexical_root, *, phase):
     if (info is not None and stat.S_ISLNK(info.st_mode)) or _workspace_path_has_symlink(lexical_root.parent):
         raise AnalysisError(f'Checkout path changed during workspace {phase}: {identity}', 3)
     if info is not None and stat.S_ISDIR(info.st_mode):
+        try:
+            resolved = info if root == lexical_root else root.lstat()
+        except (FileNotFoundError, NotADirectoryError) as error:
+            raise AnalysisError(f'Checkout path changed during workspace {phase}: {identity}', 3) from error
+        if not stat.S_ISDIR(resolved.st_mode) or not os.path.samestat(info, resolved):
+            raise AnalysisError(f'Checkout path changed during workspace {phase}: {identity}', 3)
         return info.st_dev, info.st_ino
     return None
 
@@ -755,7 +761,7 @@ def _check_workspace_manifest(manifest, captured_path, captured_hash, *, phase):
         current_path = manifest.resolve(strict=True)
         if current_path != captured_path:
             raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
-        current_hash = file_hash(captured_path)
+        current_hash = _regular_file_hash(captured_path)
         if manifest.resolve(strict=True) != captured_path:
             raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
     except (OSError, RuntimeError) as error:

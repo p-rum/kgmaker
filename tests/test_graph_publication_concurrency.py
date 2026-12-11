@@ -977,10 +977,11 @@ def test_workspace_source_drift_before_graph_replace_preserves_generation(tmp_pa
 
 
 @pytest.mark.parametrize(
-    "checkout_drift", ["appeared", "removed-empty", "alias-appeared", "routing-alias", "routing-removed"],
+    "checkout_drift", ["appeared", "removed-empty", "alias-appeared", "routing-alias", "routing-removed", "routing-transient"],
 )
 def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, monkeypatch, capsys, checkout_drift):
     import json
+    from pathlib import Path
 
     from kgmaker import workspace_cli
     from kgmaker.cli import build_parser
@@ -993,12 +994,12 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
     elif checkout_drift == "alias-appeared":
         local_alias_target = tmp_path / "local-target"
         local_alias_target.mkdir()
-    elif checkout_drift in {"routing-alias", "routing-removed"}:
+    elif checkout_drift.startswith("routing-"):
         checkout.mkdir()
         router = tmp_path / "routing"
         router.mkdir()
         path_declaration = "routing/../checkout"
-        if checkout_drift == "routing-alias":
+        if checkout_drift in {"routing-alias", "routing-transient"}:
             alternative_root = tmp_path / "alternative"
             alternative_router = alternative_root / "routing"
             alternative_router.mkdir(parents=True)
@@ -1011,12 +1012,28 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
     coordinator = tmp_path / "coordinator"
     raw, seed = run_workspace_process("scan", coordinator, manifest)
     assert raw == 0
-    expected_initial = "PRESENT" if checkout_drift in {"removed-empty", "routing-alias", "routing-removed"} else "MISSING"
+    expected_initial = "PRESENT" if checkout_drift == "removed-empty" or checkout_drift.startswith("routing-") else "MISSING"
     assert seed["baseline"]["repositories"]["checkout"]["status"] == expected_initial
     previous = store.graph_revision(coordinator)
     graph_file = coordinator / store.GRAPH_FILE
     previous_bytes = graph_file.read_bytes()
     original_save_graph = store.save_graph
+    original_resolve = Path.resolve
+    captured_roots = []
+
+    def resolve_during_transient_route(path, *args, **kwargs):
+        if path != tmp_path / path_declaration:
+            return original_resolve(path, *args, **kwargs)
+        router.rmdir()
+        router.symlink_to(alternative_router, target_is_directory=True)
+        try:
+            captured = original_resolve(path, *args, **kwargs)
+            assert captured == alternative_checkout
+            captured_roots.append(captured)
+            return captured
+        finally:
+            router.unlink()
+            router.mkdir()
 
     def publish_after_checkout_edit(*args, **kwargs):
         if checkout_drift == "removed-empty":
@@ -1036,15 +1053,22 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
 
     publication_scope = monkeypatch.context
     with publication_scope() as publication:
-        publication.setattr(store, "save_graph", publish_after_checkout_edit)
+        if checkout_drift == "routing-transient":
+            publication.setattr(Path, "resolve", resolve_during_transient_route)
+        else:
+            publication.setattr(store, "save_graph", publish_after_checkout_edit)
         arguments = build_parser().parse_args(["scan", "--no-docs", "--root", str(coordinator), "--workspace", str(manifest)])
         result = workspace_cli.workspace_command(arguments)
     output = capsys.readouterr()
+    if checkout_drift == "routing-transient":
+        assert captured_roots == [alternative_checkout]
+        assert (tmp_path / path_declaration).resolve() == checkout
     assert result == 3 and not output.err
     verb = {"appeared": "appeared", "removed-empty": "became unavailable",
             "alias-appeared": "path changed", "routing-alias": "path changed",
-            "routing-removed": "became unavailable"}[checkout_drift]
-    assert json.loads(output.out) == {"error": f"Checkout {verb} during workspace publication: checkout", "exit_code": 3}
+            "routing-removed": "became unavailable", "routing-transient": "path changed"}[checkout_drift]
+    phase = "snapshot" if checkout_drift == "routing-transient" else "publication"
+    assert json.loads(output.out) == {"error": f"Checkout {verb} during workspace {phase}: checkout", "exit_code": 3}
     assert store.graph_revision(coordinator) == previous and graph_file.read_bytes() == previous_bytes
     assert not list(coordinator.rglob(".kgmaker-*")) and not (coordinator / store.PUBLICATION_LOCK).exists()
     if checkout_drift in {"alias-appeared", "routing-alias"}:
@@ -1066,11 +1090,13 @@ def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, mon
     assert retry_raw == 0 and retry["baseline"]["repositories"]["checkout"]["status"] == expected_final
 
 
-@pytest.mark.parametrize("failure", ["checkout-removed", "directory-read-error"])
+@pytest.mark.parametrize("failure", ["checkout-removed", "directory-read-error", "source-became-fifo"])
 def test_workspace_empty_checkout_inventory_failure_preserves_generation(
     tmp_path, monkeypatch, capsys, failure,
 ):
     import json
+    import os
+    from pathlib import Path
 
     from kgmaker import workspace_cli
     from kgmaker.cli import build_parser
@@ -1078,6 +1104,12 @@ def test_workspace_empty_checkout_inventory_failure_preserves_generation(
 
     checkout = tmp_path / "checkout"
     checkout.mkdir()
+    source = checkout / "Evidence.java"
+    source_bytes = b"class Evidence {}\n"
+    if failure == "source-became-fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("FIFO source replacement requires POSIX mkfifo")
+        source.write_bytes(source_bytes)
     manifest = tmp_path / "workspace.json"
     manifest.write_text(json.dumps({"schema_version": 1, "workspace_id": "empty-checkout-publication",
                                     "repositories": [{"id": "checkout", "role": "backend", "path": "checkout"}]}))
@@ -1089,20 +1121,33 @@ def test_workspace_empty_checkout_inventory_failure_preserves_generation(
     before_bytes = graph_file.read_bytes()
     original_source_inventory = feature.source_inventory
     observed_inventories = []
+    replaced_sources = []
 
-    def remove_empty_before_real_inventory(repo_root, *, strict=False):
-        if (failure == "checkout-removed" and repo_root == checkout
-                and (coordinator / store.PUBLICATION_LOCK).exists()):
-            checkout.rmdir()
+    def change_before_real_inventory(repo_root, *, strict=False):
+        if repo_root == checkout and (coordinator / store.PUBLICATION_LOCK).exists():
+            if failure == "checkout-removed":
+                checkout.rmdir()
+            elif failure == "source-became-fifo":
+                source.unlink()
+                os.mkfifo(source)
+                replaced_sources.append(source)
             inventory_result = original_source_inventory(repo_root, strict=strict)
             observed_inventories.append(inventory_result)
             return inventory_result
         return original_source_inventory(repo_root, strict=strict)
 
+    real_read = Path.read_bytes
+
+    def prevent_blocking_read(path):
+        assert not (path == source and replaced_sources), "publication must reject a FIFO before a blocking read"
+        return real_read(path)
+
     arguments = build_parser().parse_args(["update", "--no-docs", "--root", str(coordinator), "--workspace", str(manifest)])
     publication_scope = monkeypatch.context
     with publication_scope() as publication:
-        publication.setattr(feature, "source_inventory", remove_empty_before_real_inventory)
+        publication.setattr(feature, "source_inventory", change_before_real_inventory)
+        if failure == "source-became-fifo":
+            publication.setattr(Path, "read_bytes", prevent_blocking_read)
         if failure == "directory-read-error":
             original_walk = feature.os.walk
 
@@ -1128,11 +1173,17 @@ def test_workspace_empty_checkout_inventory_failure_preserves_generation(
         raw, missing = run_workspace_process("scan", coordinator, manifest)
         assert raw == 0 and missing["baseline"]["repositories"]["checkout"]["status"] == "MISSING"
         checkout.mkdir()
+    elif failure == "source-became-fifo":
+        assert replaced_sources == [source] and source.is_fifo()
+        source.unlink()
+        source.write_bytes(source_bytes)
     raw, empty = run_workspace_process("scan", coordinator, manifest)
     assert raw == 0 and empty["baseline"]["repositories"]["checkout"]["status"] == "PRESENT"
 
 
-@pytest.mark.parametrize("selection_drift", ["aliased-target", "retarget-during-hash", "manifest-bytes"])
+@pytest.mark.parametrize(
+    "selection_drift", ["aliased-target", "retarget-during-hash", "replace-during-hash", "manifest-bytes"],
+)
 def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monkeypatch, capsys, selection_drift):
     import json
     from hashlib import sha256
@@ -1175,6 +1226,9 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
     original_save_graph = store.save_graph
     read_manifest_text = Path.read_text
     read_manifest_bytes = Path.read_bytes
+    inspect_manifest_path = Path.lstat
+    final_reads = []
+    final_stats = []
 
     def publish_after_manifest_retarget(candidate, *args, **kwargs):
         assert candidate.files[source_key] == sha256(primary_source.read_bytes()).hexdigest()
@@ -1199,19 +1253,34 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
     def read_bytes_then_edit(path):
         return edit_after_manifest_read(path, read_manifest_bytes(path))
 
-    def hash_then_retarget_manifest(path):
-        result = original_file_hash(path)
-        if (path == primary_manifest and not events
-                and (output_root / store.PUBLICATION_LOCK).exists()):
-            assert request_manifest.resolve() == primary_manifest
+    def change_manifest_during_final_read():
+        assert request_manifest.resolve() == primary_manifest
+        if selection_drift == "retarget-during-hash":
             request_manifest.unlink()
             request_manifest.symlink_to(alternate_manifest)
             assert request_manifest.resolve() == alternate_manifest
             events.append("retarget during hash")
-        return result
+        else:
+            replacement = primary / "workspace.new.json"
+            replacement.write_bytes(manifest_bytes("../alternate/checkout"))
+            replacement.replace(primary_manifest)
+            events.append("replace during hash")
 
-    from kgmaker import workspace
-    original_file_hash = workspace.file_hash
+    def read_old_manifest_during_publication(path):
+        raw = read_manifest_bytes(path)
+        if path == primary_manifest and (output_root / store.PUBLICATION_LOCK).exists():
+            final_reads.append(path)
+            if len(final_reads) == 2:
+                change_manifest_during_final_read()
+        return raw
+
+    def inspect_manifest_during_publication(path):
+        if path == primary_manifest and (output_root / store.PUBLICATION_LOCK).exists():
+            final_stats.append(path)
+            if len(final_stats) == 4:
+                # The second validation's bytes were already read from the old descriptor.
+                change_manifest_during_final_read()
+        return inspect_manifest_path(path)
     arguments = build_parser().parse_args(["update", "--no-docs", "--root", str(output_root), "--workspace", str(request_manifest)])
     publication_scope = monkeypatch.context
     with publication_scope() as publication:
@@ -1221,18 +1290,24 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
             publication.setattr(Path, "read_text", read_text_then_edit)
             publication.setattr(Path, "read_bytes", read_bytes_then_edit)
         else:
-            publication.setattr(workspace, "file_hash", hash_then_retarget_manifest)
+            publication.setattr(Path, "read_bytes", read_old_manifest_during_publication)
+            publication.setattr(Path, "lstat", inspect_manifest_during_publication)
         result = workspace_cli.workspace_command(arguments)
     output = capsys.readouterr()
     expected_events = {
         "aliased-target": ["retarget"],
         "retarget-during-hash": ["retarget during hash"],
+        "replace-during-hash": ["replace during hash"],
         "manifest-bytes": ["new bytes"],
     }
     assert events == expected_events[selection_drift]
     assert result == 3 and not output.err
-    reason = ("Manifest changed during workspace snapshot" if selection_drift == "manifest-bytes"
-              else "Manifest path changed during workspace publication")
+    reason = {
+        "aliased-target": "Manifest path changed during workspace publication",
+        "retarget-during-hash": "Manifest path changed during workspace publication",
+        "replace-during-hash": "Manifest changed during workspace publication",
+        "manifest-bytes": "Manifest changed during workspace snapshot",
+    }[selection_drift]
     assert json.loads(output.out) == {"error": reason, "exit_code": 3}
     assert store.graph_revision(output_root) == before_revision and stored_graph.read_bytes() == before_bytes
     assert not list(output_root.rglob(".kgmaker-*")) and not (output_root / store.PUBLICATION_LOCK).exists()

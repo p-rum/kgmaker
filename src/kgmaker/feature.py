@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .analysis_model import (
     AnalysisError, SCHEMA_VERSION, analysis_dir, atomic_write, canonical, digest,
-    file_hash, inventory_candidate, read_json, safe_path, write_json,
+    file_hash, inventory_candidate, read_json, read_regular_bytes, safe_path, write_json,
 )
 from .scanner import EXTENSIONS, MAX_FILE_BYTES, SKIP_DIRS, SENSITIVE_NAMES, scan_repository
 from .workbooks import MAX_ARCHIVE_BYTES, binary_format, workbook_hash, BINARY_DIAGNOSTICS_VERSION, VERSION as WORKBOOK_VERSION
@@ -75,7 +75,7 @@ def source_inventory(root: Path, *, strict: bool = False) -> tuple[dict, list]:
                     sources[relative] = {"sha256": workbook_hash(path), "kind": "WORKBOOK",
                                          "bytes": path.stat().st_size, "supported": False}
                 continue
-            raw = path.read_bytes()
+            raw = read_regular_bytes(path, max_bytes=size_limit) if strict else path.read_bytes()
             if raw.startswith(REPORT_MARKER.encode()):
                 continue
             kind = "CODE" if suffix in {".py", ".java", ".kt", ".kts", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"} else (
