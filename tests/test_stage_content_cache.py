@@ -18,7 +18,7 @@ from kgmaker.worker_protocol import WorkerError
 
 LINUX_JAVA_NATIVE_FILES = (
     'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
-    'lib/libjimage.so', 'lib/libzip.so',
+    'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
 )
 LINUX_JAVA_CONFIG = 'lib/jvm.cfg'
 LINUX_LOADER_ENVIRONMENT = ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')

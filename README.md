@@ -1495,7 +1495,8 @@ Každá grafová fáze předá výsledek své živé validace přímo dalšímu 
 Java launcher váže také `lib/ct.sym` a na POSIX přesné locale vstupy
 `LANG`, `LC_ALL`, `LC_CTYPE`. Na Linuxu otisk zahrnuje také standardní
 JDK soubory `lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`,
-`lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so`.
+`lib/libjava.so`, `lib/libjimage.so`, `lib/libzip.so` a `lib/libverify.so`.
+[Ověření načtené verifikační knihovny](docs/changes/257_bindLinuxJdkVerifyLibrary.md) ·
 [Ověření konfigurace JVM launcheru](docs/changes/252_bindJvmLaunchConfiguration.md).
 Otisk prostředí na Linuxu zahrnuje
 přesné zděděné bajty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT` u JVM

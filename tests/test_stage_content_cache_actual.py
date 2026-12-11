@@ -95,13 +95,31 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
     if sys.platform == 'linux':
         platform_inputs.extend((
             'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
-            'lib/libjimage.so', 'lib/libzip.so',
+            'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
         ))
     worker_stage = load_graph(root).extraction_cache['entries'][0]
     assert worker_stage['key']['stage'] == 'worker-analysis'
     for relative in platform_inputs:
         path = jdk / relative
         assert worker_stage['key']['launch']['files'][str(path)] == file_hash(path)
+
+
+def private_stock_jdk(jdk, tmp_path, monkeypatch):
+    selected = tmp_path / 'jdk'
+    (selected / 'bin').mkdir(parents=True)
+    (selected / 'lib').mkdir()
+    for binary in ('java', 'javac'):
+        shutil.copy2(jdk / 'bin' / binary, selected / 'bin' / binary)
+    for entry in jdk.iterdir():
+        if entry.name not in {'bin', 'lib'}:
+            (selected / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    for entry in (jdk / 'lib').iterdir():
+        (selected / 'lib' / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    monkeypatch.setenv('PATH', os.pathsep.join((str(selected / 'bin'), os.environ.get('PATH', os.defpath))))
+    for name in ('_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-XX:-UsePerfData')
+    return selected
 
 
 @pytest.mark.skipif(sys.platform != 'linux', reason='Linux JVM launcher configuration')
@@ -120,25 +138,12 @@ def test_actual_jvm_config_drift_before_replace_preserves_generation(tmp_path, m
         if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
             pytest.fail('Native JVM config exercise requires standard Linux JDK layout')
         pytest.skip('Native JVM config exercise requires standard Linux JDK layout')
-    selected = tmp_path / 'jdk'
-    (selected / 'bin').mkdir(parents=True)
-    (selected / 'lib').mkdir()
-    for binary in ('java', 'javac'):
-        shutil.copy2(jdk / 'bin' / binary, selected / 'bin' / binary)
-    for entry in jdk.iterdir():
-        if entry.name not in {'bin', 'lib'}:
-            (selected / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
-    for entry in (jdk / 'lib').iterdir():
-        if entry.name != 'jvm.cfg':
-            (selected / 'lib' / entry.name).symlink_to(entry, target_is_directory=entry.is_dir())
+    selected = private_stock_jdk(jdk, tmp_path, monkeypatch)
     config = selected / 'lib/jvm.cfg'
+    config.unlink()
     original = config_source.read_bytes()
     config.write_bytes(original)
     changed = original + b'\n# KGMAKER fixture launcher configuration change\n'
-    monkeypatch.setenv('PATH', os.pathsep.join((str(selected / 'bin'), os.environ.get('PATH', os.defpath))))
-    for name in ('_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH'):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-XX:-UsePerfData')
 
     root = tmp_path / 'project'
     source = root / 'src/main/java/Example.java'
@@ -202,6 +207,97 @@ def test_actual_jvm_config_drift_before_replace_preserves_generation(tmp_path, m
     assert after_cache['key']['launch']['files'][str(config)] == file_hash(config)
     assert (after_cache['key_sha256'] == before_cache['key_sha256']) == (edit == 'missing')
     assert after_cache['payload_sha256'] == before_cache['payload_sha256']
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux JVM verification library')
+def test_actual_jvm_verify_library_disappears_before_replace_preserves_generation(tmp_path, monkeypatch, capsys):
+    from kgmaker.cli import build_parser
+    from kgmaker.inspection_cli import run
+
+    ready('jvm')
+    home = ROOT / 'workers'
+    resolve_worker_command = inspection.command
+    jdk = Path(resolve_worker_command('jvm', home)[0]).resolve().parent.parent
+    library_path = 'lib/libverify.so'
+    original_library = jdk / library_path
+    if not original_library.is_file():
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            pytest.fail('Native JVM verification exercise requires standard Linux JDK layout')
+        pytest.skip('Native JVM verification exercise requires standard Linux JDK layout')
+    selected = private_stock_jdk(jdk, tmp_path, monkeypatch)
+    library = selected / library_path
+    held = library.with_name('libverify.so.held')
+
+    root = tmp_path / 'project'
+    source = root / 'src/main/java/demo/Example.java'
+    source.parent.mkdir(parents=True)
+    source.write_text('package demo; public class Example { int run() { return Math.abs(-1); } }\n', encoding='utf-8')
+    args = build_parser().parse_args(['inspect', 'code', '--root', str(root), '--worker-home', str(home)])
+
+    raw = run(args)
+    output = capsys.readouterr()
+    cold = json.loads(output.out)
+    assert raw == 0 and not output.err
+    assert any(site['resolution_reason'] == 'JAVAC_ATTRIBUTED_SYMBOL' for site in cold['graph']['call_sites'])
+    paths = [root / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous_bytes = {path: path.read_bytes() for path in paths}
+    previous_revision = store.graph_revision(root)
+    previous_mermaid_inode = (root / store.MERMAID_FILE).stat().st_ino
+    additional = root / 'src/main/java/newer/Additional.java'
+    additional.parent.mkdir()
+    additional.write_text('package newer;\nimport demo.Example;\npublic class Additional extends Example {}\n',
+                          encoding='utf-8')
+    publication_events = []
+    launcher_runs = []
+    run_child = subprocess.Popen
+    replace_output = store.os.replace
+
+    def observe_private_launch(argv, *args, **kwargs):
+        if Path(argv[0]) == selected / 'bin/java':
+            assert library.is_file()
+            launcher_runs.append(argv[0])
+        return run_child(argv, *args, **kwargs)
+
+    def remove_library_after_mermaid(source_path, target_path):
+        replace_output(source_path, target_path)
+        target = Path(target_path)
+        if target == root / store.MERMAID_FILE and not publication_events:
+            assert target.stat().st_ino != previous_mermaid_inode
+            assert store.graph_revision(root) == previous_revision and len(launcher_runs) == 2
+            assert library.is_symlink()
+            library.rename(held)
+            publication_events.append('missing')
+
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        publication.setattr(subprocess, 'Popen', observe_private_launch)
+        publication.setattr(store.os, 'replace', remove_library_after_mermaid)
+        try:
+            raw = run(args)
+        finally:
+            if held.is_symlink():
+                held.rename(library)
+    output = capsys.readouterr()
+    assert publication_events == ['missing'] and len(launcher_runs) == 2
+    assert raw == 3 and not output.err
+    assert json.loads(output.out) == {
+        'status': 'STALE', 'diagnostics': ['Extraction engine/launcher changed during inspection'],
+    }
+    assert {path: path.read_bytes() for path in paths} == previous_bytes
+    assert store.graph_revision(root) == previous_revision
+    assert not (root / store.PUBLICATION_LOCK).exists() and not list(root.rglob('.kgmaker-*'))
+
+    raw = run(args)
+    output = capsys.readouterr()
+    restored = json.loads(output.out)
+    assert raw == 0 and not output.err
+    assert 'src/main/java/newer/Additional.java' in restored['graph']['files']
+    assert any(site['resolution_reason'] == 'JAVAC_ATTRIBUTED_SYMBOL' for site in restored['graph']['call_sites'])
+    stages = restored['cache']['stages']
+    assert len(stages) == 3
+    assert {(stage['status'], stage['reason']) for stage in stages} == {('BYPASS', 'UNVERIFIED_REPLAY')}
+    worker_stage = load_graph(root).extraction_cache['entries'][0]
+    assert worker_stage['key']['launch']['files'][str(library)] == file_hash(original_library)
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java launcher symlink')
