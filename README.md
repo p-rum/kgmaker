@@ -40,13 +40,17 @@ Kotlin and TypeScript. The K2 wheel test runs in the required Linux compiler
 job. Windows K2 still awaits verification, and Windows `BUILD_EXECUTE` reports
 an unsupported-platform error. [Windows prerequisites and verification evidence](docs/windows-install.md)
 
-From the repository root:
+Install from the package checkout, then initialize the project you want to analyze:
 
 ```bash
-python -m pip install -e .
+python -m pip install -e /path/to/kgmaker
+cd /path/to/target-project
 kgmaker init
 kgmaker scan
 ```
+
+The KGMAKER development repository itself does not use these hooks or workflows.
+Use the [development procedure](#development) to work on KGMAKER.
 
 `kgmaker init` creates Agent Skills under `.agents/skills/`, repository-level Copilot hooks, knowledge-graph and read-only architecture agents, repository instructions, and a local-index ignore rule. The instructions tell Copilot to consult `kgmaker-architect` before every substantive implementation request; it checks the graph and relevant source/tests, then gives the primary agent a focused implementation brief. Existing files are preserved. Pass `--force` only when you want to replace the kgmaker-managed instructions and skills.
 
@@ -329,11 +333,19 @@ The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph 
 
 ## Repository completion workflow
 
-In the KGMAKER repository, `kgmaker completion plan --root . --jobs 3` reads the
+Development of KGMAKER uses source files, Git, tests and PR review directly.
+Its own completion skill, graph hooks and runtime task workflow are disabled
+by the 2026-11-24 repository policy. The completion command implementation and
+isolated regression tests remain available. See the [completion guide](docs/completion-orchestrator.md)
+and [change169](docs/changes/169_removeRepositorySelfUse.md).
+
+On an isolated project or fixture with a tracked task inventory,
+`kgmaker completion plan --root /path/to/target-project --jobs 3` reads the
 current task inventory and emits dependency, verification and dispatch candidates as JSON.
 A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
 for example before dispatching work that depends on selective invalidation writes.
-The host skill runs role handoffs through the existing workflow. Use completion handoff with the persisted task ID to preview or apply one step.
+Use `completion handoff` with the persisted task ID to preview or apply one step
+in the existing workflow.
 If HEAD or source content changes while the task is in implementation, the
 handoff requests a current implementation packet in the same iteration. In
 test, a missing or stale implementation requires a new implementation iteration.
@@ -410,11 +422,20 @@ retried after the active command finishes.
 
 The `task` commands persist workflow state under ignored `.kgmaker/workflow/`. A task follows `intake → analyze → plan → implement → test → review → done`; bounded retries may return test or review to implementation. Architect, implementation, test-expert, review, and orchestrator artifacts have strict role-specific JSON contracts. `task context` assembles a bounded packet from current graph nodes, semantic hits, implementation memory, impact candidates, tests, and prior task artifacts without modifying the graph or semantic layer.
 Packet `graph_status` compares the source hashes used by `scan`, including the `.xlsx` and legacy `.xls` files that it records. See [task context freshness](docs/project-workflows.md#role-context-freshness).
-The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph questions. `.github/agents/kgmaker-architect.agent.md` is the read-only reconnaissance specialist that Copilot should consult before implementation. `.github/agents/kgmaker-extract.agent.md` runs the initial and incremental semantic extraction workflows. After a code change, run `kgmaker semantic update --base <merge-base>` and give the extraction agent `.kgmaker/semantic-update.md` plus `.kgmaker/semantic-update.json`; it produces a scoped patch rather than rereading the repository. These are ordinary Copilot CLI custom agents and can be edited or used alongside a repository's own agents. Verified semantic notes live in `.kgmaker/NOTES.md`. JetBrains command files are also supplied; `init` installs the analyst/data-auditor commands and all six Agent Skills listed in its output. kgmaker makes no model API calls itself.
+The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph questions. `.github/agents/kgmaker-architect.agent.md` is the read-only reconnaissance specialist that Copilot should consult before implementation. `.github/agents/kgmaker-extract.agent.md` runs the initial and incremental semantic extraction workflows. After a code change, run `kgmaker semantic update --base <merge-base>` and give the extraction agent `.kgmaker/semantic-update.md` plus `.kgmaker/semantic-update.json`; it produces a scoped patch rather than rereading the repository. These are ordinary Copilot CLI custom agents and can be edited or used alongside a repository's own agents. Verified semantic notes live in `.kgmaker/NOTES.md`. JetBrains command files are also supplied; `init` installs the analyst/data-auditor commands and the Agent Skills listed in its output. kgmaker makes no model API calls itself.
 
 The repository hook uses the `sessionStart` event from GitHub Copilot CLI. To remove automatic integration, delete `.github/hooks/kgmaker.json`; the generated graph and CLI can still be used manually.
 
 ## Development
+
+This repository is developed without running KGMAKER on itself. Read source,
+tests and specifications directly with ordinary search and Git tools. Record
+validation in change notes and PRs; do not initialize this checkout, maintain
+its graph, or require its own task/semantic/memory/completion commands.
+Product behavior, including installed hooks and skills, is tested in isolated
+fixture projects. CI runs those tests without a self-index `kgmaker check` gate.
+Local historical `.kgmaker/` data is ignored and is not development evidence.
+[T049-S08 and validation](docs/changes/169_removeRepositorySelfUse.md).
 
 The repository's [automated PR review](.github/workflows/pr-review.yml) reports
 pytest coverage and the test step's outcome. Requirements analysis compares the
