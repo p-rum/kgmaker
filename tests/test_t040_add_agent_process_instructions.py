@@ -14,6 +14,7 @@ from kgmaker.analysis_model import write_json
 from kgmaker.process_model import ProcessDefinition, ProcessView
 from kgmaker.process_render import render_process_markdown
 from kgmaker.process_store import prepare_process_review, read_process_reviews
+from kgmaker.skills import SKILL_FILES
 from test_t034_add_process_cli import cli, file_state
 
 
@@ -23,7 +24,7 @@ _SKILL = Path(".agents/skills/kgmaker-context/SKILL.md")
 
 def test_t040_init_preserves_local_context_and_restores_managed_copy(tmp_path, monkeypatch, capsys):
     skill = tmp_path / _SKILL
-    expected = (_REPO / _SKILL).read_bytes()
+    expected = SKILL_FILES[_SKILL].encode("utf-8")
     options = ("init", "--root", str(tmp_path))
 
     assert cli(monkeypatch, capsys, *options)[0] == 0
