@@ -295,7 +295,13 @@ def _validate_release_mapping(data: dict, repo_ids: set[str]) -> None:
 
 def load_workspace(path: Path) -> dict:
     path = path.resolve()
-    manifest_bytes = path.read_bytes()
+    if path.is_dir():
+        raise AnalysisError(f'--workspace expects a JSON manifest file, not a directory: {path}. '
+                            'For a single repository use --root instead.')
+    try:
+        manifest_bytes = path.read_bytes()
+    except PermissionError as error:
+        raise AnalysisError(f'Cannot read workspace manifest {path}: {error}') from error
     try:
         text = str(manifest_bytes, encoding='utf-8').replace('\r\n', '\n').replace('\r', '\n')
     except UnicodeError as error:
