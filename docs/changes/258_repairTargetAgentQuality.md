@@ -80,6 +80,9 @@ Soubory `workspace.py`, `tests/test_workspace.py` a
   s cestou upraveného souboru a bez zápisu.
 - **326 PASS / 1 SKIP** na base `7d0beefc`, návrat 0. JUnit SHA-256
   `be947aab3ed62c2fac5758bdd6c3eebe664599cfa4b2f9bcea84261dd8a18514`.
+  Zopakování nad base `81e097ea` a headem `9fbbfe1410a76e6de914f6d9fb5224806f955a7a`
+  má **326 PASS / 1 SKIP**, návrat 0 a JUnit SHA-256
+  `2b442f2db8b8ff1cd3f2301ffac8c9655f63c6639a559b02adf569c7a0ecd10c`.
   Přeskočená volitelná kontrola `test_actual_maven_surefire_pass_and_fail`
   neměla připravený exporter a offline Maven repozitář.
 
