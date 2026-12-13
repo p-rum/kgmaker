@@ -1585,8 +1585,9 @@ starší cílovou verzi. V Python API ji zvolíte například voláním
 [Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
 Na POSIX otisk zahrnuje přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
 Na Linuxu zachytí také obsah `lib/jvm.cfg`, `lib/libjli.so`,
-`lib/server/libjvm.so`, `lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so`
-ve standardním rozložení JDK. [Ověření konfigurace launcheru](changes/252_bindJvmLaunchConfiguration.md). [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
+`lib/server/libjvm.so`, `lib/libjava.so`, `lib/libjimage.so`, `lib/libzip.so` a
+`lib/libverify.so` ve standardním rozložení JDK.
+[Ověření verifikační knihovny](changes/257_bindLinuxJdkVerifyLibrary.md). [Ověření konfigurace launcheru](changes/252_bindJvmLaunchConfiguration.md). [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
 [Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
 Pro JVM i TypeScript se na Linuxu do souhrnného SHA-256 prostředí
 zahrnují zděděné hodnoty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`

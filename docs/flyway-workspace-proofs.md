@@ -3,7 +3,9 @@
 All commands are offline. No clone/pull, build, test, migration execution or DB
 connection is performed. Source repositories and semantic/AS_IS artifacts are
 read-only during feature analysis. `--root` is the coordination/output directory;
-`--workspace` selects only explicitly declared checkout roots. Missing checkouts
+`--workspace` takes the path to a JSON manifest and selects only explicitly
+declared checkout roots. To inspect one repository directly, use `--root`
+or run the command in its directory. Missing checkouts
 remain visible as coverage gaps, never evidence that business data does not exist.
 
 ## Flyway schema reconstruction

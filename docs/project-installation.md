@@ -13,11 +13,10 @@ odstraní známé vysloužilé výstupy. Neinstaluje Python balíček, nespoušt
 scan, compiler worker, testy ani migrace. Graf, historie analýz a vlastní
 `.kgmaker/NOTES.md` zůstávají při upgradu zachované. Hostitel může vyžadovat reload.
 
-Aktuální instrukce Copilot a příkazy Junie přebírají přidělené ID úkolu přesně
-včetně velikosti písmen, pomlček a počátečních nul. Za ID připojí pomlčku
-a výstižný anglický název, například `ABC-007-fix-empty-input`. Stejný tvar
-používají pro název souboru zadání před příponou. Bez přiděleného ID si o něj
-agent vyžádá doplnění.
+Instrukce Copilot a Junie používají pravidla cílového projektu pro názvy,
+evidenci úloh a dokumentaci. Zadané identifikátory zachovají podle těchto
+pravidel. Pokud projekt používá profilované workflow, pokračujte pod existujícím
+ID pomocí `kgmaker task show <task-id>`.
 
 ```bash
 # Volitelný náhled bez zápisů; konflikt má i zde exit 2:

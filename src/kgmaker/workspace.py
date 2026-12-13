@@ -12,7 +12,10 @@ from dataclasses import replace
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from .analysis_model import AnalysisError, ID_PATTERN, decode_json, digest, file_hash, read_json, safe_path
+from .analysis_model import (
+    AnalysisError, ID_PATTERN, decode_json, digest, file_hash, read_json, read_regular_bytes,
+    safe_path,
+)
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT
 from .model import Edge, KnowledgeGraph, Node
 
@@ -294,8 +297,14 @@ def _validate_release_mapping(data: dict, repo_ids: set[str]) -> None:
 
 
 def load_workspace(path: Path) -> dict:
-    path = path.resolve()
-    manifest_bytes = path.read_bytes()
+    try:
+        path = path.resolve()
+        if path.is_dir():
+            raise AnalysisError(f'--workspace expects a JSON manifest file, not a directory: {path}. '
+                                'For a single repository use --root instead.')
+        manifest_bytes = read_regular_bytes(path)
+    except (OSError, RuntimeError) as error:
+        raise AnalysisError(f'Cannot read workspace manifest {path}: {error}') from error
     try:
         text = str(manifest_bytes, encoding='utf-8').replace('\r\n', '\n').replace('\r', '\n')
     except UnicodeError as error:

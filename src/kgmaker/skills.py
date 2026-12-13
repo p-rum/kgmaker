@@ -48,18 +48,21 @@ SKILL_FILES: dict[Path, str] = {
 3. Verify relevant source and nearby tests before explaining behavior. Return
    concrete paths/lines, the evidence layer, and gaps. Do not infer production
    availability from static declarations or tests that were not run.
-4. Before an implementation, run `kgmaker memory recall "request terms"` and map
-   the existing extension points, contracts, tests and documentation impact.
+4. When prior decisions may affect an implementation, use `kgmaker memory recall
+   "request terms"`. Map the relevant extension points, contracts, tests and
+   documentation impact.
    Keep implementation within the user request; this reconnaissance does not
    authorize source changes for an informational question.
 
-For durable implementation work, inspect `kgmaker workflow list`, then create a
+When a durable workflow was requested or target policy requires it, inspect
+`kgmaker workflow list`. Reuse the active task ID for follow-ups. For new work use
 `kgmaker task add "request" --workflow greenfield`, `existing-feature` or `bugfix`.
 Custom profiles live in `.kgmaker/workflows.json`; `kgmaker workflow check`
 validates without executing commands. The task pins its profile; read `kgmaker
 task context <task-id> --role <role>` at each handoff. Record analysis, plan,
 implementation, real test results and review through `task record` before advancing.
-Use feature/data-check for standalone audits and testgen for existing-code tests.
+When the local gates pass, use `kgmaker task advance <task-id> done`. Use
+feature/data-check for standalone audits and testgen for requested test proposals.
 A profile supplies instructions and required checks, never execution permission.
 
 Example request: “Which callers would a change to this service affect?” Query the
