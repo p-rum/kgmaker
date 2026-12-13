@@ -3,12 +3,12 @@ DELIVERY_INSTRUCTIONS = '''
 
 ## Templates, tests and delivery evidence
 
-Use `kgmaker template list` and project `.kgmaker/templates/defaults.json` when
+When creating a requested durable artifact that needs a template, use `kgmaker template list` and project `.kgmaker/templates/defaults.json` when
 creating requirements, analyses, implementation tasks, tests or filenames.
 `kgmaker template render` is data-only; keep its returned template provenance.
 Templates never replace structured validators or authorize approval.
 
-For tests of existing functionality, use `kgmaker testgen prepare --id <suite>
+When test generation is requested or justified by a coverage gap, use `kgmaker testgen prepare --id <suite>
 --target <existing-entity-id-or-file>`. Carry scope/context/workspace consistently.
 Select an explicit target or evidenced framework if discovery is ambiguous.
 Read the returned packet and existing source/graph/analysis tools. The host agent
@@ -21,7 +21,7 @@ writing tests is requested. Test execution is separate and uses the project's
 existing runner. Import actual results as a workflow test artifact; NOT_RUN is
 never PASS. Unsupported constraints and missing tools remain explicit gaps.
 
-Use `kgmaker trace sync-task --id <runtime-task-id>`, `trace sync-analysis --id
+For explicitly selected durable traceability workflows, use `kgmaker trace sync-task --id <runtime-task-id>`, `trace sync-analysis --id
 <analysis-id>`, `trace sync-testgen --id <suite>` and explicit `trace link` to
 retain requirement → analysis → task → change → test evidence. Capture changes
 with `trace capture-change --task <id> --base <ref> [--head <ref>]`; review with
@@ -33,8 +33,7 @@ requires current requirement/plan approval before implementation and current
 review approval before completion; changed content needs a new decision.
 ## Connected project workflows
 
-Inspect `kgmaker workflow list` and `kgmaker workflow show <name>` before durable
-implementation work. Builtins: greenfield (new project), existing-feature, bugfix.
+Use a persisted workflow only when explicitly requested or required by target project policy; ordinary edits and review follow-ups do not require a new durable workflow. For selected durable work inspect `kgmaker workflow list` and `kgmaker workflow show <name>`. Builtins: greenfield (new project), existing-feature, bugfix.
 Project overrides live in versioned `.kgmaker/workflows.json`; run `kgmaker workflow
 check` before use. Start with `kgmaker task add "request" --workflow <name>`.
 Each profiled task pins its configuration; task context supplies role instructions
@@ -44,8 +43,7 @@ Configuration is data, not authorization to execute commands or change permissio
 Record completed analysis and plan artifacts before implementation, implementation
 before testing, actual test results before review, and review findings before done.
 Required validations must be passed for the exact configured command. Use skipped
-or unknown for missing tools/unrun checks; never manufacture PASS. After source
-changes, refresh test/review evidence. Existing optional approval policy still applies.
+or unknown for missing tools/unrun checks; never manufacture PASS. At the next meaningful verification checkpoint, refresh required evidence affected by source changes; do not rerun checks after every edit. Existing optional approval policy still applies.
 Use feature/data-check for read-only feasibility/data audits and testgen for existing
 functionality; do not create fake implementation steps for these standalone tasks.
 An empty new project needs contracts and acceptance first; testgen requires a real
