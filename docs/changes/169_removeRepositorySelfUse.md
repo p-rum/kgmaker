@@ -308,3 +308,17 @@ jsou shodné s main; nové instrukce a příklady se týkají vývojového check
 - **Bez výsledku v tomto checkpointu:** úplná sada byla spuštěna a běží.
   Živý restart hostitelů, Windows a samostatná povinná matice compiler workerů
   mají stav NOT_RUN. Nový head vyžaduje nezávislé review.
+
+### Doplnění po review šesté integrace
+
+T049-S08 / AC14, výchozí head `decdfb139b64cb58e0dc85e37ddbc7a2b72fa12f`.
+`docs/architecture.md` odkazuje na skutečný společný installer `init`, `upgrade`
+a `uninstall` a jeho kontrakt vlastnictví. Odstraňuje údaj o původních pěti
+skillech a tříreferenčním inventáři. `docs/agent-skills.md` zahrnuje FX skill
+ve stejné tabulce jako ostatní instalované skilly. CLI, zdroje, příklady,
+registr i výsledky cílených testů mají stejný rozsah jako před úpravou.
+
+- **PASS:** `MarkdownIt('default')` ověřil jednu tabulku se záhlavím a devíti
+  řádky instalovaných skillů. Každý soubor `SKILL_FILES` byl porovnán s
+  `bundled_init_files()`. Odkaz na návod lifecycle existuje. `git diff --check`
+  prošel. Úprava se týká pouze dokumentace.
