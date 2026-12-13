@@ -2,9 +2,10 @@
 
 2026-12-13 · [PR #243](https://github.com/p-rum/kgmaker/pull/243).
 Výchozí head `604039c79f4d1801ae0bc43de7034e96f817501b`, původní base
-`47781efd92a3e817f1f58608c3aaa9a912f4b9df`. Aktuální base po #153
-`7d0beefc40315b9042c47e5b8ed418428907994c`. Číslo 258 následuje po
-change256 v #241 a change257 v #242. Původní číslo kolidovalo s #241.
+`47781efd92a3e817f1f58608c3aaa9a912f4b9df`. První integrace po #153 má base
+`7d0beefc40315b9042c47e5b8ed418428907994c`; aktuální base po #242 je
+`81e097ead957a381686f065625b9eb1c3c0f6bd9`. Číslo 258 následuje po change256
+v #241 a change257 v #242. Původní číslo kolidovalo s #241.
 
 ## T049-S02/S04, T050-S01/S02, T051-S03
 
@@ -77,7 +78,7 @@ Soubory `workspace.py`, `tests/test_workspace.py` a
   z kandidáta v externím projektu aktualizovaly spravované instrukce. Nad druhým
   projektem s vlastní úpravou `init` zachoval stav a `upgrade` vrátil kód 2
   s cestou upraveného souboru a bez zápisu.
-- **326 PASS / 1 SKIP**, návrat 0. JUnit SHA-256
+- **326 PASS / 1 SKIP** na base `7d0beefc`, návrat 0. JUnit SHA-256
   `be947aab3ed62c2fac5758bdd6c3eebe664599cfa4b2f9bcea84261dd8a18514`.
   Přeskočená volitelná kontrola `test_actual_maven_surefire_pass_and_fail`
   neměla připravený exporter a offline Maven repozitář.
@@ -91,7 +92,7 @@ Soubory `workspace.py`, `tests/test_workspace.py` a
     tests/test_t040_add_agent_process_instructions.py tests/test_verification_records.py
   ```
 
-- **PASS** `git diff --check 7d0beefc40315b9042c47e5b8ed418428907994c HEAD`.
+- **PASS** `git diff --check 81e097ead957a381686f065625b9eb1c3c0f6bd9 HEAD`.
 
 [Stavová matice](../production-analysis-progress.md) a
 [acceptance inventář](../acceptance-inventory.md) vedou původní a aktuální doklady.
