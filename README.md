@@ -52,12 +52,16 @@ kgmaker scan
 The KGMAKER development repository itself does not use these hooks or workflows.
 Use the [development procedure](#development) to work on KGMAKER.
 
-`kgmaker init` creates Agent Skills under `.agents/skills/`, repository-level Copilot hooks, knowledge-graph and read-only architecture agents, repository instructions, and a local-index ignore rule. The instructions tell Copilot to consult `kgmaker-architect` before every substantive implementation request; it checks the graph and relevant source/tests, then gives the primary agent a focused implementation brief. Existing files are preserved. Pass `--force` only when you want to replace the kgmaker-managed instructions and skills.
+`kgmaker init` installs Agent Skills, Copilot hooks and agents, target-project
+instructions, and a local-index ignore rule. The instructions use the target
+project's naming and task conventions. For bounded edits, inspect the affected
+source and tests directly. Consult `kgmaker-architect` when material questions
+remain about architecture, contracts or cross-module impact. The architect
+checks graph leads against source and tests.
 
-The installed agent instructions use the assigned task ID as the exact prefix
-of the title and task specification filename, followed by a hyphen and a
-descriptive English name, for example `ABC-007-fix-empty-input`. Use
-`kgmaker upgrade` to refresh managed instructions in an existing project.
+Existing files are preserved. Use `kgmaker upgrade` to refresh managed
+instructions and skills. Pass `--force` only when you intend to replace
+local edits to managed files.
 
 The nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
@@ -395,6 +399,10 @@ commands, iteration limits and packet budgets. Each profiled task pins its exact
 configuration and requires completed role artifacts, passed required checks and
 current test/review evidence before completion. Commands in a profile are data;
 kgmaker does not execute them. Legacy tasks keep their existing behavior.
+Use a persisted profile when requested or required by your project. After local
+checks and applicable approvals, `kgmaker task advance <task-id> done` completes
+a target-project task without publishing changes. The role packet includes the
+original request and current plan reference so work can resume under the same ID.
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).

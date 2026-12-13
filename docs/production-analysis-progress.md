@@ -194,6 +194,13 @@ Baseline `6790b0e0a930089924c61c3f8a6b3aef1d44121c`,
 Pevné fáze, bez runneru/DAG/automatických trace vazeb. Fingerprint používá existující
 source_inventory s jeho výlukami; viz příručka. T049 a produkční acceptance nejsou uzavřené.
 
+Na [PR #243](https://github.com/p-rum/kgmaker/pull/243) je otevřená cílená oprava
+T049-S02/S04, T050-S01/S02, T051-S02/S03 a T052-S02. Upravuje distribuované
+instrukce a diagnostiku workspace, přidává původní požadavek s identitou plánu
+do role packetu a vrací T052 z rozpracovaného review po změně zdrojů do dostupné
+další iterace. Průchod cílového v3 workflow do `done` používá skutečné lokální
+kontroly bez publikace. [Doklad a omezení](changes/258_repairTargetAgentQuality.md).
+
 Oprava zdrojové čerstvosti T051-S02 používané T052 je sloučena v [#151](https://github.com/p-rum/kgmaker/pull/151)
 jako `b04d064a6147436adc751f5fffa4a219b8f8c16e`. Po #136 prošlo
 208 cílených testů bez přeskočení. Skutečné XLSX, šifrované XLSX a legacy

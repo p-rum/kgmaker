@@ -21,3 +21,16 @@ class InitTests(unittest.TestCase):
             
             for agent in expected_agents:
                 self.assertTrue((root / agent).exists(), f"Agent {agent} missing")
+
+    def test_target_instructions_do_not_import_kgmaker_identity(self):
+        from kgmaker.cli import bundled_init_files
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.assertEqual(init(root), 0)
+            for path in bundled_init_files():
+                if path.parts[0] in {'.github', '.junie', '.agents'} and path.suffix == '.md':
+                    with self.subTest(path=path):
+                        content = (root / path).read_text(encoding='utf-8')
+                        self.assertNotIn('ABC-007-fix-empty-input', content)
+                        self.assertNotIn('T003-S02 remains incomplete', content)
+                        self.assertNotIn('docs/production-analysis-progress.md', content)

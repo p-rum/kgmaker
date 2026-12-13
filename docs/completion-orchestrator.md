@@ -47,9 +47,11 @@ Pokud se ve fázi `implement` od dokončeného implementačního artefaktu změn
 HEAD nebo otisk zdrojů, `completion handoff` ponechá stejnou iteraci a
 vrátí packet role `implementation`. S `--apply` uloží tento packet pro
 `kgmaker task record … --role implementation`. Do testu přejde až po
-záznamu pro aktuální revizi. Ve fázi `test` nebo ve fázi `review` s aktuálním
-testem vyvolá chybějící či zastaralý implementační artefakt akci `retry` do
-další iterace `implement`. Na hranici počtu iterací vrátí `hold` bez packetu
+záznamu pro aktuální revizi. Ve fázích `test` a `review` vyvolá chybějící či
+zastaralý implementační artefakt akci `retry` do další iterace `implement`.
+Totéž platí, když ve fázi `review` chybí aktuální test. Nálezy z původního
+zdrojového snímku se vrátí jako zpětná vazba k opravě. Schválení přísluší
+původní revizi. Na hranici počtu iterací vrátí `hold` bez packetu
 a beze změny úlohy. Starší artefakty se zachovají. Změnu HEAD a otisku
 kontroluje příkaz při zápisu přechodu, před vydáním připraveného testovacího
 nebo review packetu a po načtení existujícího společného review packetu.
@@ -61,7 +63,8 @@ zdrojů, pokud má stejnou uloženou vazbu jako dokončená implementace téže
 iterace.
 Zaznamenaný blocker v implementaci nebo testu se zobrazí i při nedostupném
 inventáři zdrojů.
-[Oprava předání po změně revize](changes/240_guardStaleTestImplementation.md).
+[Oprava předání v testu](changes/240_guardStaleTestImplementation.md) a
+[v review](changes/258_repairTargetAgentQuality.md).
 Při souběžné změně úlohy nebo zdroje je potřeba načíst aktuální stav. Příkaz
 nevykonává validační příkazy a schválenou úlohu ponechá pro explicitní T045
 rozhodnutí. Při tvrdém ukončení během držení zámku je nutné ověřit jeho vlastníka

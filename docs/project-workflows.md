@@ -123,6 +123,8 @@ Scanu i packetu odpovídá stejný výběr `.xlsx` a `.xls`. Pro výslovně vybr
 ## Předání mezi rolemi
 
 Z prvního řádku `task add` vezměte skutečné runtime ID (není to dokumentové T051).
+Profilované workflow používejte při výslovném zadání nebo podle pravidel cílového
+projektu. U navazujících připomínek načtěte stejnou úlohu přes `kgmaker task show`.
 Pro každý krok připravte context, ověřte zdroje, zapište artefakt a teprve pak
 přecházejte. Host může role vykonávat postupně i bez podpory subagentů.
 Vstupní JSON artefakty ukládejte do `.kgmaker/workflow/inputs/` (adresář vytvořte
@@ -150,6 +152,11 @@ kgmaker task context <task-id> --role review
 kgmaker task record <task-id> --role review --artifact .kgmaker/workflow/inputs/review.json
 kgmaker task advance <task-id> done
 ```
+
+Přechod do `done` dokončí práci lokálně i bez nainstalovaného Gitu, bez Git
+historie nebo s necommitnutou změnou. Platí všechny kontroly artefaktů a aktivní
+projektová schválení. Policy vyžadující Git důkaz ho musí dostat.
+Publikaci řeší hostitel samostatně podle oprávnění cílového projektu.
 
 Artefakt má společná pole `summary`, `status` (completed/failed/blocked),
 `cited_paths` (relativní bezpečné cesty), `cited_node_ids`, `packet_id` (ID připraveného
@@ -204,8 +211,12 @@ projektovou policy a vyžaduje skutečné rozhodnutí člověka nad aktuální r
 Každý profilovaný task ukládá v3 snapshot jména, normalizovaného profilu a hashe.
 Změna/smazání workflows.json neovlivní rozpracovaný task. Pro změnu pravidel založte
 nový task; jeho ID se změní. Staré v1/v2 tasky se nemigrují a chovají se jako dosud;
-starší kgmaker neumí číst v3. Snapshot je v JSON i Markdown role packetu. Pokud se
-povinný workflow kontext nevejde do budgetu, příkaz selže před zápisem packetu.
+starší kgmaker neumí číst v3. JSON i Markdown role packet obsahuje profil.
+Když se do rozpočtu vejdou, přidá přesný `title` a `request` a identitu
+aktuálního plánu `plan_revision` a `plan_artifact_id`. Při menším rozpočtu
+načtěte úplný původní požadavek, plán a dřívější artefakty ze stejného task ID
+přes `kgmaker task show <task-id>`. Pokud se nevejde povinný kontext, příkaz
+selže před zápisem packetu. Rozpočet přepíšete přes `--token-budget`.
 
 Instalované instrukce vycházejí z Python templates; běžný init zachovává upravené
 soubory. Existující instalace porovnejte s novým renderem v dočasném adresáři a

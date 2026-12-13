@@ -67,10 +67,16 @@ T049 zůstávají samostatným rozsahem.
 ## Hranice jednotlivých workflow
 
 Instrukce respektují pravidla cílového projektu a neobsahují povinnosti vytvářet
-české KGMaker change notes, používat jeho Task ID či jeho release agenta. Stávající
-Copilot/Junie templates mají vlastní historická omezení; T050 je neopravuje.
+české KGMaker change notes, používat jeho Task ID či jeho release agenta.
+Distribuované Copilot a Junie instrukce používají pravidla cílového projektu.
+U běžné lokální úpravy volí ověření podle dopadu. U aktivní profilované úlohy
+čtou původní požadavek a platný plán ze stejného task ID. Implementace i review
+kontrolují skutečnou potřebu kompatibility. Novou deprecation v aplikačním kódu
+odmítnou; výjimka se týká doložených veřejných kontraktů vyvíjené knihovny nebo
+frameworku s nutným přechodným obdobím.
 Skills samy neudělují oprávnění ke commitu, pushi, publikaci či přístupu ke službám
 a nepředstavují technický sandbox hostitelského shellu.
+[Rozsah a ověření](changes/258_repairTargetAgentQuality.md).
 
 Semantic patch je vázán na aktuální `update_id`; feature kandidát na packet,
 revision a requirement hash; testgen návrh na svůj packet. Zastaralé závěry je

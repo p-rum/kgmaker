@@ -107,8 +107,13 @@ def _next(task, item, review_state, journal, binding):
     if phase == 'review':
         test = _artifact(task, 'test', iteration)
         if test is None or not _fresh(task, test, binding):
-            return (None, 'hold', _feedback(test),
-                    'Test evidence is stale or missing; retry through implementation and test')
+            prior, findings, _ = _prior_feedback(journal, task, iteration, binding)
+            review_state['feedback'] = [_feedback(item) for item in findings]
+            feedback = _feedback(prior or test)
+            diagnostic = 'Test evidence is stale or missing'
+            if 'implement' not in legal_transitions(task):
+                return None, 'hold', feedback, f'{diagnostic}; workflow retry limit reached'
+            return 'implement', 'retry', feedback, f'{diagnostic}; refresh implementation and test'
     if phase in {'test', 'review'}:
         implementation, diagnostic = _implementation_problem(task, iteration, binding)
         if diagnostic:

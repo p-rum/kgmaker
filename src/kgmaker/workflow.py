@@ -122,10 +122,13 @@ def _bounded_text(value: Any, field: str, limit: int, allow_empty: bool = False)
 
 
 def _git_head(root: Path) -> str | None:
-    toplevel = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-    )
+    try:
+        toplevel = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+    except FileNotFoundError:
+        return None
     if toplevel.returncode:
         return None
     try:
@@ -133,10 +136,13 @@ def _git_head(root: Path) -> str | None:
             return None
     except OSError:
         return None
-    result = subprocess.run(
-        ["git", "-C", str(root), "rev-parse", "HEAD"],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
-    )
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+    except FileNotFoundError:
+        return None
     value = result.stdout.strip()
     return value if result.returncode == 0 and _HEX_40.fullmatch(value) else None
 

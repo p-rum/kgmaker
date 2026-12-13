@@ -1,6 +1,8 @@
 """Profile handoffs reuse task persistence; commands are never executed here."""
 from copy import deepcopy
 import json
+import subprocess
+import sys
 
 import pytest
 
@@ -201,12 +203,19 @@ def test_open_major_review_blocks_completion(tmp_path):
 
 
 def test_role_packet_preserves_workflow_and_rejects_insufficient_budget(tmp_path):
-    task = add_task(tmp_path, 'request', workflow='bugfix')
-    with pytest.raises(ContextError, match='budget'):
+    request = 'Keep the earlier constraint.\n' + '"Exact value"\n' * 480
+    task = add_task(tmp_path, request, workflow='bugfix')
+    with pytest.raises(ContextError, match='increase --token-budget'):
         prepare_packet(tmp_path, task, 'architect', token_budget=128)
     assert not (tmp_path / '.kgmaker/workflow/packets').exists()
-    packet = prepare_packet(tmp_path, task, 'architect')
+    compact = prepare_packet(tmp_path, task, 'architect', token_budget=500, persist=False)
+    assert compact['token_estimate'] <= compact['token_budget']
+    assert compact['task_id'] == task['id'] and 'request' not in compact['workflow']
+    task = load_task(tmp_path, task['id'])
+    assert task['request'] == request.strip()
+    packet = prepare_packet(tmp_path, task, 'architect', token_budget=12000)
     assert packet['token_estimate'] <= packet['token_budget']
+    assert packet['workflow']['request'] == request.strip()
     assert packet['workflow']['instructions'] == task['workflow']['profile']['instructions']['architect']
     markdown = next((tmp_path / '.kgmaker/workflow/packets').glob('*.md')).read_text()
     assert task['workflow']['sha256'] in markdown
@@ -242,7 +251,7 @@ def test_invalid_task_version_uses_contract_error(tmp_path, version):
 
 def test_example_configuration_and_init_instruction_parity(tmp_path):
     from pathlib import Path
-    from kgmaker.cli import init
+    from kgmaker.cli import bundled_init_files, init
     from kgmaker.delivery_instructions import DELIVERY_INSTRUCTIONS
     root = Path(__file__).resolve().parents[1]
     (tmp_path / '.kgmaker').mkdir()
@@ -252,8 +261,10 @@ def test_example_configuration_and_init_instruction_parity(tmp_path):
     paths = [Path(f'.github/agents/kgmaker-{name}.agent.md') for name in
              ('orchestrator', 'implementation', 'test-expert', 'review', 'analyst')]
     paths += [Path('.junie/commands/kgmaker-analyze-feature.md'), Path('.github/copilot-instructions.md')]
+    templates = bundled_init_files()
     for path in paths:
         assert DELIVERY_INSTRUCTIONS.strip() in (tmp_path / path).read_text()
+        assert (tmp_path / path).read_bytes() == templates[path].encode('utf-8')
     custom = tmp_path / '.github/copilot-instructions.md'
     custom.write_text('My instructions')
     init(tmp_path)
@@ -261,30 +272,72 @@ def test_example_configuration_and_init_instruction_parity(tmp_path):
     assert (tmp_path / CONFIG_PATH).read_bytes() == (root / 'examples/workflows/python-project.json').read_bytes()
 
 
-def test_cli_file_artifact_handoffs_complete_without_self_invalidating(tmp_path, monkeypatch, capsys):
-    def invoke(*args):
+@pytest.mark.parametrize('git_project', [False, True])
+def test_cli_file_artifact_handoffs_complete_without_publication(tmp_path, monkeypatch, capsys, git_project):
+    from kgmaker import provenance
+
+    def invoke(*args, expected=0):
         monkeypatch.setattr('sys.argv', ['kgmaker', *args, '--root', str(tmp_path)])
         with pytest.raises(SystemExit) as result:
             main()
         output = capsys.readouterr()
-        assert result.value.code == 0, output.err
-        return output.out
-    identifier = invoke('task', 'add', 'CLI handoff', '--workflow', 'greenfield').splitlines()[0]
+        assert result.value.code == expected, output.err
+        return output.err if expected else output.out
+
+    app = tmp_path / 'app.py'
+    app.write_text('assert 1 + 1 == 3\n')
+    head = None
+    if git_project:
+        subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+        subprocess.run(['git', 'add', 'app.py'], cwd=tmp_path, check=True)
+        subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.org',
+                        'commit', '-qm', 'Fixture baseline'], cwd=tmp_path, check=True)
+        head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=tmp_path, text=True).strip()
+    else:
+        empty_path = tmp_path / 'empty-path'
+        empty_path.mkdir()
+        monkeypatch.setenv('PATH', str(empty_path))
+    request = 'Fix the local validation. Keep the existing CLI and preserve other files.'
+    identifier = invoke('task', 'add', request, '--workflow', 'bugfix').splitlines()[0]
     inputs = tmp_path / '.kgmaker/workflow/inputs'
     inputs.mkdir()
     for phase, role, extra in [
         ('analyze', 'architect', {}),
         ('plan', 'architect', {'steps': [{'id':'one','intent':'Create module','paths':['app.py'],'tests':[]}], 'out_of_scope':[]}),
-        ('implement', 'implementation', {'changed_paths':[], 'notes':'No external execution'}),
-        ('test', 'test_expert', {'validations':[{'label':'unit','command':'fixture check','status':'passed'}]}),
+        ('implement', 'implementation', {'changed_paths':['app.py'], 'notes':'Fix assertion'}),
+        ('test', 'test_expert', {'validations':[{'label':'unit','command':'python app.py','status':'passed'}]}),
         ('review', 'review', {'overall':'approve','findings':[]}),
     ]:
         invoke('task', 'advance', identifier, phase)
         packet = json.loads(invoke('task', 'context', identifier, '--role', role))
+        assert packet['workflow']['request'] == request
+        assert packet['workflow']['plan_revision'] == int(phase not in {'analyze', 'plan'})
+        if phase == 'implement':
+            app.write_text('assert 1 + 1 == 2\n')
+        elif phase == 'test':
+            subprocess.run([sys.executable, 'app.py'], cwd=tmp_path, check=True)
         payload = {'summary': phase, 'status':'completed', 'cited_paths':[], 'cited_node_ids':[],
                    'packet_id':packet['packet_id'], 'disposition':None, **extra}
         path = inputs / (phase + '.json')
         path.write_text(json.dumps(payload))
         invoke('task','record',identifier,'--role',role,'--artifact',str(path))
+    with provenance.transaction(tmp_path) as data:
+        data['policy']['before_done'] = True
+    path = task_path(tmp_path, identifier)
+    before = path.read_bytes()
+    assert 'Approval gate' in invoke('task', 'advance', identifier, 'done', expected=2)
+    assert path.read_bytes() == before
+    with provenance.transaction(tmp_path) as data:
+        data['identity'] = {'id': 'fixture-human', 'kind': 'human'}
+        for ref in provenance.sync_task(data, load_task(tmp_path, identifier)):
+            if ref['kind'] in {'requirement', 'plan', 'review'}:
+                provenance.event(data, ref['key'], 'approved', 'Reviewed exact fixture content')
     invoke('task', 'advance', identifier, 'done')
-    assert load_task(tmp_path, identifier)['status'] == 'done'
+    task = load_task(tmp_path, identifier)
+    assert task['status'] == 'done' and task['base_commit'] == task['head_commit'] == head
+    if git_project:
+        assert subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=tmp_path, text=True).strip() == head
+        assert subprocess.check_output(['git', 'status', '--short', '--', 'app.py'],
+                                       cwd=tmp_path, text=True).strip() == 'M app.py'
+    else:
+        assert not (tmp_path / '.git').exists()
