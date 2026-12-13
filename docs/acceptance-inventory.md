@@ -324,6 +324,16 @@ případů s raw 0 bez přeskočení. W02-AC01 zůstává `PARTIAL` a W03
 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
 
+Dílčí W02-AC01 a AC03 pokrývá změnu běžného zdroje workspace po zachycení
+snapshotu i po skutečné výměně výstupu Mermaid. Oba případy vrátí kód 3,
+zachovají předchozí graf a jeho obsah, vykreslené bajty a platnou položku
+cache původního snímku. Stabilní opakování se shoduje se studeným scanem.
+Samostatné případy pokrývají zmizení checkoutu či části deklarované cesty,
+nesoulad skutečné identity checkoutu, chybu čtení adresáře, náhradu
+zdrojového souboru rourou a změnu cíle nebo souboru manifestu během čtení.
+W02-AC01 zůstává `PARTIAL` a podmínka pro W03 platí.
+[Konkrétní ověření](changes/254_guardWorkspaceSourcePublication.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové
