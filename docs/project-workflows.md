@@ -224,3 +224,13 @@ změny slučte, nepoužívejte automaticky force. T049 profilový průvodce, hos
 oprávnění a atomická migrace init tímto nejsou dodané. Libovolné fáze/DAG,
 automatický běh build/test, multi-repo task runner a automatická publikace nejsou
 součástí tohoto kontraktu.
+
+## T060 — adaptivní preimplementační analýza
+
+Vyber jen kontroly, které vyžaduje konkrétní požadavek a dostupná evidence.
+Pro technickou část využij `kgmaker-task-analysis` a stávající handoff mezi rolemi.
+Rovo snapshot je samostatný lokální vstup. Přehled závislostí a blockerů pro
+konkrétní balíček získáš pomocí `python -m kgmaker.rovo_handoff analysis.json --item P1`.
+Výstup je možné citovat jako podklad pro další analýzu. Schválení pro přesnou
+revizi a případný zápis do task nebo feature workflow řeší jejich vlastní kontrakty.
+[Návod, limity a přenositelné skilly](agent-skills.md#adaptivní-analýza-a-rovo-t060).

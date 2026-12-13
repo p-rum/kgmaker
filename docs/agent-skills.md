@@ -1,6 +1,6 @@
 # Skilly KGMakeru v cílovém projektu
 
-`kgmaker init --root /cesta/k/projektu` instaluje devět samostatných skillů do
+`kgmaker init --root /cesta/k/projektu` instaluje devatenáct samostatných skillů do
 `.agents/skills/`. Každý obsahuje `SKILL.md` s name/description; podrobné kontrakty
 pro semantic, data audit a testgen jsou v jeho `references/`. Tyto soubory jsou
 součástí distribuce, nepotřebují checkout ani vývojovou dokumentaci KGMakeru.
@@ -135,3 +135,28 @@ i nevýhodami, podmíněné doporučení a blokující discovery úkoly s accept
 Volitelně obsahuje samostatné implementační balíčky a závislosti.
 Používá existující feature a task workflow; žádný nový runtime příkaz ani
 automatická implementace. Živý hostitel vyžaduje samostatné ověření.
+
+## Adaptivní analýza a Rovo (T060)
+
+Po aktualizaci balíčku spusť `kgmaker upgrade` v cílovém projektu. Pro nový projekt
+použij `kgmaker init`. Rovo může používat samostatné soubory v
+[examples/rovo/skills](../examples/rovo/skills/), zejména
+[adaptivní analýzu](../examples/rovo/skills/kgmaker-preimplementation-analysis/SKILL.md)
+a [formát předávky](../examples/rovo/skills/kgmaker-rovo-handoff/SKILL.md).
+Dostupnost importu a nástrojů závisí na konfiguraci hostitele.
+
+Požádej Rovo o jediný JSON snapshot v1 a ulož jej lokálně jako běžný soubor
+UTF-8. Použij `python -m kgmaker.rovo_handoff analysis.json --item P1` se
+skutečným ID, případně bez `--item` pro celý snapshot. Výstup zachovává položky
+a jejich závislosti i evidenční odkazy a přidává blokery a kanonický digest.
+Limit vstupu je 8 MiB a 50 000 explicitních referencí v obou polích odkazů.
+Projekce zpracuje nejvýše 100 000 přenosů ID blokérů, včetně opakovaného šíření
+přes různé závislosti, a zapíše nejvýše 16 MiB UTF-8 na standardní výstup.
+Nadlimitní projekce skončí kódem 2 bez částečného JSON. Pro příliš velký výřez
+vyber konkrétní menší položku. Celý vstup se strukturálně kontroluje i při `--item`.
+
+Výstup označuje externí evidenci jako neověřenou a oprávnění k implementaci
+jako neudělené. Modulu stačí lokální snapshot a jeho čtení nemění graf ani task
+store. Pro technickou analýzu použij `kgmaker-task-analysis` a dodrž stávající
+kontrakty pro případnou integraci feature/trace. Uchovej původní snapshoty a
+jejich revize. [Výsledky místních zkoušek a stav pilotu](changes/256_addAdaptiveAnalysisSkills.md).

@@ -63,7 +63,7 @@ Existing files are preserved. Use `kgmaker upgrade` to refresh managed
 instructions and skills. Pass `--force` only when you intend to replace
 local edits to managed files.
 
-The nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
+The original nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
 (`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) Excel migration
 (`kgmaker-excel-migration`), RTDS-first FX architecture
@@ -81,6 +81,14 @@ checks and keeps proposal storage separate from the human review decision.
 [Supplied process workflow](docs/changes/238_addAgentProcessInstructions.md).
 
 For an informal requirement, ask your agent to use `$kgmaker-task-analysis` to produce a standalone analysis with recorded answers, alternatives and explicit blocking discovery tasks, optionally decomposed into independent implementation packages. Analysis does not authorize implementation.
+
+Ten additional analysis skills support requirements discovery, evidence, decisions,
+readiness, review and Rovo handoff. Install them in a target project with `kgmaker init`
+or `kgmaker upgrade`, or use the [standalone skill files](examples/rovo/skills/) in Rovo.
+Validate an exported UTF-8 snapshot with `python -m kgmaker.rovo_handoff analysis.json --item P1`.
+Use a real item ID for a focused projection or omit `--item` to view the full snapshot.
+The command reports blockers and leaves local project files unchanged. See the
+[skill guide](docs/agent-skills.md#adaptivní-analýza-a-rovo-t060) for snapshot and projection limits.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.
 

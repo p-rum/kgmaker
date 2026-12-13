@@ -7,6 +7,19 @@ import pytest
 from kgmaker.cli import init, main
 from kgmaker.skills import SKILL_FILES
 
+ADAPTIVE_ANALYSIS_SKILLS = (
+    "kgmaker-preimplementation-analysis",
+    "kgmaker-requirements-discovery",
+    "kgmaker-requirements-challenge",
+    "kgmaker-enterprise-knowledge-discovery",
+    "kgmaker-evidence-validation",
+    "kgmaker-licensing-compliance",
+    "kgmaker-decision-management",
+    "kgmaker-implementation-readiness",
+    "kgmaker-analysis-review",
+    "kgmaker-rovo-handoff",
+)
+
 
 def snapshot(root):
     return {
@@ -23,6 +36,7 @@ def test_init_installs_complete_skills_and_local_references(tmp_path, capsys):
         Path(".agents/skills") / name / "SKILL.md"
         for name in (
             "kgmaker-context",
+            *ADAPTIVE_ANALYSIS_SKILLS,
             "kgmaker-data-audit",
             "kgmaker-excel-migration",
             "kgmaker-feature-analysis",
@@ -239,3 +253,23 @@ def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch
 
 def test_upgrade_adds_task_analysis_skill_and_references(tmp_path, monkeypatch):
     _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-task-analysis", 3)
+
+
+@pytest.mark.parametrize("skill", ADAPTIVE_ANALYSIS_SKILLS)
+def test_upgrade_adds_adaptive_analysis_skill(tmp_path, monkeypatch, skill):
+    from kgmaker.installation import run
+
+    _check_skill_upgrade(tmp_path, monkeypatch, skill, 1)
+    path = tmp_path / ".agents/skills" / skill / "SKILL.md"
+    path.write_text("User-owned analysis instructions\n", encoding="utf-8")
+    before = snapshot(tmp_path)
+    assert run(tmp_path, "upgrade") == 2
+    assert snapshot(tmp_path) == before
+
+
+@pytest.mark.parametrize("skill", ADAPTIVE_ANALYSIS_SKILLS)
+def test_portable_analysis_skill_matches_installed_template(skill):
+    repository = Path(__file__).resolve().parents[1]
+    relative = Path(skill) / "SKILL.md"
+    portable = repository / "examples/rovo/skills" / relative
+    assert portable.read_text(encoding="utf-8") == SKILL_FILES[Path(".agents/skills") / relative]
