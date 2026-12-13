@@ -16,7 +16,6 @@ Dodávka: [T050](tasks/50_addTargetProjectSkills.md), [change117](changes/117_ad
 | `kgmaker-excel-migration` | Statická analýza zadaných sešitů, ověřený Kotlin/JVM plán a Jira CSV | „Použij $kgmaker-excel-migration pro Fakturace.xlsm a závislost Sazby.xlsx.“ |
 | `kgmaker-kotlin-concurrency` | Návrh a audit thread safety, sync/async, coroutines, Spring, transakce a multi-pod | „Použij $kgmaker-kotlin-concurrency a prověř souběh této služby.“ |
 | `kgmaker-task-analysis` | Analýza zadání, varianty, odpovědi a blokující discovery úkoly, volitelný rozpad implementace | „Použij $kgmaker-task-analysis a připrav analýzu tohoto požadavku.“ |
-
 | `kgmaker-fx-architecture` | RTDS-first audit, návrh a inkrementální implementace FX lístku | „Použij $kgmaker-fx-architecture, nejdřív prověř RTDS klienta a failover.“ |
 
 Pro popisky z výslovně dodaného ProcessView požádej o `$kgmaker-context`.
@@ -93,9 +92,11 @@ SKIP/blocked. Přehled CLI je přímo v instalovaných skillech a v `kgmaker --h
 
 ## Zdroj templates a ověření
 
-Zdroj šablon je `src/kgmaker/skills.py`. Instalaci, shodu s šablonami a ochranu
-uživatelských změn ověřuje `python -m pytest -q tests/test_skills.py` v dočasných
-cílových projektech. Excel skill instaluje `init` nebo `upgrade` do cílového projektu.
+Zdroj je `src/kgmaker/skills.py`. Checkout KGMakeru nemá aktivní cílové skilly.
+`python -m pytest -q tests/test_skills.py` ověřuje vygenerovaný obsah a relativní
+reference v dočasném cílovém projektu. Excel skill instaluje `init` nebo `upgrade`
+do cílového projektu. Parita nevyžaduje vlastní instalaci.
+Nespouštěj init nad checkoutem KGMakeru. [Změna T049-S08](changes/169_removeRepositorySelfUse.md).
 Konkrétní příkazy, výsledky a neprovedené kontroly jsou v [change117](changes/117_addTargetProjectSkills.md).
 
 ## Návaznost analýzy, implementace a testů
