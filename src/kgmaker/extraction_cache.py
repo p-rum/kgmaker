@@ -143,7 +143,7 @@ def launch_inputs(argv):
         if sys.platform == 'linux':
             platform_files += (
                 'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
-                'lib/libjimage.so', 'lib/libzip.so',
+                'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
             )
         try:
             for relative in platform_files:
