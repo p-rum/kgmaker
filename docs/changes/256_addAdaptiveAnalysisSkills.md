@@ -1,11 +1,55 @@
 # Přidání adaptivních analytických skillů a Rovo handoff
-Baseline: 67540f7a4f2e8ec7e1bd214b514db4cea59442ee
+
+Původní základna `67540f7a4f2e8ec7e1bd214b514db4cea59442ee`. Revize 2 navazuje
+na [#241](https://github.com/p-rum/kgmaker/pull/241) s předchozím HEAD
+`5b0434a859add7f7a19c715e710d21420f3d0973` a na integrační základnu
+`47781efd92a3e817f1f58608c3aaa9a912f4b9df`.
 
 ## T060-S01 / AC01
-Problém: task analysis neobsahuje samostatné přenositelné business a organizační kontroly. Přidáno deset SKILL.md a jejich explicitní šablony v src/kgmaker/skills.py. Zachován existující init/upgrade, bez nového workflow. Rozšířen roster a parametrizované upgrade testy. Statická kontrola sestavení šablon v tomto PR; pytest, wheel a host NOT_RUN.
+
+Deset analytických skillů rozšiřuje kontroly požadavků, evidence, licencí,
+rozhodnutí, připravenosti a review. Jejich samostatné příklady jsou v
+[`examples/rovo/skills`](../../examples/rovo/skills/), kde je lze vybrat pro
+Rovo bez automatické aktivace ve vývojovém repozitáři. Šablony v
+[`src/kgmaker/skills.py`](../../src/kgmaker/skills.py) zachovávají cestu
+`.agents/skills` v cílovém projektu i stávající ochranu uživatelských úprav.
+`tests/test_skills.py` ověřuje paritu, upgrade z vydání bez těchto skillů a
+neměnnost instalace s lokální úpravou každého z nich. Instalace i upgrade se
+ověřují také v `tests/test_installation_distribution.py` nad izolovaným wheelem.
 
 ## T060-S02 / AC02
-Přidán src/kgmaker/rovo_handoff.py a tests/test_rovo_handoff.py. Verze 1, plný snapshot a read-only projekce závislostí/evidence, strukturální validace, digest a lokální blokery. Externí evidence zůstává neověřená, oprávnění false. Příklad: python -m kgmaker.rovo_handoff analysis.json --item P1. Žádný přímý import do feature grafu, databáze nebo task store. Test execution NOT_RUN.
+
+[`src/kgmaker/rovo_handoff.py`](../../src/kgmaker/rovo_handoff.py) čte externí
+snapshot přes sdílené `read_regular_bytes` a `decode_json` se striktním UTF-8.
+Validuje celé schéma v1 včetně identity, typů, referencí, cyklů a provenance
+deklarovaného schválení. Odděluje strukturální validaci od omezené expanze
+blokérů skrze závislosti a evidenci vybraného výřezu. Rozpočet účtuje i opakované
+přenosy blokérů, takže překryv závislostí nemůže vytvářet nadměrnou práci mezi
+malým vstupem a velkým výstupem. Plný nebo cílený výstup má kód 2 bez částečného
+JSON při překročení limitu. Tvar snapshotu a výstupu v1 zůstává stejný. CLI
+přijímá jen běžný soubor do 8 MiB a 50 000 explicitních referencí, projekce
+zpracuje nejvýše 100 000 přenosů ID blokérů a vydá nejvýše 16 MiB UTF-8.
+Výsledek nese `external_evidence_verified: false` a `implementation_authorized:
+false`. Příklad `python -m kgmaker.rovo_handoff analysis.json --item P1`
+používá ID balíčku v dodaném snapshotu. Snapshot, graf a task store zůstávají
+beze změny. `tests/test_rovo_handoff.py` ověřuje neplatný vstup, limity, vazby,
+lidské schválení bez provenance, nezávislý výřez a skutečný CLI příkaz.
 
 ## T060-S03 / AC03
-Aktualizovány README, docs/agent-skills.md, docs/project-workflows.md, registr zadání, progress a acceptance. Nový modul má vlastní CLI help; hlavní CLI, API a DB kontrakty beze změny. Bez migrace. Rovo host, instalace a nezávislé review NOT_RUN. Zbývá ověřit v reálném hostiteli a případně doplnit napojení na existující feature/trace kontrakty. Žádné skutečné bankovní informace nejsou součástí příkladů.
+
+Aktualizováno [README](../../README.md), [návod a příklad CLI](../agent-skills.md#adaptivní-analýza-a-rovo-t060),
+[projektové workflow](../project-workflows.md#t060--adaptivní-preimplementační-analýza),
+[zadání a závislosti](../tasks/60_addAdaptiveAnalysisSkills.md),
+[registr](../tasks/README.md), [stav](../production-analysis-progress.md#t060--adaptive-analysis-skills)
+a [acceptance](../acceptance-inventory.md#t060--adaptive-analysis-skills).
+Modul má vlastní `--help`. Příkaz není součástí hlavního `kgmaker` parseru
+a verze výměny nemění veřejný graph/store kontrakt, migraci ani práci s DB.
+Příklady používají syntetická data. Živý pilot Atlassian Rovo je `NOT_RUN`,
+protože v ověřovacím prostředí není dostupný Rovo host. Případné automatické
+napojení na feature/trace zůstává samostatné zadání.
+
+### Ověření revize 2
+
+- `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider -q tests/test_skills.py tests/test_rovo_handoff.py tests/test_installation.py tests/test_installation_distribution.py` na základně `47781efd`. **136 PASS, 0 SKIP** na Pythonu 3.12.14. Zahrnuje sestavení offline wheelu a běh `python -I -m kgmaker.rovo_handoff` mimo checkout.
+- Živý výběr kontrol v Atlassian Rovo a integrační běh v připojené organizaci `NOT_RUN`. Lokální JSON fixture ověřuje kontrakt, chování hostitele má samostatnou acceptance.
+- Nezávislé review aktuální dvojice base/head navazuje na dokončené kontroly kandidáta.

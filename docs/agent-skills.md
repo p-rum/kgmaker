@@ -130,6 +130,26 @@ Používá existující feature a task workflow; žádný nový runtime příkaz
 automatická implementace. Živý hostitel vyžaduje samostatné ověření.
 
 ## Adaptivní analýza a Rovo (T060)
-Deset nových samostatných skillů: `kgmaker-preimplementation-analysis`, `kgmaker-requirements-discovery`, `kgmaker-requirements-challenge`, `kgmaker-enterprise-knowledge-discovery`, `kgmaker-evidence-validation`, `kgmaker-licensing-compliance`, `kgmaker-decision-management`, `kgmaker-implementation-readiness`, `kgmaker-analysis-review`, `kgmaker-rovo-handoff`.
-Po aktualizaci balíčku použij `kgmaker upgrade`; v novém projektu `kgmaker init`. Pro Rovo použij jednotlivý obsah SKILL.md, zejména kgmaker-preimplementation-analysis a kgmaker-rovo-handoff. Dostupnost importu a nástrojů závisí na konfiguraci Rovo. Skilly jsou host instrukce, nikoli nový orchestrátor.
-Rovo požádej o jediný JSON snapshot podle kontraktu v kgmaker-rovo-handoff. Ulož jej lokálně a spusť `python -m kgmaker.rovo_handoff analysis.json --item P1` (P1 nahraď skutečným ID; bez --item celý snapshot). Výstup obsahuje závislosti, evidence, blokery a digest. Neověřuje pravdivost externích dat, nepřiděluje schválení a nic nezapisuje do grafu. Pro technickou analýzu použij existující kgmaker-task-analysis; případná feature/trace integrace vyžaduje jejich běžné kontrakty a oprávnění. Zachovej původní snapshoty a revize. Rovo host a instalace/testy zatím neověřeny.
+
+Po aktualizaci balíčku spusť `kgmaker upgrade` v cílovém projektu. Pro nový projekt
+použij `kgmaker init`. Rovo může používat samostatné soubory v
+[examples/rovo/skills](../examples/rovo/skills/), zejména
+[adaptivní analýzu](../examples/rovo/skills/kgmaker-preimplementation-analysis/SKILL.md)
+a [formát předávky](../examples/rovo/skills/kgmaker-rovo-handoff/SKILL.md).
+Dostupnost importu a nástrojů závisí na konfiguraci hostitele.
+
+Požádej Rovo o jediný JSON snapshot v1 a ulož jej lokálně jako běžný soubor
+UTF-8. Použij `python -m kgmaker.rovo_handoff analysis.json --item P1` se
+skutečným ID, případně bez `--item` pro celý snapshot. Výstup zachovává položky
+a jejich závislosti i evidenční odkazy a přidává blokery a kanonický digest.
+Limit vstupu je 8 MiB a 50 000 explicitních referencí v obou polích odkazů.
+Projekce zpracuje nejvýše 100 000 přenosů ID blokérů, včetně opakovaného šíření
+přes různé závislosti, a zapíše nejvýše 16 MiB UTF-8 na standardní výstup.
+Nadlimitní projekce skončí kódem 2 bez částečného JSON. Pro příliš velký výřez
+vyber konkrétní menší položku. Celý vstup se strukturálně kontroluje i při `--item`.
+
+Výstup označuje externí evidenci jako neověřenou a oprávnění k implementaci
+jako neudělené. Modulu stačí lokální snapshot a jeho čtení nemění graf ani task
+store. Pro technickou analýzu použij `kgmaker-task-analysis` a dodrž stávající
+kontrakty pro případnou integraci feature/trace. Uchovej původní snapshoty a
+jejich revize. [Výsledky místních zkoušek a stav pilotu](changes/256_addAdaptiveAnalysisSkills.md).

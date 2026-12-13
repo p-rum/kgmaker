@@ -2175,4 +2175,10 @@ až se v zadáních sjednotí zápis závislostí.
 Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.
 
 ## T060 — adaptive analysis skills
-Dodání: PR_OPEN po publikaci této větve; ověření: NOT_RUN (pytest, wheel, host pilot). Nové skilly a read-only modul rovo_handoff, bez změny grafu nebo runtime workflow. [Zadání](tasks/60_addAdaptiveAnalysisSkills.md), [změna](changes/256_addAdaptiveAnalysisSkills.md).
+
+Dodání `PR_OPEN` v [#241](https://github.com/p-rum/kgmaker/pull/241), ověření
+`PARTIAL`. T060-AC01 a AC02 pokrývá cílená lokální sada pro skilly, upgrade,
+lokální handoff a CLI z instalovaného wheelu mimo checkout. Živý pilot T060-AC03
+zůstává samostatný. Použité části instalace T050, upgrade T053 a technického
+handoffu T058 jsou sloučené, ověření jejich živého hostitele zůstává částečné.
+[Zadání](tasks/60_addAdaptiveAnalysisSkills.md) · [Přesné kontroly](changes/256_addAdaptiveAnalysisSkills.md).

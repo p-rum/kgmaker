@@ -215,4 +215,11 @@ automatický běh build/test, multi-repo task runner a automatická publikace ne
 součástí tohoto kontraktu.
 
 ## T060 — adaptivní preimplementační analýza
-Použij přenositelné skilly dle [návodu](agent-skills.md#adaptivní-analýza-a-rovo-t060). Rovo JSON je externí evidence, nikoliv task record, feature candidate nebo schválení. Zpracuj lokální výřez přes modul rovo_handoff a následně použij existující role a handoff kontrakty. Blokery vztahuj pouze na závislé balíčky. Žádný nový scheduler ani automatické publikování.
+
+Vyber jen kontroly, které vyžaduje konkrétní požadavek a dostupná evidence.
+Pro technickou část využij `kgmaker-task-analysis` a stávající handoff mezi rolemi.
+Rovo snapshot je samostatný lokální vstup. Přehled závislostí a blockerů pro
+konkrétní balíček získáš pomocí `python -m kgmaker.rovo_handoff analysis.json --item P1`.
+Výstup je možné citovat jako podklad pro další analýzu. Schválení pro přesnou
+revizi a případný zápis do task nebo feature workflow řeší jejich vlastní kontrakty.
+[Návod, limity a přenositelné skilly](agent-skills.md#adaptivní-analýza-a-rovo-t060).

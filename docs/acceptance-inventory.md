@@ -2573,6 +2573,6 @@ Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 
 ## T060 — adaptive analysis skills
 | ID | Ověření | Důkaz |
 |---|---|---|
-| T060-AC01 | NOT_RUN | Rozšířené tests/test_skills.py, instalace/upgrade |
-| T060-AC02 | NOT_RUN | tests/test_rovo_handoff.py |
-| T060-AC03 | NOT_RUN | Rovo a lokální host, syntetické scénáře |
+| T060-AC01 | VERIFIED_IN_SCOPE | 19 instalovaných skillů, shoda deseti přenosných kopií se šablonami, upgrade bez přepsání lokálně upravených skillů, čistý wheel mimo checkout. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |
+| T060-AC02 | VERIFIED_IN_SCOPE | Validace UTF-8 a JSON, omezení referencí a výstupu, tranzitivní a nezávislý výřez, zachování snapshotu, skutečný CLI příkaz z čistého wheelu. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |
+| T060-AC03 | NOT_RUN | Živý Atlassian Rovo a hostitelské scénáře adaptivního výběru analýzy. Lokální fixture v AC02 ověřuje formát předávky. |

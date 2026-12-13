@@ -39,6 +39,24 @@ def test_installed_wheel_lifecycle(tmp_path):
     manifest = json.loads((target / '.kgmaker/install-manifest.json').read_text())
     assert '.agents/skills/kgmaker-context/SKILL.md' in manifest['files']
     assert '.kgmaker/templates/analysis.json' in manifest['files']
+    portable_skills = repository / 'examples/rovo/skills'
+    for skill in portable_skills.glob('*/SKILL.md'):
+        relative = Path('.agents/skills') / skill.relative_to(portable_skills)
+        assert relative.as_posix() in manifest['files']
+        assert (target / relative).read_bytes() == skill.read_text(encoding='utf-8').encode('utf-8')
+    handoff_skill = target / '.agents/skills/kgmaker-rovo-handoff/SKILL.md'
+    example = next(line for line in handoff_skill.read_text(encoding='utf-8').splitlines()
+                   if line.startswith('{'))
+    snapshot = tmp_path / 'analysis.json'
+    snapshot.write_bytes(example.encode('utf-8'))
+    result = checked([str(python), '-I', '-m', 'kgmaker.rovo_handoff', str(snapshot),
+                      '--item', 'P1'], target, env)
+    projected = json.loads(result.stdout)
+    assert projected['dependency_blockers'] == {'P1': ['Q1'], 'Q1': ['Q1']}
+    assert projected['implementation_authorized'] is False
+    assert projected['external_evidence_verified'] is False
+    assert snapshot.read_bytes() == example.encode('utf-8')
+    assert not (target / '.kgmaker/graph.json').exists()
     checked([str(python), '-I', '-m', 'kgmaker', 'uninstall', '--root', str(target), '--dry-run'], tmp_path, env)
     assert (target / '.kgmaker').exists()
     checked([str(python), '-I', '-m', 'kgmaker', 'uninstall', '--root', str(target)], tmp_path, env)
