@@ -194,8 +194,9 @@ Baseline `6790b0e0a930089924c61c3f8a6b3aef1d44121c`,
 Pevné fáze, bez runneru/DAG/automatických trace vazeb. Fingerprint používá existující
 source_inventory s jeho výlukami; viz příručka. T049 a produkční acceptance nejsou uzavřené.
 
-Na [PR #243](https://github.com/p-rum/kgmaker/pull/243) je otevřená cílená oprava
-T049-S02/S04, T050-S01/S02, T051-S02/S03 a T052-S02. Upravuje distribuované
+Cílená oprava T049-S02/S04, T050-S01/S02, T051-S02/S03 a T052-S02 je sloučená
+v [#243](https://github.com/p-rum/kgmaker/pull/243) jako
+`fa6679ead13d16f0ac26219717372b2468c210bc`. Upravuje distribuované
 instrukce a diagnostiku workspace, přidává původní požadavek s identitou plánu
 do role packetu a vrací T052 z rozpracovaného review po změně zdrojů do dostupné
 další iterace. Průchod cílového v3 workflow do `done` používá skutečné lokální
@@ -2196,8 +2197,9 @@ Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 
 
 ## T060 — adaptive analysis skills
 
-Dodání `PR_OPEN` v [#241](https://github.com/p-rum/kgmaker/pull/241), ověření
-`PARTIAL`. T060-AC01 a AC02 pokrývá cílená lokální sada pro skilly, upgrade,
+Stav při předání revize 2 byl `PR_OPEN` s ověřením `PARTIAL`. Aktuální stav
+dodání vede [#241](https://github.com/p-rum/kgmaker/pull/241). T060-AC01 a AC02
+pokrývá cílená lokální sada pro skilly, upgrade,
 lokální handoff a CLI z instalovaného wheelu mimo checkout. T060-AC03 má místní
 pilot v Codexu s ručním načtením skillů a `NOT_RUN` v Atlassian Rovo. Použité
 části instalace T050, upgrade T053 a technického

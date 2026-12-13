@@ -2,8 +2,10 @@
 
 Původní základna `67540f7a4f2e8ec7e1bd214b514db4cea59442ee`. Revize 2 navazuje
 na [#241](https://github.com/p-rum/kgmaker/pull/241) s předchozím HEAD
-`5b0434a859add7f7a19c715e710d21420f3d0973` a na integrační základnu
-`7d0beefc40315b9042c47e5b8ed418428907994c` po [#153](https://github.com/p-rum/kgmaker/pull/153).
+`5b0434a859add7f7a19c715e710d21420f3d0973`. Po [#153](https://github.com/p-rum/kgmaker/pull/153)
+proběhlo ověření proti `7d0beefc40315b9042c47e5b8ed418428907994c`. Poslední
+integrační základna je `fa6679ead13d16f0ac26219717372b2468c210bc` po
+[#242](https://github.com/p-rum/kgmaker/pull/242) a [#243](https://github.com/p-rum/kgmaker/pull/243).
 
 ## T060-S01 / AC01
 
@@ -54,3 +56,34 @@ napojení na feature/trace zůstává samostatné zadání.
 - Místní pilot v Codexu ručním načtením tří přenosných skillů na `7e9eb83d`. Syntetické FX zadání oddělilo podmíněnou integraci od nezávislého zobrazení, jednoduchý popisek potřeboval jediný balíček a revize rozsahu zachovala původní ID a přidala otázku k historii. Pět čistých příkazů `python -m kgmaker.rovo_handoff SNAPSHOT [--item ID]` ověřilo výřezy, přenos blokérů, digesty obou revizí, nezměněné vstupy a žádné schválení. Automatické objevení skillů a běh v připojené Atlassian organizaci `NOT_RUN`.
 - `git diff --check origin/main...HEAD` a kontrola aktivních `.agents`, `.github/hooks`, `.junie` a `.kgmaker` cest prošly na integrovaném kandidátovi. Celá pytest sada a Actions nového headu `NOT_RUN` v tomto ověření.
 - Nezávislé review aktuální dvojice base/head navazuje na dokončené kontroly kandidáta.
+
+### Ověření po sloučení #242 a #243
+
+Do publikovaného `678dcf94c42258b66ffecde9c2aeda12cb489e91` byla začleněna
+skutečná základna `fa6679ead13d16f0ac26219717372b2468c210bc` jako
+`8849ff93fee85d2c0818774bfe8fa30c1776c81b`. T060-S01 až S03 zachovávají místní
+instalaci i v1 formát na základně po cílených změnách pravidel cíle a obnovy
+workflow. T060-S02 / AC02 nyní ve standalone i instalovaném skillu vyjadřuje
+stejná pravidla jako validátor pro neprázdnost textu, jedinečnost odkazů, uzavření
+odkazů v jediném snapshotu a nepřítomnost cyklů. T060-S03 / AC03 sjednocuje zápis
+dodání #243 ve stavové matici a acceptance se skutečným merge, bez změny rozsahu
+již ověřených scénářů.
+
+- **PASS:** 276 testů, bez SKIP a FAIL, exit 0, CPython 3.12.14 a pytest 8.3.4.
+  Běh zahrnuje oba opisy skillu, předávku přes CLI, offline wheel, instalační
+  ochrany, pracovní postup bez publikace, obnovu review a diagnostiku workspace.
+  JUnit SHA-256 `6e002bae41b185ac74445fb739381845ef8f08be0ea1e3e2a7531dde8e9d6545`.
+
+  ```sh
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" python -m pytest -p no:cacheprovider -q \
+    --junitxml /tmp/kgmaker241-fa6679ea-contract.xml \
+    tests/test_skills.py tests/test_rovo_handoff.py tests/test_installation.py \
+    tests/test_installation_distribution.py tests/test_workflow_profiles.py tests/test_workflow.py \
+    tests/test_t040_add_agent_process_instructions.py tests/test_init.py tests/test_completion.py \
+    tests/test_completion_handoff.py tests/test_workspace.py
+  ```
+
+- **PASS:** `git diff --check` proti `fa6679ea` a kontrola, že se nevrátila
+  žádná ze spravovaných instalačních cest do kořene vývojového repozitáře.
+- **NOT_RUN:** automatické objevení skillů, živý Atlassian Rovo, úplná pytest
+  sada a Actions nového headu v tomto checkpointu.
