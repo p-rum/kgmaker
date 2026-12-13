@@ -157,16 +157,29 @@ def test_stale_test_failure_retries_without_reusing_old_test_evidence(tmp_path):
     assert load_task(tmp_path, task['id'])['artifacts'] == task['artifacts']
 
 
-def test_review_with_stale_test_still_holds(tmp_path):
+@pytest.mark.parametrize('limit', [1, 3])
+def test_review_with_stale_test_recovers_while_retries_remain(tmp_path, limit):
     source = tmp_path / 'app.py'
     source.write_text('value = 1\n')
-    task = _fail(tmp_path, _reach(tmp_path, 'review'))
+    task = _fail(tmp_path, _reach(tmp_path, 'review', limit=limit))
     source.write_text('value = 2\n')
+    before = _files(tmp_path)
+    draft = coordinator.handoff(tmp_path, task['id'])
+    assert _files(tmp_path) == before
     response = coordinator.handoff(tmp_path, task['id'], apply=True)
-    assert response['phase'] == 'review' and 'Test evidence is stale' in response['diagnostic']
-    assert response['action'] == 'hold' and response['role'] is None
-    assert response['feedback']['phase'] == 'test'
-    assert load_task(tmp_path, task['id'])['iteration'] == 0
+    assert 'Test evidence is stale' in response['diagnostic']
+    if limit == 1:
+        assert response['action'] == 'hold' and 'retry limit reached' in response['diagnostic']
+        assert response['role'] is None and _files(tmp_path) == before
+        return
+    assert (response['phase'], response['action'], response['iteration']) == ('implement', 'retry', 1)
+    assert response['reviews']['approved'] == {}
+    assert response['feedback'] == draft['feedback']
+    assert response['feedback']['findings'] == task['artifacts'][-1]['findings']
+    assert load_task(tmp_path, task['id'])['artifacts'] == task['artifacts']
+    resumed = coordinator.handoff(tmp_path, task['id'])
+    assert resumed['feedback'] == response['feedback']
+    assert resumed['packet']['workflow']['request'] == task['request']
 
 
 def test_unattributed_generic_approval_does_not_complete_review(tmp_path):
@@ -339,8 +352,9 @@ def test_stale_attribution_cannot_authorize_review(tmp_path):
     before = _files(tmp_path)
     with pytest.raises(WorkflowError, match='current iteration and source'):
         attribute(tmp_path, task['id'], receipt, 'reviewer')
-    response = coordinator.handoff(tmp_path, task['id'], apply=True)
-    assert response['action'] == 'hold' and 'Test evidence is stale' in response['diagnostic']
+    response = coordinator.handoff(tmp_path, task['id'])
+    assert response['action'] == 'retry' and 'Test evidence is stale' in response['diagnostic']
+    assert response['reviews']['approved'] == {}
     assert _files(tmp_path) == before
 
 

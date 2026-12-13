@@ -21,6 +21,26 @@ from kgmaker.store import save_graph
 from kgmaker.workspace import qualified, snapshot_workspace, load_workspace, _REPO_CACHE
 
 
+@pytest.mark.parametrize(('kind', 'diagnostic'), [
+    ('directory', 'For a single repository use --root instead'),
+    ('missing', 'Cannot read workspace manifest'),
+])
+def test_workspace_cli_reports_unreadable_manifest_path(tmp_path, monkeypatch, capsys, kind, diagnostic):
+    manifest = tmp_path / 'manifest.json'
+    if kind == 'directory':
+        manifest.mkdir()
+    before = list(tmp_path.iterdir())
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'project', 'inspect', '--root', str(tmp_path),
+                                    '--workspace', str(manifest), '--format', 'json'])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 2
+    response = json.loads(capsys.readouterr().out)
+    assert response['status'] == 'INVALID_INPUT'
+    assert diagnostic in response['diagnostics'][0]
+    assert list(tmp_path.iterdir()) == before
+
+
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)

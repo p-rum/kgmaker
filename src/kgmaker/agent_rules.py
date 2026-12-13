@@ -1,5 +1,16 @@
 """Cross-host installed target-project instruction parity."""
 
+WORKSPACE_INSTRUCTIONS = """
+
+For one repository use `--root` or run in its directory. In multi-repo analysis
+`--workspace` takes the path to a JSON manifest. Keep that path consistent across
+the analysis; `--root` identifies the coordinator. Verify the supplied checkout
+baselines and configured Flyway streams and targets before analysis. Schema
+replay is MIGRATION_DERIVED. Positive availability requires deterministic,
+approved scoped evidence; a static check cannot establish runtime availability.
+Keep connected source repositories unchanged during analysis.
+"""
+
 PROJECT_RULES = """
 
 ## Target project conventions and local delivery

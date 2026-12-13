@@ -447,6 +447,10 @@ Dodání `MERGED` ([#120](https://github.com/p-rum/kgmaker/pull/120), [#133](htt
 | T052-AC03 | VERIFIED_IN_SCOPE | Oddělené correctness/steelman identity a společná revize. T045 ověřil aktuální pár, podmínky, skutečný merge a cílový ref pro [#125](https://github.com/p-rum/kgmaker/pull/125). Lokální identity mají trust LOCAL_DECLARED. |
 | T052-AC04 | VERIFIED_IN_SCOPE | Worktree/task checkpoint, kompletní 119položkový plán, W01 s doloženým blokem a dokončený #125. Lokální regrese `memory capture` ověřuje shodnou projekci scanu, skutečné smazání workbooku, neměnnost historie, idempotentní migraci v1 a koordinaci se `semantic apply`. [Dílčí oprava evidence](changes/202_alignMemoryCaptureProjection.md). Širší backlog má vlastní PARTIAL/FAIL stavy. |
 
+T052-AC02 v otevřeném [#243](https://github.com/p-rum/kgmaker/pull/243) doplňuje
+obnovu po ztrátě platného testu ve fázi review a zachování nálezů předchozí
+iterace. [Aktuální rozsah a kontroly](changes/258_repairTargetAgentQuality.md).
+
 ## T003-S13-W01 — synchronní JDK21/POSIX runtime capture, 2026-11-15
 
 Dodání `MERGED` ([PR101](https://github.com/p-rum/kgmaker/pull/101),
@@ -529,6 +533,12 @@ Baseline `6790b0e0a930089924c61c3f8a6b3aef1d44121c`; dodání MERGED
 | T051-AC04 | PARTIAL | Init parity/preservation a CLI handoffs PASS; wheel mimo checkout PASS; živý hostitel NOT_RUN |
 | T051-AC05 | PARTIAL | 103 testů PASS a dokumentace po krocích; GH CI a review publikovaného HEAD NOT_RUN |
 
+T051-AC02–AC05 v otevřeném [#243](https://github.com/p-rum/kgmaker/pull/243)
+zahrnují původní požadavek s referencí plánu v místním packetu, CLI dokončení
+bez Git historie i s necommitnutou změnou, aktivní approval policy a paritu
+distribuovaných instrukcí v cílové instalaci.
+[Doklad revize](changes/258_repairTargetAgentQuality.md).
+
 
 ## T050 — cílové Agent Skills, 2026-11-15
 
@@ -547,6 +557,10 @@ ověření uvedené níže je lokální a neprokazuje automatickou discovery hos
 | T050-AC05 | PARTIAL | Český záznam, návod, matice a registr mají dohledatelné doklady. Nezávislé T045 pro přesný sloučený head #98 po doplnění lokálních důkazů udělilo APPROVE komentářem. Formální GitHub schválení účet nemohl přidat. Hostovaný Test má FAILURE/CANCELLED, výsledky testů se z dostupných logů nepodařilo ověřit. [Přesný verdikt a kontroly](https://github.com/p-rum/kgmaker/pull/98#issuecomment-6892872266). |
 
 [Aktuální rozsah a kanonické řádky](changes/186_reconcileInstallationCompletionInventory.md).
+
+Dílčí T050-AC01/02/04/05 v otevřeném [#243](https://github.com/p-rum/kgmaker/pull/243)
+ověřují načtení upravených šablon mimo checkout a zachování vlastních pravidel.
+Živé chování hostitelů zůstává NOT_RUN. [Doklad](changes/258_repairTargetAgentQuality.md).
 
 ## Aktuální audit dodání — 2026-11-14
 
@@ -2153,7 +2167,11 @@ T046 integrace 2026-11-06 nad `250e7c16250a97b9f8df5256b9894c8119dc64d9`: plná 
 
 ## T049 — oddělení cílových agentů (2026-11-11)
 
-[Scénáře AC01–AC12 a jejich ověření](tasks/49_separateTargetAgents.md) jsou PLANNED / NOT_RUN. Při implementaci přidej ke každému dodanému AC důkaz, SHA, verzi hostitele a skutečný výsledek.
+[Scénáře AC01–AC12](tasks/49_separateTargetAgents.md) nemají úplné ověření.
+Otevřený [#243](https://github.com/p-rum/kgmaker/pull/243) dokládá dílčí
+T049-AC01/02/12 pro instalované instrukce a oddělení pravidel cíle. Chování
+skutečných hostitelů a vynucení Git oprávnění zůstávají NOT_RUN.
+[Rozsah a kontroly](changes/258_repairTargetAgentQuality.md).
 
 ## T003-S07-W03 — field a explicitní mapping flow
 

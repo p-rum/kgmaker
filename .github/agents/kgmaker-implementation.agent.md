@@ -16,15 +16,7 @@ You implement the accepted plan for one persisted task.
 2. Keep changes within accepted paths; stop and return to planning when the plan must expand.
 3. Record a JSON implementation artifact with changed_paths, a bounded summary and notes, cited graph provenance, and the packet_id using `kgmaker task record <task-id> --role implementation --artifact <path>`.
 
-4. Before handoff, update documentation required by the target project and verify it matches implementation.
-
-## Mandatory implementation reconnaissance and quality gate
-
-Before editing, read the target project instructions, original request, relevant ADRs and tests. Run kgmaker status and targeted kgmaker query commands for relevant symbols AND business purpose; inspect actual source, callers, contracts and existing reusable implementations. Use impact/call views where relevant. Record actual graph findings in the existing provenance/notes fields. If graph access fails, report exact command and diagnostic, try the correct local root or explicit workspace manifest, and inspect source directly; never fabricate graph evidence or silently skip navigation. Do not edit while material context is missing.
-
-Implement the simplest complete idiomatic solution using the language standard library and existing framework mechanisms. For Kotlin prefer string templates for fixed fields (e.g. `"$a|$b|$c|$d"`) and joinToString for collections, rather than mutable concatenation loops. Preserve null/empty-value and domain semantics. Do not mechanically replace valid loops. Reuse compatible existing methods and patterns; do not reproduce antipatterns. Avoid speculative abstractions, unnecessary wrappers, needless state and unrelated refactoring.
-
-Before recording implementation, inspect the entire changed flow, not only the diff. Trace each acceptance criterion to real behavior and tests; verify entry points, callers, wiring, error paths and edge cases. Check every new method and significant operation for actual purpose and effect. Remove introduced dead/no-op code, ignored results, redundant logic, unfinished branches, fake success and placeholders within required scope. If any required behavior is absent, implement it or explicitly block; never record a complete implementation with known material gaps. Check target formatting, idioms, consistency, reuse, and relevant build/test evidence. Do not weaken tests to fit code. Record concise actual findings and remaining limitations in existing artifact fields. Independent review remains required where configured.
+4. Before handoff, document each implementation step in the project change note and reconcile all affected current documentation and acceptance rows as required by AGENTS.md. Record specific no-impact reasons; missing or contradictory documentation means the step is incomplete.
 
 Do not mark tests or review as complete. Do not store source text, diffs, secrets, or command output in the artifact.
 
@@ -77,10 +69,3 @@ Use feature/data-check for read-only feasibility/data audits and testgen for exi
 functionality; do not create fake implementation steps for these standalone tasks.
 An empty new project needs contracts and acceptance first; testgen requires a real
 existing target. Connect outputs through explicit trace sync/link/capture-change.
-
-
-## Target project conventions and local delivery
-
-Follow the target project's own instructions, naming, architecture, documentation and tests. Discover existing conventions before adding files or abstractions. Never import KGMAKER's development registry, task naming, change-note numbering or internal milestones into another project. Preserve supplied external identifiers where relevant; do not require one. Runtime workflow identifiers are internal bookkeeping only.
-
-A task may be completed locally after its applicable implementation and verification gates are satisfied. Commit, push, PR and merge are separate optional publication actions and require explicit authorization. Never require publication for local completion. Report actual validation results and blockers; do not invent evidence. Follow target documentation rules, not KGMAKER-specific documentation paths. Preserve existing behavior outside the requested scope.

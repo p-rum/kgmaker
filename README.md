@@ -383,6 +383,10 @@ commands, iteration limits and packet budgets. Each profiled task pins its exact
 configuration and requires completed role artifacts, passed required checks and
 current test/review evidence before completion. Commands in a profile are data;
 kgmaker does not execute them. Legacy tasks keep their existing behavior.
+Use a persisted profile when requested or required by your project. After local
+checks and applicable approvals, `kgmaker task advance <task-id> done` completes
+a target-project task without publishing changes. The role packet includes the
+original request and current plan reference so work can resume under the same ID.
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).
