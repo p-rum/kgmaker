@@ -62,16 +62,18 @@ The baseline scanner/domain modules are source-pattern parsers, not SQL engines 
 
 ## Target-project Agent Skills (T050)
 
-`skills.py` owns an explicit map of five skill entrypoints and three progressive
-references. Templates are Python strings, so the normal package includes them
-without new package-data rules. `init` preflights all skill paths using the existing
-`analysis_model.safe_path` symlink/containment contract before writing any output,
-then uses its existing preserve/explicit-force writer. `scan` does not install
-skills. This preflight is not transactional installation or concurrent-write
-protection for historical outputs; T049 remains separate. Repository copies under
-`.agents/skills/kgmaker-*/` are byte-checked against templates.
-See [the installation and CLI guide](agent-skills.md) and
-[change117](changes/117_addTargetProjectSkills.md) for scope and verification.
+`skills.py` owns the explicit map of skill entrypoints and their reference
+files. The Python package includes these templates. `cli.bundled_init_files`
+adds them to the shared inventory for `init`, `upgrade`, and `uninstall`.
+The installer checks managed paths before publication and uses an ownership
+manifest to preserve user files. See the [installation lifecycle](project-installation.md)
+for conflict handling, rollback, and concurrency limits. `scan` does not install
+skills.
+
+Installation tests compare files in temporary target projects against the
+templates. The development checkout has no installed skill copies.
+See the [skills guide](agent-skills.md), [T050 validation](changes/117_addTargetProjectSkills.md),
+and [T049-S08](changes/169_removeRepositorySelfUse.md).
 
 ## Hook lifecycle
 

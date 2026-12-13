@@ -107,3 +107,36 @@ W01 a W01-AC01 zůstávají `PARTIAL`. Kladný persistentní HIT vyžaduje
 nezávislý doklad původu přesné odpovědi a vynucené vymezení účinných
 běhových a kompilačních vstupů.
 [Issue #116](https://github.com/p-rum/kgmaker/issues/116)
+
+## Integrace po vypnutí vývojové integrace KGMAKERu
+
+T003-S10-W01, kroky 2–5, AC01–AC04 a T003-AC10. Dne 13. prosince 2026
+byl head `b74f205d77201ea8e21b3a5baed6fbb5b44abe23` integrován se skutečným
+`main` `7d0beefc40315b9042c47e5b8ed418428907994c`, sloučením
+[#153](https://github.com/p-rum/kgmaker/pull/153) pro T049-S08. Konflikty v
+`.kgmaker/GRAPH.md` a `.kgmaker/semantic.json` řeší jejich odstranění podle
+nových vývojových pravidel. Vlastní graf ani sémantika se znovu negenerují.
+
+`src/kgmaker/extraction_cache.py`, workery i oba cache testy zůstaly bajtově
+shodné s předchozím headem. README, acceptance a stavová matice spojují popis
+změny `libverify.so` s novou vývojovou základnou. Příklady v README, návodech
+k inspekci a cache nadále platí pro oddělený cílový projekt. API ani formáty
+uložených grafů se touto integrací nemění. W01 a AC01 zůstávají `PARTIAL`.
+
+- **PASS:** 102 jednotkových testů, bez SKIP a FAIL, raw exit 0, CPython
+  3.12.14 a pytest 8.3.4. JUnit SHA-256
+  `6c80b50da1914de48c3412917273b6845c06c8779970f98f2b9f56fd4e67fef8`.
+
+  ```bash
+  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" /workspace/kgmaker-tools/bin/python -m pytest -q \
+    -p no:cacheprovider --tb=short -ra --basetemp /tmp/kgmaker-pr242-unit \
+    --junitxml /tmp/kgmaker-pr242-unit.xml tests/test_stage_content_cache.py
+  ```
+
+- **PASS:** `git diff --cached --check 7d0beefc`, kontrola shody zdrojů,
+  workerů a cache testů s `b74f205d` a nulového počtu verzovaných souborů
+  v `.kgmaker`, `.agents/skills`, `.github/agents`, `.github/hooks` a
+  `.junie/commands`.
+- **Bez výsledku v tomto checkpointu:** nové nezávislé nativní ověření, review
+  a případné CI pro aktuální pár base/head. Živý worker ani hostitelský scan
+  nebyly spuštěny nad vývojovým checkoutem.
