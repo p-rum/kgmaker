@@ -2,6 +2,9 @@
 
 ## T049-S08 — odstranění vlastní integrace, 2026-11-24
 
+Dodání MERGED v [#153](https://github.com/p-rum/kgmaker/pull/153) jako
+`7d0beefc40315b9042c47e5b8ed418428907994c`.
+
 | Acceptance | Ověření | Rozsah |
 |---|---|---|
 | T049-AC13 | VERIFIED_IN_SCOPE | Na integračním stromu s main `47781efd` prošel inventář odstraněných vstupů, 101 TOML profilů, CI bez vlastní indexové brány a kontrola diffu. |

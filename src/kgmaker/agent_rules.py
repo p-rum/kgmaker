@@ -4,7 +4,7 @@ WORKSPACE_INSTRUCTIONS = """
 
 For one repository use `--root` or run in its directory. In multi-repo analysis
 `--workspace` takes the path to a JSON manifest. Keep that path consistent across
-the analysis; `--root` identifies the coordinator. Verify the supplied checkout
+the analysis and use `--root` to identify the coordinator. Verify the supplied checkout
 baselines and configured Flyway streams and targets before analysis. Schema
 replay is MIGRATION_DERIVED. Positive availability requires deterministic,
 approved scoped evidence; a static check cannot establish runtime availability.
@@ -27,7 +27,7 @@ Use direct implementation for bounded edits, cleanup, idiomatic simplification a
 
 Batch related edits and validate at a meaningful checkpoint. Select checks by actual risk and target policy; trivial non-behavioral edits may need only source inspection. For behavior-sensitive refactoring use focused existing tests/build checks as appropriate. Do not run full suites, test generation or separate test agents automatically after each edit. Never claim unrun tests passed; respect explicit required validations and approval gates.
 
-Do not run Git commands by habit. Use filesystem/source/graph tools for navigation. Run only a Git operation with a concrete necessary purpose (e.g. inspect a requested diff or recover relevant baseline); reuse results unless invalidated. Never fetch, switch branches, stash, reset, commit, push or merge without applicable explicit authorization. Do not require Git, trace capture or publication for ordinary local edits. When a durable workflow is already active, respect its actual transition gates and explain a blocker instead of repeatedly invoking impossible commands. 
+Do not run Git commands by habit. Use filesystem/source/graph tools for navigation. Run only a Git operation with a concrete necessary purpose (e.g. inspect a requested diff or recover relevant baseline); reuse results unless invalidated. Never fetch, switch branches, stash, reset, commit, push or merge without applicable explicit authorization. Do not require Git, trace capture or publication for ordinary local edits. When a durable workflow is already active, respect its actual transition gates and explain a blocker instead of repeatedly invoking impossible commands.
 
 
 ## Final-state implementation, compatibility and migrations

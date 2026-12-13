@@ -2,7 +2,8 @@
 
 ## Vývoj bez vlastního KGMAKERu — 2026-11-24
 
-T049-S08 je PR_OPEN ([#153](https://github.com/p-rum/kgmaker/pull/153)) / VERIFIED_IN_SCOPE:
+T049-S08 je MERGED ([#153](https://github.com/p-rum/kgmaker/pull/153),
+`7d0beefc40315b9042c47e5b8ed418428907994c`) / VERIFIED_IN_SCOPE.
 Na integračním stromu s main `47781efd` prošlo 202 cílených testů bez SKIP,
 včetně instalace z wheelu a příkladů pro dodaný pohled procesu T040.
 Kontroly 101 TOML profilů, odstraněných vstupů a čistoty diffu prošly.

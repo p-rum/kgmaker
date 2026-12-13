@@ -126,18 +126,25 @@ You are the read-only repository context scout for implementation work. Your job
 
 For the architectural uncertainty or cross-module impact identified in the request:
 
-1. Inspect any saved compiler context and its source freshness before refreshing. `kgmaker status` reports source-layer and compiler-layer freshness separately. If no compiler index exists, use status and scan for the missing/stale syntactic graph. Scan preserves validated compiler contexts and marks affected contexts stale without running workers. Do not run semantic extraction or update as part of this reconnaissance.
+1. Use `kgmaker status` to inspect source and compiler freshness separately.
+   If the graph is missing or stale, verify relevant leads directly in source.
+   Refresh the structural index only when graph maintenance is within scope.
+   Scan preserves validated compiler contexts and marks affected contexts stale
+   without running workers. Keep semantic extraction and updates out of this reconnaissance.
 2. Read `.kgmaker/GRAPH.md` and relevant verified notes in `.kgmaker/NOTES.md`.
 3. Use `kgmaker query "<request terms>"` to locate likely files and declarations. Follow relevant graph relationships to discover callers, dependents, persistence, messaging, API, and UI boundaries.
 4. Inspect the actual source and nearby tests. Treat the graph as an index: verify every finding in source, and label heuristic call edges as leads rather than facts.
 5. Return a concise implementation brief to the primary agent before it plans edits. Include the existing components and extension points, relevant files and symbols, affected contracts/data flows, tests to update, compatibility or migration concerns, and any uncertain or stale graph findings. Cite repository-relative paths and line numbers where possible.
 
-Keep the investigation scoped to the request; do not read the whole repository when graph queries identify a smaller set of relevant files. If the graph is unavailable, say so and inspect targeted source/search results directly. For typo-only or formatting-only requests, the primary agent may skip this specialist.
+Keep the investigation scoped to the architectural question and affected files.
+If the graph is unavailable, report the limitation and inspect targeted sources directly.
 """
 
 INSTRUCTIONS_CONTENT = """# kgmaker repository context
 
-This repository uses kgmaker with GitHub Copilot CLI. `.kgmaker/GRAPH.md` is the generated graph; `.kgmaker/NOTES.md` contains verified semantic notes. Use both to navigate, then verify every conclusion in source. Run `kgmaker scan` after structural changes. Do not treat heuristic call edges as confirmed behavior.
+Use `.kgmaker/GRAPH.md` and `.kgmaker/NOTES.md` for navigation and verify
+conclusions in source. Heuristic call edges are leads. Inspect saved compiler
+context before refreshing the structural graph as part of graph maintenance.
 
 ## Before implementation
 

@@ -2,8 +2,9 @@
 
 2026-12-13 · [PR #243](https://github.com/p-rum/kgmaker/pull/243).
 Výchozí head `604039c79f4d1801ae0bc43de7034e96f817501b`, původní base
-`47781efd92a3e817f1f58608c3aaa9a912f4b9df`. Číslo 258 následuje po
-change256 v #241 a change257 v #242.
+`47781efd92a3e817f1f58608c3aaa9a912f4b9df`. Aktuální base po #153
+`7d0beefc40315b9042c47e5b8ed418428907994c`. Číslo 258 následuje po
+change256 v #241 a change257 v #242. Původní číslo kolidovalo s #241.
 
 ## T049-S02/S04, T050-S01/S02, T051-S03
 
@@ -21,7 +22,8 @@ kontrakt vyvíjené knihovny nebo frameworku s nutným přechodným obdobím.
 Pokyny k migracím zachovávají bezpečnost již aplikovaných skriptů.
 
 Soubory `agent_rules.py`, `agents.py`, `analysis_agent.py`, `cli.py`,
-`delivery_instructions.py`, `skills.py` a [příručka](../agent-skills.md).
+`delivery_instructions.py`, `skills.py`, [příručka](../agent-skills.md)
+a [postup upgradu](../project-installation.md).
 Aktualizace spravovaných instrukcí používá existující `kgmaker upgrade`.
 Běžný `init` zachovává vlastní obsah. Doklad parity porovnává vygenerované
 instrukce s jejich šablonami v externím projektu a respektuje oddělení T049-S08.
@@ -64,8 +66,35 @@ Soubory `workspace.py`, `tests/test_workspace.py` a
 
 ## Stav ověření
 
-Cílené ověření přesného integrovaného stromu proběhne před předáním.
+- **PASS** Lokální průchod nad cílovým projektem bez Git repozitáře s Kotlinem
+  2.1.10 a Temurin JDK 21.0.6. `kgmaker scan --no-docs` a
+  `kgmaker query formatTrade --scope all` našly upravovaný symbol.
+  `kotlinc Main.kt -Werror -include-runtime -d fixture.jar` prošel před i po
+  úpravě, `java -jar fixture.jar` nejprve potvrdil reprodukci chyby oddělovače,
+  po opravě prošel pro běžný i prázdný symbol. Profilovaná úloha přešla přes
+  skutečnou kontrolu a lokální review do `done`.
+- **PASS** `kgmaker init` z původní distribuce `47781efd` a `kgmaker upgrade`
+  z kandidáta v externím projektu aktualizovaly spravované instrukce. Nad druhým
+  projektem s vlastní úpravou `init` zachoval stav a `upgrade` vrátil kód 2
+  s cestou upraveného souboru a bez zápisu.
+- **326 PASS / 1 SKIP**, návrat 0. JUnit SHA-256
+  `be947aab3ed62c2fac5758bdd6c3eebe664599cfa4b2f9bcea84261dd8a18514`.
+  Přeskočená volitelná kontrola `test_actual_maven_surefire_pass_and_fail`
+  neměla připravený exporter a offline Maven repozitář.
+
+  ```bash
+  PYTHONPATH="$PWD/src" KGMAKER_REQUIRE_MARKDOWN_PARSER=1 python -m pytest -q \
+    tests/test_init.py tests/test_workflow_profiles.py tests/test_workflow.py \
+    tests/test_context_roles.py tests/test_completion.py tests/test_completion_handoff.py \
+    tests/test_workspace.py tests/test_installation.py tests/test_installation_distribution.py \
+    tests/test_skills.py tests/test_delivery.py tests/test_provenance.py \
+    tests/test_t040_add_agent_process_instructions.py tests/test_verification_records.py
+  ```
+
+- **PASS** `git diff --check 7d0beefc40315b9042c47e5b8ed418428907994c HEAD`.
+
 [Stavová matice](../production-analysis-progress.md) a
 [acceptance inventář](../acceptance-inventory.md) vedou původní a aktuální doklady.
-Živé chování agentů, technické vynucení Git oprávnění hostitelem a
-automatická revize jednotlivých požadavků zůstávají mimo doložený rozsah.
+Živé chování agentů, technické vynucení Git oprávnění hostitelem, nový průchod
+Windows a úplná sada mají stav NOT_RUN. Změny jednotlivých požadavků se
+automaticky nerevidují. Handoff zachovává původní požadavek a předchozí doklady.
