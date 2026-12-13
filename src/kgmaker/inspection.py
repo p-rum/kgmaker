@@ -130,7 +130,7 @@ def command(language: str, home: Path | None = None, *, kotlin_backend="k1") -> 
         if value_marker is not None and (type(value_marker) is not int or value_marker != 1
                 or not (home / "typescript/frontend_values.cjs").is_file()):
             raise WorkerError("TypeScript value flow helper unavailable or unsupported", "TOOLCHAIN_UNAVAILABLE")
-    return [node, str(script)]
+    return [str(Path(node).absolute()), str(script)]
 
 
 def distribution(language: str, home=None, *, kotlin_backend="k1") -> list[dict]:
@@ -422,7 +422,14 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
     context_id = selected_context["id"]
 
     from .kafka_code import declaration_witness, call_witness
-    kafka_symbols = {s["id"]: s for s in metadata}
+    from .runtime_value import is_physical_value_hook, physical_field_operands
+    symbols_by_id = {s["id"]: s for s in metadata}
+    presence_hooks = {}
+    if selected_context.get("freshness") == "EXECUTION_BOUND" and selected_context.get("language") == "jvm":
+        for site in call_sites:
+            if is_physical_value_hook(site, selected_context, symbols_by_id):
+                presence_hooks.setdefault(site["caller"], []).append(site)
+    presence_accesses = {caller: [] for caller, hooks in presence_hooks.items() if len(hooks) == 1}
     # Preserve the original compiler realm only for prospective Kafka declarations.
     kafka_sources = {s.get("id") for s in metadata
                      if any(isinstance(a, dict) and str(a.get("name", "")).rsplit(".", 1)[-1]
@@ -457,7 +464,7 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
                                         for key in ("repo_id", "module", "source_set", "scope")}
             record["compiler_declaration"] = declaration_witness(fact)
         if relation == "declares_call" and fact.get("declared_target") in kafka_targets:
-            record["compiler_call"] = call_witness(fact, kafka_symbols[fact["declared_target"]])
+            record["compiler_call"] = call_witness(fact, symbols_by_id[fact["declared_target"]])
         if fact.get("argument_mapping_version") == 1:
             record.update({key: fact.get(key) for key in ("argument_mapping_version", "call_site", "argument_index",
                           "parameter_index", "parameter_name", "transformation", "binding_kind")})
@@ -467,6 +474,8 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
             record.update(value_flow_version=1, runtime_execution="NOT_OBSERVED", availability="UNKNOWN")
             if fact.get("ui_adapter"):
                 record["ui_adapter"] = fact["ui_adapter"]
+        if relation == "control_flow" and "physical_field_operands" in fact:
+            record["physical_field_operands"] = fact["physical_field_operands"]
         identity = "evidence:" + digest(record)
         evidence[identity] = {"id": identity, **record}
         return identity
@@ -524,6 +533,8 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
                                    scope=caller.scope, role="unknown", origin="unknown")
             relation(site["id"], boundary, "unresolved_boundary", site, "UNRESOLVED")
     for fact in sanitize(response["facts"]):
+        if fact["source"] in presence_accesses and fact["kind"] in {"reads_field", "writes_field"}:
+            presence_accesses[fact["source"]].append(fact)
         if fact.get("kind") == "handles_event" and selected_context.get("ui_framework") == "react":
             adapter = fact.get("ui_adapter")
             wrapper = adapter.get("wrapper") if isinstance(adapter, dict) else None
@@ -560,6 +571,12 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
         if cfg.get("representation") == "BYTECODE":
             source_fact = {"resolution_reason": "ASM_BYTECODE_INSTRUCTIONS", "representation": "BYTECODE",
                            "artifact_hashes": selected_context.get("bytecode_artifacts", [])}
+            method = cfg["method"]
+            if method in presence_accesses:
+                operands = physical_field_operands(cfg, presence_hooks[method][0], selected_context,
+                                                   symbols_by_id, presence_accesses[method])
+                if operands is not None:
+                    source_fact["physical_field_operands"] = operands
         cfg["evidence_ids"] = [proof(source_fact, "SYNTAX_CANDIDATE", source=cfg["method"], target=cfg["method"], relation="control_flow")]
     selected_context = {**selected_context, "project": response.get("project"), "coverage": response["coverage"], "status": response["status"],
                         "diagnostics": selected_context.get("diagnostics", []) + response["diagnostics"]}
@@ -625,8 +642,9 @@ def _stage_graph(payload, base, selected, response):
 
 def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production", repo_id="local",
                      module="frontend", source_set="main", ui_framework=None, home=None,
-                     timeout=120, cancel_file=None, publish=True, strict=False) -> dict:
+                     timeout=120, cancel_file=None, publish=True, strict=False, _from_manifest=False) -> dict:
     root = root.resolve()
+    flyway_inputs = _capture_local_flyway_inputs(root, 'frontend') if publish and not _from_manifest else None
     argv = command("typescript", home)
     meta = handshake(argv, cwd=root)
     meta["distribution"] = distribution("typescript", home)
@@ -716,6 +734,7 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
         raise WorkerError("Worker distribution changed before publishing", "STALE")
     def final_guard():
         stages.guard()
+        _check_local_flyway_inputs(root, flyway_inputs, 'frontend')
         from .graph_provider import validate_context_snapshot
         validate_context_snapshot(root, selected)
         if (distribution('typescript', home) != meta['distribution']
@@ -728,9 +747,79 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     if publish:
         from .graph_provider import merge_compiler_context
         previous = graph_revision(root)
+        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'frontend')
         graph = merge_compiler_context(root, stages.attach(graph), selected)
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'frontend')
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}
+
+
+def _capture_local_flyway_inputs(root: Path, publisher: str) -> tuple[dict | None, dict[str, tuple[str, str | None]]]:
+    from .flyway import local_migration_plan
+
+    unavailable = {}
+    try:
+        # Local scan aliases and the startup hook protect against recognized but unusable Flyway TOML.
+        track_invalid_toml = publisher in {'scan', 'hook-context'}
+        plan = local_migration_plan(root, _unavailable=unavailable, _track_invalid_toml_table=track_invalid_toml)
+        return plan, unavailable
+    except (AnalysisError, OSError, UnicodeError) as error:
+        raise WorkerError(f'Local Flyway inputs unavailable during {publisher} publication', 'STALE') from error
+
+
+def _check_local_flyway_inputs(root: Path, inputs, publisher: str):
+    if inputs is not None and _capture_local_flyway_inputs(root, publisher) != inputs:
+        raise WorkerError(f'Local Flyway inputs changed before {publisher} publication', 'STALE')
+
+
+def _prepare_local_flyway_plan(root: Path, inputs, revision, publisher: str, *, _guard_default_fallback=False):
+    if inputs is None:
+        return None
+    plan, unavailable = inputs
+    if not unavailable or revision is None:
+        return plan
+    if plan is not None:
+        if not _guard_default_fallback or not any(reason == 'syntax' for reason, _ in unavailable.values()):
+            return plan
+        from .flyway import DEFAULT_LOCATION
+
+        config = plan['config']
+        if (config['locations'] != [DEFAULT_LOCATION]
+                or any('locations' in item.get('keys', ()) for item in config['provenance'])):
+            return plan
+
+    from .schema_replay import has_local_replay_inventory, local_replay_migration_paths
+    from .store import load_graph_generation
+
+    generation = load_graph_generation(root)
+    if graph_revision(root) == revision:
+        if plan is None:
+            if generation is not None and not has_local_replay_inventory(generation[0]):
+                return None
+        else:
+            inventory = {item['path'] for item in plan['inventory']}
+            prior_paths = local_replay_migration_paths(generation[0]) if generation is not None else set()
+            if not any(path not in inventory and not path.startswith(DEFAULT_LOCATION + '/') for path in prior_paths):
+                return plan
+    raise WorkerError(f'Unavailable local Flyway configuration prevents replacing the previous {publisher} graph', 'STALE')
+
+
+def _attach_local_flyway(graph, root, plan, publisher: str):
+    if plan is None:
+        return graph
+
+    from .feature import _attach_local_schema
+    from .schema_replay import reconstruct
+
+    try:
+        schema = reconstruct(root, capture_table_renames=True, _captured_plan=plan)
+        # Stable partial SQL still checkpoints each captured migration. A raw
+        # input mismatch stops replay before it records the remaining prefix.
+        if plan['valid'] and len(schema['checkpoints']) != len(plan['migrations']):
+            raise AnalysisError('Migration content changed during replay')
+        return _attach_local_schema(graph, schema, root)
+    except (AnalysisError, OSError, UnicodeError) as error:
+        raise WorkerError(f'Local Flyway inputs changed or became unavailable during {publisher} replay', 'STALE') from error
 
 
 def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: list | None = None,
@@ -755,6 +844,9 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
                 raise AnalysisError("Unsupported K2 captured option: " + name + "; supported value: " + supported)
         if any(kotlin_options.get(name) for name in ("free_args", "plugins", "plugin_options", "plugin_artifacts", "opt_in", "progressive")):
             raise AnalysisError("Unsupported K2 compiler flags/plugins; this backend does not silently ignore captured options")
+    publish_local = publish and build_context is None and not bytecode_roots
+    allow_stale_peer = publish_local and project_model and project_model.get('source_sets') and sources is None
+    flyway_inputs = _capture_local_flyway_inputs(root, 'JVM') if publish_local else None
     argv = command("jvm", home, kotlin_backend=kotlin_backend)
     meta = handshake(argv, cwd=root)
     expected_backend = "k2-analysis-api-2.1.10-v1" if kotlin_backend == "k2" else "k1-compat-1"
@@ -854,20 +946,37 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
         raise WorkerError("Source/config/classpath snapshot changed before publishing", "STALE")
     if any(file_hash(Path(item["path"])) != item["sha256"] for item in meta["distribution"]):
         raise WorkerError("Worker distribution changed before publishing", "STALE")
+    retired_paths = set()
+    deleted_paths = set()
+
     def final_guard():
         stages.guard()
-        from .graph_provider import validate_context_snapshot
+        _check_local_flyway_inputs(root, flyway_inputs, 'JVM')
+        from .graph_provider import _compiler_input_absent, validate_context_snapshot
+        if any(not _compiler_input_absent(root, path) for path in deleted_paths):
+            raise WorkerError('Deleted compiler input reappeared or became unavailable before commit', 'STALE')
         validate_context_snapshot(root, selected)
+        current = scan_repository(root, project_model=project_model, strict=strict)
+        raw_before, raw_now = base.raw_file_hashes, current.raw_file_hashes
+        retired_changed = retired_paths and (raw_before is None or raw_now is None or any(
+            raw_before.get(path) != raw_now.get(path) for path in retired_paths))
         if (distribution('jvm', home, kotlin_backend=kotlin_backend) != meta['distribution']
-                or graph_payload(scan_repository(root, project_model=project_model, strict=strict)) != graph_payload(base)):
+                or graph_payload(current) != graph_payload(base)
+                or retired_changed):
             raise WorkerError('Worker distribution or source-stage inputs changed before commit', 'STALE')
         for captured in graph.contexts:
             if captured.get('analyzer_version') and captured.get('freshness') != 'STALE':
                 validate_context_snapshot(root, captured)
     final_guard()
     if publish:
-        from .graph_provider import merge_compiler_context
+        from .graph_provider import _prepare_compiler_context, merge_compiler_context
         previous = graph_revision(root)
-        graph = merge_compiler_context(root, stages.attach(graph), selected)
+        flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'JVM')
+        graph = stages.attach(graph)
+        if allow_stale_peer:
+            graph, retired_paths, deleted_paths = _prepare_compiler_context(root, graph, selected, initial_scan=base)
+        else:
+            graph = merge_compiler_context(root, graph, selected)
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'JVM')
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}

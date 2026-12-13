@@ -41,6 +41,17 @@ Compiler kontext, statické inference, skutečný test a runtime/data availabili
 zůstávají samostatnými důkazy. U více repozitářů používejte workspace/context na
 příkazech feature/testgen, které je podporují; task je stále lokální ke koordinátoru.
 
+## Analýza neformálního zadání před implementací
+
+Použij instalovaný skill `kgmaker-task-analysis` (T058) pro samostatnou analýzu,
+varianty a evidenci discovery. Při neznámé odpovědi vytvoř konkrétní blokující
+discovery úkol s vazbami na dotčené rozhodnutí a balíček; nezastavuj nezávislé
+části. Použij existující feature packet a revise pro doložené odpovědi, ne nové
+runtime schéma. Samostatnou Markdown analýzu lze předat bez založení tasku.
+Při výslovně autorizované implementaci použij existující profil, architect
+analysis/plan a role context. Skill je instrukční workflow hostitele, nikoli
+nová fáze CLI nebo automatický orchestrátor. Blokovaný plán nepředávej k implementaci.
+
 ## Konfigurace
 
 ```bash
@@ -165,12 +176,16 @@ passed výsledek a nesmí být žádný failed. Nepovinné skipped/unknown se za
 nejde o důkaz úplného testového pokrytí. Pro skutečně neprovedený příkaz se používá
 `unknown` (uživatelský význam NOT_RUN), ne smyšlený passed.
 
-Test a review jsou v profilu vázané na HEAD a fingerprint aktuálního inventáře
-zdrojů. Při přechodu do review/done se kontroluje aktuálnost; před done musí review
-schvalovat a nesmí zbývat otevřený major/blocker. Po změně zdrojů opakujte relevantní
-testy a review v nové iteraci. Identický artefakt v téže iteraci je idempotentní
-a neobnovuje starou obsahovou vazbu. Při potřebě opravy `task advance <id> implement` z test/review
-spotřebuje další iteraci. `task stop <id> --reason "důvod"` zůstává dostupný.
+Implementace, test a review jsou v profilu vázané na HEAD a otisk aktuálního
+inventáře zdrojů. Přechody do `test`, `review` i `done` vyžadují aktuální
+dokončenou implementaci ze stejné iterace. Přechody do `review` a `done`
+kontrolují také aktuální test. Před `done` musí být aktuální schválení bez
+otevřeného major/blocker nálezu. Pokud se zdroje změnily ve fázi `test` nebo
+`review`, použijte `kgmaker task advance <id> implement` a v další dostupné
+iteraci znovu doložte implementaci, test a review. Identický artefakt v téže
+iteraci je idempotentní a neobnovuje starou obsahovou vazbu.
+`task stop <id> --reason "důvod"` zůstává dostupný.
+[Kontrola aktuální implementace](changes/240_guardStaleTestImplementation.md).
 
 Tyto kontroly validují **lokálně deklarované artefakty**, nikoli původ stdout runneru
 nebo oprávnění autora. Fingerprint používá současný source_inventory a jeho limity,

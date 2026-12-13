@@ -259,3 +259,52 @@ omezení příchozí změny jsou popsány v [change180](180_bindLinuxJdkNativeIn
   je prázdný.
 - **NOT_RUN:** úplná sada, skutečné workery, Windows, CI a nezávislé review
   nového merge. Předchozí testy a review nejsou důkazem celého nového headu.
+
+## Šestá integrace main — T049-S08 / AC13–AC14, T050-R04
+
+Výchozí head `80587275f4eae7a922a2c2d465f64dde8415e70c`, společná base
+`49bab32c50436782a2009455a36ada41c06be42f`, integrovaný main
+`47781efd92a3e817f1f58608c3aaa9a912f4b9df` (2026-12-13).
+
+Konflikty v kořenových hookách, agentech, skillech, Junie příkazech a grafových
+artefaktech řeší odstranění vývojové integrace. Stejná politika platí pro kopie
+novějších skillů T057, T058 a T059. `src/kgmaker/cli.py:bundled_init_files`
+a `src/kgmaker/skills.py:SKILL_FILES` dál poskytují shodný obsah `init` a `upgrade`.
+Vývojové profily v `.codex/agents/` zachovávají kontrolu smysluplnosti změny
+z main a T045 guardy pro review a merge. Integrace obnovuje stav tří generovaných
+Gradle wrapper souborů podle main, kde byly odstraněny commitem `524dac36`.
+
+`tests/test_t040_add_agent_process_instructions.py` ověřuje bajtovou paritu
+instalovaného skillu s jeho zdrojovou šablonou; existující test skutečných POSIX
+příkazů nad dodaným ProcessView zůstává součástí sady. README uvádí příklad
+completion nad odděleným projektem, stavová matice odkazuje na šablonu T040
+a zachovává aktuální inventář z main. Zadání T050 zachovává explicitní závislosti
+z main a přesouvá paritu do cílového projektu. Veřejné CLI, API, worker i CI
+jsou shodné s main; nové instrukce a příklady se týkají vývojového checkoutu.
+
+- **PASS:** 202 vybraných testů, bez SKIP a FAIL, 34,69 s, raw exit 0,
+  CPython 3.12.14 a pytest 8.3.4. Včetně izolovaného wheel `init/upgrade/uninstall`
+  a instalovaných příkladů T040. JUnit SHA-256
+  `41aab2ea059e2c7bade200edea67c652fb0027d764ef410344ab3b76e664b398`.
+
+  ```bash
+  PYTHONDONTWRITEBYTECODE=1 /workspace/kgmaker-tools/bin/python -m pytest -q \
+    -p no:cacheprovider --tb=short -ra --basetemp /tmp/kgmaker-pr153/targeted \
+    --junitxml /tmp/kgmaker-pr153/targeted.xml \
+    tests/test_init.py tests/test_skills.py tests/test_workflow_profiles.py \
+    tests/test_completion.py tests/test_completion_handoff.py tests/test_scanner.py \
+    tests/test_installation.py tests/test_installation_distribution.py \
+    tests/test_t040_add_agent_process_instructions.py
+  ```
+
+- **PASS:** Python `tomllib` načetl 101 profilů a porovnání s main potvrdilo
+  jejich beze změny zachovanou identitu, modely a effort. Všech 20 dříve
+  verzovaných souborů cílových skillů má bajtově shodnou instalovanou šablonu.
+  `git ls-files` v `.agents/skills`, `.github/agents`, `.github/hooks`,
+  `.junie/commands` a `.kgmaker` nevrátil žádnou cestu. Workflow neobsahují
+  self-use `kgmaker check`. `git diff --cached --check 47781efd` prošel;
+  stejný staged diff pro `src`, `workers`, `fixtures` a `.github/workflows`
+  je prázdný.
+- **Bez výsledku v tomto checkpointu:** úplná sada byla spuštěna a běží.
+  Živý restart hostitelů, Windows a samostatná povinná matice compiler workerů
+  mají stav NOT_RUN. Nový head vyžaduje nezávislé review.

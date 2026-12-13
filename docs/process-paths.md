@@ -30,11 +30,488 @@ print(process.technical_status, process.definition.trigger_ids)
 print([(edge.source, edge.target, edge.relation) for edge in process.transitions])
 ```
 
-Selection must handle an empty trigger inventory explicitly. This is Python API
-only; no new CLI/render/export/apply command is supplied. Existing `flow process`
-continues using its report schema and now bounds oversized root CFGs as well as
+Selection must handle an empty trigger inventory explicitly. The existing
+`flow render --view process` uses its CFG report schema and bounds oversized root CFGs as well as
 callee expansion. An oversized root becomes one explicit node-limit boundary;
 it is not copied in full or converted into a misleading linear prefix.
+
+## Read-only process list (T034)
+
+```bash
+kgmaker process list --workspace workspace.json --format json
+```
+
+The command emits a JSON schema 1 T033 catalog of local process candidates
+derived from the current T024 trigger inventory. It builds one T025 revision 1
+view per admitted trigger. Each group's process ID and the current member's
+`process_content_hash` match `process render --entry` and `process render --process`
+for the same scope and pins. The current record contains the exact trigger ID,
+context and evidence references. A compatible local T032 review can contribute
+its effective state to that record.
+
+`--workspace` is required. `--root` resolves relative input paths and selects
+the local coordinator, defaulting to the current directory. `--scope` defaults
+to `production`, with `test`, `test_fixture`, `development` and `unknown` also
+available. `--context-selection` uses the same schema 1 pins as
+[render](#read-only-process-render-t034). Every supplied pin must match a
+`CURRENT` row in the selected scope. Each checkout needs a valid original
+index. The shared workspace provider can parse local source in memory and read
+Git metadata. The command performs no writes, worker invocation, build or
+network request.
+
+Coverage `PARTIAL` or `UNKNOWN` applies to the selected T024 capture. A capture
+without admitted triggers returns exit 0, empty rows and `UNKNOWN`. A missing
+row carries no proof of deletion, registration, execution or data availability.
+The command derives only current local single-trigger views. Historical or
+stored view lookup, user aliases and composed cross-service views remain open.
+[`process prepare` and `process validate`](#prepare-and-validate-supplied-process-files-t034) accept supplied files.
+[Explicit-file apply](#apply-supplied-process-files-t034) and [review](#review-supplied-process-files-t034) share the T032 namespace. Stored-revision lookup remains open.
+
+The catalog accepts at most 256 triggers. The count check runs before
+individual path projections. The T033 canonical catalog limit is 2 MiB.
+Oversized trigger inventories return `SNAPSHOT_LIMIT`, exit 2. Invalid inputs,
+an unavailable original index, a mismatched pin, an admitted trigger whose
+projection fails, and unsafe or oversized output return a typed error with
+empty stdout. A detected change to the manifest or to a bound source during
+capture returns `CURRENT_CAPTURE_CONFLICT`, exit 3.
+
+[Implementation and targeted validation](changes/214_listCurrentProcessCandidates.md).
+
+## Read-only process render (T034)
+
+```bash
+kgmaker process render --entry "$ENTRY_ID" --workspace workspace.json \
+  --context-selection contexts.json --format json > process.json
+kgmaker process render --process "$PROCESS_ID" --workspace workspace.json \
+  --context-selection contexts.json --format json
+kgmaker process render --process "$PROCESS_ID" --process-view process.json \
+  --workspace workspace.json --context-selection contexts.json --format json
+```
+
+Use the exact `trigger:` ID or its corresponding `process_id` from the list
+with the same workspace, scope and pins. The process ID is `process:` followed
+by the trigger's 64 lowercase hexadecimal digits. A single matching current
+trigger yields revision 1 with the same canonical JSON in both forms.
+An absent current trigger reports `TRIGGER_UNAVAILABLE`. Other forms of ID
+require an explicit view and otherwise report `PROCESS_VIEW_REQUIRED`.
+
+`--process-view` accepts a supplied single-trigger T025 document with its
+exact ID and revision, including a custom ID. The same provider rebuilds
+the supplied ID and revision and checks the entire canonical content, omitting
+generation metadata as defined by `ProcessView`. Stored and historical view
+lookup remains open. `--entry` and `--process` are mutually exclusive.
+
+`--workspace` is required. `--root` resolves relative input paths and defaults
+to the current directory. `--scope` defaults to `production` and also accepts
+`test`, `test_fixture`, `development` and `unknown`. Optional `--context-selection`
+uses the [architecture selection JSON](architecture-json-cli.md) schema 1 with
+`service_id`, `repo_id`, `module`, and `context_id`. Every supplied pin must
+match a `CURRENT` row in the selected scope, even for services outside the
+rendered path. Use the same selection on replay. Existing original indexes are
+required in every workspace checkout.
+Local replay reads those files and current sources through the shared provider.
+Read-only Git may check checkout identity. Rendering issues no worker, build,
+network request or store/cache write. T025 defaults bound the traversal to depth
+3 and 500 nodes. Input files and output use the architecture limits of 32 MB
+per file and 4 million output characters respectively.
+
+The only format is `json`. Exit 0 returns a canonical `ProcessView` schema 1.
+`--strict` returns the same JSON with exit 4 for incomplete coverage. Malformed
+inputs or invalid selections return exit 2. Stale canonical content or a mismatch
+with `--expected-fingerprint` (64 lowercase hexadecimal characters) returns exit
+3. Errors 2 and 3 write a JSON diagnostic to stderr and leave stdout empty.
+The T025 result retains its technical status, selected context and provenance.
+The render command's supported format is JSON. The following section covers
+label packet preparation and validation over explicitly supplied files.
+[Implementation evidence](changes/193_renderLocalProcess.md) ·
+[Verified merge and remaining acceptance](changes/196_recordProcessRenderMerge.md) · [Current process ID change note](changes/236_renderCurrentProcessId.md).
+
+## Prepare and validate supplied process files (T034)
+
+For an agent-assisted proposal, open the installed
+`.agents/skills/kgmaker-context/SKILL.md` and find “Propose process labels
+from explicit files”. Use the same supplied view, packet and candidate
+throughout. Ask the responsible person to decide an unclear business label
+and record approval or rejection only on explicit instruction.
+[Installed workflow and evidence](changes/238_addAgentProcessInstructions.md).
+
+Use one canonical ProcessView JSON file. Set `PROCESS_ID` to its exact top-level
+`process_id`. For the checked-in checkout fixture, copy
+`fixtures/process-model/checkout.json` to `process.json` in your coordinator
+and use `PROCESS_ID=process:checkout`.
+
+```bash
+kgmaker process prepare --root . --process "$PROCESS_ID" \
+  --process-view process.json > prepared.json
+```
+
+After success, extract the two members of the returned T030 wrapper:
+
+```bash
+python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+prepared = json.loads(Path("prepared.json").read_text(encoding="utf-8"))
+for filename, member in (("packet.json", "packet"), ("candidate.json", "candidate_template")):
+    document = json.dumps(prepared[member], ensure_ascii=False, indent=2)
+    Path(filename).write_text(document + "\n", encoding="utf-8")
+PYTHON
+```
+
+Edit `candidate.json` separately. Keep its `packet_hash` and add proposed
+entries to `annotations`, using `allowed_target_ids` and `allowed_source_refs`
+from `packet.json`. For the checkout example, a proposal is:
+
+```json
+{
+  "id": "proposal:card",
+  "target_id": "card",
+  "label": "Ověřit objednávku",
+  "source_refs": ["ev:card"],
+  "semantic_review_status": "PROPOSED"
+}
+```
+
+Supply the packet member and the edited candidate as separate files:
+
+```bash
+kgmaker process validate --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json
+```
+
+Both commands read regular UTF-8 JSON files under the coordinator using the
+shared POSIX descriptor reader. `--root` defaults to the current directory.
+The supported Linux path rejects symlinks and traversal. Paths inside the
+coordinator can be relative or absolute. The commands replay the supplied
+evidence without recapturing a workspace, launching a worker, accessing a
+network or database, calling a model, or persisting files. The example's shell
+and extraction script own all output files.
+
+`prepare` defaults to an approximate budget of 8,000 tokens. Set
+`--token-budget` to change it. Mandatory identity and coverage can exceed that
+budget, in which case the packet reports `over_budget` and a reason while
+preserving mandatory IDs. `validate` rederives the packet from the supplied
+view and recorded budgets with the same empty documents and conflicts inputs.
+The report retains captured scope, context, technical binding and uncertainty.
+A valid result is `VALID`, requires review, and can carry `PENDING` or
+`CONFLICT`. An accepted proposal retains `PROPOSED` status.
+
+Invalid inputs, stale or rehashed packets, rejected candidates and output
+limits return exit 2 with a JSON diagnostic on stderr. A detected stamp change
+while reading a file returns `EXPORT_FILE_CHANGED` with exit 3. The commands
+assemble and check the entire JSON document before the first stdout write.
+Failures before that write leave stdout empty. A pipe interruption during
+transfer can leave partial output. Shell redirection can open and truncate
+a file before KGMAKER starts. Use a fresh caller-owned output file for each
+attempt and verify successful completion before replacing a saved artifact.
+
+Store lookup, packet-directory output and additional document and conflict
+arguments have separate scope.
+[Preparation and validation verification](changes/221_prepareValidateProcessFiles.md).
+
+## Apply supplied process files (T034)
+
+Apply saves an immutable proposal from the same three files. Derive the
+payload and baseline tokens with the existing T032 helper. The first proposal
+uses `--expected-revision 0`. Later proposals use the current proposal revision
+and a new operation ID. Technical revisions and review heads have separate
+preconditions.
+[Token derivation](#review-supplied-process-files-t034).
+
+```bash
+kgmaker process apply --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json \
+  --expected-revision 0 --operation-id 'proposal:první' \
+  --payload-hash "$PAYLOAD_HASH" --expected-baseline-hash "$BASELINE_HASH"
+```
+
+The canonical UTF-8 receipt includes `proposal_revision`, `head`,
+`operation_id`, `review_status`, `is_current` and `idempotent`. A `COMMITTED`
+receipt returns 0. It confirms storage of a proposal with status `PENDING` or
+`CONFLICT`. Any active approval continues to come from explicit T032 decisions.
+
+Invalid input or an unreadable or oversized proposal history returns 2.
+A stale proposal revision, changed hash token, conflicting operation ID reuse
+or a confined input changed during reading returns 3. If storage replacement
+cannot complete, exit 1 reports `STORE_IO_ERROR`. If replacement succeeded
+and the directory flush could not be confirmed, exit 1 sends an `INDETERMINATE`
+receipt. `APPLY_OUTCOME_UNKNOWN` with exit 141, 130 or 1 signals a broken pipe,
+an interruption or an unavailable receipt. The proposal may already exist.
+Retry the exact same files, operation ID, expected revision and tokens to
+recover the original receipt. A historical retry sets `is_current` to `false`.
+[Proposal history and limits](process-review-store.md#unapproved-proposal-history-t034).
+
+## Review supplied process files (T034)
+
+Review takes the same three files as validation. The candidate must contain at
+least one proposal. Keep the ProcessView, packet and candidate used for the
+decision together. After reviewing the exact proposal, derive its tokens with
+the existing T032 Python helper. Preparing the tokens leaves the store alone.
+
+```bash
+read -r PAYLOAD_HASH BASELINE_HASH < <(python3 - <<'PYTHON'
+import json
+from pathlib import Path
+
+from kgmaker.process_store import prepare_process_review
+
+names = ('process.json', 'packet.json', 'candidate.json')
+inputs = [json.loads(Path(name).read_text(encoding='utf-8')) for name in names]
+prepared = prepare_process_review(*inputs)
+print(prepared['payload_hash'], prepared['baseline_hash'])
+PYTHON
+)
+```
+
+For the first local decision, supply `--expect-empty` and choose `approve` or
+`reject` explicitly. Use your own operation ID once for this decision.
+
+```bash
+kgmaker process review --root . --process-view process.json \
+  --packet packet.json --candidate candidate.json \
+  --decision approve --reviewer 'local:reviewer' --operation-id 'review:první' \
+  --expect-empty --payload-hash "$PAYLOAD_HASH" \
+  --expected-baseline-hash "$BASELINE_HASH"
+```
+
+For the next decision, use a new operation ID and replace `--expect-empty`
+with `--expected-head` followed by the exact T032 head. The receipt from a
+current decision provides the head. For a history read with an exact view, use
+`read_process_reviews` as shown in the [T032 store guide](process-review-store.md).
+Review rederives the complete packet and both content tokens. Approval requires
+a non-conflicting proposal. Rejection records the decision and leaves an earlier
+matching approval active. The reviewer is a local declaration. The stored
+decision adds one semantic revision to the existing review store. ProcessView
+revision, supplied files, technical evidence and graph stay unchanged.
+
+A confirmed `COMMITTED` receipt returns 0 with canonical UTF-8 JSON,
+independent of the text stdout encoding. A malformed request returns 2
+with a fixed stderr diagnostic and empty stdout. A valid but mismatching token,
+stale head, conflicting reuse of the operation ID or a file changed during
+confined reading returns 3. A storage error before replacement returns 1 with
+`STORE_IO_ERROR` and preserves the previous semantic artifact. If replacement
+succeeded but the directory flush could not be confirmed, the command returns 1
+with the `INDETERMINATE` JSON receipt. A broken receipt pipe returns 141
+with `REVIEW_OUTCOME_UNKNOWN` on stderr. Other unavailable receipt streams
+report that code with exit 1. An interruption during the review write and
+receipt step reports that code with exit 130. The decision may already
+be in the store. Retry exactly the same files, decision, identity, tokens
+and operation ID to recover the original revision without rewriting it.
+
+This command uses the existing POSIX review store and empty document/conflict
+inputs, as `process validate` does. [Explicit-file apply](#apply-supplied-process-files-t034) stores proposals separately.
+Lookup by stored revision and document/conflict input flags remain open.
+[Targeted verification](changes/226_reviewExplicitProcessFiles.md).
+
+## Mermaid for a supplied ProcessView (T035)
+
+The pure Python entry point accepts a typed `ProcessView` schema 1. The caller
+loads any supplied JSON document and handles any output file.
+
+```python
+import json
+from pathlib import Path
+from kgmaker.process_model import ProcessView
+from kgmaker.process_render import render_process_mermaid
+
+process = ProcessView.from_dict(json.loads(Path("process.json").read_text(encoding="utf-8")))
+diagram = render_process_mermaid(process)
+print(diagram, end="")
+```
+
+The flowchart has one vertex and one directed arrow for each supplied node and
+transition occurrence. Decisions, loop edges, conditions and boundaries use the
+technical labels and attributes of the view. Dotted arrows mark its `async`
+transitions. Parallel arrows remain distinct, and a lane requires an explicit
+`service:` owner ID. Nodes without a service owner appear outside the lanes.
+An explicit partial/truncated state stays visible in the title. The renderer
+preserves reported omissions, diagnostics and limits in the metadata.
+
+`%% process-meta` holds process identity, selected context IDs, entry/exit/outcome
+IDs and the technical view fields including scope and provenance. The
+`%% process-node`, `%% process-lane` and `%% process-edge` JSON comments map
+stable diagram identifiers to supplied occurrences and owners. Mermaid 11.4.1
+exposes edges in emitted order, so each edge record also carries a zero-based
+`index`. Resolve original IDs and evidence references against the same supplied
+view. This mapping has no additional `architecture explain` endpoint.
+
+The renderer validates the input and uses the shared bounded renderer limits
+(100,000 items, nesting depth 40, 1,000,000 aggregate characters and 16,384 per
+string). Mermaid 11.4.1 defaults allow at most 500 edges and 50,000 UTF-16 code
+units of flowchart text after removing the YAML header and metadata comments.
+The separate 4,000,000 UTF-8 byte output limit includes those comments. Exceeding
+any budget raises `ProcessMermaidError` with code `PROCESS_MERMAID_LIMIT` for the
+whole diagram. Invalid input and unsafe output also raise `ProcessMermaidError`.
+
+To add reviewed presentation labels, call the separate read-only Python API:
+
+```python
+from kgmaker.process_render import render_reviewed_process_mermaid
+
+diagram = render_reviewed_process_mermaid(root, process, documents=documents, conflicts=conflicts)
+```
+
+Pass the existing review root and the explicit document and conflict captures
+from [the local T032 review](process-review-store.md). Both capture arguments
+default to empty. Effective approval adds label text to the exact process title,
+node or transition occurrence. Technical text, edge order and multiplicity,
+lanes and all mapping comments are preserved. The approval uses the T032 local
+identity assurance `LOCAL_DECLARATION_NOT_AUTHENTICATED`. A later rejection can
+leave an earlier approval active when its snapshot still matches.
+
+`ProcessMermaidError` reports `PROCESS_MERMAID_REVIEW_EMPTY`,
+`PROCESS_MERMAID_REVIEW_REJECTED` or `PROCESS_MERMAID_REVIEW_NEEDS_REVALIDATION`
+when the effective review does not permit rendering. Review input or store errors
+retain their `ProcessReviewError` codes. The same escaping and output budgets
+apply after adding labels. The reviewed API reads the selected local review.
+The caller handles any output file. `render_process_mermaid(view)` remains pure,
+and the `process render` CLI still emits JSON.
+[Technical renderer evidence](changes/199_renderSuppliedProcessMermaid.md) ·
+[Reviewed label evidence](changes/204_renderReviewedProcessMermaid.md).
+
+## Markdown report for a supplied ProcessView (T036)
+
+```python
+import json
+from pathlib import Path
+from kgmaker.process_model import ProcessView
+from kgmaker.process_render import render_process_markdown
+
+view = ProcessView.from_dict(json.loads(Path("process.json").read_text(encoding="utf-8")))
+print(render_process_markdown(view), end="")
+```
+
+The pure Python function returns one technical report for an explicit schema-1
+`ProcessView`. The report and its byte-identical technical Mermaid fence share
+one normalized snapshot. Tables retain the selected scope and contexts,
+revision and fingerprints, triggers, entries, exits, outcomes, steps and every
+directed transition occurrence. Identifiers and reference lists use reversible
+JSON spelling so that whitespace and literal escapes stay distinguishable.
+Rows follow ID order. They preserve boundary reasons and each occurrence's known
+boolean truncation independently of overall coverage. Coverage, diagnostics and
+limits stay visible. Unsupported purpose and data availability are `UNKNOWN`.
+Source and runtime observation are `NOT_CHECKED`.
+
+Cited evidence retains its captured kind, polarity, freshness and context. A
+locator is shown as text when the evidence supplies an explicit path in the same
+repository as its qualified source ID, a content hash and a selected context.
+The same record can supply a valid range or line. Missing binding yields
+`SOURCE_LOCATOR_UNAVAILABLE`. Source freshness is carried from the capture.
+Current checkout inspection and the reviewed report extension are separate.
+The `process render` CLI still emits JSON.
+
+The embedded diagram uses the technical Mermaid limits above. The 4,000,000
+UTF-8 byte budget includes the entire report. `ProcessMarkdownError` carries
+`INVALID_PROCESS_MARKDOWN`, `UNSAFE_PROCESS_MARKDOWN` or `PROCESS_MARKDOWN_LIMIT`.
+The caller handles any output file. [Report evidence](changes/206_renderBusinessProcessReport.md).
+
+## Atomic process export (T038)
+
+```bash
+kgmaker process export --root "$PWD" --snapshot process.json --output reports/process
+```
+
+The command reads a supplied schema-1 ProcessView from the coordinator's local
+filesystem. `--root` defaults to the working directory. Input and output paths
+stay within that root. The command rejects symlinks, traversal and output
+paths inside `.git` or `.kgmaker`. Use a dedicated output directory for this view.
+The input limit is 32,000,000 bytes. Each artifact has a 4,000,000 byte limit
+and the existing Mermaid limits apply.
+
+On success stdout and `reports/process/manifest.json` carry the same schema-1
+manifest. It names `view_kind` (`process`), `generation`,
+`view_fingerprint` and `artifacts`. Read the manifest once per export. Its
+`json`, `markdown` and `mermaid` entries each give a `path` relative to the
+output directory and a `sha256` of the artifact bytes. All three paths belong
+to the same `generation-<id>` directory. The process retains earlier generations
+so a reader holding an earlier manifest can finish. Re-exporting the currently
+active content returns the same manifest. A different publication creates a new
+generation and replaces the manifest in a single switch.
+
+`--expected-fingerprint` checks the canonical input view. The publisher
+separately checks whether the active output generation changed, and rechecks
+the supplied input bytes before switching. `--timeout` is a cooperative deadline
+in seconds and defaults to 30. `--cancel-file` names a coordinator-local
+flag outside the output directory. It cancels before the switch when present.
+Exit 3 reports a stale input or competing publication, exit 2 invalid input
+or an unsupported platform, exit 1 a deadline or I/O failure, and exit 130
+cancellation. Errors before the switch preserve the last published manifest.
+Once the switch completes, the stored manifest identifies the published
+generation. An interrupt during the stdout receipt can leave that receipt
+incomplete. The CLI reports `EXPORT_RECEIPT_INTERRUPTED` with exit 1 if it
+catches the interrupt while writing the receipt.
+The publisher requires POSIX descriptor-relative file operations and directory
+locking. The local test evidence covers Linux. [Export evidence](changes/210_publishProcessViewAtomically.md).
+
+The report preserves the supplied technical scope, context, captured evidence,
+coverage and unresolved boundaries. The JSON includes annotations supplied in
+the input. Markdown and Mermaid use the technical renderer. This export reads
+the explicit snapshot and writes the artifact set. Architectural view export
+is a remaining part of T038. [Task specification](tasks/T-038_publish-view-artifacts-atomically.md).
+
+## Compare supplied process views (T039)
+
+Use the read-only CLI with two explicit schema-1 `ProcessView` JSON files.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json --format json
+```
+
+`--root` resolves the relative filenames. The command writes one JSON report
+to stdout, with `status`, `reasons`, `before`, `after` and `changes`.
+Both `COMPARABLE` and `INCOMPARABLE` are valid reports with exit 0.
+The command reads the two supplied snapshots and preserves their saved bytes.
+[CLI input and diagnostic rules](architecture-json-cli.md#compare-supplied-process-views-t039).
+
+For the same comparison in Python, pass two validated schema-1 `ProcessView` objects to
+`kgmaker.view_diff.diff_process_views`. This example uses the checked-in
+checkout snapshot and changes one captured step label.
+
+```python
+import json
+from pathlib import Path
+
+from kgmaker.process_model import ProcessView
+from kgmaker.view_diff import diff_process_views
+
+raw = Path("fixtures/process-model/checkout.json").read_text(encoding="utf-8")
+before = ProcessView.from_dict(json.loads(raw))
+edited = json.loads(raw)
+card = next(row for row in edited["technical_view"]["nodes"] if row["id"] == "card")
+card["label"] = "Review card"
+after = ProcessView.from_dict(edited)
+result = diff_process_views(before, after)
+
+assert result["status"] == "COMPARABLE"
+assert result["changes"]["nodes"]["changed"][0]["fields"] == {"presentation": ["label"]}
+```
+
+Comparison requires the same process ID, scope, rules version and selected
+context IDs, with matching captured context selection. Supported selection
+shapes are a service-to-context-ID map and the structured local T025 capture
+with exact current rows. Reordering the selected context's diagnostic
+records leaves the selection equivalent, including repeated entries.
+A shared build variant key alone cannot establish
+a matching capture. `INCOMPARABLE` includes reasons and an empty change
+map. `before` and `after` each preserve the input's fingerprint, coverage,
+diagnostics, limits, unresolved IDs and local truncation IDs.
+
+Within a comparable pair, the result groups changes by recorded identity.
+Parallel edges keep their own IDs and directions. Presentation, topology,
+resolution, freshness and provenance have separate fields. The result
+carries supplied annotation status as captured metadata. `added` and
+`removed` describe membership changes between matching complete
+projections. For incomplete, truncated or differently limited projections,
+`not_observed_before` and `not_observed_after` identify which supplied
+view lacks the record. A current snapshot can report complete overall
+coverage alongside a local `attributes.truncated = true` marker. Local
+markers appear in `truncated_node_ids` or `truncated_edge_ids` and qualify
+membership changes for that pair. Changes to these lists appear under
+`changes.coverage`.
+Architecture contract and release comparison and effective T032 review
+remain open. [Python implementation and evidence](changes/215_compareCapturedProcessViews.md) ·
+[CLI implementation and evidence](changes/247_compareExplicitProcessViewsCli.md).
 
 ## Input and evidence boundaries
 
@@ -45,6 +522,14 @@ source-CFG witnesses must bind that same canonical method/context/snapshot.
 Caller-to-site `declares_call` and site-to-declaration `resolves_to` edges and
 proofs must agree with the original call-site/context/source/range. Mutation of
 an unrelated target, scope or proof cannot borrow a different method's body.
+
+The definition and technical view share the selected trigger's current compiler
+context. Services bound to that context retain their original matching context
+rows and coverage rows without a selected context. The input inventory remains
+part of the baseline fingerprint. Other fields of the supplied selection
+envelope are preserved for downstream validation. This lets [T030](process-label-packets.md)
+prepare a packet for one local trigger in a workspace that has other current
+compiler contexts. [T025/T030 regression evidence](changes/190_bindLocalProcessContext.md).
 
 The adapter is pure and validates supplied content relationships. It does not
 read, refresh, attest or authenticate a physical checkout; callers remain
@@ -269,7 +754,7 @@ print([step.attributes["remote_evidence_refs"] for step in subscriptions])
 
 The example uses the same explicit `remote` snapshot creation shown in the T027
 example above. T028 adds no CLI command; existing `graph view` and `flow render`
-commands retain their contracts. Process lifecycle/export CLI belongs to T034/T038.
+commands retain their contracts. [Export a supplied ProcessView](#atomic-process-export-t038).
 
 The projection matches producer `original_ids` to concrete T025 node call-site IDs,
 then matches a consumer's original listener symbol to the selected target trigger.

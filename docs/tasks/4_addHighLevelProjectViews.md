@@ -88,7 +88,7 @@ prepare → bounded packet + template → host agent candidate → validate → 
 
 Schválení zaznamená explicitní rozhodnutí, payload/base hash a lokální actor label, ale nepředstírá autentizovaný podpis. Stale candidate se odmítá; změna podkladů vyžaduje revalidation a zachování historie. Chybějící business rozhodnutí není možné „dopočítat“ modelem.
 
-## 4. Navržené CLI (SPECIFICATION, zatím není dostupné)
+## 4. Cílový kontrakt CLI (SPECIFICATION)
 
 Společné čtení: `--root` nebo `--workspace`, `--scope production`, `--context-selection FILE`, `--strict`. Výběr workspace musí využít existující provider, ne přepnout potichu na jeden repo. `--context` lze přijmout jako kompatibilní zkratku jen pro jednoznačný single-root případ.
 
@@ -98,10 +98,11 @@ kgmaker architecture topology --workspace workspace.json --focus order-service -
 kgmaker architecture explain --snapshot view.json --element ELEMENT_ID --format json
 kgmaker process list --workspace workspace.json --format json
 kgmaker process render --entry ENTRY_ID --workspace workspace.json --context-selection contexts.json --format json
-kgmaker process render --process PROCESS_ID --root . --format markdown
+kgmaker process render --process PROCESS_ID --workspace workspace.json --context-selection contexts.json --format json
+kgmaker process render --process PROCESS_ID --process-view process.json --workspace workspace.json --context-selection contexts.json --format json
 kgmaker process prepare --process PROCESS_ID --root . --token-budget 4000 --output packet-dir
 kgmaker process validate --packet packet.json --candidate candidate.json --root .
-kgmaker process apply --packet packet.json --candidate candidate.json --expected-revision REV --root .
+kgmaker process apply --root . --process-view process.json --packet packet.json --candidate candidate.json --expected-revision REV --operation-id OPERATION_ID --payload-hash PAYLOAD_HASH --expected-baseline-hash BASELINE_HASH
 kgmaker process review --process PROCESS_ID --revision REV --decision approve --payload-hash HASH --root .
 kgmaker architecture export --snapshot view.json --output reports/architecture
 kgmaker process export --snapshot process.json --output reports/process
@@ -109,6 +110,17 @@ kgmaker architecture diff --before old.json --after new.json --format json
 ```
 
 Render formáty: JSON všude; interfaces Markdown (diagram není povinný); topology/process JSON, Markdown, Mermaid. Přepínače se přidají až s odpovídajícím renderer taskem. Export patří T038, diff T039, nikoli základnímu CLI tasku. `--entry` a `--process` jsou vzájemně výlučné. `--root` slouží pro store/coordinator podle stávajícího workspace kontraktu.
+
+[Čtecí výřez T034](../process-paths.md#read-only-process-render-t034) podporuje
+JSON v explicitním workspace. Přesný spouštěč nebo jeho deterministické ID
+z katalogu vydá aktuální revizi 1. S dodaným pohledem příkaz ověří jeho
+ID a revizi. Vyhledání uložené revize a render Markdown/Mermaid zůstávají
+cílovým chováním. [Doklad aktuálního ID](../changes/236_renderCurrentProcessId.md)
+Čisté [T035 Python API](../process-paths.md#mermaid-for-a-supplied-processview-t035)
+vykreslí diagram z dodaného typovaného pohledu.
+Souborový [výřez apply](../process-paths.md#apply-supplied-process-files-t034)
+ukládá jednotlivé návrhy s vlastním číslem revize. Předchůdce prvního návrhu
+je 0. Výslovné rozhodnutí používá samostatný T032 head.
 
 Exit codes: 0 validní výsledek (i přiznaný PARTIAL bez strict), 2 invalid input/unsupported schema, 3 stale baseline/revision konflikt, 4 neúplné pokrytí při strict. stdout pouze požadovaný dokument; žádný progress text v JSON. Read/list/render/explain/diff/validate jsou read-only. Prepare/apply/review/export zapisují pouze explicitní artefakty, nikdy aplikaci/graf. Cache je opt-in a její poškození je cache miss, ne evidence.
 
@@ -181,8 +193,8 @@ Každý řádek je samostatný soubor a samostatný PR. ID je globální z exist
 | T031 | [Validace agentových návrhů](T-031_validate-process-annotations.md) | T023, T030 | SPECIFICATION |
 | T032 | [Schválení a revizní historie procesů](T-032_persist-process-review.md) | T031 | SPECIFICATION |
 | T033 | [Katalog identifikovaných procesů](T-033_catalog-business-processes.md) | T024, T032 | SPECIFICATION |
-| T034 | [CLI životního cyklu procesů](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033 | SPECIFICATION |
-| T035 | [Mermaid business průběhu](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | SPECIFICATION |
+| T034 | [CLI životního cyklu procesů](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033. Čtecí výřez T019, T023–T025 | SPECIFICATION rev. 2 |
+| T035 | [Mermaid business průběhu](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | SPECIFICATION rev. 2 |
 | T036 | [Markdown business report](T-036_render-business-process-report.md) | T033, T035 | SPECIFICATION |
 | T037 | [Invalidace odvozených pohledů](T-037_invalidate-derived-views.md) | T018, T032, T033 | SPECIFICATION |
 | T038 | [Atomická publikace exportů](T-038_publish-view-artifacts-atomically.md) | T022, T036, T037 | SPECIFICATION |

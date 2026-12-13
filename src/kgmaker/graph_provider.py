@@ -9,9 +9,33 @@ from .compiler_sources import (
     JVM_JPA_SOURCE_SNAPSHOTS, JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, JVM_SOURCE_SNAPSHOTS,
     compiler_source_digest, jvm_raw_capture_id, normalized_source_projection, unsupported_kotlin_source,
 )
-from .model import KnowledgeGraph
+from .model import KnowledgeGraph, Node
 from .store import load_graph, load_graph_generation
 from .worker_protocol import WorkerError
+
+
+class _JvmSourceDrift(WorkerError):
+    def __init__(self, changed: dict[str, str], deleted: set[str]):
+        super().__init__("STALE_INDEX: source/config inputs changed; inspect again", "STALE")
+        self.changed = changed
+        self.deleted = deleted
+
+
+def _compiler_input_absent(root: Path, path: str) -> bool:
+    """Require physical absence, independently of source discovery and decoding."""
+    from .analysis_model import safe_path
+
+    # Recheck the confined path after a missing stat so a dangling symlink or
+    # a disappearing path does not supply an absence observation on its own.
+    for _ in range(2):
+        try:
+            safe_path(root, path).lstat()
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError, RuntimeError):
+            return False
+        return False
+    return True
 
 
 def _compiler_contexts(graph: KnowledgeGraph, *, include_stale: bool = True) -> list[dict]:
@@ -248,7 +272,18 @@ def validate_context_snapshot(root: Path, context: dict) -> tuple[dict, ...]:
         from .inspection import source_snapshot
         from .symbol_identity import kotlin_source_omissions
         current_files = source_snapshot(root, current, context)
-        if current_files != context.get("source_files", {}):
+        recorded_files = context.get("source_files", {})
+        if current_files != recorded_files:
+            if snapshot_version == JVM_RAW_SOURCE_SNAPSHOT and unsupported_kotlin_source(
+                    current.raw_file_hashes, context['compiler_inputs']) is None:
+                inputs = set(context['compiler_inputs'])
+                changed = {path: value for path, value in current_files.items() if recorded_files.get(path) != value}
+                deleted = recorded_files.keys() - current_files.keys()
+                if (current_files.keys() <= recorded_files.keys()
+                        and changed.keys() <= inputs and changed.keys() <= current.files.keys()
+                        and deleted <= inputs
+                        and all(_compiler_input_absent(root, path) for path in deleted)):
+                    raise _JvmSourceDrift(changed, deleted)
             raise WorkerError("STALE_INDEX: source/config inputs changed; inspect again", "STALE")
         if snapshot_version == JVM_RAW_SOURCE_SNAPSHOT:
             if normalized_source_projection(current.files, current_files) != context.get("normalized_source_files"):
@@ -389,23 +424,271 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
     return result
 
 
+def _reference_ids(value) -> bool:
+    return isinstance(value, (list, tuple)) and all(isinstance(item, str) and item for item in value)
+
+
+def _proof_owners(proof: dict) -> set[str] | None:
+    """Read compiler arrays and the runtime importer's singular owner."""
+    plural = proof.get('context_ids', [])
+    if not _reference_ids(plural):
+        return None
+    owners = set(plural)
+    if len(owners) != len(plural):
+        return None
+    if 'context_id' not in proof:
+        return owners
+    singular = proof['context_id']
+    if not isinstance(singular, str) or not singular:
+        return None
+    if 'context_ids' in proof and owners != {singular}:
+        return None
+    return {singular}
+
+
+def _proof_dependencies(proof: dict, owners: set[str], symbols: dict, sites: dict) -> set[str] | None:
+    """Resolve the extra compiler and runtime references stored by typed producers."""
+    dependencies = set()
+    if 'compiler_symbol_id' in proof:
+        reference = proof['compiler_symbol_id']
+        # Framework proxy proofs use this field for a compiler call site.
+        if not isinstance(reference, str) or (reference not in symbols and reference not in sites):
+            return None
+        dependencies.add(reference)
+    sources = proof.get('compiler_sources', [])
+    if not isinstance(sources, list):
+        return None
+    for source in sources:
+        if not isinstance(source, dict):
+            return None
+        identity = source.get('symbol_id')
+        if not isinstance(identity, str) or identity not in symbols:
+            return None
+        symbol = symbols[identity]
+        if source.get('context_id') != symbol['context_id'] or source.get('path') != symbol.get('path'):
+            return None
+        dependencies.add(identity)
+    if proof.get('kind') == 'RUNTIME_OBSERVED' and ('call_site' in proof or 'receiver_type' in proof):
+        call_site, receiver = proof.get('call_site'), proof.get('receiver_type')
+        if not isinstance(call_site, str) or not isinstance(receiver, str):
+            return None
+        site, receiver_symbol = sites.get(call_site, {}), symbols.get(receiver, {})
+        if (len(owners) != 1 or site.get('context_id') not in owners
+                or receiver_symbol.get('context_id') not in owners or receiver_symbol.get('kind') != 'class'):
+            return None
+        dependencies.update((call_site, receiver))
+    return dependencies
+
+
+def _isolated_peer_evidence(graph: KnowledgeGraph, context: dict) -> bool:
+    if graph.analysis_annotations:
+        return False
+    peer = context['id']
+    paths = context['source_files'].keys()
+    other_ids = {item['id'] for item in _compiler_contexts(graph) if item['id'] != peer}
+    known_ids = {item['id'] for item in graph.contexts if isinstance(item.get('id'), str)}
+    symbols = {item['id']: item for item in graph.symbols}
+    sites = {item['id']: item for item in graph.call_sites}
+    peer_nodes = {item['id'] for item in [*graph.symbols, *graph.call_sites] if item.get('context_id') == peer}
+    for node in graph.nodes:
+        metadata = node.metadata if node.metadata is not None else {}
+        if not isinstance(metadata, dict):
+            return False
+        support = _proof_owners(metadata)
+        if support is None or not support <= known_ids or (peer in support and support != {peer}):
+            return False
+        if node.path in paths or peer in support:
+            peer_nodes.add(node.id)
+    peer_evidence = set()
+    for item in graph.evidence:
+        support = _proof_owners(item)
+        source, target, path = (item.get(key) for key in ('source', 'target', 'source_file'))
+        if (support is None or not support <= known_ids
+                or any(value is not None and not isinstance(value, str) for value in (source, target, path))):
+            return False
+        dependencies = _proof_dependencies(item, support, symbols, sites)
+        if dependencies is None:
+            return False
+        if (peer in support or source in peer_nodes or target in peer_nodes or path in paths
+                or peer_nodes.intersection(dependencies)):
+            if other_ids.intersection(support) or (peer in support and support != {peer}):
+                return False
+            peer_evidence.add(item['id'])
+    for edge in graph.edges:
+        if peer in edge.context_ids and edge.context_ids != (peer,):
+            return False
+        if other_ids.intersection(edge.context_ids) and (
+                edge.source in peer_nodes or edge.target in peer_nodes or edge.source_file in paths
+                or peer_evidence.intersection(edge.evidence_ids)):
+            return False
+    for site in graph.call_sites:
+        if site.get('context_id') in other_ids and (
+                site.get('path') in paths or site.get('caller') in peer_nodes
+                or site.get('declared_target') in peer_nodes
+                or peer_nodes.intersection(site.get('dispatch_candidates', []))
+                or peer_evidence.intersection(site.get('evidence_ids', []))):
+            return False
+    for cfg in graph.cfgs:
+        if cfg.get('context_id') not in other_ids:
+            continue
+        refs = cfg.get('evidence_ids', [])
+        if not _reference_ids(refs) or cfg.get('method') in peer_nodes or peer_evidence.intersection(refs):
+            return False
+        for block in cfg['blocks']:
+            path = block.get('source_file')
+            calls, refs = block.get('call_site_ids', []), block.get('local_operation_evidence_ids', [])
+            if ((path is not None and not isinstance(path, str)) or path in paths
+                    or not _reference_ids(calls) or not _reference_ids(refs)
+                    or peer_nodes.intersection(calls) or peer_evidence.intersection(refs)):
+                return False
+    return not any(item.get('context_id') in other_ids and item.get('path') in paths
+                   for item in graph.symbols)
+
+
+def _owns_deleted_jvm_inputs(initial: KnowledgeGraph, stored: KnowledgeGraph,
+                             context: dict, deleted: set[str]) -> bool:
+    from .classification import source_set_contains
+
+    previous = defaultdict(list)
+    for node in stored.nodes:
+        if node.kind == 'file' and node.path in deleted:
+            previous[node.path].append(node)
+    module, source_set, scope = (context[key] for key in ('module', 'source_set', 'scope'))
+    membership = (module + ':' + source_set,)
+    unanalyzed = [row['path'] for row in initial.diagnostics if row.get('code') == 'SOURCE_NOT_ANALYZED']
+    for path in deleted:
+        owners = [item for item in context['project_model']['source_sets'] if source_set_contains(item, path)]
+        if len(owners) != 1:
+            return False
+        owner, = owners
+        if ((owner['module'], owner['id'], owner['scope']) != (module, source_set, scope)
+                or path not in owner.get('files', [])
+                or any(source_set_contains(owner, unscanned) for unscanned in unanalyzed)
+                or len(previous[path]) != 1
+                or (previous[path][0].build_membership, previous[path][0].scope) != (membership, scope)
+                or compiler_source_digest(stored.files, context, path) is None):
+            return False
+    return True
+
+
+def _isolated_jvm_peer(initial: KnowledgeGraph, fresh: KnowledgeGraph, stored: KnowledgeGraph,
+                       context: dict, peers: list[dict], selected: dict, error: _JvmSourceDrift) -> bool:
+    scope = selected.get('scope')
+    if (context.get('scope') != scope or initial.raw_file_hashes is None
+            or error.deleted.intersection(initial.files) or any(
+                initial.raw_file_hashes.get(path, initial.files.get(path)) != value
+                for path, value in error.changed.items())):
+        return False
+    files = {node.path: (node.build_membership, node.scope) for node in initial.nodes if node.kind == 'file'}
+    active = [selected, *(item for item in peers if item.get('freshness') != 'STALE')]
+    distribution = selected.get('worker', {}).get('distribution', [])
+    if not distribution:
+        return False
+    try:
+        library_root = (Path(distribution[0]['path']).parent / 'lib').resolve()
+        libraries = {(Path(item['path']).resolve(strict=True), item['sha256']) for item in distribution[1:]}
+        libraries = {(path, checksum) for path, checksum in libraries if path.parent == library_root}
+        for item in active:
+            item_id = item.get('id')
+            module, source_set = item.get('module'), item.get('source_set')
+            item_scope = item.get('scope')
+            worker = item.get('worker')
+            if (not isinstance(item_id, str) or not item_id
+                    or not isinstance(module, str) or not isinstance(source_set, str)
+                    or not isinstance(item_scope, str) or not isinstance(worker, dict)
+                    or jvm_raw_capture_id(item) != item_id
+                    or item.get('freshness') != 'CONTENT_VERIFIED'
+                    or item.get('origin_trust') != 'LOCAL_COMPILER_INPUTS'
+                    or item.get('repo_id') != selected.get('repo_id')
+                    or item.get('project_model') != selected.get('project_model')
+                    or worker.get('distribution') != distribution
+                    or any(item.get(key) for key in ('build_id', 'build_context_id', 'manifest_hash',
+                                                     'toolchain', 'dependency_model_hash', 'compiler_options',
+                                                     'generated_source_roots', 'bytecode_artifacts'))
+                    or not item.get('compiler_inputs')
+                    or any(files.get(path) != ((module + ':' + source_set,), item_scope)
+                           for path in item['source_files']
+                           if item_id != context['id'] or path not in error.deleted)):
+                return False
+            if item_id != context['id'] and (item['module'] == context['module']
+                    or context['source_files'].keys() & item['source_files'].keys()):
+                return False
+            classpath = item.get('classpath')
+            if not isinstance(classpath, list) or any(
+                   not isinstance(entry, dict) or set(entry) != {'path', 'sha256'}
+                   or not all(isinstance(value, str) for value in entry.values())
+                   or not Path(entry['path']).is_absolute()
+                   or (Path(entry['path']).resolve(strict=True), entry['sha256']) not in libraries
+                   for entry in classpath):
+                return False
+    except (OSError, RuntimeError):
+        return False
+    other_scopes = [item for item in active if item.get('scope') != scope]
+    if other_scopes:
+        # Other-scope control captures must be independent of both versions of the selected layer.
+        control_paths = {path for item in other_scopes for path in item['source_files']}
+        control_scope = {'production': 'test', 'test': 'production'}.get(scope)
+        if (control_scope is None or selected['source_files'].keys() & control_paths or any(
+                item.get('scope') != control_scope or item['module'] == selected['module']
+                or not _isolated_peer_evidence(fresh, item) for item in other_scopes)):
+            return False
+        stored_contexts = _compiler_contexts(stored)
+        stored_ids = [item.get('id') for item in stored_contexts]
+        if not _reference_ids(stored_ids) or len(set(stored_ids)) != len(stored_ids):
+            return False
+        selection = _selection_key(selected)
+        replaced = (item for item in stored_contexts if _selection_key(item) == selection)
+        if any(jvm_raw_capture_id(item) != item['id'] or control_paths.intersection(item['source_files'])
+               or not _isolated_peer_evidence(stored, item) for item in replaced):
+            return False
+    if error.deleted and not _owns_deleted_jvm_inputs(initial, stored, context, error.deleted):
+        return False
+    return _isolated_peer_evidence(stored, context) and _isolated_peer_evidence(fresh, context)
+
+
 def merge_compiler_context(root: Path, fresh: KnowledgeGraph, selected_context: dict) -> KnowledgeGraph:
     """Publish one context while preserving other valid module/variant contexts."""
+    graph, _, _ = _prepare_compiler_context(root, fresh, selected_context)
+    return graph
+
+
+def _prepare_compiler_context(root: Path, fresh: KnowledgeGraph, selected_context: dict, *,
+                              initial_scan: KnowledgeGraph | None = None) -> tuple[KnowledgeGraph, set[str], set[str]]:
+    """Compose the candidate and report retired source paths and confirmed deletions."""
     stored = load_graph(root)
     if stored is None or not _compiler_contexts(stored):
-        return fresh
+        return fresh, set(), set()
     selection = _selection_key(selected_context)
     preserved = [context for context in _compiler_contexts(stored)
                  if _selection_key(context) != selection]
-    active_ids, omissions = set(), {}
+    published, active_ids, omissions = [], set(), {}
+    retired_paths = set()
+    deleted_paths = set()
     for context in preserved:
         if context.get("freshness") == "STALE":
+            published.append(context)
             continue
-        omitted = validate_context_snapshot(root, context)
+        try:
+            omitted = validate_context_snapshot(root, context)
+        except _JvmSourceDrift as error:
+            if initial_scan is None or not _isolated_jvm_peer(initial_scan, fresh, stored, context,
+                                                               preserved, selected_context, error):
+                raise
+            reason = str(error)
+            if error.deleted:
+                reason += "; deleted compiler inputs: " + ", ".join(sorted(error.deleted))
+                if error.changed:
+                    reason += "; changed compiler inputs: " + ", ".join(sorted(error.changed))
+            published.append(_stale_context(context, reason))
+            retired_paths.update(context['source_files'])
+            deleted_paths.update(error.deleted)
+            continue
+        published.append(context)
         if omitted:
             omissions[context["id"]] = omitted
         active_ids.add(context["id"])
-    return _merge_contexts(fresh, stored, preserved, layer_context_ids=active_ids, source_omissions=omissions)
+    graph = _merge_contexts(fresh, stored, published, layer_context_ids=active_ids, source_omissions=omissions)
+    return graph, retired_paths, deleted_paths
 
 
 def retain_compiler_layer(root: Path, syntax: KnowledgeGraph) -> KnowledgeGraph:
@@ -435,9 +718,29 @@ def retain_compiler_layer(root: Path, syntax: KnowledgeGraph) -> KnowledgeGraph:
     return _merge_contexts(syntax, stored, published, layer_context_ids=active_ids, source_omissions=omissions)
 
 
+def _fk_operation_owns_column(operation: Node, column_id: str) -> bool:
+    """Bind the named target to the operation that actually replayed it."""
+    metadata = operation.metadata
+    witness = metadata.get('foreign_key_operation_targets') if isinstance(metadata, dict) else None
+    if not isinstance(witness, dict):
+        return False
+    line = witness.get('source_line')
+    snapshot = metadata.get('schema_snapshot_fingerprint')
+    columns = witness.get('column_ids')
+    return (witness.get('operation_id') == operation.id and witness.get('source_file') == operation.path
+            and type(line) is int and line > 0 and type(operation.line) is int and line == operation.line
+            and isinstance(snapshot, str) and witness.get('schema_snapshot_fingerprint') == snapshot
+            and isinstance(columns, list) and _reference_ids(columns) and len(set(columns)) == len(columns)
+            and column_id in columns)
+
+
 def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     """Derive positive relationships from one already-published generation."""
-    from .schema_replay import persistence_pair
+    from .analysis_model import AnalysisError, digest
+    from .flyway import version
+    from .schema_replay import (FK_COLUMN_RELATION, INDEX_OWNER_BINDING, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
+                                Replay, persistence_pair, realm_prefix, schema_index_owner_binding,
+                                schema_last_change_binding)
 
     index = defaultdict(list)
     if graph.schema_version == 1:
@@ -460,10 +763,11 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     def source_digest(context_id, path):
         return compiler_source_digest(files, contexts[context_id], path)
 
-    def add(path, dependent_path, target, kind, *, target_raw_sha256=None, **witness):
+    def add(path, dependent_path, target, kind, *, target_raw_sha256=None, deleted_owner_only=False, **witness):
         if path in files and dependent_path in files:
             index[path].append({"kind": kind, "id": target, "path": dependent_path,
                                 "target_raw_sha256": target_raw_sha256,
+                                "deleted_owner_only": deleted_owner_only,
                                 "reason": {"dependency_path": path, "before_sha256": files[path], **witness}})
 
     def realm(node):
@@ -472,19 +776,195 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             return persistence_pair(record.get("database_id"), record.get("stream_id"))
         return None
 
+    @cache
+    def replay_scope(node_id):
+        node = nodes[node_id]
+        pair = realm(node)
+        if pair is None:
+            return None
+        record = node.metadata['persistence_realm']
+        config = record.get('config_fingerprint')
+        snapshot = node.metadata.get('schema_snapshot_fingerprint')
+        target = record.get('target')
+        if (isinstance(target, str) and target and all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value)
+                                                       for value in (config, snapshot))):
+            return pair, config, target, snapshot
+        return None
+
+    def schema_relation(edge, source, target):
+        left = realm(source)
+        return (left and left == realm(target) and edge.source_file == source.path
+                and edge.confidence == 'EXTRACTED' and edge.evidence_kind == 'SYNTAX_CANDIDATE'
+                and type(edge.source_line) is int and edge.source_line > 0)
+
+    foreign_key_tables = defaultdict(list)
+    index_owners = defaultdict(int)
+    migration_parents = defaultdict(list)
     migration_operations = defaultdict(list)
+    parent_edges = defaultdict(int)
+    target_edges = defaultdict(int)
     for edge in graph.edges:
-        if edge.kind != "operation_targets" or nodes[edge.target].kind not in {"db_table", "db_column"}:
+        target = nodes[edge.target]
+        if edge.kind == 'contains_index' and target.kind == 'db_index':
+            index_owners[target.id] += 1
+        if edge.kind == 'foreign_key_to':
+            source = nodes[edge.source]
+            if (source.kind == 'db_constraint' and target.kind == 'db_table'
+                    and edge.source_line == source.line and schema_relation(edge, source, target)):
+                foreign_key_tables[source.id].append(target)
+        if edge.kind == 'migration_changes':
+            parent_edges[target.id] += 1
+            migration, operation = nodes[edge.source], target
+            if (migration.kind == 'migration' and operation.kind == 'migration_operation'
+                    and migration.path == operation.path and edge.source_line == operation.line
+                    and schema_relation(edge, migration, operation)):
+                migration_parents[operation.id].append(migration)
+        if edge.kind != 'operation_targets' or target.kind not in {'db_table', 'db_column', 'db_constraint', 'db_index'}:
             continue
-        operations = migration_operations[edge.target]
+        if target.kind in {'db_table', 'db_index'}:
+            target_edges[edge.source, target.id] += 1
+        operations = migration_operations[target.id]
         operation = nodes[edge.source]
         stream = realm(operation)
         if (operation.kind == "migration_operation" and operation.summary is None
-                and stream and stream == realm(nodes[edge.target]) and operation.path in files
+                and stream and stream == realm(target) and operation.path in files
                 and edge.source_file == operation.path and edge.source_line == operation.line
                 and type(edge.source_line) is int and edge.source_line > 0
                 and edge.confidence == "EXTRACTED" and edge.evidence_kind == "SYNTAX_CANDIDATE"):
             operations.append(operation)
+
+    @cache
+    def creation_operation(node_id, command, scope):
+        node = nodes[node_id]
+        pair, config, horizon, _ = scope
+        creation = node.metadata.get('schema_identity')
+        origin = creation.get('origin') if isinstance(creation, dict) else None
+        if not isinstance(origin, dict):
+            return None
+        kind = node.kind[3:]
+        name = creation.get('name')
+        path, line, statement = (origin.get(key) for key in ('path', 'line', 'statement'))
+        # Flyway captured raw bytes. A normalized hash cannot establish a different raw history.
+        if (type(creation.get('schema_version')) is not int or creation['schema_version'] != 1
+                or creation.get('kind') != kind or 'incarnation' not in creation
+                or (creation.get('database_id'), creation.get('stream_id')) != pair
+                or not _reference_ids(name) or len(name) != len(node.metadata['schema_object'])
+                or not isinstance(path, str) or path not in files or origin.get('sha256') != files[path]
+                or type(line) is not int or line < 1 or type(statement) is not int or statement < 1):
+            return None
+        prefix = realm_prefix({'database_id': pair[0], 'stream_id': pair[1]})
+        identity = 'schema:' + prefix + ':' + Replay.key(kind, tuple(name))
+        incarnation = creation['incarnation']
+        try:
+            if incarnation is not None:
+                if incarnation != digest(origin)[:12]:
+                    return None
+                identity += ':incarnation:' + incarnation
+            if (node_id != identity or creation.get('proof_hash') != digest({
+                    key: value for key, value in creation.items() if key != 'proof_hash'})):
+                return None
+        except (TypeError, ValueError, RecursionError):
+            return None
+        operation_prefix = f'migration-operation:{prefix}:{path}:'
+        prior = []
+        for operation in migration_operations.get(node_id, ()):
+            persisted = operation.metadata['persistence_realm']
+            if (operation.path != path or persisted.get('config_fingerprint') != config
+                    or persisted.get('target') != horizon):
+                continue
+            ordinal = operation.id[len(operation_prefix):]
+            if not operation.id.startswith(operation_prefix) or not re.fullmatch(r'[1-9][0-9]*', ordinal):
+                return None
+            prior.append((len(ordinal), ordinal, operation))
+        if not prior:
+            return None
+        # A later operation on the same object can share the original SQL line.
+        _, ordinal, operation = min(prior, key=lambda item: item[:2])
+        if (ordinal != str(statement) or operation.name != command
+                or type(operation.line) is not int or operation.line != line):
+            return None
+        return operation
+
+    def verified_record(record):
+        try:
+            return record.get('proof_hash') == digest({key: value for key, value in record.items()
+                                                       if key != 'proof_hash'})
+        except (TypeError, ValueError, RecursionError):
+            return False
+
+    def index_creation(node, name, scope):
+        persisted = node.metadata['persistence_realm']
+        if (not _reference_ids(name) or len(name) != 2 or node.name != '.'.join(name)
+                or persisted.get('schema') != name[0] or not verified_record(persisted)):
+            return None
+        operation = creation_operation(node.id, 'CREATE', scope)
+        if (operation is None or (operation.path, operation.line) != (node.path, node.line)
+                or node.metadata['schema_identity'].get('name') != name
+                or target_edges[operation.id, node.id] != 1 or parent_edges[operation.id] != 1):
+            return None
+        parents = migration_parents.get(operation.id, ())
+        operation_realm = operation.metadata['persistence_realm']
+        database, stream = scope[0]
+        prefix = realm_prefix({'database_id': database, 'stream_id': stream})
+        expected_realm = {key: value for key, value in persisted.items() if key != 'proof_hash'}
+        expected_realm['schema'] = None
+        expected_realm['proof_hash'] = digest(expected_realm)
+        if (len(parents) == 1 and parents[0].id == f'migration:{prefix}:{operation.path}'
+                and operation_realm == expected_realm
+                and parents[0].metadata.get('persistence_realm') == operation_realm):
+            return operation
+        return None
+
+    @cache
+    def rename_witness(operation_id, scope):
+        operation = nodes[operation_id]
+        record = operation.metadata.get(TABLE_RENAME_TARGETS)
+        if not isinstance(record, dict) or operation.name != 'ALTER' or replay_scope(operation_id) != scope:
+            return None
+        evidence = record.get('evidence')
+        if not isinstance(evidence, dict):
+            return None
+        version, line, statement = (evidence.get(key) for key in ('version', 'line', 'statement'))
+        pair, _, _, snapshot = scope
+        prefix = realm_prefix({'database_id': pair[0], 'stream_id': pair[1]})
+        persisted = operation.metadata['persistence_realm']
+        constraints = record.get('constraint_ids')
+        parents = migration_parents[operation_id]
+        if (type(record.get('schema_version')) is not int or record['schema_version'] != 1
+                or not isinstance(version, str) or not re.fullmatch(r'[0-9]+(?:[._][0-9]+)*', version)
+                or type(line) is not int or type(operation.line) is not int or line != operation.line
+                or type(statement) is not int or statement < 1
+                or evidence.get('path') != operation.path or evidence.get('sha256') != files[operation.path]
+                or operation_id != f'migration-operation:{prefix}:{operation.path}:{statement}'
+                or record.get('operation_id') != operation_id or record.get('schema_snapshot_fingerprint') != snapshot
+                or record.get('persistence_realm_proof_hash') != persisted.get('proof_hash')
+                or not isinstance(record.get('table_id'), str) or not isinstance(constraints, list)
+                or not _reference_ids(constraints) or len(set(constraints)) != len(constraints)
+                or len(parents) != 1 or parents[0].id != f'migration:{prefix}:{operation.path}'
+                or parents[0].metadata.get('persistence_realm') != persisted
+                or not verified_record(persisted) or not verified_record(record)):
+            return None
+        return record['table_id'], frozenset(constraints), evidence
+
+    def owns_last_change(node, operation_id, evidence):
+        record = node.metadata.get(SCHEMA_LAST_CHANGE)
+        return (isinstance(record, dict) and verified_record(record)
+                and record == schema_last_change_binding(node.id, operation_id, evidence, node.metadata))
+
+    @cache
+    def latest_same_line_target(node_id, operation_id, ordinal, scope):
+        operation = nodes[operation_id]
+        prefix = operation.id.removesuffix(ordinal)
+        for other in migration_operations[node_id]:
+            persisted = other.metadata['persistence_realm']
+            if (other.path != operation.path or other.line != operation.line
+                    or (persisted.get('config_fingerprint'), persisted.get('target')) != scope[1:3]):
+                continue
+            later = other.id.removeprefix(prefix)
+            if (not other.id.startswith(prefix) or not re.fullmatch(r'[1-9][0-9]*', later)
+                    or (len(later), later) > (len(ordinal), ordinal)):
+                return False
+        return True
 
     for edge in graph.edges:
         source, target = nodes[edge.source], nodes[edge.target]
@@ -503,14 +983,108 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                         and proof.get("origin_trust") == "LOCAL_COMPILER_INPUTS"
                         and proof.get("source_file") == edge.source_file and proof.get("sha256") == checksum):
                     compiler_edges[(edge.source, edge.target, edge.kind, context_id, edge.source_file)].add(identity)
+        elif (edge.kind, source.kind, target.kind) == (FK_COLUMN_RELATION, 'db_constraint', 'db_column'):
+            scope = replay_scope(source.id)
+            if (scope is None or replay_scope(target.id) != scope or edge.source_line != source.line
+                    or not schema_relation(edge, source, target)):
+                continue
+            reference = source.metadata.get('foreign_key_targets')
+            ids = reference.get('column_ids') if isinstance(reference, dict) else None
+            if not _reference_ids(ids) or target.id not in ids or len(set(ids)) != len(ids):
+                continue
+            column = target.metadata.get('schema_object')
+            tables = [table for table in foreign_key_tables[source.id] if replay_scope(table.id) == scope]
+            if (len(tables) != 1 or tables[0].id != reference.get('table_id')
+                    or not isinstance(column, list) or len(column) != 3
+                    or any(not isinstance(component, str) or not component for component in column)
+                    or tables[0].metadata.get('schema_object') != column[:-1]):
+                continue
+            for operation in migration_operations.get(target.id, ()):
+                if replay_scope(operation.id) == scope and _fk_operation_owns_column(operation, target.id):
+                    add(operation.path, source.path, source.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
+                        source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=target.id,
+                        operation_id=operation.id, operation_line=operation.line)
+        elif (edge.kind, source.kind, target.kind) == ('contains_index', 'db_table', 'db_index'):
+            table, dependent = source, target
+            scope = replay_scope(table.id)
+            record = dependent.metadata.get(INDEX_OWNER_BINDING) if isinstance(dependent.metadata, dict) else None
+            if (not isinstance(record, dict) or type(record.get('schema_version')) is not int
+                    or record['schema_version'] != 1 or index_owners[dependent.id] != 1
+                    or scope is None or replay_scope(dependent.id) != scope
+                    or table.summary != 'MIGRATION_DERIVED; COMPLETE' or dependent.summary != table.summary
+                    or edge.source_line != dependent.line or not schema_relation(edge, dependent, table)
+                    or table.path == dependent.path):
+                continue
+            table_name = table.metadata.get('schema_object')
+            index_name = dependent.metadata.get('schema_object')
+            operation = index_creation(table, table_name, scope)
+            declaration = index_creation(dependent, index_name, scope)
+            if (operation is None or declaration is None or table_name[0] != index_name[0]
+                    or table.metadata['persistence_realm'] != dependent.metadata['persistence_realm']):
+                continue
+            table_identity = table.metadata['schema_identity']
+            index_identity = dependent.metadata['schema_identity']
+            try:
+                if version(table_identity['origin'].get('version')) >= version(index_identity['origin'].get('version')):
+                    continue
+            except (AnalysisError, ValueError):
+                continue
+            expected = schema_index_owner_binding(table.id, dependent.id, operation.id, declaration.id,
+                                                  table_identity, dependent.metadata)
+            if record == expected and verified_record(record):
+                add(operation.path, dependent.path, dependent.id, 'SCHEMA_DEPENDENT', deleted_owner_only=True,
+                    relation=edge.kind, source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED',
+                    dependency_id=table.id, operation_id=operation.id, operation_line=operation.line)
+        elif (edge.kind, source.kind, target.kind) == ('contains_constraint', 'db_table', 'db_constraint'):
+            table, constraint = source, target
+            scope = replay_scope(table.id)
+            if (scope is None or replay_scope(constraint.id) != scope
+                    or table.summary != 'MIGRATION_DERIVED; COMPLETE' or constraint.summary != table.summary
+                    or edge.source_line != constraint.line or not schema_relation(edge, constraint, table)):
+                continue
+            table_name = table.metadata.get('schema_object')
+            constraint_name = constraint.metadata.get('schema_object')
+            if (not _reference_ids(table_name) or len(table_name) != 2 or table.name != '.'.join(table_name)
+                    or not _reference_ids(constraint_name) or constraint_name[:-1] != table_name
+                    or constraint.name != '.'.join(constraint_name)):
+                continue
+            declaration = creation_operation(constraint.id, 'ALTER', scope)
+            operation = creation_operation(table.id, 'CREATE', scope)
+            if declaration is None or operation is None or operation.path == declaration.path:
+                continue
+            if (declaration.path, declaration.line) == (constraint.path, constraint.line):
+                raw_sha256 = table.metadata['schema_identity']['origin']['sha256']
+                add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
+                    source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
+                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256)
+            if ((table.path, table.line) != (constraint.path, constraint.line)
+                    or not verified_record(table.metadata['persistence_realm'])
+                    or not verified_record(constraint.metadata['persistence_realm'])):
+                continue
+            renames = []
+            for operation in migration_operations.get(table.id, ()):
+                if (operation.path, operation.line) != (table.path, table.line):
+                    continue
+                witness = rename_witness(operation.id, scope)
+                if (witness is None or witness[0] != table.id or constraint.id not in witness[1]
+                        or migration_operations.get(constraint.id, ()).count(operation) != 1):
+                    continue
+                evidence = witness[2]
+                ordinal = str(evidence['statement'])
+                if all(owns_last_change(node, operation.id, evidence)
+                       and latest_same_line_target(node.id, operation.id, ordinal, scope)
+                       for node in (table, constraint)):
+                    renames.append((operation, evidence['sha256']))
+            if len(renames) == 1:
+                operation, raw_sha256 = renames[0]
+                add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
+                    source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
+                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256)
         elif (edge.kind, source.kind, target.kind) in {
             ("foreign_key_to", "db_constraint", "db_table"),
             ("derived_from", "db_view_field", "db_column"),
         }:
-            left = realm(source)
-            if (left and left == realm(target) and edge.source_file == source.path
-                    and edge.confidence == "EXTRACTED" and edge.evidence_kind == "SYNTAX_CANDIDATE"
-                    and type(edge.source_line) is int and edge.source_line > 0):
+            if schema_relation(edge, source, target):
                 witness = {"relation": edge.kind, "source_line": edge.source_line,
                            "evidence_kind": "MIGRATION_DERIVED", "dependency_id": target.id}
                 operations = migration_operations.get(target.id)
@@ -576,7 +1150,7 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
 def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     """Plan revalidation of evidenced dependents, without modifying a store or running workers."""
     from .analysis_model import AnalysisError, canonical, safe_path
-    from .feature import applied_dependency_citations
+    from .feature import applied_dependency_citations, inherited_input_dependency_citations
     from .scanner import EXTENSIONS
     from .workspace import _regular_file_hashes
 
@@ -589,7 +1163,7 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
         raise AnalysisError("No readable graph found. Run kgmaker scan before recording the changed files.", 1)
     graph, fingerprint = generation
     index = _reverse_dependency_index(graph)
-    citations, diagnostics = applied_dependency_citations(root, targets)
+    citations, diagnostics, input_revisions = applied_dependency_citations(root, targets)
     citation_paths = {item["path"] for item in citations}
     diagnostics.append({"code": "POSITIVE_HISTORICAL_EVIDENCE_ONLY",
                         "reason": "Negative lookups, uncaptured relationships and cross-workspace bindings are outside this index."})
@@ -625,7 +1199,7 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
             changed.append({"path": path, "before_sha256": before, "after_sha256": graph_after})
             seeds.add((path, None))
         elif before is not None and raw_after is not None:
-            # A matching compiler locator proves the target's historical raw bytes.
+            # A matching compiler locator or migration witness proves historical raw bytes.
             seeds.update((path, item["reason"]["dependency_id"])
                          for item in index.get(path, ()) if item["target_raw_sha256"] is not None
                          and item["target_raw_sha256"] != raw_after)
@@ -644,6 +1218,8 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
         for item in index.get(path, ()):
             if item["kind"] == "CONTRACT_DECLARATION":
                 continue
+            if item['deleted_owner_only'] and (path not in observed or observed[path] is not None):
+                continue
             reason = item["reason"]
             if identity is not None and reason.get("dependency_id") != identity:
                 continue
@@ -657,11 +1233,14 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
             reason = item["reason"]
             if item["kind"] == "CONTRACT_DECLARATION" and reason["before_sha256"] != current_hash:
                 add(item["kind"], path, item["id"], "RECHECK", reason)
-    for item in citations:
-        path = item["path"]
-        if path in observed and item["before_sha256"] != observed[path]:
-            add("FEATURE_CONCLUSION", None, item["conclusion_id"], "STALE",
-                {**item, "after_sha256": observed[path]})
+    changed_citations = [item for item in citations
+                         if item["path"] in observed and item["before_sha256"] != observed[item["path"]]]
+    inherited, dependency_diagnostics = inherited_input_dependency_citations(changed_citations, input_revisions)
+    diagnostics.extend(dependency_diagnostics)
+    changed_citations.extend(inherited)
+    for item in changed_citations:
+        add("FEATURE_CONCLUSION", None, item["conclusion_id"], "STALE",
+            {**item, "after_sha256": observed[item["path"]]})
     values = []
     for _, record in sorted(affected.items()):
         record["reasons"] = [value for _, value in sorted(record["reasons"].items())]

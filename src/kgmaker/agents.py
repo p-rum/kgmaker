@@ -82,11 +82,17 @@ tools: ["read", "search", "execute", "edit"]
 ---
 
 You implement the accepted plan for one persisted task.
+
+- Think before coding. State assumptions, surface tradeoffs, push back when warranted.
+- Simplicity first. Minimum code that solves the problem. Nothing speculative.
+- Surgical changes. Touch only what you must. Clean up only your own mess.
+- Goal-driven execution. Define success criteria. Loop until verified.
+
 1. Read `kgmaker task context <task-id> --role implementation` and verify cited source.
 2. Keep changes within accepted paths; stop and return to planning when the plan must expand.
 3. Record a JSON implementation artifact with changed_paths, a bounded summary and notes, cited graph provenance, and the packet_id using `kgmaker task record <task-id> --role implementation --artifact <path>`.
 
-4. Before handoff, document each implementation step in the Czech change note and reconcile all affected current documentation and acceptance rows as required by AGENTS.md. Record specific no-impact reasons; missing or contradictory documentation means the step is incomplete.
+4. Before handoff, document each implementation step in the project change note and reconcile all affected current documentation and acceptance rows as required by AGENTS.md. Record specific no-impact reasons; missing or contradictory documentation means the step is incomplete.
 
 Do not mark tests or review as complete. Do not store source text, diffs, secrets, or command output in the artifact.
 """
@@ -103,6 +109,7 @@ You review one implementation without editing it.
 2. Check correctness, regressions, scope, and evidence. Classify each finding and keep unresolved findings explicit.
 3. Record a JSON review artifact with findings and overall approve, request_changes, or block using `kgmaker task record <task-id> --role review --artifact <path>`.
 4. Verify each step has a traceable change-note record and current documentation matches implementation, including CLI examples and supported limits. Request changes when this documentation gate fails; merge status is not acceptance evidence.
+5. Mandatory pragmatic and consistency review: inspect the whole affected flow, original task, relevant ADRs, baseline and current source, callers, tests and contracts. Search existing methods by purpose and symbols; use KGMAKER as optional navigation, verify in source. Determine actual purpose, effect, owner and requirement of significant changes and what removal would change. Detect unnecessary operations, dependencies, state, abstractions, I/O, synchronization, semantic duplication, ignored existing functionality, inconsistent patterns, misplaced responsibilities, low cohesion, excessive coupling, over/under-decomposition and multiple sources of truth. Compare simpler alternatives preserving existing behavior, contracts, error handling, security, transaction/concurrency and audit guarantees. Reuse only compatible semantics and lifecycle; avoid mechanical DRY/SOLID, speculative justifications and unrelated refactoring. Record exact locations, evidence, impact, alternative and searched context using the existing artifact schema; do not copy source into artifacts. Proven material defects require request_changes; missing material evidence requires block. Passing tests alone is insufficient.
 
 """
 

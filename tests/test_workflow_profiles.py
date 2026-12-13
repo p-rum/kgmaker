@@ -151,6 +151,35 @@ def test_changed_sources_invalidate_test_and_review(tmp_path, phase):
         advance_task(tmp_path, task['id'], 'review' if phase == 'test' else 'done')
 
 
+@pytest.mark.parametrize('source_phase,target', [('implement', 'test'), ('test', 'review'), ('review', 'done')])
+def test_forward_handoff_rejects_stale_implementation(tmp_path, monkeypatch, source_phase, target):
+    from kgmaker import workflow_profiles
+
+    source = tmp_path / 'app.py'
+    source.write_text('def value(): return 1\n')
+    if source_phase == 'implement':
+        task = artifact(tmp_path, reach(tmp_path, phase='implement'), 'implement')
+        source.write_text('def value(): return 2\n')
+    else:
+        task = reach(tmp_path)
+        source.write_text('def value(): return 2\n')
+        task = artifact(tmp_path, task, 'test')
+        if source_phase == 'review':
+            with monkeypatch.context() as legacy:
+                # Construct persisted state accepted by the workflow before this guard.
+                legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+                task = advance_task(tmp_path, task['id'], 'review')
+            task = artifact(tmp_path, task, 'review')
+    path = task_path(tmp_path, task['id'])
+    before = path.read_bytes()
+    with pytest.raises(WorkflowError, match='implementation evidence is stale'):
+        advance_task(tmp_path, task['id'], target)
+    assert path.read_bytes() == before
+    with pytest.raises(WorkflowError, match='implementation evidence is stale'):
+        save_task(tmp_path, {**task, 'status': target}, expected_revision=digest(task))
+    assert path.read_bytes() == before
+
+
 @pytest.mark.parametrize('profile', ['greenfield', 'existing-feature', 'bugfix'])
 def test_complete_profiled_cycle_without_graph_and_schema_preservation(tmp_path, profile):
     task = reach(tmp_path, phase='review', workflow=profile)

@@ -46,6 +46,52 @@ populated-data evidence. Lifecycle tracks origin, last change, old names and dro
 only active objects enter the current graph. Quoted dots cannot collide with schema
 qualification. Views and constraints have explicit source dependencies.
 
+The read-only impact report can recheck an owned constraint after a raw-only
+newline change to a previously evidenced `CREATE TABLE` or exact latest
+`ALTER TABLE ... RENAME TO ...`. The captured migration SHA-256 must match
+the historical structural hash. The existing dependency path and table
+identity limit the recheck. `changed_sources` continues to use normalized
+text. An original mismatch or a path outside the captured structural
+inventory lacks the evidence required for this recheck.
+[Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change note](changes/237_recheckRawFlywayOwnerChanges.md).
+
+Ordinary local `scan`, `build` and `update` replay the captured plan.
+Publication rechecks the plan and the captured migration bytes under the
+graph store guard. Drift or an unavailable configuration for a prior local
+replay returns exit 3 and preserves the previous graph. A syntax error or a
+non-table value for `flyway` in `flyway.toml` also blocks an implicit
+default-only fallback that would exclude a migration recorded in the prior
+local replay outside the default location. A usable default-only plan may
+still publish `PARTIAL`. Readable deactivation, explicit location selection
+and stable partial replay remain supported.
+[Change note](changes/241_guardLocalFlywayScanPublication.md).
+
+The local `hook-context` used by Copilot `sessionStart` shares those Flyway
+publication checks. A skipped refresh preserves the last valid graph and
+returns the hook response `{}`, a diagnostic on stderr and exit 0. The next
+hook run can refresh once the inputs are stable. [Hook behavior](changes/245_guardFlywayHookPublication.md).
+
+`ALTER TABLE ... DROP COLUMN` also retires exactly the active indexes known to
+contain that column. Replay learns membership from `CREATE INDEX ... ON ...
+(column [, column ...])` using the active table and column identities. It keeps
+evidenced unrelated indexes and records the retired index in `history` with its
+drop operation. A column, table or index rename preserves the existing binding.
+An expression, partial index, `INCLUDE`, ordering, opclass or legacy snapshot
+index on the same table can leave this dependency unknown. Replay rolls back the
+entire drop statement and reports `PARTIAL` with the unresolved index name.
+For example `CREATE INDEX ix ON customer(retired, id)` followed by
+`ALTER TABLE customer DROP COLUMN retired` records `ix` as `DROPPED`.
+
+After a local scan or a publishing local JVM or frontend inspection
+without a manifest, `kgmaker impact --evidence-only` can report a saved index
+when the supplied path to its owner's `CREATE TABLE` migration is confirmed
+missing. The captured graph must establish both successful CREATE operations
+in separate selected versioned migrations, one `contains_index` relation,
+matching original source hashes, and the same schema and replay scope. This
+optional graph evidence comes from a complete clean-install replay. The
+read-only report retains `PARTIAL` coverage and identifies the original table
+operation and the index declaration. [Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change 235](changes/235_preserveFlywayFrontendPublication.md).
+
 Results are MIGRATION_DERIVED, never DEPLOYMENT_VERIFIED. COMPLETE means complete
 within the supported offline declaration plan, not an actual deployed database.
 Prefix checkpoints reuse unchanged parsed prefixes in Python API/diff runs; changing
@@ -53,6 +99,48 @@ old migrations, configuration or initial snapshot invalidates dependent prefixes
 Workspace repository caches persist in the coordination directory and avoid
 reparsing unchanged repositories across CLI processes. Validation reads caches but
 does not write them. Cache entries are versioned and content-integrity checked.
+
+For an explicit `flyway` stream in a workspace manifest, the repository cache
+key uses the captured migration plan and the raw SHA-256 of any active initial
+snapshot. This includes selected inputs outside the ordinary source inventory.
+On a rebuild, replay uses that plan and decodes and hashes the initial snapshot
+from the same bytes. The captured-input checks return exit 3 on a mismatch
+before cache or graph publication. A replay I/O error returns exit 1.
+Final graph replacement retains its existing revision guard.
+[Change note](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
+The repository cache also binds an active local Flyway plan, whether the
+default migration directory or repository configuration activates it. This
+includes a local plan alongside an independent explicit workspace stream.
+An edit outside the ordinary source inventory can therefore make `status`
+return exit 2 for a stale graph. `update` replays the captured plan. A detected
+input change during snapshot preparation returns exit 3 before cache publication.
+Repositories without an active local replay retain their existing cache keys.
+Entries written before implicit plans were bound require recomputation because
+the old key can still refer to a removed migration. `status` leaves those entries
+alone. A successful `scan` or `update` records replay-input validation in the
+cache payload at the applicable key, allowing reuse on later runs.
+[Implicit plan evidence](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
+Prepublication tests covered edits to selected migration bytes and manifest
+selection, plus removal of an empty selected location. The tested writes
+returned exit 3 and preserved the previous graph revision. The active cache
+key includes the captured plan diagnostics. In the tested multi-location
+plans, a missing empty location produced the same partial replay in warm and
+cold commands. Existing active keys are bypassed once during upgrade, and
+already validated entries can remain at their original keys. Repositories
+without active replay reuse their existing keys. `status --workspace` reads
+without writing the cache or outputs.
+[Publication evidence](changes/251_guardWorkspaceFlywayPublication.md).
+
+Workspace publication performs one final ordinary source inventory before
+replacing `graph.json`. It checks the declared checkout path and captured
+directory identity around that read. It also checks the resolved manifest
+target and physical file around hashing. An observed change or final read
+failure returns exit 3 and restores the previous bytes of any generated view
+already written and still owned by that publication. Rerun `update` after
+the inputs stabilize.
+[Ordinary source publication evidence](changes/254_guardWorkspaceSourcePublication.md).
 
 Explicit Kotlin @Table/@Column mappings are compared with the selected schema for
 missing fields, type, nullability and declared precision/scale. Unsupported Java
@@ -129,6 +217,16 @@ scan/build/update/status/query/impact/docs and all feature subcommands accept
 renders the federated graph; Confluence checks remain per-repository. Feature
 commands retain the workspace binding of their packet and reject a different
 manifest supplied later. Plain query never includes proposal nodes.
+
+For a stable edit that changes evidenced Flyway graph data in a declared
+repository, `status` returns exit 2 without writing the disk cache. Run
+`update` to refresh the affected repository and reuse eligible caches of
+independent repositories.
+
+```bash
+kgmaker status --workspace ./kgmaker.workspace.json --root ./coordinator
+kgmaker update --workspace ./kgmaker.workspace.json --root ./coordinator
+```
 
 Supported cross-repo linkage is deliberately narrow: OpenAPI JSON response fields,
 literal GET fetch/axios/request calls under explicit service and prefix mappings,

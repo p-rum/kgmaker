@@ -46,6 +46,31 @@ def test_competing_publisher_cannot_cross_the_first_graph_commit(tmp_path):
     assert (tmp_path / store.MERMAID_FILE).read_text() == store.render_mermaid(newer)
 
 
+def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks(tmp_path, monkeypatch, newer_graph):
+    from pathlib import Path
+
+    previous, newer = newer_graph
+    monkeypatch.chdir(tmp_path)
+    root = Path(".")
+    store.save_graph(previous, root, generate_docs=False)
+    graph_path = root / store.GRAPH_FILE
+    calls = []
+
+    def repeated_prepublication_guard():
+        calls.append("existing")
+
+    def edit_output_in_final_guard():
+        calls.append("final")
+        graph_path.write_bytes(b"External graph update during the final callback\n")
+
+    with pytest.raises(ValueError, match="Graph output changed during publication"):
+        store.save_graph(newer, root, generate_docs=False, before_replace=repeated_prepublication_guard,
+                         before_graph_replace=edit_output_in_final_guard)
+    assert calls == ["existing", "final", "existing"]
+    assert graph_path.read_bytes() == b"External graph update during the final callback\n"
+    assert not (root / store.PUBLICATION_LOCK).exists() and not list(root.rglob(".kgmaker-*"))
+
+
 def test_scan_does_not_replace_a_generation_published_during_capture(tmp_path, monkeypatch, capsys):
     source = tmp_path / "source.py"
     source.write_text("def previous(): pass\n")
@@ -54,7 +79,7 @@ def test_scan_does_not_replace_a_generation_published_during_capture(tmp_path, m
     source.write_text("def newer(): pass\n")
     newer = scan_repository(tmp_path)
 
-    def capture(root):
+    def capture(root, *, _flyway_projection):
         store.save_graph(newer, root)
         return previous, (0, 0), None
 
@@ -118,9 +143,9 @@ def test_workspace_scan_rejects_an_intervening_graph_generation(tmp_path, monkey
 
     def capture(*args, **kwargs):
         store.save_graph(newer, tmp_path)
-        return {}, {}, {}, previous, {}
+        return ({}, {}, {}, previous, {}), None, None
 
-    monkeypatch.setattr(workspace, "snapshot_workspace", capture)
+    monkeypatch.setattr(workspace, "_snapshot_workspace", capture)
     args = build_parser().parse_args(["scan", "--root", str(tmp_path), "--workspace", str(tmp_path / "w.json")])
     assert workspace_cli.workspace_command(args) == 3
     assert store.load_graph(tmp_path).files == newer.files
@@ -136,7 +161,7 @@ def test_stale_scan_does_not_replace_confluence_assertions_or_report(tmp_path, m
     index = tmp_path / ".kgmaker/confluence-index.json"
     index.write_text("committed assertions\n")
 
-    def capture(root):
+    def capture(root, *, _flyway_projection):
         store.save_graph(newer, root)
         return previous, (0, 0), None
 
@@ -265,3 +290,1133 @@ def test_confluence_scan_stages_related_outputs_on_destination_filesystem(tmp_pa
     assert any(node.id == "confluence:Routing.html" for node in store.load_graph(root).nodes)
     if destination == "symlink":
         assert report_arg.is_symlink() and report_arg.read_text() == report.read_text()
+
+
+def _read_flyway_publication(root):
+    graph = store.load_graph(root)
+    assert graph is not None
+    names = {node.id: node.name for node in graph.nodes}
+    relations = {(edge.kind, names[edge.source], names[edge.target]) for edge in graph.edges
+                 if edge.kind.startswith('foreign_key_')}
+    return graph, relations
+
+
+@pytest.fixture
+def local_flyway_cli(tmp_path, monkeypatch, capsys):
+    import sys
+    from kgmaker.cli import main
+
+    def refuse_local_scan_flyway_process(*args, **kwargs):
+        pytest.fail('Local schema replay must not start a process')
+
+    monkeypatch.setattr('subprocess.Popen', refuse_local_scan_flyway_process)
+
+    def run_local_scan_flyway_cli(command, *args):
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', command, '--root', str(tmp_path), *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        output = capsys.readouterr()
+        return result.value.code, output.out, output.err
+
+    return run_local_scan_flyway_cli
+
+
+def _write_flyway_owners(root, folder):
+    migrations = root / folder
+    migrations.mkdir(parents=True)
+    owner = migrations / 'V1__owners.sql'
+    owner.write_bytes(b'CREATE TABLE customer (id INTEGER PRIMARY KEY);\n'
+                      b'CREATE TABLE supplier (id INTEGER PRIMARY KEY);\n')
+    (migrations / 'V2__owned.sql').write_bytes(b'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(id);\n')
+    (migrations / 'V3__payment.sql').write_bytes(b'CREATE TABLE payment (id INTEGER REFERENCES customer(id));\n')
+    (migrations / 'V4__purchase.sql').write_bytes(b'CREATE TABLE purchase (id INTEGER REFERENCES supplier(id));\n')
+    return owner
+
+
+def _flyway_publication_files(root, paths):
+    return {path: ((root / path).read_bytes(), (root / path).stat().st_mtime_ns) for path in paths}
+
+
+@pytest.mark.parametrize('command,after_first_output', [
+    pytest.param('scan', False, id='scan-before-save'),
+    pytest.param('update', False, id='update-before-save'),
+    pytest.param('update', True, id='update-after-diagram-replacement'),
+])
+def test_local_flyway_publication_rejects_late_owner_drift(
+        tmp_path, monkeypatch, local_flyway_cli, command, after_first_output):
+    import hashlib
+    import json
+    from kgmaker import cli
+
+    owner = _write_flyway_owners(tmp_path, 'src/main/resources/db/migration')
+    export = tmp_path / 'export'
+    export.mkdir()
+    (export / 'index.html').write_text('<html><title>Flyway context</title></html>')
+    report = tmp_path / 'target/confluence.md'
+    options = ('--confluence-dir', 'export', '--confluence-report', str(report))
+    assert local_flyway_cli('scan', *options)[0] == 0
+    graph_outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE, cli.CONFLUENCE_CACHE_FILE, report)
+    before = _flyway_publication_files(tmp_path, graph_outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+    raw = owner.read_bytes().replace(b'\n', b'\r\n')
+    ready = raw.replace(b'customer (id INTEGER', b'customer (id BIGINT')
+    owner.write_bytes(raw)
+    owner_path = owner.relative_to(tmp_path).as_posix()
+    code, stdout, stderr = local_flyway_cli('impact', '--evidence-only', '--format', 'json', owner_path)
+    assert (code, stderr) == (0, '')
+    impact = json.loads(stdout)
+    assert not impact['changed_sources']
+    assert len(impact['affected']) == 2
+    assert {row['id'].rsplit(':', 1)[-1] for row in impact['affected']} == {
+        'public.customer.unique_customer', 'public.payment.id_fkey',
+    }
+    assert {reason['relation'] for row in impact['affected'] for reason in row['reasons']} == {
+        'contains_constraint', 'foreign_key_to',
+    }
+    assert all(row['status'] == 'RECHECK' for row in impact['affected'])
+    assert _flyway_publication_files(tmp_path, graph_outputs) == before
+
+    real_save = cli.save_graph
+    replace_output = store.os.replace
+    diagram = tmp_path / store.MERMAID_FILE
+    changed = {}
+
+    def edit_local_scan_flyway_owner():
+        assert owner.read_bytes() == raw
+        owner.write_bytes(ready)
+        changed.update(_flyway_publication_files(tmp_path, [owner]))
+
+    def change_after_projection(candidate, root, **kwargs):
+        assert root == tmp_path and kwargs['expected_revision'] == revision
+        edit_local_scan_flyway_owner()
+        return real_save(candidate, root, **kwargs)
+
+    def change_after_diagram(source, target):
+        replace_output(source, target)
+        if target == diagram and not changed:
+            edit_local_scan_flyway_owner()
+
+    with monkeypatch.context() as seam:
+        if after_first_output:
+            seam.setattr(store.os, 'replace', change_after_diagram)
+        else:
+            seam.setattr(cli, 'save_graph', change_after_projection)
+        code, stdout, stderr = local_flyway_cli(command, *options)
+    assert code == 3 and not stdout and 'Flyway inputs changed' in stderr, (code, stdout, stderr)
+    after = _flyway_publication_files(tmp_path, graph_outputs)
+    assert {path: data[0] for path, data in after.items()} == {path: data[0] for path, data in before.items()}
+    for path in graph_outputs:
+        if not after_first_output or path != store.MERMAID_FILE:
+            assert after[path][1] == before[path][1]
+    assert _flyway_publication_files(tmp_path, [owner]) == changed
+    assert store.graph_revision(tmp_path) == revision
+
+    code, _, stderr = local_flyway_cli(command, *options)
+    assert (code, stderr) == (0, '')
+    assert store.graph_revision(tmp_path) != revision
+    current, actual_relations = _read_flyway_publication(tmp_path)
+    assert actual_relations == original_relations
+    owner_node, = [node for node in current.nodes if node.name == 'public.customer' and node.kind == 'db_table']
+    assert owner_node.metadata['schema_identity']['origin']['sha256'] == hashlib.sha256(ready).hexdigest()
+
+
+@pytest.mark.parametrize('command', ['scan', 'update'])
+def test_local_flyway_publication_distinguishes_unavailable_config_from_deactivation(
+        tmp_path, local_flyway_cli, command):
+    folder = 'target/local-migrations'
+    owner = _write_flyway_owners(tmp_path, folder)
+    config = tmp_path / 'src/main/resources/application.properties'
+    config.parent.mkdir(parents=True)
+    declaration = f'spring.flyway.locations=filesystem:{folder}\n'.encode()
+    config.write_bytes(declaration)
+    assert local_flyway_cli('scan')[0] == 0
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    before = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+
+    config.write_bytes(b'\0')
+    damaged_inputs = _flyway_publication_files(tmp_path, [owner, config])
+    code, stdout, stderr = local_flyway_cli(command)
+    assert code == 3 and not stdout and 'Unavailable local Flyway configuration' in stderr, (code, stdout, stderr)
+    assert _flyway_publication_files(tmp_path, outputs) == before
+    assert _flyway_publication_files(tmp_path, [owner, config]) == damaged_inputs
+    assert store.graph_revision(tmp_path) == revision
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+
+    config.write_bytes(declaration)
+    code, _, stderr = local_flyway_cli(command)
+    assert (code, stderr) == (0, '')
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+    retry_revision = store.graph_revision(tmp_path)
+    assert retry_revision != revision
+
+    config.write_bytes(b'message=ordinary\n')
+    code, _, stderr = local_flyway_cli(command)
+    assert (code, stderr) == (0, '')
+    assert store.graph_revision(tmp_path) != retry_revision
+    assert not _read_flyway_publication(tmp_path)[1]
+
+
+
+def test_local_flyway_publication_preserves_cold_and_stable_partial_replay(tmp_path, local_flyway_cli):
+    config = tmp_path / 'src/main/resources/application.properties'
+    config.parent.mkdir(parents=True)
+    config.write_bytes(b'\0')
+    code, _, stderr = local_flyway_cli('scan')
+    assert (code, stderr) == (0, '')
+    assert not _read_flyway_publication(tmp_path)[1]
+
+    config.write_text('message=ordinary\n')
+    migrations = config.parent / 'db/migration'
+    migrations.mkdir(parents=True)
+    (migrations / 'V1__account.sql').write_text('CREATE TABLE account(id INTEGER);\n')
+    (migrations / 'V2__index.sql').write_text('CREATE INDEX ix_id ON account(id);\n')
+    (migrations / 'V3__unsupported.sql').write_text('DO $$ BEGIN NULL; END $$;\n')
+    code, _, stderr = local_flyway_cli('update')
+    assert (code, stderr) == (0, '')
+    graph = store.load_graph(tmp_path)
+    index, = [node for node in graph.nodes if node.kind == 'db_index' and node.name == 'public.ix_id']
+    assert index.summary == 'MIGRATION_DERIVED; PARTIAL'
+    assert 'index_owner_binding' not in index.metadata
+
+
+def _write_local_flyway_default_migration(root):
+    from kgmaker.flyway import DEFAULT_LOCATION
+
+    migration = root / DEFAULT_LOCATION / 'V1__other.sql'
+    migration.parent.mkdir(parents=True)
+    migration.write_text('CREATE TABLE other (id INTEGER PRIMARY KEY);\n')
+
+
+@pytest.mark.parametrize('replacement,with_default', [
+    pytest.param('syntax', True, id='syntax'),
+    pytest.param('readable', True, id='readable'),
+    pytest.param('empty-table', True, id='empty-table'),
+    pytest.param('deleted', True, id='deleted'),
+    pytest.param('explicit-default', True, id='explicit-default'),
+    pytest.param('non-table-integer', True, id='integer-with-default'),
+    pytest.param('non-table-integer', False, id='integer-without-default'),
+    pytest.param('non-table-string', True, id='string-with-default'),
+    pytest.param('non-table-string', False, id='string-without-default'),
+])
+def test_local_flyway_build_distinguishes_ambiguous_default_fallback(
+        tmp_path, local_flyway_cli, replacement, with_default):
+    from kgmaker.flyway import DEFAULT_LOCATION, local_migration_plan
+
+    folder = 'target/local-migrations'
+    owner = _write_flyway_owners(tmp_path, folder)
+    if with_default:
+        _write_local_flyway_default_migration(tmp_path)
+    config = tmp_path / 'flyway.toml'
+    declared = f'[flyway]\nlocations = ["filesystem:{folder}"]\n'.encode()
+    config.write_bytes(declared)
+    assert local_flyway_cli('scan')[0] == 0
+    before, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    output_state = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+
+    raw_inputs = {
+        'syntax': declared + b'[\n',
+        'explicit-default': declared + b'[\n',
+        'non-table-integer': b'flyway = 42\n',
+        'non-table-string': b'flyway = "not-a-table"\n',
+        'empty-table': b'[flyway]\n',
+        'readable': b'message = "ordinary"\n',
+    }
+    inputs = [owner]
+    if replacement == 'deleted':
+        config.unlink()
+    else:
+        config.write_bytes(raw_inputs[replacement])
+        inputs.append(config)
+    if replacement == 'explicit-default':
+        properties = tmp_path / 'src/main/resources/application.properties'
+        properties.write_text(f'spring.flyway.locations={DEFAULT_LOCATION}\n')
+        inputs.append(properties)
+    input_state = _flyway_publication_files(tmp_path, inputs)
+    unavailable = {}
+    fallback = local_migration_plan(tmp_path, _unavailable=unavailable)
+    if with_default:
+        assert fallback['config']['locations'] == [DEFAULT_LOCATION]
+    else:
+        assert fallback is None
+    # The existing discovery route still treats a non-table TOML as diagnostic only.
+    assert bool(unavailable) == (replacement in {'syntax', 'explicit-default'})
+
+    code, stdout, stderr = local_flyway_cli('build')
+    assert _flyway_publication_files(tmp_path, inputs) == input_state
+    if replacement in {'syntax', 'non-table-integer', 'non-table-string'}:
+        assert code == 3 and not stdout and 'Unavailable local Flyway configuration' in stderr, (code, stdout, stderr)
+        assert _flyway_publication_files(tmp_path, outputs) == output_state
+        assert store.graph_revision(tmp_path) == revision
+        assert _read_flyway_publication(tmp_path) == (before, original_relations)
+        config.write_bytes(declared)
+        code, _, stderr = local_flyway_cli('build')
+        assert (code, stderr) == (0, '')
+        assert store.graph_revision(tmp_path) != revision
+        assert _read_flyway_publication(tmp_path)[1] == original_relations
+    else:
+        assert (code, stderr) == (0, '')
+        assert store.graph_revision(tmp_path) != revision
+        graph, relations = _read_flyway_publication(tmp_path)
+        assert not relations
+        status = 'PARTIAL' if replacement == 'explicit-default' else 'COMPLETE'
+        assert any(node.name == 'public.other' and node.summary == f'MIGRATION_DERIVED; {status}'
+                   for node in graph.nodes)
+
+
+@pytest.mark.parametrize('before_scan', [False, True], ids=['cold', 'previous-default'])
+@pytest.mark.parametrize('raw', [
+    pytest.param(b'[\n', id='syntax'),
+    pytest.param(b'flyway = 42\n', id='non-table'),
+])
+def test_local_flyway_build_preserves_default_only_syntax_partial(tmp_path, local_flyway_cli, before_scan, raw):
+    _write_local_flyway_default_migration(tmp_path)
+    if before_scan:
+        assert local_flyway_cli('scan')[0] == 0
+    (tmp_path / 'flyway.toml').write_bytes(raw)
+    code, _, stderr = local_flyway_cli('build')
+    assert (code, stderr) == (0, '')
+    graph, relations = _read_flyway_publication(tmp_path)
+    assert not relations
+    assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
+        ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
+    ]
+
+
+def _run_local_flyway_hook(local_flyway_cli):
+    import json
+
+    code, stdout, stderr = local_flyway_cli('hook-context')
+    assert code == 0
+    return json.loads(stdout), stderr
+
+
+@pytest.mark.parametrize('after_diagram', [False, True], ids=['before-save', 'after-diagram-replacement'])
+def test_hook_flyway_publication_rejects_late_owner_drift(tmp_path, monkeypatch, local_flyway_cli, after_diagram):
+    import hashlib
+    from kgmaker import cli
+
+    owner = _write_flyway_owners(tmp_path, 'src/main/resources/db/migration')
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    before = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+
+    raw = owner.read_bytes().replace(b'\n', b'\r\n')
+    changed_raw = raw.replace(b'customer (id INTEGER', b'customer (id BIGINT')
+    owner.write_bytes(raw)
+    real_save, real_replace = cli.save_graph, store.os.replace
+    diagram = tmp_path / store.MERMAID_FILE
+    changed = {}
+
+    def change_hook_flyway_owner():
+        assert owner.read_bytes() == raw
+        owner.write_bytes(changed_raw)
+        changed.update(_flyway_publication_files(tmp_path, [owner]))
+
+    def save_with_late_hook_flyway_edit(candidate, root, **kwargs):
+        assert root == tmp_path and kwargs['expected_revision'] == revision
+        change_hook_flyway_owner()
+        return real_save(candidate, root, **kwargs)
+
+    def replace_before_late_hook_flyway_edit(source, target):
+        real_replace(source, target)
+        if target == diagram and not changed:
+            change_hook_flyway_owner()
+
+    hook_flyway_patch_context = monkeypatch.context
+    with hook_flyway_patch_context() as hook_seam:
+        if after_diagram:
+            hook_seam.setattr(store.os, 'replace', replace_before_late_hook_flyway_edit)
+        else:
+            hook_seam.setattr(cli, 'save_graph', save_with_late_hook_flyway_edit)
+        payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert changed == _flyway_publication_files(tmp_path, [owner])
+    assert payload == {}, tuple(payload)
+    assert stderr == 'kgmaker hook skipped: Local Flyway inputs changed before hook-context publication\n'
+    after = _flyway_publication_files(tmp_path, outputs)
+    assert {path: data[0] for path, data in after.items()} == {path: data[0] for path, data in before.items()}
+    for path in outputs:
+        if not after_diagram or path != store.MERMAID_FILE:
+            assert after[path][1] == before[path][1]
+    assert store.graph_revision(tmp_path) == revision
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != revision
+    graph, relations = _read_flyway_publication(tmp_path)
+    assert relations == original_relations
+    owner_node, = [node for node in graph.nodes if node.name == 'public.customer' and node.kind == 'db_table']
+    assert owner_node.metadata['schema_identity']['origin']['sha256'] == hashlib.sha256(changed_raw).hexdigest()
+
+
+@pytest.mark.parametrize('case', ['unreadable-properties', 'toml-syntax', 'toml-non-table', 'explicit-default'])
+def test_hook_flyway_publication_distinguishes_unavailable_config(tmp_path, local_flyway_cli, case):
+    from kgmaker.flyway import DEFAULT_LOCATION
+
+    folder = 'target/local-migrations'
+    owner = _write_flyway_owners(tmp_path, folder)
+    if case == 'unreadable-properties':
+        config = tmp_path / 'src/main/resources/application.properties'
+        config.parent.mkdir(parents=True)
+        declaration = f'spring.flyway.locations=filesystem:{folder}\n'.encode()
+        unavailable, deactivated = b'\0', b'message=ordinary\n'
+    else:
+        _write_local_flyway_default_migration(tmp_path)
+        config = tmp_path / 'flyway.toml'
+        declaration = f'[flyway]\nlocations = ["filesystem:{folder}"]\n'.encode()
+        unavailable = b'flyway = 42\n' if case == 'toml-non-table' else declaration + b'[\n'
+        deactivated = b'message = "ordinary"\n'
+
+    config.write_bytes(declaration)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    original_state = _flyway_publication_files(tmp_path, outputs)
+    revision = store.graph_revision(tmp_path)
+    _, original_relations = _read_flyway_publication(tmp_path)
+    assert len(original_relations) == 4
+
+    config.write_bytes(unavailable)
+    changed_inputs = [owner, config]
+    if case == 'explicit-default':
+        properties = tmp_path / 'src/main/resources/application.properties'
+        properties.write_text(f'spring.flyway.locations={DEFAULT_LOCATION}\n')
+        changed_inputs.append(properties)
+    input_state = _flyway_publication_files(tmp_path, changed_inputs)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert _flyway_publication_files(tmp_path, changed_inputs) == input_state
+    if case == 'explicit-default':
+        assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != revision
+        graph, relations = _read_flyway_publication(tmp_path)
+        assert not relations
+        assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
+            ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
+        ]
+        return
+
+    assert payload == {}, tuple(payload)
+    assert stderr == (
+        'kgmaker hook skipped: Unavailable local Flyway configuration prevents replacing the previous hook-context graph\n'
+    )
+    assert _flyway_publication_files(tmp_path, outputs) == original_state
+    assert store.graph_revision(tmp_path) == revision
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+
+    config.write_bytes(declaration)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    assert _read_flyway_publication(tmp_path)[1] == original_relations
+    retry_revision = store.graph_revision(tmp_path)
+    assert retry_revision != revision
+
+    config.write_bytes(deactivated)
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr and store.graph_revision(tmp_path) != retry_revision
+    assert not _read_flyway_publication(tmp_path)[1]
+
+
+@pytest.mark.parametrize('previous_default', [False, True], ids=['cold', 'previous-default'])
+def test_hook_flyway_publication_accepts_default_only_partial(tmp_path, local_flyway_cli, previous_default):
+    _write_local_flyway_default_migration(tmp_path)
+    if previous_default:
+        payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+        assert payload['additionalContext'] and not stderr
+    (tmp_path / 'flyway.toml').write_text('flyway = 42\n')
+    payload, stderr = _run_local_flyway_hook(local_flyway_cli)
+    assert payload['additionalContext'] and not stderr
+    graph, relations = _read_flyway_publication(tmp_path)
+    assert not relations
+    assert [(node.name, node.summary) for node in graph.nodes if node.kind == 'db_table'] == [
+        ('public.other', 'MIGRATION_DERIVED; PARTIAL'),
+    ]
+
+
+@pytest.mark.parametrize("route", ["explicit", "default", "manifest"])
+def test_workspace_flyway_late_publication_preserves_previous_graph(tmp_path, monkeypatch, capsys, route):
+    import json
+    from hashlib import sha256
+
+    from kgmaker import workspace, workspace_cli
+    from kgmaker.analysis_model import digest as cache_payload_digest
+    from kgmaker.cli import build_parser
+    from test_workspace import (
+        _explicit_flyway_workspace_cli,
+        _workspace_cache_fk_proof,
+        _write_explicit_workspace_cache_fixture,
+        _write_implicit_workspace_cache_fixture,
+    )
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    if route == "default":
+        manifest, migration, original, changed = _write_implicit_workspace_cache_fixture(tmp_path, route)
+        database_id = "default"
+    else:
+        manifest, migrations, original, changed = _write_explicit_workspace_cache_fixture(tmp_path)
+        migration, database_id = migrations["alpha"], "alpha-db"
+    final = changed.replace(b"supplier", b"archive")
+    if route == "manifest":
+        alternate = migration.parent.with_name("alternate-migrations") / migration.name
+        alternate.parent.mkdir()
+        alternate.write_bytes(final)
+        declaration = json.loads(manifest.read_text())
+        declaration["repositories"][0]["flyway"]["locations"] = ["target/alternate-migrations"]
+
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    assert _explicit_flyway_workspace_cli("scan", warm, manifest)[0] == 0
+    assert _workspace_cache_fk_proof(warm, "alpha", database_id=database_id) == ("public.customer", sha256(original).hexdigest())
+    destinations = [warm / relative for relative in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous_bytes = {path: path.read_bytes() for path in destinations}
+    previous_mtimes = {path: path.stat().st_mtime_ns for path in destinations}
+    previous_mermaid_inode = destinations[2].stat().st_ino
+    previous = store.graph_revision(warm)
+    migration.write_bytes(changed)
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    b_key = status["baseline"]["repositories"]["alpha"]["cache_key"]
+    captured_cache = warm / ".kgmaker/workspace-cache" / (b_key + ".json")
+
+    real_save = store.save_graph
+    real_replace = store.os.replace
+    real_inventory = feature.source_inventory
+    mermaid_replacements = []
+
+    def change_selected_input():
+        assert migration.read_bytes() == changed and captured_cache.is_file()
+        if route == "manifest":
+            manifest.write_text(json.dumps(declaration))
+        else:
+            migration.write_bytes(final)
+
+    def publish_after_input_edit(*args, **kwargs):
+        change_selected_input()
+        return real_save(*args, **kwargs)
+
+    def edit_after_mermaid_replace(source, target):
+        real_replace(source, target)
+        if target == warm / store.MERMAID_FILE:
+            mermaid_replacements.append(target.stat().st_ino)
+            if migration.read_bytes() == changed:
+                change_selected_input()
+
+    def inventory_outside_publication(root, *, strict=False):
+        assert not (warm / store.PUBLICATION_LOCK).exists()
+        return real_inventory(root, strict=strict)
+
+    patch_scope = monkeypatch.context
+    with patch_scope() as publication:
+        publication.setattr(feature, "source_inventory", inventory_outside_publication)
+        if route == "default":
+            publication.setattr(store.os, "replace", edit_after_mermaid_replace)
+        else:
+            publication.setattr(store, "save_graph", publish_after_input_edit)
+        args = build_parser().parse_args(["update", "--root", str(warm), "--workspace", str(manifest)])
+        result = workspace_cli.workspace_command(args)
+    output = capsys.readouterr()
+    assert result == 3 and not output.err
+    scope = "Implicit" if route == "default" else "Explicit"
+    diagnostic = ("Manifest changed during workspace publication" if route == "manifest"
+                  else f"{scope} Flyway inputs changed during workspace publication: alpha")
+    assert json.loads(output.out) == {"error": diagnostic, "exit_code": 3}
+    assert {path: path.read_bytes() for path in destinations} == previous_bytes
+    assert store.graph_revision(warm) == previous
+    untouched = destinations[:2] if route == "default" else destinations
+    assert all(path.stat().st_mtime_ns == previous_mtimes[path] for path in untouched)
+    if route == "default":
+        replacement, restoration = mermaid_replacements
+        assert len({previous_mermaid_inode, replacement, restoration}) == 3
+    assert not list(warm.rglob(".kgmaker-*"))
+    assert not (warm / store.PUBLICATION_LOCK).exists()
+    b_bytes = captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns
+    b_cache = json.loads(b_bytes[0])
+    assert b_cache["cache_key"] == b_key and cache_payload_digest(b_cache["payload"]) == b_cache["payload_hash"]
+    b_graph = b_cache["payload"]["graph"]
+    b_fk, = [edge for edge in b_graph["edges"] if edge["kind"] == "foreign_key_to"]
+    assert any(node["id"] == b_fk["target"] and node["name"] == "public.supplier" for node in b_graph["nodes"])
+
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    current_code, current = _explicit_flyway_workspace_cli("update", warm, manifest)
+    isolated_code, isolated = _explicit_flyway_workspace_cli("scan", cold, manifest)
+    assert (current_code, isolated_code) == (0, 0)
+    assert current["baseline"] == isolated["baseline"]
+    assert current["baseline"]["repositories"]["alpha"]["cache_key"] != b_key
+    post = "public.archive", sha256(final).hexdigest()
+    assert _workspace_cache_fk_proof(warm, "alpha", database_id=database_id) == post
+    assert _workspace_cache_fk_proof(cold, "alpha", database_id=database_id) == post
+    assert (captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns) == b_bytes
+    assert _explicit_flyway_workspace_cli("status", warm, manifest)[0] == 0
+
+
+@pytest.mark.parametrize("edit_at", ["before-save", "after-mermaid"])
+def test_workspace_source_drift_before_graph_replace_preserves_generation(tmp_path, monkeypatch, capsys, edit_at):
+    import json
+    from hashlib import sha256
+
+    from kgmaker import workspace, workspace_cli
+    from kgmaker.analysis_model import digest as cache_payload_digest
+    from kgmaker.cli import build_parser
+    from test_workspace import _explicit_flyway_workspace_cli as run_workspace_process
+
+    monkeypatch.setattr(workspace, "_REPO_CACHE", {})
+    alpha, beta = tmp_path / "alpha", tmp_path / "beta"
+    relative = "src/main/java/Evidence.java"
+    source = alpha / relative
+    untouched = beta / relative
+    versions = {
+        state: f"class {state}Evidence {{\n    public int observed() {{ return {value}; }}\n}}\n".encode()
+        for state, value in (("Initial", 1), ("Captured", 2), ("Latest", 3), ("Independent", 4))
+    }
+    for path, state in ((source, "Initial"), (untouched, "Independent")):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(versions[state])
+    manifest = tmp_path / "workspace.json"
+    manifest.write_text(json.dumps({
+        "schema_version": 1, "workspace_id": "ordinary-source-publication",
+        "repositories": [{"id": repo, "role": "backend", "path": repo} for repo in ("alpha", "beta")],
+    }))
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    destinations = [warm / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    graph_file, _, mermaid = destinations
+    alpha_key = workspace.source_key("alpha", relative)
+    beta_key = workspace.source_key("beta", relative)
+    assert run_workspace_process("scan", warm, manifest)[0] == 0
+    assert store.load_graph(warm).files[alpha_key] == sha256(versions["Initial"]).hexdigest()
+    snapshot_revision = store.graph_revision(warm)
+    previous_bytes = {path: path.read_bytes() for path in destinations}
+    previous_mermaid_inode = mermaid.stat().st_ino
+    source.write_bytes(versions["Captured"])
+    raw, status = run_workspace_process("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    b_key = status["baseline"]["repositories"]["alpha"]["cache_key"]
+    captured_cache = warm / ".kgmaker/workspace-cache" / (b_key + ".json")
+    original_save_graph = store.save_graph
+    real_replace = store.os.replace
+    original_source_inventory = feature.source_inventory
+    locked_rechecks, mermaid_replacements = [], []
+
+    def edit_ordinary_source():
+        assert source.read_bytes() == versions["Captured"] and captured_cache.is_file()
+        source.write_bytes(versions["Latest"])
+
+    def publish_after_source_edit(candidate, *args, **kwargs):
+        assert candidate.files[alpha_key] == sha256(versions["Captured"]).hexdigest()
+        assert not (warm / store.PUBLICATION_LOCK).exists()
+        edit_ordinary_source()
+        return original_save_graph(candidate, *args, **kwargs)
+
+    def edit_after_real_mermaid_replace(source_path, target_path):
+        real_replace(source_path, target_path)
+        if target_path == mermaid:
+            mermaid_replacements.append(mermaid.stat().st_ino)
+            if len(mermaid_replacements) == 1:
+                assert (warm / store.PUBLICATION_LOCK).is_file()
+                edit_ordinary_source()
+
+    def observe_source_inventory(checkout, *, strict=False):
+        if (warm / store.PUBLICATION_LOCK).exists():
+            locked_rechecks.append(checkout)
+        return original_source_inventory(checkout, strict=strict)
+
+    arguments = build_parser().parse_args(["update", "--root", str(warm), "--workspace", str(manifest)])
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        publication.setattr(feature, "source_inventory", observe_source_inventory)
+        if edit_at == "before-save":
+            publication.setattr(store, "save_graph", publish_after_source_edit)
+        else:
+            publication.setattr(store.os, "replace", edit_after_real_mermaid_replace)
+        result = workspace_cli.workspace_command(arguments)
+    output = capsys.readouterr()
+    assert result == 3 and not output.err
+    assert json.loads(output.out) == {"error": "Sources changed during workspace publication: alpha", "exit_code": 3}
+    assert locked_rechecks == [alpha]
+    assert source.read_bytes() == versions["Latest"] and untouched.read_bytes() == versions["Independent"]
+    assert {path: path.read_bytes() for path in destinations} == previous_bytes
+    assert store.graph_revision(warm) == snapshot_revision
+    assert graph_file.stat().st_mtime_ns == snapshot_revision[3]
+    if edit_at == "after-mermaid":
+        replacement, restoration = mermaid_replacements
+        assert len({previous_mermaid_inode, replacement, restoration}) == 3
+    assert not list(warm.rglob(".kgmaker-*")) and not (warm / store.PUBLICATION_LOCK).exists()
+    retained = captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns
+    cached = json.loads(retained[0])
+    assert cached["cache_key"] == b_key and cache_payload_digest(cached["payload"]) == cached["payload_hash"]
+    assert any(node["name"] == "CapturedEvidence" for node in cached["payload"]["graph"]["nodes"])
+    post_conflict = run_workspace_process("status", warm, manifest)
+    assert post_conflict[0] == 2 and not post_conflict[1]["source_graph_current"]
+    locked_rechecks.clear()
+    with publication_scope() as publication:
+        publication.setattr(feature, "source_inventory", observe_source_inventory)
+        result = workspace_cli.workspace_command(arguments)
+    output = capsys.readouterr()
+    assert result == 0 and not output.err and locked_rechecks == [alpha, beta]
+    stable = json.loads(output.out)
+    cold_raw, isolated = run_workspace_process("scan", cold, manifest)
+    assert cold_raw == 0 and stable["baseline"] == isolated["baseline"] == post_conflict[1]["baseline"]
+    assert stable["baseline"]["repositories"]["alpha"]["cache_key"] != b_key
+    assert (stable["baseline"]["repositories"]["beta"]["cache_key"]
+            == status["baseline"]["repositories"]["beta"]["cache_key"])
+    for coordinator in (warm, cold):
+        current = store.load_graph(coordinator)
+        assert current.files[alpha_key] == sha256(versions["Latest"]).hexdigest()
+        assert current.files[beta_key] == sha256(versions["Independent"]).hexdigest()
+        assert any(node.name == "LatestEvidence" for node in current.nodes if node.id.startswith("repo:alpha:"))
+    assert (captured_cache.read_bytes(), captured_cache.stat().st_mtime_ns) == retained
+    assert run_workspace_process("status", warm, manifest)[0] == 0
+
+
+@pytest.mark.parametrize(
+    "checkout_drift", ["appeared", "removed-empty", "alias-appeared", "routing-alias", "routing-removed", "routing-transient"],
+)
+def test_workspace_checkout_presence_is_rechecked_at_graph_replace(tmp_path, monkeypatch, capsys, checkout_drift):
+    import json
+    from pathlib import Path
+
+    from kgmaker import workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import _explicit_flyway_workspace_cli as run_workspace_process
+
+    checkout = tmp_path / "checkout"
+    path_declaration = checkout.name
+    if checkout_drift == "removed-empty":
+        checkout.mkdir()
+    elif checkout_drift == "alias-appeared":
+        local_alias_target = tmp_path / "local-target"
+        local_alias_target.mkdir()
+    elif checkout_drift.startswith("routing-"):
+        checkout.mkdir()
+        router = tmp_path / "routing"
+        router.mkdir()
+        path_declaration = "routing/../checkout"
+        if checkout_drift in {"routing-alias", "routing-transient"}:
+            alternative_root = tmp_path / "alternative"
+            alternative_router = alternative_root / "routing"
+            alternative_router.mkdir(parents=True)
+            alternative_checkout = alternative_root / "checkout"
+            alternative_checkout.mkdir()
+            (alternative_checkout / "Alternate.java").write_text("class Alternate {}\n")
+    manifest = tmp_path / "workspace.json"
+    manifest.write_text(json.dumps({"schema_version": 1, "workspace_id": "checkout-publication",
+                                    "repositories": [{"id": "checkout", "role": "backend", "path": path_declaration}]}))
+    coordinator = tmp_path / "coordinator"
+    raw, seed = run_workspace_process("scan", coordinator, manifest)
+    assert raw == 0
+    expected_initial = "PRESENT" if checkout_drift == "removed-empty" or checkout_drift.startswith("routing-") else "MISSING"
+    assert seed["baseline"]["repositories"]["checkout"]["status"] == expected_initial
+    previous = store.graph_revision(coordinator)
+    graph_file = coordinator / store.GRAPH_FILE
+    previous_bytes = graph_file.read_bytes()
+    original_save_graph = store.save_graph
+    original_resolve = Path.resolve
+    captured_roots = []
+
+    def resolve_during_transient_route(path, *args, **kwargs):
+        if path != tmp_path / path_declaration:
+            return original_resolve(path, *args, **kwargs)
+        router.rmdir()
+        router.symlink_to(alternative_router, target_is_directory=True)
+        try:
+            captured = original_resolve(path, *args, **kwargs)
+            assert captured == alternative_checkout
+            captured_roots.append(captured)
+            return captured
+        finally:
+            router.unlink()
+            router.mkdir()
+
+    def publish_after_checkout_edit(*args, **kwargs):
+        if checkout_drift == "removed-empty":
+            checkout.rmdir()
+        elif checkout_drift == "alias-appeared":
+            checkout.symlink_to(local_alias_target, target_is_directory=True)
+        elif checkout_drift == "routing-alias":
+            router.rmdir()
+            router.symlink_to(alternative_router, target_is_directory=True)
+            assert (tmp_path / path_declaration).resolve() == alternative_checkout
+            assert checkout.is_dir() and not list(checkout.iterdir())
+        elif checkout_drift == "routing-removed":
+            router.rmdir()
+        else:
+            checkout.mkdir()
+        return original_save_graph(*args, **kwargs)
+
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        if checkout_drift == "routing-transient":
+            publication.setattr(Path, "resolve", resolve_during_transient_route)
+        else:
+            publication.setattr(store, "save_graph", publish_after_checkout_edit)
+        arguments = build_parser().parse_args(["scan", "--no-docs", "--root", str(coordinator), "--workspace", str(manifest)])
+        result = workspace_cli.workspace_command(arguments)
+    output = capsys.readouterr()
+    if checkout_drift == "routing-transient":
+        assert captured_roots == [alternative_checkout]
+        assert (tmp_path / path_declaration).resolve() == checkout
+    assert result == 3 and not output.err
+    verb = {"appeared": "appeared", "removed-empty": "became unavailable",
+            "alias-appeared": "path changed", "routing-alias": "path changed",
+            "routing-removed": "became unavailable", "routing-transient": "path changed"}[checkout_drift]
+    phase = "snapshot" if checkout_drift == "routing-transient" else "publication"
+    assert json.loads(output.out) == {"error": f"Checkout {verb} during workspace {phase}: checkout", "exit_code": 3}
+    assert store.graph_revision(coordinator) == previous and graph_file.read_bytes() == previous_bytes
+    assert not list(coordinator.rglob(".kgmaker-*")) and not (coordinator / store.PUBLICATION_LOCK).exists()
+    if checkout_drift in {"alias-appeared", "routing-alias"}:
+        assert run_workspace_process("status", coordinator, manifest) == (
+            2, {"error": "Symlink repository roots are not supported", "exit_code": 2},
+        )
+        if checkout_drift == "alias-appeared":
+            assert checkout.is_symlink() and checkout.resolve() == local_alias_target
+            checkout.unlink()
+            checkout.mkdir()
+        else:
+            assert router.is_symlink() and router.resolve() == alternative_router
+            router.unlink()
+            router.mkdir()
+    elif checkout_drift == "routing-removed":
+        router.mkdir()
+    retry_raw, retry = run_workspace_process("scan", coordinator, manifest)
+    expected_final = "MISSING" if checkout_drift == "removed-empty" else "PRESENT"
+    assert retry_raw == 0 and retry["baseline"]["repositories"]["checkout"]["status"] == expected_final
+
+
+@pytest.mark.parametrize("failure", ["checkout-removed", "directory-read-error", "source-became-fifo"])
+def test_workspace_empty_checkout_inventory_failure_preserves_generation(
+    tmp_path, monkeypatch, capsys, failure,
+):
+    import json
+    import os
+    from pathlib import Path
+
+    from kgmaker import workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import _explicit_flyway_workspace_cli as run_workspace_process
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    source = checkout / "Evidence.java"
+    source_bytes = b"class Evidence {}\n"
+    if failure == "source-became-fifo":
+        if not hasattr(os, "mkfifo"):
+            pytest.skip("FIFO source replacement requires POSIX mkfifo")
+        source.write_bytes(source_bytes)
+    manifest = tmp_path / "workspace.json"
+    manifest.write_text(json.dumps({"schema_version": 1, "workspace_id": "empty-checkout-publication",
+                                    "repositories": [{"id": "checkout", "role": "backend", "path": "checkout"}]}))
+    coordinator = tmp_path / "coordinator"
+    raw, seed = run_workspace_process("scan", coordinator, manifest)
+    assert raw == 0 and seed["baseline"]["repositories"]["checkout"]["status"] == "PRESENT"
+    before_revision = store.graph_revision(coordinator)
+    graph_file = coordinator / store.GRAPH_FILE
+    before_bytes = graph_file.read_bytes()
+    original_source_inventory = feature.source_inventory
+    observed_inventories = []
+    replaced_sources = []
+
+    def change_before_real_inventory(repo_root, *, strict=False):
+        if repo_root == checkout and (coordinator / store.PUBLICATION_LOCK).exists():
+            if failure == "checkout-removed":
+                checkout.rmdir()
+            elif failure == "source-became-fifo":
+                source.unlink()
+                os.mkfifo(source)
+                replaced_sources.append(source)
+            inventory_result = original_source_inventory(repo_root, strict=strict)
+            observed_inventories.append(inventory_result)
+            return inventory_result
+        return original_source_inventory(repo_root, strict=strict)
+
+    real_read = Path.read_bytes
+
+    def prevent_blocking_read(path):
+        assert not (path == source and replaced_sources), "publication must reject a FIFO before a blocking read"
+        return real_read(path)
+
+    arguments = build_parser().parse_args(["update", "--no-docs", "--root", str(coordinator), "--workspace", str(manifest)])
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        publication.setattr(feature, "source_inventory", change_before_real_inventory)
+        if failure == "source-became-fifo":
+            publication.setattr(Path, "read_bytes", prevent_blocking_read)
+        if failure == "directory-read-error":
+            original_walk = feature.os.walk
+
+            def unreadable_walk(root, topdown=True, onerror=None, followlinks=False):
+                if root == checkout and (coordinator / store.PUBLICATION_LOCK).exists():
+                    assert onerror is not None
+                    onerror(PermissionError("injected directory-read failure"))
+                return original_walk(root, topdown=topdown, onerror=onerror, followlinks=followlinks)
+
+            publication.setattr(feature.os, "walk", unreadable_walk)
+        raw = workspace_cli.workspace_command(arguments)
+    output = capsys.readouterr()
+    if failure == "checkout-removed":
+        assert not observed_inventories and not checkout.exists()
+    else:
+        assert not observed_inventories and checkout.is_dir()
+    expected_error = "Unavailable sources during workspace publication: checkout"
+    assert raw == 3 and not output.err
+    assert json.loads(output.out) == {"error": expected_error, "exit_code": 3}
+    assert store.graph_revision(coordinator) == before_revision and graph_file.read_bytes() == before_bytes
+    assert not list(coordinator.rglob(".kgmaker-*")) and not (coordinator / store.PUBLICATION_LOCK).exists()
+    if failure == "checkout-removed":
+        raw, missing = run_workspace_process("scan", coordinator, manifest)
+        assert raw == 0 and missing["baseline"]["repositories"]["checkout"]["status"] == "MISSING"
+        checkout.mkdir()
+    elif failure == "source-became-fifo":
+        assert replaced_sources == [source] and source.is_fifo()
+        source.unlink()
+        source.write_bytes(source_bytes)
+    raw, empty = run_workspace_process("scan", coordinator, manifest)
+    assert raw == 0 and empty["baseline"]["repositories"]["checkout"]["status"] == "PRESENT"
+
+
+@pytest.mark.parametrize(
+    "selection_drift", ["aliased-target", "retarget-during-hash", "replace-during-hash", "manifest-bytes"],
+)
+def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monkeypatch, capsys, selection_drift):
+    import json
+    from hashlib import sha256
+    from pathlib import Path
+
+    from kgmaker import workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import _explicit_flyway_workspace_cli as run_workspace_process
+
+    primary = tmp_path / "primary"
+    alternate = tmp_path / "alternate"
+    primary_source = primary / "checkout/Evidence.java"
+    alternate_source = alternate / "checkout/Evidence.java"
+    for path, state in ((primary_source, "Primary"), (alternate_source, "Alternate")):
+        path.parent.mkdir(parents=True)
+        path.write_text(f"class {state}Evidence {{}}\n")
+    primary_manifest = primary / "workspace.json"
+    alternate_manifest = alternate / "workspace.json"
+
+    def manifest_bytes(path):
+        return json.dumps({"schema_version": 1, "workspace_id": "manifest-authority",
+                           "repositories": [{"id": "checkout", "role": "backend", "path": path}]}).encode()
+
+    original_manifest = manifest_bytes("checkout")
+    primary_manifest.write_bytes(original_manifest)
+    if selection_drift in {"aliased-target", "retarget-during-hash"}:
+        alternate_manifest.write_bytes(original_manifest)
+        request_manifest = tmp_path / "workspace.json"
+        request_manifest.symlink_to(primary_manifest)
+    else:
+        request_manifest = primary_manifest
+    output_root = tmp_path / "coordinator"
+    raw, seed = run_workspace_process("scan", output_root, request_manifest)
+    assert raw == 0 and seed["baseline"]["manifest_hash"] == sha256(original_manifest).hexdigest()
+    stored_graph = output_root / store.GRAPH_FILE
+    before_bytes, before_revision = stored_graph.read_bytes(), store.graph_revision(output_root)
+    source_key = "@checkout/Evidence.java"
+    assert store.load_graph(output_root).files[source_key] == sha256(primary_source.read_bytes()).hexdigest()
+    events = []
+    original_save_graph = store.save_graph
+    read_manifest_text = Path.read_text
+    read_manifest_bytes = Path.read_bytes
+    inspect_manifest_path = Path.lstat
+    final_reads = []
+    final_stats = []
+
+    def publish_after_manifest_retarget(candidate, *args, **kwargs):
+        assert candidate.files[source_key] == sha256(primary_source.read_bytes()).hexdigest()
+        assert not events and request_manifest.resolve() == primary_manifest
+        request_manifest.unlink()
+        request_manifest.symlink_to(alternate_manifest)
+        assert request_manifest.resolve() == alternate_manifest and request_manifest.read_bytes() == original_manifest
+        events.append("retarget")
+        return original_save_graph(candidate, *args, **kwargs)
+
+    def edit_after_manifest_read(path, captured):
+        if path == primary_manifest and not events:
+            assert captured in {original_manifest, original_manifest.decode("utf-8")}
+            assert read_manifest_bytes(primary_manifest) == original_manifest
+            primary_manifest.write_bytes(manifest_bytes("../alternate/checkout"))
+            events.append("new bytes")
+        return captured
+
+    def read_text_then_edit(path, *args, **kwargs):
+        return edit_after_manifest_read(path, read_manifest_text(path, *args, **kwargs))
+
+    def read_bytes_then_edit(path):
+        return edit_after_manifest_read(path, read_manifest_bytes(path))
+
+    def change_manifest_during_final_read():
+        assert request_manifest.resolve() == primary_manifest
+        if selection_drift == "retarget-during-hash":
+            request_manifest.unlink()
+            request_manifest.symlink_to(alternate_manifest)
+            assert request_manifest.resolve() == alternate_manifest
+            events.append("retarget during hash")
+        else:
+            replacement = primary / "workspace.new.json"
+            replacement.write_bytes(manifest_bytes("../alternate/checkout"))
+            replacement.replace(primary_manifest)
+            events.append("replace during hash")
+
+    def read_old_manifest_during_publication(path):
+        raw = read_manifest_bytes(path)
+        if path == primary_manifest and (output_root / store.PUBLICATION_LOCK).exists():
+            final_reads.append(path)
+            if len(final_reads) == 2:
+                change_manifest_during_final_read()
+        return raw
+
+    def inspect_manifest_during_publication(path):
+        if path == primary_manifest and (output_root / store.PUBLICATION_LOCK).exists():
+            final_stats.append(path)
+            if len(final_stats) == 4:
+                # The second validation's bytes were already read from the old descriptor.
+                change_manifest_during_final_read()
+        return inspect_manifest_path(path)
+    arguments = build_parser().parse_args(["update", "--no-docs", "--root", str(output_root), "--workspace", str(request_manifest)])
+    publication_scope = monkeypatch.context
+    with publication_scope() as publication:
+        if selection_drift == "aliased-target":
+            publication.setattr(store, "save_graph", publish_after_manifest_retarget)
+        elif selection_drift == "manifest-bytes":
+            publication.setattr(Path, "read_text", read_text_then_edit)
+            publication.setattr(Path, "read_bytes", read_bytes_then_edit)
+        else:
+            publication.setattr(Path, "read_bytes", read_old_manifest_during_publication)
+            publication.setattr(Path, "lstat", inspect_manifest_during_publication)
+        result = workspace_cli.workspace_command(arguments)
+    output = capsys.readouterr()
+    expected_events = {
+        "aliased-target": ["retarget"],
+        "retarget-during-hash": ["retarget during hash"],
+        "replace-during-hash": ["replace during hash"],
+        "manifest-bytes": ["new bytes"],
+    }
+    assert events == expected_events[selection_drift]
+    assert result == 3 and not output.err
+    reason = {
+        "aliased-target": "Manifest path changed during workspace publication",
+        "retarget-during-hash": "Manifest path changed during workspace publication",
+        "replace-during-hash": "Manifest changed during workspace publication",
+        "manifest-bytes": "Manifest changed during workspace snapshot",
+    }[selection_drift]
+    assert json.loads(output.out) == {"error": reason, "exit_code": 3}
+    assert store.graph_revision(output_root) == before_revision and stored_graph.read_bytes() == before_bytes
+    assert not list(output_root.rglob(".kgmaker-*")) and not (output_root / store.PUBLICATION_LOCK).exists()
+    stale_raw, stale = run_workspace_process("status", output_root, request_manifest)
+    assert stale_raw == 2 and not stale["source_graph_current"]
+    retry_raw, retry = run_workspace_process("update", output_root, request_manifest)
+    assert retry_raw == 0 and retry["baseline"]["manifest_hash"] == sha256(request_manifest.read_bytes()).hexdigest()
+    assert store.load_graph(output_root).files[source_key] == sha256(alternate_source.read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize("route", ["explicit", "implicit"])
+def test_workspace_flyway_binds_diagnostics_after_selected_location_disappears(tmp_path, monkeypatch, capsys, route):
+    import json
+    from hashlib import sha256
+
+    from kgmaker import flyway, workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import (
+        _explicit_flyway_workspace_cli,
+        _explicit_workspace_cache_files,
+        _write_implicit_workspace_cache_fixture,
+        _write_workspace_flyway_cache_json,
+    )
+
+    manifest, migration, original, changed = _write_implicit_workspace_cache_fixture(tmp_path, "local-config")
+    companion = migration.parent.with_name("empty-migrations")
+    companion.mkdir()
+    locations = ["target/local-migrations", "target/empty-migrations"]
+    properties = tmp_path / "alpha/src/main/resources/application.properties"
+    declarations = {"database_id": "alpha-db", "stream_id": "main", "locations": locations} if route == "explicit" else None
+    if declarations is None:
+        properties.write_text("spring.flyway.locations=" + ",".join("filesystem:" + path for path in locations) + "\n")
+    else:
+        properties.unlink()
+        contents = json.loads(manifest.read_text())
+        contents["repositories"][0]["flyway"] = declarations
+        _write_workspace_flyway_cache_json(manifest, contents)
+
+    def alpha_projection(coordinator):
+        graph = store.load_graph(coordinator)
+        nodes = {node.id: node for node in graph.nodes}
+        edge, = [item for item in graph.edges if item.kind == "foreign_key_to" and item.source.startswith("repo:alpha:")]
+        constraint = nodes[edge.source]
+        return nodes[edge.target].name, constraint.summary, constraint.metadata["schema_identity"]["origin"]["sha256"]
+
+    warm, cold = tmp_path / "warm", tmp_path / "cold"
+    seed_code, seed = _explicit_flyway_workspace_cli("scan", warm, manifest)
+    assert seed_code == 0
+    assert alpha_projection(warm) == ("public.customer", "MIGRATION_DERIVED; COMPLETE", sha256(original).hexdigest())
+    revision = store.graph_revision(warm)
+    outputs = [warm / relative for relative in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    previous = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs}
+
+    migration.write_bytes(changed)
+    raw_b, status_b = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw_b == 2
+    b_key = status_b["baseline"]["repositories"]["alpha"]["cache_key"]
+    pending_b = warm / ".kgmaker/workspace-cache" / (b_key + ".json")
+    before_plan = flyway.migration_plan(tmp_path / "alpha", declarations)
+    inventory = feature.source_inventory(tmp_path / "alpha")[0]
+    real_save = store.save_graph
+
+    def publish_after_empty_location_removal(*args, **kwargs):
+        assert pending_b.is_file() and store.graph_revision(warm) == revision
+        companion.rmdir()
+        after_plan = flyway.migration_plan(tmp_path / "alpha", declarations)
+        assert before_plan["inventory"] == after_plan["inventory"]
+        assert before_plan["fingerprint"] == after_plan["fingerprint"]
+        assert not before_plan["diagnostics"]
+        assert after_plan["diagnostics"] == ["Missing migration location: target/empty-migrations"]
+        assert feature.source_inventory(tmp_path / "alpha")[0] == inventory
+        return real_save(*args, **kwargs)
+
+    patch_scope = monkeypatch.context
+    with patch_scope() as publication:
+        publication.setattr(store, "save_graph", publish_after_empty_location_removal)
+        args = build_parser().parse_args(["update", "--root", str(warm), "--workspace", str(manifest)])
+        late = workspace_cli.workspace_command(args)
+    reply = capsys.readouterr()
+    assert late == 3 and not reply.err
+    assert json.loads(reply.out) == {
+        "error": f"{route.title()} Flyway inputs changed during workspace publication: alpha", "exit_code": 3,
+    }
+    assert store.graph_revision(warm) == revision
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in outputs} == previous
+    previous = _explicit_workspace_cache_files(warm)
+    raw, status = _explicit_flyway_workspace_cli("status", warm, manifest)
+    assert raw == 2 and not status["source_graph_current"]
+    assert _explicit_workspace_cache_files(warm) == previous
+    current_repos = status["baseline"]["repositories"]
+    assert current_repos["alpha"]["cache_key"] != b_key
+    assert current_repos["alpha"]["working_tree_fingerprint"] == status_b["baseline"]["repositories"]["alpha"]["working_tree_fingerprint"]
+    assert current_repos["beta"] == seed["baseline"]["repositories"]["beta"]
+
+    warm_code, warmed = _explicit_flyway_workspace_cli("update", warm, manifest)
+    cold_code, isolated = _explicit_flyway_workspace_cli("scan", cold, manifest)
+    assert (warm_code, cold_code) == (0, 0)
+    assert status["baseline"] == warmed["baseline"] == isolated["baseline"]
+    assert status["coverage"]["schemas"] == warmed["coverage"]["schemas"] == isolated["coverage"]["schemas"]
+    if route == "explicit":
+        schema, = warmed["coverage"]["schemas"]["alpha"]
+        assert schema["status"] == "PARTIAL"
+        assert "Missing migration location: target/empty-migrations" in schema["diagnostics"]
+    else:
+        assert "alpha" not in warmed["coverage"]["schemas"]
+    expected = "public.supplier", "MIGRATION_DERIVED; PARTIAL", sha256(changed).hexdigest()
+    assert alpha_projection(warm) == alpha_projection(cold) == expected
+    assert _explicit_workspace_cache_files(warm)[pending_b.relative_to(warm)] == previous[pending_b.relative_to(warm)]
+
+    stable = _explicit_workspace_cache_files(warm)
+    assert _explicit_flyway_workspace_cli("status", warm, manifest)[0] == 0
+    assert _explicit_workspace_cache_files(warm) == stable

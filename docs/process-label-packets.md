@@ -9,7 +9,9 @@ Use the [current delivery inventory](production-analysis-progress.md) and
 The Python API prepares review input from an explicit existing `ProcessView` (or
 its validated document). It never discovers a process, invokes a model/compiler,
 loads a checkout, calls `feature.prepare`, persists a packet or applies semantics.
-T031 read-only validation and T032 local review are merged. T034 CLI remains planned.
+T031 read-only validation and T032 local review are merged. T034 includes
+[local JSON render](process-paths.md#read-only-process-render-t034) and
+[`process prepare` for supplied files](process-paths.md#prepare-and-validate-supplied-process-files-t034).
 
 ```python
 from kgmaker.process_semantics import prepare_process_label_packet
@@ -20,7 +22,7 @@ packet = result['packet']
 candidate = result['candidate_template']  # annotations: [], bound to packet_hash
 ```
 
-No new CLI command is introduced. The empty template invites only labels,
+The Python API returns an empty template for labels,
 descriptions, cited source refs and grouping proposals for existing process/step/
 transition targets, with fixed PROPOSED status. Existing approved prose is not
 copied and this function does not establish human approval. Original target IDs,
@@ -34,6 +36,15 @@ input; a stale caller-supplied baseline alone is insufficient. Dict order,
 semantically unordered technical records and generation timestamps do not change
 identity. Ordered expansion, source/evidence changes and changed captured document
 hashes do. No source freshness or runtime availability is newly inferred.
+
+For a local T025 path, the declared `context_ids` and selected compiler rows
+refer to the same trigger context. This holds when the supplied workspace contains
+several services. An older broad view remains readable as a `ProcessView`. To
+prepare a packet, render it again from the original explicit trigger/provider
+inputs. A foreign selected context still fails with `SELECTION_CONTEXT_MISMATCH`.
+An unsupported key in the outer selection envelope still fails with
+`UNSUPPORTED_SELECTION_SHAPE`.
+[Local path contract](process-paths.md#input-and-evidence-boundaries).
 
 ## Privacy and explicit documents
 

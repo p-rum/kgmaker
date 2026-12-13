@@ -141,7 +141,10 @@ def launch_inputs(argv):
     if is_java:
         platform_files = ('release', 'lib/modules', 'lib/ct.sym')
         if sys.platform == 'linux':
-            platform_files += ('lib/libjli.so', 'lib/server/libjvm.so')
+            platform_files += (
+                'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
+                'lib/libjimage.so', 'lib/libzip.so',
+            )
         try:
             for relative in platform_files:
                 target = executable.parent.parent / relative
@@ -157,10 +160,12 @@ def launch_inputs(argv):
     if any(value and not (name == 'JAVA_TOOL_OPTIONS' and value == '-XX:-UsePerfData')
            for name, value in environment.items()):
         return None
-    if is_java and os.name == 'posix':
-        for name in ('LANG', 'LC_ALL', 'LC_CTYPE'):
-            value = os.environ.get(name)
-            environment[name] = os.fsencode(value).hex() if value is not None else None
+    byte_environment = ('LANG', 'LC_ALL', 'LC_CTYPE') if is_java and os.name == 'posix' else ()
+    if sys.platform == 'linux':
+        byte_environment += ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
+    for name in byte_environment:
+        value = os.environ.get(name)
+        environment[name] = os.fsencode(value).hex() if value is not None else None
     return {'argv': list(argv), 'files': files, 'environment_sha256': digest(environment)}
 
 

@@ -1,0 +1,41 @@
+{
+  "status": "UNEXECUTED_FIXTURE_EXPECTATION",
+  "topic": "orders.created",
+  "consumer_group": "orders-index",
+  "release": "orders-v1",
+  "positive": {
+    "channels": [
+      ["cluster-a", "orders.created"],
+      ["cluster-b", "orders.created"]
+    ],
+    "edges": [
+      ["publishes_to_channel", "writer", "cluster-a", "orders.created", null],
+      ["consumes_from_channel", "orders", "cluster-a", "orders.created", "orders-index"],
+      ["publishes_to_channel", "writer", "cluster-b", "orders.created", null],
+      ["consumes_from_channel", "replica", "cluster-b", "orders.created", "orders-index"]
+    ]
+  },
+  "wrong_realm": {
+    "change": {
+      "mapping_id": "writer-orders-alpha",
+      "only_changed_field": "target_release_id",
+      "from": "orders-alpha",
+      "to": "replica-beta"
+    },
+    "blocked_reason": "REMOTE_BROKER_OR_TOPIC_MISMATCH",
+    "candidates": [],
+    "channels": [
+      ["cluster-b", "orders.created"]
+    ],
+    "edges": [
+      ["publishes_to_channel", "writer", "cluster-b", "orders.created", null],
+      ["consumes_from_channel", "replica", "cluster-b", "orders.created", "orders-index"]
+    ]
+  },
+  "bad_scope_export": {
+    "requested_scope": "test",
+    "stored_scope": "production",
+    "error": "CAPTURED_SCOPE_MISMATCH",
+    "exit_code": 2
+  }
+}

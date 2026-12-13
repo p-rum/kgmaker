@@ -330,23 +330,14 @@ def test_actual_ordinary_listener_callee_has_no_container_policy(actual_pipeline
     assert (source.to_dict(),graph.to_dict())==before
 
 
-@pytest.fixture(scope='module')
-def actual_imported_retry(tmp_path_factory):
-    """Real T012 -> T014 -> T025 -> T028 plus an ordinary call of the same method."""
-    from pathlib import Path
-    import json
-    from kgmaker.inspection import inspect_jvm
-    from kgmaker.model import KnowledgeGraph
-    from kgmaker.workspace import load_workspace,snapshot_workspace
-    from kgmaker.process_triggers import discover_process_triggers
-    from kgmaker.remote_interfaces import project_remote_interfaces
-    from kgmaker.business_process import project_async_process_boundary
+def prepare_native_import_retry_fixture(directory):
+    """Write the shared T029 Java sources and pinned Kafka workspace."""
     from test_kafka_bindings import kafka_workspace
-    from test_t024_discover_process_triggers import actual_prerequisites
     from test_kafka_code_bindings import extra_api_jars
-    from test_cross_service_contract_mapping import _declare_real_pair
-    root,manifest,document=kafka_workspace.__wrapped__(tmp_path_factory.mktemp('t029-import'))
-    jars=actual_prerequisites('k1')+extra_api_jars()
+    from test_t024_discover_process_triggers import actual_prerequisites
+
+    root, manifest, document = kafka_workspace.__wrapped__(directory)
+    jars = actual_prerequisites('k1') + extra_api_jars()
     bodies={
         'producer':'''package demo;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -368,11 +359,29 @@ public class Code {
  @DltHandler public void dead(String value) {}
 }
 '''}
-    config=root/'consumer/src/main/resources/application.properties'
-    config.write_text(config.read_text()+'spring.cloud.stream.bindings.orders-in-0.group=group-one\n')
-    facts={}
-    for repo,body in bodies.items():
-        path=root/repo/'src/main/java/demo/Code.java';path.parent.mkdir(parents=True);path.write_text(body)
+    config = root / 'consumer/src/main/resources/application.properties'
+    config.write_text(config.read_text() + 'spring.cloud.stream.bindings.orders-in-0.group=group-one\n')
+    for repo, body in bodies.items():
+        path = root / repo / 'src/main/java/demo/Code.java'
+        path.parent.mkdir(parents=True)
+        path.write_text(body)
+    return root, manifest, document, jars
+
+
+def recapture_native_import_retry_fixture(root, manifest, document, jars, *, publisher_process_id=None):
+    """Rebuild both compiler views and the imported path from current fixture bytes."""
+    from pathlib import Path
+    import json
+    from kgmaker.business_process import project_async_process_boundary
+    from kgmaker.inspection import inspect_jvm
+    from kgmaker.model import KnowledgeGraph
+    from kgmaker.process_triggers import discover_process_triggers
+    from kgmaker.remote_interfaces import project_remote_interfaces
+    from kgmaker.workspace import load_workspace, snapshot_workspace
+    from test_cross_service_contract_mapping import _declare_real_pair
+
+    facts = {}
+    for repo in ('producer', 'consumer'):
         response=inspect_jvm(root/repo,home=Path(__file__).resolve().parents[1]/'workers',kotlin_backend='k1',
             repo_id=repo,classpath=jars,build_context={'spring_profiles':['blue']})
         assert not any('.err.' in str(d.get('code','')) for d in response['diagnostics'])
@@ -389,8 +398,12 @@ public class Code {
     workspace,graph,captured=_declare_real_pair(workspace,graph,coverage,'KAFKA')
     remote=project_remote_interfaces(workspace,graph,captured['canonical_interfaces'],captured=captured)
     inv=discover_process_triggers(workspace,graph,source_coverage=coverage)
-    processes={next(n.name for n in graph.nodes if n.id==t.attributes['entry_symbol_id']):
-        build_local_process(graph,inv,t.id,process_id='actual:'+t.attributes['entry_symbol_id']) for t in inv.nodes}
+    processes = {}
+    for trigger in inv.nodes:
+        entry_id = trigger.attributes['entry_symbol_id']
+        name = next(node.name for node in graph.nodes if node.id == entry_id)
+        process_id = (publisher_process_id or 'actual:' + entry_id) if name == 'publish' else 'actual:' + entry_id
+        processes[name] = build_local_process(graph, inv, trigger.id, process_id=process_id)
     assert {'publish','one','scheduled'}<=set(processes)
     imported=project_async_process_boundary(processes['publish'],remote,target_processes=[processes['one']])
     assert any(n.attributes.get('source_process_id')==processes['one'].definition.process_id for n in imported.steps)
@@ -402,6 +415,14 @@ public class Code {
             assert witness[key]==next(n.to_dict() for n in remote.nodes if n.id==witness[key]['id'])
         assert witness['edge']==next(e.to_dict() for e in remote.edges if e.id==witness['edge']['id'])
     return graph,imported,processes['scheduled']
+
+
+@pytest.fixture(scope='module')
+def actual_imported_retry(tmp_path_factory):
+    """Real T012 -> T014 -> T025 -> T028 plus an ordinary call of the same method."""
+    return recapture_native_import_retry_fixture(
+        *prepare_native_import_retry_fixture(tmp_path_factory.mktemp('t029-import')),
+    )
 
 
 def test_actual_imported_entry_and_ordinary_same_method_are_distinct(actual_imported_retry):

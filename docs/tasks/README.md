@@ -24,7 +24,7 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T002 | [2_buildAwareInspection.md](2_buildAwareInspection.md) | JVM build, call graph, Spring a Hibernate | Normativní; částečně implementováno |
 | T003 | [3_finishProductionAnalysis.md](3_finishProductionAnalysis.md) | Integrovaný plán dokončení T001/T002 a produkční analýzy | Normativní plán; není tvrzením dokončení |
 | T004 | [4_addHighLevelProjectViews.md](4_addHighLevelProjectViews.md) | Integrační katalog, topologie služeb a business procesy; T005–T044 níže | SPECIFICATION |
-| T045 | [45_addCodeReviewAgent.md](45_addCodeReviewAgent.md) | Projektový code-review agent pro vytvořené PR a schválený merge | SPECIFICATION, revize 2; GH CI je doplňující, ostatní kontroly zůstávají povinné; profil není důkazem merge |
+| T045 | [45_addCodeReviewAgent.md](45_addCodeReviewAgent.md) | Projektový code-review agent pro vytvořené PR a schválený merge | SPECIFICATION, revize 3; GH CI je doplňující, ostatní kontroly zůstávají povinné; profil není důkazem merge |
 | T047 | [47_addReliableIncrementalContext.md](47_addReliableIncrementalContext.md) | Inkrementální integrita, bezpečnostní kontext, hranice dopadu a platnost ověření; 13 kroků | SPECIFICATION, revize 1 |
 
 | T048 | [48_completeImplementationHandoff.md](48_completeImplementationHandoff.md) | Předávací plán dokončení, závislosti T003/T004/T046/T047 a dokumentační gate každého kroku | SPECIFICATION, revize 1 |
@@ -36,6 +36,12 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T054 | [54_addExcelMigration.md](54_addExcelMigration.md) | Analýza VBA a sešitů, Kotlin/JVM plán a ruční Jira Cloud import | SPECIFICATION, revize 2 |
 | T055 | [55_automateExcelMigration.md](55_automateExcelMigration.md) | Copilot skill pro přípravu Kotlin plánu a Jira CSV ze sešitů | SPECIFICATION, revize 1 |
 | T056 | [56_extractExcelBehavior.md](56_extractExcelBehavior.md) | Statický popis funkcí sešitu, cest od zdrojů k výstupům a nejistot | SPECIFICATION, revize 1 |
+| T059 | [59_addKotlinConcurrencySkill.md](59_addKotlinConcurrencySkill.md) | Kotlin/Spring concurrency, thread safety a distribuovaná koordinace | SPECIFICATION, revize 1 |
+| T057 | [57_addFxArchitectureSkill.md](57_addFxArchitectureSkill.md) | RTDS-first FX architektura a inkrementální návrh jediného lístku | SPECIFICATION, revize 1 |
+| T058 | [58_addTaskAnalysisSkill.md](58_addTaskAnalysisSkill.md) | Analýza zadání, varianty, evidence odpovědí a blokující discovery | SPECIFICATION, revize 1 |
+
+Jednotlivé kroky a deklarované závislosti T050 a T053–T056 zpracovává T052 ze
+[stavové matice](../production-analysis-progress.md) a z uvedených zadání.
 
 T046 je již registrováno v `main`: kroky S01–S06 byly sloučeny v PR #41, #42,
 #43, #44, #45 a #40.
@@ -89,8 +95,8 @@ lowerCamelCase, včetně historických kopií v agent templates.
 | T031 | [Validace agentových návrhů](T-031_validate-process-annotations.md) | T023, T030 | SPECIFICATION |
 | T032 | [Schválení a revizní historie procesů](T-032_persist-process-review.md) | T031 | SPECIFICATION Rev2; bounded POSIX CAS, explicitní review |
 | T033 | [Katalog identifikovaných procesů](T-033_catalog-business-processes.md) | T024, T032 | Merged PR79; bounded source/result evidence retained as history |
-| T034 | [CLI životního cyklu procesů](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033 | SPECIFICATION |
-| T035 | [Mermaid business průběhu](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | SPECIFICATION |
+| T034 | [CLI životního cyklu procesů](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033. Čtecí výřez T019, T023–T025 | SPECIFICATION rev. 2 |
+| T035 | [Mermaid business průběhu](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | SPECIFICATION rev. 2 |
 | T036 | [Markdown business report](T-036_render-business-process-report.md) | T033, T035 | SPECIFICATION |
 | T037 | [Invalidace odvozených pohledů](T-037_invalidate-derived-views.md) | T018, T032, T033 | SPECIFICATION |
 | T038 | [Atomická publikace exportů](T-038_publish-view-artifacts-atomically.md) | T022, T036, T037 | SPECIFICATION |

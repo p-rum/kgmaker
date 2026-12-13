@@ -16,7 +16,12 @@ from kgmaker.scanner import scan_repository
 from kgmaker.worker_protocol import WorkerError
 
 
-LINUX_JAVA_NATIVE_FILES = ('lib/libjli.so', 'lib/server/libjvm.so')
+LINUX_JAVA_NATIVE_FILES = (
+    'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
+    'lib/libjimage.so', 'lib/libzip.so',
+)
+LINUX_JAVA_CONFIG = 'lib/jvm.cfg'
+LINUX_LOADER_ENVIRONMENT = ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
 
 
 @pytest.fixture
@@ -79,7 +84,7 @@ def java_launch(tmp_path, monkeypatch):
     java = jdk / 'bin/java'
     files = [java, jdk / 'release', jdk / 'lib/modules', jdk / 'lib/ct.sym']
     if sys.platform == 'linux':
-        files.extend(jdk / relative for relative in LINUX_JAVA_NATIVE_FILES)
+        files.extend(jdk / relative for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES))
     for path in files:
         path.parent.mkdir(exist_ok=True, parents=True)
         path.write_text(path.name, encoding='utf-8')
@@ -92,7 +97,7 @@ def test_launch_capture_hashes_without_materializing_platform_files(java_launch,
     jdk = java.parent.parent
     files = [java, ct_sym, ct_sym.with_name('modules'), jdk / 'release']
     if sys.platform == 'linux':
-        files.extend(jdk / relative for relative in LINUX_JAVA_NATIVE_FILES)
+        files.extend(jdk / relative for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES))
     expected = {str(path): file_hash(path) for path in files}
     read_bytes = Path.read_bytes
 
@@ -130,6 +135,33 @@ def test_java_launch_capture_binds_non_utf8_locale(java_launch, monkeypatch):
     assert before['environment_sha256'] != after['environment_sha256']
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
+@pytest.mark.parametrize('launcher', ['java', 'node'])
+@pytest.mark.parametrize('variable', LINUX_LOADER_ENVIRONMENT)
+def test_linux_launch_capture_binds_exact_loader_environment(java_launch, monkeypatch, launcher, variable):
+    argv, _ = java_launch
+    if launcher == 'node':
+        executable = Path(argv[0]).with_name('node')
+        executable.write_bytes(b'inert launcher fixture')
+        argv = [str(executable)]
+
+    monkeypatch.delenv(variable, raising=False)
+    absent = launch_inputs(argv)
+    monkeypatch.setenv(variable, '')
+    empty = launch_inputs(argv)
+    environment_key = os.fsencode(variable)
+    monkeypatch.setitem(os.environb, environment_key, b'kgmaker-inert-loader-value-\xfe')
+    first = launch_inputs(argv)
+    monkeypatch.setitem(os.environb, environment_key, b'kgmaker-inert-loader-value-\xff')
+    second = launch_inputs(argv)
+
+    captures = (absent, empty, first, second)
+    assert len({capture['environment_sha256'] for capture in captures}) == 4
+    assert all(capture['files'] == absent['files'] for capture in captures)
+    assert all(set(capture) == {'argv', 'files', 'environment_sha256'} for capture in captures)
+    assert 'kgmaker-inert-loader-value' not in json.dumps(captures)
+
+
 def test_java_launch_capture_binds_ct_sym_contents(java_launch):
     argv, platform_symbols = java_launch
     original = launch_inputs(argv)
@@ -160,17 +192,44 @@ def test_java_launch_capture_binds_linux_native_library(java_launch, relative):
     assert launch_inputs(argv) == before
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux JVM launcher configuration')
+def test_java_launch_capture_binds_linux_jvm_config_through_symlink(java_launch):
+    argv, platform_symbols = java_launch
+    config = platform_symbols.parent / 'jvm.cfg'
+    target = platform_symbols.parents[2] / 'jvm-config'
+    original = config.read_bytes()
+    config.rename(target)
+    config.symlink_to(target)
+    baseline = launch_inputs(argv)
+    assert baseline['files'][str(config)] == file_hash(target)
+
+    target.write_bytes(original + b'\n# changed\n')
+    changed = launch_inputs(argv)
+    assert changed['files'][str(config)] == file_hash(target)
+    assert changed != baseline
+
+    target.write_bytes(original)
+    assert launch_inputs(argv) == baseline
+    target.unlink()
+    assert launch_inputs(argv) is None
+
+
 def test_non_linux_java_launch_needs_no_linux_native_libraries(java_launch, monkeypatch):
     argv, platform_symbols = java_launch
     jdk = platform_symbols.parent.parent
-    for relative in LINUX_JAVA_NATIVE_FILES:
+    for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES):
         (jdk / relative).unlink(missing_ok=True)
+    for variable in LINUX_LOADER_ENVIRONMENT:
+        monkeypatch.delenv(variable, raising=False)
     monkeypatch.setattr(sys, 'platform', 'darwin')
     captured = launch_inputs(argv)
     assert set(captured['files']) == {
         str(Path(argv[0]).resolve()), str(jdk / 'release'),
         str(jdk / 'lib/modules'), str(platform_symbols),
     }
+    for variable in LINUX_LOADER_ENVIRONMENT:
+        monkeypatch.setenv(variable, 'kgmaker-inert-loader-value')
+        assert launch_inputs(argv) == captured
 
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java launcher alias')
@@ -224,8 +283,13 @@ def test_relative_java_path_stays_bound_to_selection_cwd(tmp_path, monkeypatch, 
 
 @pytest.mark.parametrize(('relative', 'unavailable'), [
     ('bin/java', 'unreadable'),
-    pytest.param('lib/libjli.so', 'missing', marks=pytest.mark.skipif(sys.platform != 'linux', reason='Linux Java native library')),
-    pytest.param('lib/server/libjvm.so', 'unreadable', marks=pytest.mark.skipif(sys.platform != 'linux', reason='Linux Java native library')),
+    *[
+        pytest.param(relative, unavailable, marks=pytest.mark.skipif(
+            sys.platform != 'linux', reason='Linux Java platform file',
+        ))
+        for relative in (LINUX_JAVA_CONFIG, *LINUX_JAVA_NATIVE_FILES)
+        for unavailable in ('missing', 'unreadable')
+    ],
 ])
 def test_unavailable_java_launch_input_allows_live_inspection_without_cache(transport, java_launch, monkeypatch, relative, unavailable):
     root, _, _, _, calls, _ = transport
@@ -276,6 +340,67 @@ def test_java_native_library_change_after_analysis_preserves_generation(transpor
     assert error.value.status == 'STALE'
     assert calls == {'analyze': 2, 'graph': 1, 'framework': 1}
     assert snapshot(root / '.kgmaker') == before
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
+@pytest.mark.parametrize('boundary', ['after-analysis', 'during-publication'])
+@pytest.mark.parametrize('variable', LINUX_LOADER_ENVIRONMENT)
+def test_linux_loader_environment_drift_preserves_generation(transport, java_launch, monkeypatch, boundary, variable):
+    root, source, _, _, calls, _ = transport
+    argv, _ = java_launch
+    monkeypatch.setattr(inspection, 'command', lambda *args, **kwargs: argv)
+
+    def reject_process(*args, **kwargs):
+        pytest.fail('Capture-only environment test must not start a process')
+
+    monkeypatch.setattr(subprocess, 'Popen', reject_process)
+    monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-one')
+    cold = inspection.inspect_jvm(root)
+    assert {(stage['status'], stage['reason']) for stage in cold['cache']['stages']} == {
+        ('BYPASS', 'UNVERIFIED_REPLAY'),
+    }
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'\n%% previous diagram rollback witness\n')
+    output_root = root / '.kgmaker'
+    before = snapshot(output_root)
+    before_mtimes = {name: (output_root / name).stat().st_mtime_ns for name in before}
+    generation = store.graph_revision(root)
+    assert b'kgmaker-inert-loader-value' not in before['graph.json']
+    source.write_text('class Example { void changed() {} }\n', encoding='utf-8')
+    observed = []
+
+    if boundary == 'after-analysis':
+        request = inspection.request_worker
+
+        def drift_after_analysis(*args, **kwargs):
+            response = request(*args, **kwargs)
+            observed.append(boundary)
+            monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-two')
+            return response
+
+        monkeypatch.setattr(inspection, 'request_worker', drift_after_analysis)
+    else:
+        replace = store.os.replace
+
+        def drift_during_publication(source_path, target):
+            replace(source_path, target)
+            if target == diagram and not observed:
+                assert target.read_bytes() != before[diagram.name]
+                observed.append(boundary)
+                monkeypatch.setenv(variable, 'kgmaker-inert-loader-value-two')
+
+        monkeypatch.setattr(store.os, 'replace', drift_during_publication)
+
+    with pytest.raises(WorkerError, match='launcher changed') as error:
+        inspection.inspect_jvm(root)
+    assert error.value.status == 'STALE'
+    assert observed == [boundary] and calls['analyze'] == 2
+    assert store.graph_revision(root) == generation
+    assert snapshot(output_root) == before
+    for name, previous_mtime in before_mtimes.items():
+        # A replaced diagram is restored from backup. Unreplaced files retain their mtime.
+        if boundary != 'during-publication' or name != diagram.name:
+            assert (output_root / name).stat().st_mtime_ns == previous_mtime
 
 
 def test_public_inspect_cold_warm_reexecutes_all_stages(transport):

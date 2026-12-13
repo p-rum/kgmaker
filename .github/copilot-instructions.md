@@ -16,7 +16,8 @@ Pro každý krok zaznamenej zadání/acceptance, výchozí SHA, skutečný diff,
 příkazy a výsledky PASS/FAIL/SKIP/NOT_RUN přímo do českého change note.
 Ověř relevantní testy, kompatibilitu a `git diff --check`; chybějící toolchain
 není PASS. Zachovej cizí rozpracované změny. Vývojové profily v `.codex/agents`
-pracují přímo se zdroji a GitHub PR; T045 review/merge pravidla v AGENTS platí.
+pracují přímo se zdroji a GitHub PR. Pro review platí kontroly smysluplnosti,
+konzistence a znovupoužití i pravidla T045 z `AGENTS.md`.
 
 ## Konvence T004 a jeho atomických úkolů
 

@@ -231,7 +231,7 @@ BuildManifest v1 přijímá volitelný `contexts[].config_fingerprint` jako SHA-
 deklarované netajné konfigurace, přesně 64 malých hexadecimálních znaků.
 `inspect code` převezme hodnotu pouze ze zvolené varianty a uloží ji do jejího
 compiler kontextu vedle `manifest_hash` a původu exportu. Manifesty bez pole lze
-nadále importovat a použít k inspekci. Runtime v2 používá uloženou hodnotu pro
+nadále importovat a použít k inspekci. Runtime v2 a v3 používají uloženou hodnotu pro
 kontrolu před spuštěním. [Příklad](runtime-trace.md#spuštění).
 
 BuildPlan obsahuje přesné argv, executable/exporter checksum, úplný inventář
@@ -519,6 +519,9 @@ CFG a evidence. Žádný worker/build se při tom nespustí. Stale vstup odstran
 fakta dotčeného compiler kontextu; kontext zůstane s `freshness=STALE`, důvodem a
 přesným příkazem `inspect code` / `inspect frontend`. Ostatní čerstvé kontexty
 zůstávají použitelné a hook předá stale diagnostiku v bootstrapu.
+Pokud hook kvůli nestabilním vstupům nebo nedostupné konfiguraci Flyway
+přeskočí obnovu grafu, vrátí `{}` a diagnostiku na stderr s kódem 0.
+[Ochrana zápisu při startu](changes/245_guardFlywayHookPublication.md).
 
 Nová inspection začne ze scan baseline a před atomickým zápisem sloučí nový
 module/profile selection s ostatními validními kontexty. Worker symbol IDs obsahují
@@ -1574,14 +1577,28 @@ Explicitní JVM/TS inspekce vrací `cache.stages` s důvodem BYPASS.
 Každá fáze používá aktuální výpočet a znovu ověří zdroj/worker před publikací.
 Grafová fáze vrací svůj validovaný objekt a otisk launcheru čte soubory
 průběžně při každé kontrole.
-Otisk spuštění Java zahrnuje `lib/ct.sym`, který Javac používá pro starší
-`--java-release`, a na POSIX přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
-Na Linuxu zachytí také obsah `lib/libjli.so` a `lib/server/libjvm.so`
-ve standardním rozložení JDK. [Ověření nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md).
+Otisk spuštění Java zahrnuje `lib/ct.sym`, který Javac na JDK 21 používá pro
+starší cílovou verzi. V Python API ji zvolíte například voláním
+`inspect_jvm(root, java_release=17)`. Příkaz `inspect code` převezme
+`compiler_options.release` vybrané varianty z build manifestu zadaného přes
+`--manifest` nebo `--build-id`. Bez deklarované cílové verze použije release 21.
+[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
+Na POSIX otisk zahrnuje přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
+Na Linuxu zachytí také obsah `lib/jvm.cfg`, `lib/libjli.so`,
+`lib/server/libjvm.so`, `lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so`
+ve standardním rozložení JDK. [Ověření konfigurace launcheru](changes/252_bindJvmLaunchConfiguration.md). [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
+[Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
+Pro JVM i TypeScript se na Linuxu do souhrnného SHA-256 prostředí
+zahrnují zděděné hodnoty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`
+v původních bajtech. Kontrola je porovnává od zachycení po publikaci
+a odlišuje chybějící proměnné od prázdných.
+[Otisk prostředí zavaděče](stage-content-cache.md#klíč-a-kontrola-odvozených-údajů).
 Při výběru přes `bin/java` jako symbolický odkaz vychází otisk z cílové
 binárky a platformních souborů jejího JDK.
-Relativní položku `PATH` ukotví KGMAKER při výběru launcheru a worker
-použije stejnou cestu i po přechodu do adresáře analyzovaného projektu.
+Relativní položku `PATH` ukotví KGMAKER při výběru `java` nebo `node`.
+Worker použije stejnou cestu i po přechodu do adresáře projektu.
+Příklad spuštění s Node dostupným přes `./tools/node` je v [kontraktu cache](stage-content-cache.md#použití).
+[Ověření na skutečném TypeScript workeru](changes/188_anchorTypeScriptNodeLauncher.md).
 Chybějící nebo nečitelný vstup otisku ponechá případný živý výsledek v režimu
 `BYPASS/INCOMPLETE_INPUT_CLOSURE`. Změna zachyceného otisku během běhu
 vyvolá `STALE` před dokončením publikace.
@@ -1657,12 +1674,166 @@ input list. Kotlin files excluded from that list can remain in the source-set
 inventory for freshness checks.
 [Exact verification and scope](changes/160_bindJvmSourceBytes.md).
 
+### Flyway důkaz při lokální JVM publikaci
+
+`kgmaker inspect code` při lokální JVM publikaci bez manifestu a importovaného
+bytecode připojí offline projekci jako `scan`, pokud je Flyway replay aktivní.
+Generace spojí compiler důkazy s typovanými FK vazbami doloženými projekcí.
+Pro vlastnictví indexu je nutná úplná odpovídající projekce. Migrační vstupy
+se čtou lokálně. Změna plánu, konfigurace, dostupnosti nebo raw inventáře
+během inspekce vede k `STALE` a poslední platný graf zůstává uložený.
+Doklady se vztahují k deklaracím a statickému dopadu.
+
+Projekt bez aktivního Flyway může publikovat compiler graf i s nesouvisející
+konfigurací Spring nebo Maven v jiném kódování nebo s `flyway = false`
+v TOML. V projektu bez Flyway zůstává nepovinný symbolický odkaz bez
+dereference. Nedostupná konfigurace aktivního replaye nebo nejednoznačná
+konfigurace s již uloženým lokálním schématem vede k `STALE`. Čitelná
+změna odstraňující vlastní Flyway nastavení publikuje novou generaci.
+Syntaxe XML nebo TOML, kterou parser nedokáže zpracovat, a NUL bajty
+nepotvrzují vypnutí Flyway. Při jinak doložené aktivaci zůstávají
+čitelné syntaktické chyby v diagnostice částečné (`PARTIAL`) evidence.
+
+```bash
+kgmaker inspect code --root ./service --format json
+# Po úpravě nebo smazání původní migrace
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__account.sql
+```
+
+Rozsah této kontroly je lokální JVM zápis.
+[Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
+[Čtecí dopad](stage-content-cache.md#selektivní-dopad-změn).
+
+### Flyway důkaz při lokální frontend publikaci
+
+`kgmaker inspect frontend` bez manifestu při lokálním zápisu zahrne
+aktivní Flyway replay do jedné generace compiler grafu. Typované FK
+vazby a při úplné odpovídající deklaraci také vlastnictví indexu jsou
+dostupné spolu s compiler důkazy. Inspekce zachovává vybraný
+TypeScript kontext a platné dříve uložené JVM kontexty.
+
+Před každou výměnou výstupu ověřuje plán a dostupnost Flyway vstupů.
+Změna bajtů migrace, nejednoznačná konfigurace dříve aktivního
+schématu nebo nedostupná aktivní konfigurace vrátí `STALE` a zachová
+poslední platnou generaci. Čitelné odebrání vlastní deklarace
+publikaci umožní. Stejná ochrana je součástí lokálního JVM zápisu.
+
+```bash
+kgmaker inspect frontend --root ./service --tsconfig tsconfig.json --format json
+# Po změně nebo smazání uložené migrace
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__account.sql
+```
+
+Rozsah se týká běžné lokální frontend inspekce se zápisem. Manifestová
+inspekce, workspaces a čtecí Python volání s `publish=False` mají
+vlastní kontrakty. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
+
+### Obnova izolovaného JVM kontextu
+
+Python API `inspect_jvm` s explicitním `project_model` může publikovat nový
+vybraný modul i tehdy, když jinému modulu už při začátku inspekce nesedí
+bajty zachyceného `.java` nebo `.kt` souboru. Model musí doložit výhradní
+vlastnictví všech zachycených souborů bez překryvu. Původní compiler vstupy
+téhož modulu mohou mít nové bajty, mohou fyzicky chybět nebo mohou nastat oba
+případy. Seznam cest může zůstat stejný nebo se zmenšit. U smazané cesty
+vyjmenované v `files` nezměněného modelu musí uložená generace doložit její
+otisk a stejného jediného vlastníka. Přežívající změněný compiler vstup musí
+aktuální scanner načíst se shodným vlastnictvím a otiskem nových bajtů.
+Podporovaný případ používá
+stejnou distribuci workeru a classpath omezený na její obsahově ověřené
+knihovny. Stará compiler evidence dotčeného modulu se vyřadí a v grafu
+zůstane záznam `STALE_COMPILER_CONTEXT` s důvodem. Vybraný a ostatní platné
+kontexty se ověří před atomickou publikací. Při souběhu obou změn diagnostika
+uvádí smazané i změněné cesty. Opětovná kontrola bajtů navíc
+pokrývá vstupy kontextu označeného v této publikaci jako `STALE` a u smazaného
+vstupu vyžaduje jeho fyzickou nepřítomnost. Pozdní změna bajtů nebo návrat
+souboru, nejasné vlastnictví nebo propletené důkazy zachovají
+předchozí generaci a vrátí `STALE`.
+
+Kontrola vlastnictví zahrnuje odkazy v uloženém CFG, odkazy framework důkazů
+na compiler symboly, místa volání a zdroje i dvojici `call_site` a `receiver_type` v runtime
+důkazu v3. Porušený tvar nebo vazba na vyřazovaný kontext v zachovávaném
+důkazu vrátí `STALE` před zápisem. Ověřené nezávislé odkazy se zachovají.
+
+Vybraný a vyřazovaný kontext mají stejný scope. Při obnově produkčního
+kontextu a vyřazení druhého lze zachovat dříve ověřený kontext ve scope
+`test`. Při obnově testovacího kontextu a vyřazení druhého lze stejně
+zachovat kontext ve scope `production`. Tato vrstva má vlastní modul a
+zdroje i typované compiler důkazy oddělené od vyřazované a původní i nové
+vybrané vrstvy. Všechny kontexty mají stejný `project_model` a distribuci
+workeru. Každá classpath se ověřuje zvlášť a smí odkazovat jen na
+obsahově ověřené knihovny této distribuce. Při neúplné identitě,
+překryvu důkazů nebo změně vstupu vrátí inspekce `STALE` a zachová
+poslední platnou generaci.
+
+```python
+from pathlib import Path
+from kgmaker.inspection import inspect_jvm
+
+project_model = {"source_sets": [
+    {"module": "orders", "id": "main", "scope": "production",
+     "files": ["orders/src/main/java/Orders.java"]},
+    {"module": "shipping", "id": "main", "scope": "production",
+     "files": ["shipping/src/main/java/Shipping.java"]},
+    {"module": "qa", "id": "test", "scope": "test",
+     "files": ["qa/src/test/java/Control.java"]},
+]}
+inspect_jvm(Path("./service"), module="shipping", project_model=project_model)
+```
+
+Příklad předpokládá, že jste kontexty zachytili před změnami se stejným
+modelem. Modul `qa` zachyťte s `module="qa", scope="test", source_set="test"`.
+Po změně `Orders.java` aktualizuje uvedené volání `shipping` a může vyřadit
+starý kontext `orders` při zachování `qa`.
+
+Při obnově testovacího modulu použijte jeho deklarovaný scope i source set.
+Následující varianta předpokládá tři dříve zachycené kontexty se stejným
+modelem. Po úpravě `edited/src/test/java/Api.java` obnoví `selected`
+a může zachovat platný produkční kontext `control`.
+
+```python
+from pathlib import Path
+from kgmaker.inspection import inspect_jvm
+
+test_model = {"source_sets": [
+    {"module": "edited", "id": "test", "scope": "test",
+     "files": ["edited/src/test/java/Api.java", "edited/src/test/java/Caller.java"]},
+    {"module": "selected", "id": "test", "scope": "test",
+     "files": ["selected/src/test/java/Entry.java"]},
+    {"module": "control", "id": "main", "scope": "production",
+     "files": ["control/src/main/java/Control.java"]},
+]}
+inspect_jvm(
+    Path("./service"), module="selected", scope="test", source_set="test",
+    project_model=test_model,
+)
+```
+
+Při samostatné editaci uvádí vyřazený kontext obecný důvod `STALE_INDEX`.
+Čtecí report před inspekcí určí konkrétní soubor, dříve doloženého
+volajícího a jeho compiler kontext.
+
+Tento rozsah platí pro publikující volání bez `build_context`, explicitního
+výběru `sources` a bytecode výstupů. CLI s manifestem, frontend a sdílené
+moduly mají vlastní omezení. [Ověření změny bajtů](changes/185_publishIsolatedJvmContext.md) ·
+[Ověření odstranění vstupu](changes/194_retireDeletedCompilerPeer.md) ·
+[Ověření kombinované změny](changes/200_retireMixedOwnedCompilerInputs.md) ·
+[Ověření nezávislého testovacího kontextu](changes/205_retainFreshTestContext.md) ·
+[Ověření nezávislého produkčního kontextu](changes/209_retainFreshProductionContext.md).
+
 ## Pozorované hrany a statické cesty
 
 `callgraph callers` a `callees` zobrazí doložené importované hrany jako
 `RUNTIME_OBSERVED`. `callgraph path` a statické cykly používají compiler
 call sites. V2 pozorování `call` a `dispatch` vyžadují volatelné symboly
-obou konců ve vybraném compiler kontextu. Import ověří jeho čerstvost také
+obou konců ve vybraném compiler kontextu. V3 `interface_dispatch` přidává
+`call_site` a `receiver_type`, když skutečný Java stack frame označí jedinou
+instrukci `INTERFACE` a cíl odpovídá statickému kandidátovi stejného kontextu.
+Každá fyzická instrukce volání volající metody musí mít řádek svázaný s jejím
+bytecode. Chybějící pozice omezuje v3 pozorování pro danou metodu.
+Pozorování zachová všechny statické kandidáty. Import ověří čerstvost také
 při publikaci grafu. Původ dokladů opakovaného importu uvádí
 [kontrakt runtime importu](runtime-trace.md#opakovaný-import-a-navigace).
 

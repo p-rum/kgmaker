@@ -7,7 +7,7 @@ Výchozí `main` `ec95f1ee1c3400cf90e79c45950a4da339a4998a` po #162.
 ## Krok 1 — skutečné běhové vstupy
 
 Explicitní inspekce v Cloud Environment s Linuxem a JDK 21.0.6+7
-při `--java-release 17` vrátila jednu hranu s `JAVAC_ATTRIBUTED_SYMBOL`,
+při volání Python API s `java_release=17` vrátila jednu hranu s `JAVAC_ATTRIBUTED_SYMBOL`,
 tři fáze `BYPASS/UNVERIFIED_REPLAY` a exit 0. Diagnostika glibc
 `LD_DEBUG=libs,files` zachytila inicializaci `lib/libjli.so` a dynamické
 načtení a inicializaci `lib/server/libjvm.so` v Java procesech inspekce.
@@ -67,8 +67,12 @@ KGMAKER_REQUIRE_WORKERS=1 KGMAKER_REQUIRE_K2=1 JAVA_TOOL_OPTIONS=-XX:-UsePerfDat
 ## Krok 5 — použití a hranice
 
 ```bash
-PATH="/opt/jdk-21/bin:$PATH" kgmaker inspect code --root ./service --java-release 17
+PATH="/opt/jdk-21/bin:$PATH" kgmaker inspect code --root ./service
 ```
+
+Tento příkaz používá výchozí release 21. Cílovou verzi 17 z historické
+fixture zvolíte v [Python API nebo build manifestu](../compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01).
+[Záznam opravy](239_correctJavaReleaseInspectionDocs.md).
 
 [README](../../README.md#obsahová-cache-explicitní-inspekce-t003-s10-w01),
 [compiler capability](../compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01),

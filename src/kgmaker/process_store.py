@@ -1,4 +1,4 @@
-"""Bounded local semantic decisions; never rewrites a technical ProcessView.
+"""Bounded local annotation proposals and semantic decisions.
 
 POSIX cooperating writers only. Review identities are declared, not authenticated.
 Atomic replacement provides visibility; post-publication errors are indeterminate.
@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import tempfile
 import threading
 
@@ -16,10 +17,14 @@ from .analysis_model import canonical, digest, safe_path, AnalysisError
 from .process_semantics import (ProcessLabelPacketError, _bounded, _identifier,
     prepare_process_label_packet, validate_process_annotations, ANNOTATION_VALIDATION_VERSION,
     _context_selection, _proposed_annotations, VERSION as PACKET_VERSION)
+from .view_store import ViewExportError, read_export_snapshot
 
 VERSION = 'process-review-store-1'
 MAX_HISTORY = 128
 MAX_STORE_BYTES = 2 * 1024 * 1024
+PROPOSAL_VERSION = 'process-proposal-store-1'
+MAX_PROPOSAL_HISTORY = 128
+MAX_PROPOSAL_BYTES = 2 * 1024 * 1024
 _IDENTITY_ASSURANCE = 'LOCAL_DECLARATION_NOT_AUTHENTICATED'
 _THREAD_LOCK = threading.Lock()
 _HEX = re.compile('[0-9a-f]{64}\\Z')
@@ -27,6 +32,7 @@ _PREPARED_KEYS = {'schema_version','rules_version','identity','baseline','baseli
     'payload_hash','annotations','document_bindings','technical_status','uncertainty','review_status'}
 _ENTRY_KEYS = {'semantic_revision','previous_head','operation_id','operation_hash','action','reviewer',
     'identity_assurance','prepared','head'}
+_PROPOSAL_KEYS = {'proposal_revision', 'previous_head', 'operation_id', 'operation_hash', 'prepared', 'head'}
 
 
 class ProcessReviewError(ValueError):
@@ -71,13 +77,14 @@ def prepare_process_review(process, packet, candidate, *, documents=(), conflict
         'review_status':report['review_status']}
 
 
-def _paths(root, identity):
+def _paths(root, identity, *, proposals=False):
     try:
         root=Path(root)
         if root.is_symlink() or not root.is_dir(): _fail('INVALID_STORE_ROOT')
         namespace=digest({'process_id':identity['process_id'],'scope':identity['scope']})
         directory=safe_path(root,'.kgmaker/process-reviews')
-        path=safe_path(root,f'.kgmaker/process-reviews/{namespace}.json')
+        suffix = '.proposals' if proposals else '.json'
+        path=safe_path(root,f'.kgmaker/process-reviews/{namespace}{suffix}')
         lock=safe_path(root,'.kgmaker/process-reviews/coordination.lock')
         return directory,path,lock
     except (OSError,ValueError,TypeError,AnalysisError):
@@ -259,6 +266,129 @@ def _publish(path,raw,cancelled):
             try: os.unlink(temporary)
             except FileNotFoundError: pass
             except OSError: _fail('STORE_IO_ERROR')
+
+
+def _proposal_operation(operation_id, expected_revision, prepared):
+    return digest({'rules_version': PROPOSAL_VERSION, 'operation_id': operation_id,
+                   'expected_revision': expected_revision, 'prepared': prepared})
+
+
+def _validate_proposals(value, identity):
+    if (type(value) is not dict or set(value) != {'schema_version', 'rules_version', 'process_id', 'scope',
+                                                'history', 'head'}
+            or type(value['schema_version']) is not int or value['schema_version'] != 1
+            or value['rules_version'] != PROPOSAL_VERSION or value['process_id'] != identity['process_id']
+            or value['scope'] != identity['scope'] or type(value['history']) is not list
+            or not 0 < len(value['history']) <= MAX_PROPOSAL_HISTORY):
+        _fail('INVALID_STORE')
+    previous = None
+    seen = set()
+    for revision, entry in enumerate(value['history'], 1):
+        if (type(entry) is not dict or set(entry) != _PROPOSAL_KEYS
+                or type(entry['proposal_revision']) is not int or entry['proposal_revision'] != revision
+                or entry['previous_head'] != previous):
+            _fail('INVALID_STORE')
+        operation_id = _id(entry['operation_id'])
+        prepared = entry['prepared']
+        _validate_prepared(prepared)
+        if (operation_id in seen or prepared['identity']['process_id'] != value['process_id']
+                or prepared['identity']['scope'] != value['scope']
+                or entry['operation_hash'] != _proposal_operation(operation_id, revision - 1, prepared)
+                or entry['head'] != digest({key: item for key, item in entry.items() if key != 'head'})):
+            _fail('INVALID_STORE')
+        seen.add(operation_id)
+        previous = entry['head']
+    if value['head'] != previous:
+        _fail('INVALID_STORE')
+    return value['history']
+
+
+def _read_proposals(root, path, identity):
+    # Check the named file before opening it, then use a bounded regular descriptor read.
+    try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            _fail('INVALID_STORE')
+        raw, _ = read_export_snapshot(Path(root).resolve(), path, MAX_PROPOSAL_BYTES)
+        return _validate_proposals(_json(raw.decode('utf-8')), identity)
+    except FileNotFoundError:
+        return []
+    except ViewExportError as error:
+        _fail('STORE_SIZE_LIMIT' if error.code == 'EXPORT_SIZE_LIMIT' else 'INVALID_STORE')
+    except (OSError, UnicodeError, RecursionError, TypeError, KeyError, ProcessLabelPacketError):
+        _fail('INVALID_STORE')
+
+
+def _append_proposal(identity, history, operation):
+    if len(history) >= MAX_PROPOSAL_HISTORY:
+        _fail('HISTORY_LIMIT')
+    entry = {**operation, 'previous_head': history[-1]['head'] if history else None}
+    entry['head'] = digest(entry)
+    ledger = {'schema_version': 1, 'rules_version': PROPOSAL_VERSION, 'process_id': identity['process_id'],
+              'scope': identity['scope'], 'head': entry['head'], 'history': [*history, entry]}
+    try:
+        _bounded(ledger)
+    except ProcessLabelPacketError:
+        _fail('STORE_STRUCTURE_LIMIT')
+    raw = canonical(ledger).encode('utf-8')
+    if len(raw) > MAX_PROPOSAL_BYTES:
+        _fail('STORE_SIZE_LIMIT')
+    return entry, raw
+
+
+def _proposal_receipt(entry, current, *, idempotent=False, status='COMMITTED'):
+    return {'status': status, 'operation_id': entry['operation_id'], 'head': entry['head'],
+            'proposal_revision': entry['proposal_revision'], 'review_status': entry['prepared']['review_status'],
+            'is_current': entry['head'] == current, 'idempotent': idempotent}
+
+
+def persist_process_proposal(root, process, packet, candidate, *, operation_id, expected_revision,
+                             expected_payload_hash, expected_baseline_hash, documents=(), conflicts=(),
+                             cancelled=None):
+    """Append an unapproved proposal using the existing process store's coordination lock."""
+    if cancelled is not None and not callable(cancelled):
+        _fail('INVALID_CANCELLATION')
+    if type(expected_revision) is not int or expected_revision < 0:
+        _fail('INVALID_PROPOSAL_REVISION')
+    operation_id = _id(operation_id)
+    prepared = prepare_process_review(process, packet, candidate, documents=documents, conflicts=conflicts)
+    if (_hash(expected_payload_hash), _hash(expected_baseline_hash)) != (prepared['payload_hash'],
+                                                                          prepared['baseline_hash']):
+        _fail('PROPOSAL_TOKEN_MISMATCH')
+    try:
+        _validate_prepared(prepared)
+    except ProcessLabelPacketError:
+        _fail('INVALID_REVIEW_INPUT')
+    _cancel(cancelled)
+    if expected_revision > MAX_PROPOSAL_HISTORY:
+        _fail('CAS_CONFLICT')
+    operation = {'proposal_revision': expected_revision + 1, 'operation_id': operation_id,
+                 'operation_hash': _proposal_operation(operation_id, expected_revision, prepared),
+                 'prepared': prepared}
+    identity = prepared['identity']
+    directory, path, lock = _paths(root, identity, proposals=True)
+    if not lock.exists():
+        # A stale predecessor or an inadmissible first record needs no new coordination inode.
+        existing = _read_proposals(root, path, identity)
+        if not existing:
+            if expected_revision:
+                _fail('CAS_CONFLICT')
+            _append_proposal(identity, [], operation)
+    elif expected_revision and not path.exists():
+        _fail('CAS_CONFLICT')
+    with _locked(directory, lock):
+        _, path, _ = _paths(root, identity, proposals=True)
+        history = _read_proposals(root, path, identity)
+        for previous in history:
+            if previous['operation_id'] == operation_id:
+                if previous['operation_hash'] != operation['operation_hash']:
+                    _fail('OPERATION_CONFLICT')
+                return _proposal_receipt(previous, history[-1]['head'], idempotent=True)
+        if expected_revision != len(history):
+            _fail('CAS_CONFLICT')
+        _cancel(cancelled)
+        entry, raw = _append_proposal(identity, history, operation)
+        status = _publish(path, raw, cancelled)
+        return _proposal_receipt(entry, entry['head'], status=status)
 
 
 def persist_process_review(root,process,packet,candidate,*,action,reviewer,operation_id,

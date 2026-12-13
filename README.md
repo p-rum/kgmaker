@@ -54,15 +54,29 @@ Use the [development procedure](#development) to work on KGMAKER.
 
 `kgmaker init` creates Agent Skills under `.agents/skills/`, repository-level Copilot hooks, knowledge-graph and read-only architecture agents, repository instructions, and a local-index ignore rule. The instructions tell Copilot to consult `kgmaker-architect` before every substantive implementation request; it checks the graph and relevant source/tests, then gives the primary agent a focused implementation brief. Existing files are preserved. Pass `--force` only when you want to replace the kgmaker-managed instructions and skills.
 
-The six skills cover code navigation (`kgmaker-context`), semantic graph maintenance
+The installed agent instructions use the assigned task ID as the exact prefix
+of the title and task specification filename, followed by a hyphen and a
+descriptive English name, for example `ABC-007-fix-empty-input`. Use
+`kgmaker upgrade` to refresh managed instructions in an existing project.
+
+The nine skills cover code navigation (`kgmaker-context`), semantic graph maintenance
 (`kgmaker-semantic`), requirement analysis (`kgmaker-feature-analysis`), data audits
-(`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) and Excel migration
-(`kgmaker-excel-migration`). For example, ask your
+(`kgmaker-data-audit`), test proposals (`kgmaker-testgen`) Excel migration
+(`kgmaker-excel-migration`), RTDS-first FX architecture
+(`kgmaker-fx-architecture`), task analysis (`kgmaker-task-analysis`) and Kotlin
+concurrency (`kgmaker-kotlin-concurrency`). For example, ask your
 agent to use `$kgmaker-context` to find affected callers, or `$kgmaker-data-audit`
 to assess a requirement's inputs. Discovery and `$` invocation depend on the host;
 you can always explicitly open the installed `SKILL.md` and follow it. See the
 [target-project skills guide](docs/agent-skills.md) for installation, examples,
 preservation rules and limits ([T050 change117](docs/changes/117_addTargetProjectSkills.md)).
+
+For a process-label proposal from a supplied ProcessView JSON file, ask your
+agent to use `$kgmaker-context`. The skill guides process and evidence
+checks and keeps proposal storage separate from the human review decision.
+[Supplied process workflow](docs/changes/238_addAgentProcessInstructions.md).
+
+For an informal requirement, ask your agent to use `$kgmaker-task-analysis` to produce a standalone analysis with recorded answers, alternatives and explicit blocking discovery tasks, optionally decomposed into independent implementation packages. Analysis does not authorize implementation.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.
 
@@ -72,7 +86,7 @@ Restart Copilot CLI after installing the hook. Each new session refreshes the gr
 
 Ask Copilot `Use $kgmaker-excel-migration to prepare the Kotlin plan and Jira CSV for Fakturace.xlsm with Sazby.xlsx as a dependency.` The skill prepares the inputs, writes and validates the plan, and produces both exports. It uses static analysis only and forbids macro execution.
 
-`kgmaker excel migrate prepare` also writes `behavior.md` with data sources, calculations, entry points and available paths to displayed results. Use `kgmaker excel behavior --inventory <dir>/inventory.json --sheet <name>` for a focused view of a sheet and its upstream paths.
+`kgmaker excel migrate prepare` also writes `behavior.md` with data sources, calculations, entry points and available paths to displayed results. Use `kgmaker excel behavior --inventory <dir>/inventory.json --book <id> --sheet <name>` for a focused view of a sheet, its linked upstream sources and the VBA conditions that govern its cited writes. An `excel packet --entity` request uses the same verified local VBA relationships and retains linked workbook data. Exact statements and source identities require `--include-source`. [Workbook behavior report](docs/excel-migration.md#funkce-a-tok-dat-v-sešitu)
 
 ## Commands
 
@@ -130,7 +144,10 @@ come from declared service IDs; `service_labels` changes display text only.
 Only services with provider contexts in the selected scope enter the inventory.
 Declared external systems remain visible without a local checkout, while their
 implementation and endpoints remain `UNKNOWN`. Source-only evidence stays
-`PARTIAL` and does not prove module completeness or deployment.
+`PARTIAL` with unknown module coverage and deployment. In a monorepo,
+source-only coverage can include files independently owned by different services.
+Multiple declarations for the same file remain `AMBIGUOUS`.
+[Service ownership and coverage](docs/architecture.md#service-ownership-and-coverage). [Change note](docs/changes/220_retainDisjointSourceOwners.md).
 
 ```python
 from pathlib import Path
@@ -238,7 +255,7 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
 - `semantic update --base REF` creates a bounded change packet and a review note from Git diff, changed declarations, their immediate graph neighborhood, and only affected semantic entries. Use `--note path/to/change-note.md` to add intent that is not apparent from the diff. Use `--token-budget N` to cap the changed-file context (approximately four characters per token; the default is about 4,000 tokens). This controls the packet generated by kgmaker, not the host Copilot model's billing or output limit. The custom agent writes `.kgmaker/semantic-patch.json`; `semantic apply` replaces only affected entries, and `semantic validate` verifies the result. Unrelated relationships survive unchanged. Generated update files stay local and are ignored by Git.
 - Semantic artifacts track evidence per source-file hash, so a change in one file does not invalidate every relationship. If an evidence file changes, its relationships are skipped until the focused update is applied. Commit `.kgmaker/semantic.json` if the project wants to share agent-authored knowledge.
 - `query` ranks relevant files and declarations, then includes one-hop graph neighbors.
-- The Copilot hook calls `hook-context`, refreshes the index, and emits a small bootstrap in Copilot's hook format. Use `memory recall` with the actual request for detailed context. You can run `kgmaker hook-context --token-budget N` to cap startup context (approximately four characters per token). Hook errors fail open so they do not interrupt a Copilot session.
+- The Copilot hook calls `hook-context`, refreshes the index, and emits a small bootstrap in Copilot's hook format. Use `memory recall` with the actual request for detailed context. You can run `kgmaker hook-context --token-budget N` to cap startup context (approximately four characters per token). Hook errors fail open so they do not interrupt a Copilot session. Unstable local Flyway inputs or an unavailable configuration for a prior replay preserve the last valid graph. The hook writes `{}`, reports the reason on stderr, and exits 0. [Flyway hook details](docs/changes/245_guardFlywayHookPublication.md).
 - JetBrains integration includes `.junie/commands/kgmaker.md`. Host-neutral Agent Skills cover context, semantic maintenance, feature/data analysis and testgen; see [the installed skills guide](docs/agent-skills.md). Implementation handoffs use the [project workflows](docs/project-workflows.md).
 
 ## What gets indexed
@@ -311,8 +328,30 @@ The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph 
 Development of KGMAKER uses source files, Git, tests and PR review directly.
 Its own completion skill, graph hooks and runtime task workflow are disabled
 by the 2026-11-24 repository policy. The completion command implementation and
-isolated regression tests remain available; the [historical capability contract](docs/completion-orchestrator.md)
-does not instruct agents to run it on this checkout. See [change169](docs/changes/169_removeRepositorySelfUse.md).
+isolated regression tests remain available. See the [completion guide](docs/completion-orchestrator.md)
+and [change169](docs/changes/169_removeRepositorySelfUse.md).
+
+On an isolated project or fixture with a tracked task inventory,
+`kgmaker completion plan --root /path/to/target-project --jobs 3` reads the
+current task inventory and emits dependency, verification and dispatch candidates as JSON.
+A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
+for example before dispatching work that depends on selective invalidation writes.
+Use `completion handoff` with the persisted task ID to preview or apply one step
+in the existing workflow.
+If HEAD or source content changes while the task is in implementation, the
+handoff requests a current implementation packet in the same iteration. In
+test, a missing or stale implementation requires a new implementation iteration.
+The handoff returns a hold without a packet when the retry limit is reached.
+When work resumes, the handoff reports the implementation evidence from the
+previous iteration that needs attention for the current source. It keeps
+the exact earlier failure if the completed implementation and failing test
+shared the same revision.
+See the [revision drift regression](docs/changes/240_guardStaleTestImplementation.md).
+If the profile budget cannot fit the required context, retry that handoff with
+`kgmaker completion handoff TASK_ID --apply --token-budget 12000`.
+Use `kgmaker completion attribute TASK_ID ARTIFACT_ID --actor HOST_AGENT_ID`
+to record the implementer and each independent reviewer's local attribution.
+See [the local completion workflow and its limits](docs/completion-orchestrator.md).
 
 ## Incremental integrity fixtures
 
@@ -362,11 +401,20 @@ See the [project workflow guide](docs/project-workflows.md),
 
 `memory capture` records one deterministic episode from a Git baseline, the stored pre-task graph, a fresh graph, changed file hashes, affected node IDs, and bounded validation statuses. It stores no source text, raw diff, prompt transcript, test output, or sensitive path content. Repeating capture for the same Git/worktree fingerprint is idempotent. Semantic schema v1 and v2 remain readable; the first capture writes schema v3 while preserving valid concepts and relationships.
 
+Use a pre-task `kgmaker scan` without an external Confluence overlay for the
+graph baseline. Capture compares it with the same local graph projection, so
+unchanged workbook and template nodes stay out of the delta. See the
+[completion workflow](docs/completion-orchestrator.md#záznam-implementační-epizody).
+The first capture and a repeat project the same v3 evidence after validating
+any legacy artifact. Capture and `semantic apply` share a checkout publication
+lock. If publication is busy, the command exits with status 3 and can be
+retried after the active command finishes.
+
 `memory recall` ranks current graph locations and prior episodes against the implementation request. It labels changed or removed episode evidence as historical, applies result and token bounds, and reports the estimated reduction from the broad legacy graph context.
 
 The `task` commands persist workflow state under ignored `.kgmaker/workflow/`. A task follows `intake → analyze → plan → implement → test → review → done`; bounded retries may return test or review to implementation. Architect, implementation, test-expert, review, and orchestrator artifacts have strict role-specific JSON contracts. `task context` assembles a bounded packet from current graph nodes, semantic hits, implementation memory, impact candidates, tests, and prior task artifacts without modifying the graph or semantic layer.
 Packet `graph_status` compares the source hashes used by `scan`, including the `.xlsx` and legacy `.xls` files that it records. See [task context freshness](docs/project-workflows.md#role-context-freshness).
-The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph questions. `.github/agents/kgmaker-architect.agent.md` is the read-only reconnaissance specialist that Copilot should consult before implementation. `.github/agents/kgmaker-extract.agent.md` runs the initial and incremental semantic extraction workflows. After a code change, run `kgmaker semantic update --base <merge-base>` and give the extraction agent `.kgmaker/semantic-update.md` plus `.kgmaker/semantic-update.json`; it produces a scoped patch rather than rereading the repository. These are ordinary Copilot CLI custom agents and can be edited or used alongside a repository's own agents. Verified semantic notes live in `.kgmaker/NOTES.md`. JetBrains command files are also supplied; `init` installs the analyst/data-auditor commands and all six Agent Skills listed in its output. kgmaker makes no model API calls itself.
+The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph questions. `.github/agents/kgmaker-architect.agent.md` is the read-only reconnaissance specialist that Copilot should consult before implementation. `.github/agents/kgmaker-extract.agent.md` runs the initial and incremental semantic extraction workflows. After a code change, run `kgmaker semantic update --base <merge-base>` and give the extraction agent `.kgmaker/semantic-update.md` plus `.kgmaker/semantic-update.json`; it produces a scoped patch rather than rereading the repository. These are ordinary Copilot CLI custom agents and can be edited or used alongside a repository's own agents. Verified semantic notes live in `.kgmaker/NOTES.md`. JetBrains command files are also supplied; `init` installs the analyst/data-auditor commands and the Agent Skills listed in its output. kgmaker makes no model API calls itself.
 
 The repository hook uses the `sessionStart` event from GitHub Copilot CLI. To remove automatic integration, delete `.github/hooks/kgmaker.json`; the generated graph and CLI can still be used manually.
 
@@ -577,10 +625,13 @@ kgmaker runtime produce --root PROJECT --context CONTEXT_ID --runtime-id run-1 \
   -- java -cp classes example.TraceApplication MAIN_ID FACTORY_ID TYPE_ID CONDITION_ID HANDLER_ID
 ```
 
-Jde o explicitně instrumentovaný JDK21/POSIX subset; neprokazuje automatický
-Spring capture, RTA/value-flow/async, nasazení ani dostupnost dat. V1 import
-zůstává kompatibilní; v2 musí mít všechny identity a `PARTIAL/UNKNOWN` se
+Jde o explicitně instrumentovaný JDK21/POSIX rozsah. `observeInterfaceDispatch(this)`
+uvnitř přímé implementace Java rozhraní umožní uložit pozorovaný typ příjemce a
+přesné místo synchronního volání. Volající metoda musí mít v compiler grafu
+zachycené řádky všech fyzických instrukcí volání. RuntimeManifest v3 vznikne
+pouze s tímto typem důkazu. Formáty v1 a v2 zůstávají použitelné a `PARTIAL/UNKNOWN` se
 nepovýší. Výstupy jsou omezeny na `.kgmaker/runtime/*.json` a stdout.
+[Příklad instrumentace](docs/runtime-trace.md#synchronní-dispatch-java-rozhraní).
 [Změna a provedené kontroly](docs/changes/122_runtimeTraceProducer.md).
 Import znovu ověřuje zdroje a artefakty při ukládání grafu. Když zjistí zastaralý vstup
 po zahájení publikace, obnoví předchozí uložené výstupy.
@@ -590,8 +641,23 @@ Opakovaný `runtime import` uchovává různé ověřené doklady v jednom compi
 kontextu. `callgraph callers` a `callees` je zobrazí jako `RUNTIME_OBSERVED`.
 `callgraph path` používá statické compiler vazby.
 V2 pozorování `call` a `dispatch` vyžadují metodu, funkci nebo konstruktor
-na obou koncích.
+na obou koncích. U ověřeného v3 dispatch zobrazí navigace také `call_site` a
+`receiver_type`. Statické kandidáty zachová bez ohledu na obsah capture.
 [Příklady importu a navigace](docs/runtime-trace.md#opakovaný-import-a-navigace).
+
+Pro přímočaré přiřazení mezi dvěma statickými `String` poli v Javě lze po ověření
+instrukcí ve zvoleném bytecode uložit stav `PRESENT` nebo `ABSENT`.
+Volání SDK může být bezprostředně za přiřazením na stejném nebo následujícím řádku.
+RuntimeManifest v4 přijme jeden záznam `value_presence` společně s běžnými
+záznamy `call`. Import vytvoří hodnotový doklad pro vzorek a volání ponechá
+v exportu.
+`feature data-check` může z čerstvého pozorování
+a schváleného mapování doložit dostupnost `PARTIAL` v rozsahu daného běhu.
+[Runtime capture](docs/runtime-trace.md#přítomnost-hodnoty-po-přímém-přiřazení-v-javě)
+· [Živá kontrola](docs/feature-analysis.md#runtime-presence-in-data-check)
+· [Doprovodná volání](docs/changes/207_allowRuntimeValueCallCompanions.md).
+Pozdní zrušení exportu v4 před nahrazením manifestu zachová poslední platný
+výstup. [Regresní ověření](docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md).
 
 Explicitní build plan přijímá `--java-home`. Plán uloží kanonický JDK home,
 SHA-256 `java` a `javac` a fingerprint volby, při spuštění nastaví `JAVA_HOME`
@@ -1008,7 +1074,99 @@ topology into a typed T023 ProcessView. Branches, call-sites and exception paths
 are preserved; root budgets, recursion, uncertain dispatch and missing/async
 bodies stay explicit boundaries. No business identity or runtime execution is
 inferred. Incomplete or malformed optional local-operation metadata cannot supply
-proof during scope projection. See [API, selected-snapshot proof and limits](docs/process-paths.md).
+proof during scope projection. The process definition and technical view carry
+the selected trigger's current compiler context, including when the workspace
+inventory has several services. See [API, selected-snapshot proof and limits](docs/process-paths.md).
+
+List current local process candidates from an explicit workspace.
+
+```bash
+kgmaker process list --workspace workspace.json --format json
+```
+
+The catalog includes the trigger ID and its local process ID. Use either ID to
+render the current process with the same scope and context pins. Empty or
+partial coverage describes the selected capture. The command reads the
+workspace and preserves original indexes. [Process list options and limits](docs/process-paths.md#read-only-process-list-t034).
+
+Render the same current revision 1 as JSON from an exact trigger or from its
+deterministic process ID in the catalog. Add `--process-view` to revalidate a
+caller-supplied view using its exact ID and revision.
+
+```bash
+kgmaker process render --workspace workspace.json --entry "$ENTRY_ID" --format json > process.json
+kgmaker process render --workspace workspace.json --process "$PROCESS_ID"
+kgmaker process render --workspace workspace.json --process "$PROCESS_ID" --process-view process.json
+```
+
+Use the same `--scope` and `--context-selection` for these commands when supplying
+them. IDs, evidence and incomplete boundaries are preserved. See
+[read-only process render options and limits](docs/process-paths.md#read-only-process-render-t034) · [Current process ID change note](docs/changes/236_renderCurrentProcessId.md).
+
+Prepare a labeling packet for an explicit ProcessView and validate a candidate
+against the same view and packet. The commands read their supplied files and
+emit JSON for the caller. A valid proposal still requires review.
+[Prepare and validate supplied process files](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034). [Change note](docs/changes/221_prepareValidateProcessFiles.md).
+
+Store an unapproved proposal with `kgmaker process apply` using the same files
+and their content tokens. Start the proposal sequence with `--expected-revision 0`
+and use a stable `--operation-id` to retry the exact request. The technical view
+and active review retain their own revisions.
+[Apply command, token derivation and recovery](docs/process-paths.md#apply-supplied-process-files-t034).
+
+Record an explicit local approval or rejection with `kgmaker process review`.
+It uses the same three files and adds one semantic decision to the T032 store.
+[Review command and recovery](docs/process-paths.md#review-supplied-process-files-t034).
+
+Use `kgmaker.process_render.render_process_mermaid(view)` for a Mermaid diagram
+from a supplied `ProcessView`. It keeps the oriented transition occurrences,
+explicit service lanes and technical evidence from that view. It uses the
+Mermaid 11.4.1 default limits of 500 edges and 50,000 UTF-16 code units for the
+flowchart. The `process render` CLI keeps its JSON contract.
+[Python diagram example and limits](docs/process-paths.md#mermaid-for-a-supplied-processview-t035).
+Use `kgmaker.process_render.render_reviewed_process_mermaid(root, view, documents=..., conflicts=...)`
+to add labels from effective local T032 approval for the same supplied view and
+captures. Technical occurrences and evidence records stay the same.
+
+Use `kgmaker.process_render.render_process_markdown(view)` for a technical
+Markdown report from the supplied snapshot. It includes exact steps and
+transitions, captured coverage and evidence, and the same Mermaid diagram.
+[Python report example and limits](docs/process-paths.md#markdown-report-for-a-supplied-processview-t036).
+
+Publish JSON, Markdown and Mermaid for one explicit technical ProcessView.
+
+```bash
+kgmaker process export --snapshot process.json --output reports/process
+```
+
+Read `reports/process/manifest.json` once and use the three paths in that
+manifest to read one generation. [Process export options and manifest](docs/process-paths.md#atomic-process-export-t038).
+
+Compare two supplied `ProcessView` JSON snapshots with `architecture diff`.
+
+```bash
+kgmaker architecture diff --before before.json --after after.json --format json
+```
+
+The command uses the same comparison as
+`kgmaker.view_diff.diff_process_views(before, after)`. It reports captured
+technical changes, presentation changes and evidence within a matching
+process and context. [Comparison rules and Python example](docs/process-paths.md#compare-supplied-process-views-t039) ·
+[Implementation evidence](docs/changes/247_compareExplicitProcessViewsCli.md).
+
+Compare two saved schema-1 HTTP provider catalogues emitted by
+`architecture interfaces --catalog http-providers --format json` using the
+same `architecture diff` command. The catalogues must use the same supported
+scope and captured context selection.
+
+```bash
+kgmaker architecture diff --before before-http-providers.json --after after-http-providers.json --format json
+```
+
+A comparable pair can show a label change or a change to the declared contract
+SHA-256 for the same logical provider. Payload compatibility remains `UNKNOWN`.
+[Catalogue input and report rules](docs/architecture-json-cli.md#compare-supplied-http-provider-catalogues-t039) ·
+[Implementation evidence](docs/changes/253_compareHttpProviderCatalogues.md).
 
 ### Kafka interface catalogue
 
@@ -1112,7 +1270,8 @@ PROPOSED candidate template for existing targets. It preserves selected identity
 provenance and uncertainty, reports complete serialized cost/mandatory overflow,
 and hash-omits raw labels, documentation and proof/configuration prose. It performs
 no model/compiler/file I/O or apply. See [contract and privacy limits](docs/process-label-packets.md).
-T031 adds explicit validation and T032 adds local review below; T034 CLI remains planned.
+T031 adds explicit validation and T032 adds local review below. Use
+[`process prepare`](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034) to prepare a packet from a supplied ProcessView file.
 
 ## Project templates, test proposals and delivery traceability
 
@@ -1179,7 +1338,8 @@ candidate, documents=(), conflicts=())` rederives the complete current T030 pack
 before checking proposed labels, descriptions, references and grouping. Invalid
 input returns fixed-code diagnostics; valid proposals remain PROPOSED and
 PENDING/CONFLICT for review. No apply, model/API, file I/O or technical changes.
-See [the Python contract](docs/process-annotations.md). T034 CLI remains pending.
+See [the Python contract](docs/process-annotations.md).
+[`process validate`](docs/process-paths.md#prepare-and-validate-supplied-process-files-t034) checks an explicit ProcessView, packet and candidate.
 
 ### Explicit local process review (T032; merged PR78)
 
@@ -1190,7 +1350,8 @@ Stored context selections retain the exact coverage and diagnostic hashes from t
 packet. An invalid initial predecessor fails before creating coordination state.
 See [API, limits and recovery](docs/process-review-store.md) and the
 [verified merge of the normalized-context repair](docs/changes/152_recordNormalizedProcessReviewMerge.md).
-The T034 lifecycle CLI remains planned. Reviewer identity is locally declared.
+The [explicit-file review command](docs/process-paths.md#review-supplied-process-files-t034) reuses the T032 store.
+Reviewer identity is locally declared. [Explicit-file apply](docs/process-paths.md#apply-supplied-process-files-t034) stores unapproved proposals. Review lookup by stored revision remains planned.
 
 ### Explicit process catalog (T033; merged PR79)
 
@@ -1279,9 +1440,7 @@ contract revisions and internal evidence links. Generated/unclassified rows,
 unknowns and diagnostics stay visible; no current source or runtime proof is added.
 JSON stays default. See [contract and parser checks](docs/interface-markdown.md);
 Merged in PR87 (`250e7c1`) with the first-call purity correction.
-Topology Mermaid is available as `--format mermaid` under T021; explain remains
-JSON-only and T022 topology Markdown remains separate. Historical checks and
-current verification limits are in the delivery inventory.
+Historical checks and current verification limits are in the delivery inventory.
 
 ### T021 topology Mermaid
 
@@ -1300,6 +1459,22 @@ creates no legend or truncation vertices and publishes no files itself. See the
 [topology CLI contract](docs/architecture-json-cli.md#architecture-topology-mermaid-t021)
 and [topology model](docs/service-topology.md#mermaid-rendering-t021).
 
+### T022 topology Markdown
+
+`kgmaker architecture topology --capture-snapshot topology-inputs.json --format markdown`
+reports the same filtered topology as JSON and Mermaid. It includes the Mermaid
+diagram, service and relation IDs, selected contexts, omitted boundaries and
+captured provenance. Source observation stays `NOT_CHECKED`. `--strict` returns
+exit 4 with a valid partial report. [Topology Markdown CLI](docs/architecture-json-cli.md#architecture-topology-markdown-t022)
+and [implementation evidence](docs/changes/195_renderTopologyMarkdown.md).
+
+On Linux, `kgmaker architecture export --capture-snapshot topology-inputs.json --output reports/topology`
+publishes the filtered topology as JSON, Markdown and Mermaid in one generation.
+Read the files named by the single `manifest.json`. An unchanged export reuses
+the active generation. Scope, captured evidence and omissions are preserved.
+[Export options and errors](docs/architecture-json-cli.md#atomic-topology-export-t038) ·
+[Verification](docs/changes/216_publishArchitectureTopology.md).
+
 The [T029 failure projection API](docs/process-paths.md#static-failure-projection-t029)
 retains catch/finally paths through business-step collapse and adds bounded static
 retry/DLT policy boundaries from explicit snapshots. A canonical Kafka entry or
@@ -1317,10 +1492,18 @@ K2 policy capture and runtime delivery remain UNKNOWN. See
 `kgmaker flow render --entry METHOD_ID --view process --format markdown` uses the
 same CFG model as JSON and Mermaid, with original IDs, explicit coverage gaps and
 truncation. Expansion requires the current source-body proof of the exact caller
-and callee; reference-only bindings do not establish an execution path. `--output .kgmaker/flows/process.md` publishes atomically after rechecking
+and callee; reference-only bindings do not establish an execution path. The
+control-flow view counts each omitted endpoint once when finding the longest
+canonical prefix that fits `--max-nodes`. Control-flow and process reports retain
+up to 256 source diagnostic rows per list and disclose omitted counts as
+`FLOW_DIAGNOSTIC_LIMIT`. Integrations and data-flow retain up to 256 HTTP request
+rows and report the omitted count and an ID digest in `FLOW_HTTP_ANNEX_LIMIT`.
+`--output .kgmaker/flows/process.md` publishes atomically after rechecking
 the loaded index and source snapshot; rendering
 never launches workers. See [flow formats, limits and compatibility](docs/unified-flow-views.md)
 and [change128](docs/changes/128_unifiedFlowViews.md).
+The opt-in benchmark compares a 100-service topology and a cyclic CFG against
+a supplied source revision on the same runner. [Benchmark commands and scope](docs/unified-flow-views.md#t043-scale-benchmark)
 
 
 ### Obsahová cache explicitní inspekce (T003-S10-W01)
@@ -1332,20 +1515,32 @@ Otisk launcheru a platformních souborů se počítá průběžným čtením.
 Každá grafová fáze předá výsledek své živé validace přímo dalšímu kroku.
 Java launcher váže také `lib/ct.sym` a na POSIX přesné locale vstupy
 `LANG`, `LC_ALL`, `LC_CTYPE`. Na Linuxu otisk zahrnuje také standardní
-JDK soubory `lib/libjli.so` a `lib/server/libjvm.so`. Změna zaznamenaného
-vstupu během inspekce vrátí `STALE` a zachová poslední uložený graf.
+JDK soubory `lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`,
+`lib/libjava.so`, `lib/libjimage.so` a `lib/libzip.so`.
+[Ověření konfigurace JVM launcheru](docs/changes/252_bindJvmLaunchConfiguration.md).
+Otisk prostředí na Linuxu zahrnuje
+přesné zděděné bajty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT` u JVM
+i TypeScriptu.
+Změna zachyceného vstupu během inspekce vrátí `STALE` a zachová poslední uložený graf.
 Při spuštění přes symbolický odkaz `java` se otisk váže na cílový JDK.
-Relativní položka `PATH` se vyhodnotí v pracovním adresáři KGMAKERu.
+Relativní položka `PATH` pro `java` i `node` se vyhodnotí v pracovním
+adresáři KGMAKERu, i když worker běží v analyzovaném projektu.
 Graph publication reserves the checkout before writing and rejects a stale
 candidate if a newer graph was published during capture, import or migration.
 A Confluence-enabled scan stages its report and validation index with the graph.
 A failed graph replacement restores both outputs. A runtime import with an
 explicit graph object requires it to match the stored generation, when present.
 Retry the original command after the other writer finishes.
+[Spuštění s `LC_ALL=C` a výběr cílové verze Javy](docs/stage-content-cache.md#použití) ·
+[Záznam opravy](docs/changes/239_correctJavaReleaseInspectionDocs.md).
 [Příkazy a omezení](docs/stage-content-cache.md),
 [ověření opravy #116](docs/changes/135_bindCachedCompilerEvidence.md),
 [ověření nákladů živé inspekce](docs/changes/178_reduceLiveInspectionOverhead.md),
-[ověření nativních vstupů JDK](docs/changes/180_bindLinuxJdkNativeInputs.md).
+[ověření nativních vstupů JDK](docs/changes/180_bindLinuxJdkNativeInputs.md),
+[ověření relativní cesty k Node](docs/changes/188_anchorTypeScriptNodeLauncher.md),
+[ověření `LD_LIBRARY_PATH`](docs/changes/198_bindLinuxLauncherEnvironment.md),
+[ověření `LD_PRELOAD` a `LD_AUDIT`](docs/acceptance-inventory.md#t003-s10-w01--obsahová-cache-explicitních-inspekčních-stupňů),
+[ověření dalších tří knihoven Linux JDK](docs/changes/213_bindObservedJdkLibraries.md).
 
 ### Selektivní dopad změněných souborů (T003-S10-W02)
 
@@ -1353,15 +1548,104 @@ Retry the original command after the other writer finishes.
 po úpravě souboru před dalším scanem nebo inspekcí. Report používá jednu
 uloženou generaci grafu a uvádí důvody pro opětovné ověření doložených compiler
 callers, migračních vazeb a OpenAPI deklarací. U Flyway sleduje zachycené
-migrační operace pro stejný objekt. OpenAPI a citace použité revize feature
-porovnává podle původních bajtů. Změna LF↔CRLF může označit i tranzitivní
+migrační operace pro stejný objekt. Úplný lokální replay ukládá i explicitní
+vazby cizích klíčů na pojmenované sloupce a report uvádí jejich uloženou
+migrační operaci. Po změně původního `CREATE TABLE` může označit také
+omezení deklarované v jiné migraci. Uložený replay musí doložit vlastnící
+tabulku, původní operaci i samostatnou deklaraci s jejich otisky. Stejný
+report může označit uložené vlastněné omezení po změně versioned migrace
+s doloženým `ALTER TABLE … RENAME TO …`. Vyžaduje přesný uložený poslední
+příkaz obou objektů, jejich původní samostatné deklarace a shodu otisků.
+OpenAPI a citace použité revize
+feature porovnává podle původních bajtů. Změna LF↔CRLF může označit i tranzitivní
 callery dříve doloženého compiler cíle s přesným lokátorem původních bajtů.
+U Flyway může stejná změna označit `RECHECK` pro doložené omezení
+vlastněné tabulkou z `CREATE TABLE` nebo z přesného uloženého
+`ALTER TABLE … RENAME TO …`. Historický raw otisk musí být shodný
+s otiskem uloženým ve strukturálním grafu · [Záznam změny](docs/changes/237_recheckRawFlywayOwnerChanges.md).
 `changed_sources` dál porovnává normalizovaný text. Report vynechá compiler
 důkazy raw JVM kontextu s neplatným uloženým otiskem a zachová výsledky
 z ostatních doložených kontextů. Operace pouze čte a uvádí `PARTIAL`
 s diagnostikou hranic. Podporuje lokální repozitář zvolený přes `--root`.
 Kombinace `--evidence-only` s `--workspace` končí chybou použití.
 [Výstup a podporovaný rozsah](docs/stage-content-cache.md#selektivní-dopad-změn).
+
+Po kontrole dopadu lze spustit `kgmaker update --root ./service`.
+Lokální `scan`, `build` a `update` při změně zachycených vstupů Flyway
+nebo nečitelné konfiguraci předchozího replaye vrátí kód 3.
+Ponechají poslední platný index. Kód 3 vracejí také při syntaktické chybě
+nebo hodnotě `flyway`, která v `flyway.toml` netvoří tabulku, pokud by
+implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
+Čitelná změna výběru je povolená. Po ustálení vstupů příkaz zopakujte.
+[Rozsah a důkazy](docs/changes/241_guardLocalFlywayScanPublication.md).
+
+Ve výslovném workspace se cache jednotlivého repozitáře řídí zachyceným
+Flyway plánem a případným aktivním počátečním snapshotem. Změnu
+vybrané migrace zachytí i mimo běžný strukturální inventář.
+[Návod pro workspace](docs/flyway-workspace-proofs.md#workspace-manifest) ·
+[Záznam změny](docs/changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
+Workspace cache sleduje i místní Flyway replay aktivovaný výchozí cestou
+nebo konfigurací aplikace. Po změně zachycené migrace mimo běžný inventář
+`status --workspace` rozpozná neaktuální graf a `update --workspace` jej obnoví.
+Starší záznam bez dokladu o tomto ověření obnoví zapisující příkaz pod stejným
+klíčem, pokud se samotné vstupy klíče nezměnily.
+[Implicitní Flyway replay](docs/changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
+Přípravné ověření zápisu workspace grafu pokrylo změnu vybrané migrace,
+výslovného výběru v manifestu a diagnostiky po odstranění prázdného
+migračního umístění po sestavení snapshotu.
+[Rozsah kontroly zápisu](docs/changes/251_guardWorkspaceFlywayPublication.md).
+
+Zapisující příkazy workspace před výměnou `graph.json` znovu ověří
+běžný inventář, zvolené cesty checkoutů a cíl workspace manifestu.
+Zjištěná změna nebo chyba závěrečného čtení vrátí kód 3 a zachová poslední
+platný graf. Po stabilizaci zdrojů zopakujte `update --workspace`.
+[Ověření běžných zdrojů při zápisu](docs/changes/254_guardWorkspaceSourcePublication.md).
+
+Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
+jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
+U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
+změny tohoto SQL příkazu. [Rozsah Flyway](docs/flyway-workspace-proofs.md#flyway-schema-reconstruction).
+
+Pokud po lokálním scanu smažete verzovanou migraci s `CREATE TABLE`, předejte
+její původní cestu příkazu `kgmaker impact --evidence-only --format json`.
+Report může označit index ze samostatné verzované migrace jako `RECHECK`,
+pokud uložený graf doloží obě operace a jednoznačné vlastnictví ve stejném
+schématu. Vyžaduje potvrzenou absenci zadané cesty. [Příklad a podmínky](docs/stage-content-cache.md#selektivní-dopad-změn).
+
+Lokální JVM publikace příkazem `kgmaker inspect code --root ./service` bez
+manifestu a importovaného bytecode při aktivním Flyway replayi připojí
+offline projekci. Čtecí dopad zachová doložené důvody cizích klíčů.
+Vlastnictví indexu vyžaduje úplnou odpovídající projekci. Při změně vstupů
+před publikací příkaz vrátí `STALE` a zachová poslední platný graf.
+[Příklad a hranice publikace](docs/compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
+
+Lokální `kgmaker inspect frontend --root ./service --tsconfig tsconfig.json`
+bez manifestu používá stejnou ochranu Flyway replaye. Typované důvody FK
+a doložené vlastnictví indexu zůstávají dostupné čtecímu dopadu spolu
+s platnými compiler kontexty.
+[Frontend příklad a rozsah](docs/compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](docs/changes/235_preserveFlywayFrontendPublication.md).
+
+Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
+openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
+propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí
+bezprostřední závislost i vstup s původní citací. Report zachová uloženou
+revizi i graf a u nezměněných bajtů vazby nerozvíjí.
+[Ověření přenosu dopadu](docs/changes/211_followAppliedInputDependencies.md).
+
+Při explicitním volání Python API `inspect_jvm` s oddělenými moduly může
+nová inspekce zveřejnit vybraný kontext ve stejné generaci, v níž označí
+prokazatelně zastaralý nezávislý kontext jako `STALE`. To zahrnuje dříve
+zachycený smazaný vstup, který má v modelu uvedenou cestu a jediného
+vlastníka, i současnou úpravu jiného zachyceného vstupu téhož modulu.
+Při této kombinaci důvod `STALE` uvede smazané i změněné cesty. Platné důkazy
+dalších modulů se zachovají. Když jsou vybraný i vyřazovaný kontext produkční,
+může zůstat platný i dříve ověřený kontext se scope `test`, pokud má vlastní
+modul, oddělené zdroje a nezávislé compiler důkazy. Stejné podmínky umožňují
+při obnově a vyřazení dvou testovacích kontextů zachovat nezávislý produkční
+kontext. [Podporovaný rozsah a příklady API](docs/compiler-inspection.md#obnova-izolovaného-jvm-kontextu) ·
+[Nativní ověření](docs/changes/209_retainFreshProductionContext.md).
 
 ### Doklad skutečného testovacího běhu (T047-S10)
 
@@ -1375,3 +1659,7 @@ Volitelná kontrola před `done` vyžaduje aktuální PASS pro stejnou revizi a
 iteraci tasku. Zapíná se pomocí `kgmaker trace policy --verification-before-done on
 --expected-revision REVISION`. `kgmaker trace show TASK_ID` v registrované
 lineage ukáže stav tasku a ověření zvlášť. [Příklad a rozsah](docs/delivery-workflow.md#aktuální-ověření-před-dokončením-t047-s11).
+
+## Pragmatic and consistency review
+
+The project PR reviewer and installed `kgmaker-review` task agent require whole-flow reasoning, purpose and removal checks, existing-functionality discovery, semantic duplication and structural consistency. Missing material evidence blocks approval; no change to artifact schema or merge permissions. Existing projects receive the managed task reviewer through `kgmaker upgrade` (local edits remain protected).

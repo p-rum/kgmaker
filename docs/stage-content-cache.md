@@ -13,15 +13,22 @@ captured build contextem. Nový příkaz ani automatický build není potřeba:
 kgmaker inspect code --root ./service --repo-id service --module core --source-set main --scope production
 kgmaker inspect code --root ./service --repo-id service --module core --source-set main --scope production
 kgmaker inspect frontend --root ./ui --repo-id ui --module app --source-set main --scope production --tsconfig tsconfig.json
-# Příklad s ASCII cestami na POSIX, Javac 21 a starší sadou platformních symbolů.
-LC_ALL=C kgmaker inspect code --root ./service --java-release 17
+# Node je dostupný přes ./tools/node v adresáři, odkud spouštíte KGMAKER.
+PATH="./tools:$PATH" kgmaker inspect frontend --root ./ui --tsconfig tsconfig.json
+# Příklad s ASCII cestami a Javacem 21 na POSIX.
+LC_ALL=C kgmaker inspect code --root ./service
 ```
+
+Starší cílovou verzi Javy vyberte v [Python API nebo build manifestu](compiler-inspection.md#obsahová-cache-inspekčních-stupňů-t003-s10-w01).
+[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
 
 Připravené workery a jejich toolchain musí být dostupné podle
 [compiler inspection](compiler-inspection.md). Každý explicitní příkaz ověří
 handshake a provede skutečný worker analyze a compiler projekci. Frontend
 provede project preflight, JVM framework augmentation. Příkazy scan, hook,
-feature a data-check zachovávají dosavadní offline chování.
+feature a data-check zachovávají dosavadní offline chování. Při změně
+zachyceného prostředí zavaděče během explicitní inspekce na Linuxu vrátí
+příkaz `STALE` a poslední uložený graf zůstane čitelný.
 
 Výsledek JSON obsahuje `cache.version = extraction-stages-1`
 a `cache.stages`. Každá fáze hlásí `BYPASS` s důvodem
@@ -48,16 +55,30 @@ samotných konců řádků i změnu uloženého výběru bez odpovídající nov
 Java otisk zahrnuje `lib/ct.sym` a na POSIX přesné bajty `LANG`, `LC_ALL`
 a `LC_CTYPE` včetně hodnot mimo UTF-8 a rozdílu mezi nepřítomnou a prázdnou hodnotou. V uloženém
 klíči je jen SHA-256 prostředí. Na Linuxu se do otisku přidává obsah
-`lib/libjli.so` a `lib/server/libjvm.so` ve standardním rozložení JDK.
-[Ověření nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md).
+`lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`, `lib/libjava.so`,
+`lib/libjimage.so` a `lib/libzip.so` ve standardním rozložení JDK.
+`lib/jvm.cfg` určuje konfiguraci launcheru. Při změně jeho zachycených
+bajtů nebo zmizení mezi analýzou a zápisem končí `inspect code` stavem
+`STALE` a kódem 3. Předchozí výstupy jsou při odmítnutí před první výměnou
+beze změny. [Ověření s Temurinem 21](changes/252_bindJvmLaunchConfiguration.md).
+[Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
+[Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
+Otisk prostředí JVM i TypeScriptu na Linuxu zahrnuje přesné zděděné bajty
+`LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`. U každé proměnné rozlišuje
+nepřítomnou a prázdnou hodnotu. Uložený klíč obsahuje pouze souhrnný
+SHA-256 prostředí. Kontrola sleduje hodnoty od zachycení po publikaci.
+Doklad skutečného výběru knihoven a uzavření běhových vstupů vyžaduje
+samostatné ověření. [Ověření `LD_LIBRARY_PATH`](changes/198_bindLinuxLauncherEnvironment.md) ·
+[Ověření `LD_PRELOAD` a `LD_AUDIT`](acceptance-inventory.md#t003-s10-w01--obsahová-cache-explicitních-inspekčních-stupňů).
 Chybějící nebo nečitelný vstup otisku
 znamená `INCOMPLETE_INPUT_CLOSURE`, pokud živá inspekce proběhne úspěšně.
 Při výběru přes symbolický odkaz `java` tvoří otisk bajty cílové binárky
 a její JDK vstupy, i když má cílová binárka jiné jméno. Spustitelná binárka
 bez práva čtení může provést živou inspekci s `BYPASS/INCOMPLETE_INPUT_CLOSURE`.
-Výběr launcheru z relativního `PATH` se ukotví v pracovním adresáři
+Výběr `java` i `node` z relativního `PATH` se ukotví v pracovním adresáři
 KGMAKERu. Stejná absolutní cesta včetně symbolického odkazu vstupuje do
 spuštění workeru i do otisku, takže změnu cíle lze zjistit.
+[Ověření relativní cesty k Node](changes/188_anchorTypeScriptNodeLauncher.md).
 Prostředí předávané workerům a compiler volby se řídí stávajícím launcherem.
 
 Worker a graph validátory kontrolují čerstvé výsledky vůči vybranému
@@ -156,6 +177,22 @@ cesty k souborům. Podporuje odstranění zachycených souborů. `--scope` přij
 `--include-data-flow` vrátí chybu použití s kódem 2. Kontrola `--workspace`
 proběhne před načtením jeho manifestu.
 
+Po reportu lze samostatně obnovit vybraný modul explicitní JVM inspekcí.
+Pokud nezávislý modul přišel o dříve zachycený vstup se stále deklarovaným
+jediným vlastníkem, inspekce může jeho starou compiler vrstvu vyřadit i při
+současné úpravě jiného zachyceného vstupu téhož modulu. Pro čtecí report
+zadejte obě cesty, například `kgmaker impact --evidence-only --format json
+edited/src/main/kotlin/Example.kt edited/src/main/kotlin/Caller.kt`.
+Při obnově jednoho produkčního modulu a vyřazení dříve zachyceného kontextu
+dalšího produkčního modulu může `inspect_jvm` zachovat i ověřený kontext
+ve scope `test` s vlastním modulem a oddělenými vstupy a compiler důkazy.
+Při obnově a vyřazení dvou testovacích kontextů může zachovat odpovídající
+nezávislý produkční kontext. Před explicitní publikací přes Python API
+lze otestovat dopad na jedné uložené generaci příkazem
+`kgmaker impact --evidence-only --format json edited/src/test/java/Api.java`.
+[Nativní ověření](changes/209_retainFreshProductionContext.md).
+[Rozsah Python API a příklad](compiler-inspection.md#obnova-izolovaného-jvm-kontextu).
+
 JSON v1 uvádí SHA-256 jedné uložené generace `graph_sha256`, pole `changed_sources`
 s předchozím a zjištěným hashem (při odstranění `after_sha256: null`), pole
 `affected` a `diagnostics`. Každý dotčený záznam má stávající identitu `id`, druh,
@@ -164,9 +201,158 @@ cestu (u závěru feature `null`), stav a seznam `reasons`:
 | Druh | Stav | Důvod |
 |---|---|---|
 | `COMPILER_CALLER` | `RECHECK` | Přímý lokální `declared_target` s dvojicí compiler důkazů ze stejného obsahově ověřeného kontextu. Report uvádí identitu kontextu, call site a obou důkazů. Přenos dopadu sleduje přesnou identitu zasaženého symbolu přes volání uvnitř souboru i mezi soubory. |
-| `SCHEMA_DEPENDENT` | `RECHECK` | Cizí klíč k tabulce nebo explicitní projekce view k jeho zdrojovému sloupci ve stejném deterministicky přehrávaném Flyway streamu. Report uvádí grafovou vazbu a identitu objektu. Je-li dostupná uložená vazba `operation_targets` k tomuto objektu, uvádí také identitu a řádek příslušné migrační operace, včetně zachycených operací před poslední změnou objektu. |
+| `SCHEMA_DEPENDENT` | `RECHECK` | Cizí klíč k tabulce, explicitní projekce view k jeho zdrojovému sloupci nebo omezení z jiné migrace k původnímu `CREATE TABLE` jeho vlastní tabulky ve stejném deterministicky přehrávaném Flyway streamu. Uložená vazba `foreign_key_references_column` označí celý cizí klíč včetně důvodu pro každý doložený pojmenovaný sloupec. Report uvádí grafovou vazbu a identitu objektu. Pro uloženou vazbu `operation_targets` uvádí i identitu a řádek migrační operace, včetně zachycených operací před poslední změnou objektu. |
 | `CONTRACT_DECLARATION` | `RECHECK` | Doložená deklarace endpointu v zachycené OpenAPI JSON/YAML se zdrojovou grafovou vazbou, použitelnou variantou a jejím fingerprintem. Porovnává se hash původních bajtů z registrace. |
-| `FEATURE_CONCLUSION` | `STALE` | Přímá platná citace souboru z požadavku na vstup, capability match, impact path nebo test plan v použité lokální revizi. Report uvádí identitu citace, revizi a starý i aktuální hash původních bajtů. Použitá revize vyžaduje souhlas kandidáta, receipt a původního packetu. Lidské rozhodnutí odkazuje na odpověď v packetu. |
+| `FEATURE_CONCLUSION` | `STALE` | Přímá platná citace souboru z požadavku na vstup, capability match, impact path nebo test plan v použité lokální revizi. Report uvádí identitu citace, revizi a starý i aktuální hash původních bajtů. Použitá revize vyžaduje souhlas kandidáta, receipt a původního packetu. Lidské rozhodnutí odkazuje na odpověď v packetu. U vstupů se dopad šíří přes explicitní `dependency_ids` stejné aplikované revize. |
+
+Po změně kontraktu spusťte `kgmaker impact --evidence-only --format json
+openapi.json`. Přenesený důvod uvádí volitelná pole `dependency_id`
+pro bezprostřední závislost a `source_conclusion_id` pro vstup s původní
+citací. Původní `evidence_id`, revize a oba otisky zůstávají v důvodu.
+Přímé důvody mají dosavadní pole. Vyhodnocení použije jedno pozorování
+bajtového otisku zadané cesty a začne až při potvrzené změně či odstranění.
+Pro stejnou cestu a původní otisk zůstává nejvýše jeden přenesený důvod na
+dosaženého bezprostředního předchůdce. Přímé citace se zachovají.
+
+Při zjištěné změně a neplatné vazbě, cizím či duplicitním odkazu nebo cyklu
+report zachová ověřené přímé citace a přidá `FEATURE_INPUT_DEPENDENCIES_UNAVAILABLE`
+pro dotčenou revizi. Nesouhlas aplikovaného obsahu s receipt nebo packetem
+vynechá všechny citace dané analýzy s `FEATURE_REVISION_UNAVAILABLE`.
+Nově připravený packet ponechá vazby svázané s dosavadní aplikovanou
+revizí. [Příklad a kontroly](changes/211_followAppliedInputDependencies.md).
+
+Při úplném lokálním přehrání verzovaných migrací ukládá `kgmaker scan` vazby
+`REFERENCES parent(col)` i pro složené klíče se všemi přesně rozlišenými sloupci.
+Pro důvod ve výstupu se musí shodovat uložená tabulka, sloupec, cizí klíč a
+migrační operace v jednom otisku replaye a databázovém streamu. Uložený
+záznam operace musí uvádět přesný sloupec mezi svými cíli a doložit svou
+identitu, zdrojovou cestu a řádek. Starší grafy mohou uvádět důvody pro
+tabulky a view. Nové doklady pro sloupce vytvoří `scan`. Například po
+změně dříve uložené operace `ALTER COLUMN` spusťte
+`kgmaker impact --evidence-only --format json src/main/resources/db/migration/V3__alter.sql`.
+Neúplné přehrání, dodaný snapshot nebo implicitní `REFERENCES parent`
+mohou používat původní vazbu na tabulku. [Ověření](changes/191_indexNamedForeignKeyColumns.md).
+
+Po změně uloženého `CREATE TABLE` předejte cestu původní migrace ještě
+před dalším scanem.
+
+```bash
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__customer.sql
+```
+
+Omezení deklarované v jiném souboru úplného lokálního replaye má ve
+výstupu `SCHEMA_DEPENDENT / RECHECK`, když report ověří uložené vlastnictví
+`contains_constraint` a přesnou první operaci pro každý objekt v jeho
+migračním souboru. Původní bajtový otisk replaye a grafový otisk se musí
+shodovat u obou souborů. Výstup nese identitu tabulky a původní CREATE
+operace, její řádek a dřívější hash. Rozsah příkladu pokrývá
+`CREATE TABLE` a samostatné `ALTER TABLE ... ADD CONSTRAINT`.
+Report používá uloženou generaci a migrace nespouští. [Příkazy a kontroly](changes/218_recheckOwnedFlywayConstraints.md).
+
+Změna souboru se zachyceným versioned `ALTER TABLE … RENAME TO …` může
+označit současné vlastněné omezení se stejnou stabilní identitou. Při
+úplném lokálním replayi se ukládá typovaný doklad přesného příkazu a jeho
+posledních změn obou objektů. Report ho porovná s původním `CREATE TABLE`,
+samostatnou deklarací omezení, aktuální vazbou `contains_constraint`,
+realm/konfigurací/cílem a snapshotem. Shoda identity, cesty, řádku, pořadí
+a historického bajtového otisku je povinná. Důvod uvádí uloženou operaci,
+řádek a předchozí otisk změněného souboru. Vynechá chybějící či porušený
+doklad, nejednoznačnou poslední změnu, jiné `ALTER`, repeatable migraci
+a rozdílný raw a normalizovaný otisk. Starší generace dál podporuje
+dříve uložené důvody. Příkaz nad právě uloženou generací:
+
+```bash
+kgmaker impact --evidence-only --format json src/main/resources/db/migration/V4__customer.sql
+```
+
+Změní-li se v původní migraci pouze LF na CRLF a uložený raw otisk
+ověřeného `CREATE TABLE` nebo přesného posledního `ALTER TABLE …
+RENAME TO …` se shoduje s původním strukturálním otiskem, `affected`
+vrátí `RECHECK` a důvod `contains_constraint`. Výsledek zahrnuje
+dříve doložené vazby téže cesty a identity tabulky. `changed_sources`
+při stejné normalizované podobě zůstává prázdné. Při rozdílných
+historických otiscích nebo cestě mimo strukturální inventář report
+použije stávající ochrany. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Záznam změny](changes/237_recheckRawFlywayOwnerChanges.md).
+
+Po `impact --evidence-only` je možné uložit aktuální generaci příkazem
+`kgmaker update --root ./service`. Při přechodné změně migračního vstupu
+vrátí kód 3 a zachová poslední platný index. Stejně postupuje po
+syntaktické chybě nebo hodnotě `flyway`, která v `flyway.toml` netvoří
+tabulku, pokud by implicitní výchozí plán vynechal dříve doloženou
+vlastní migraci. Opakování po ustálení znovu ověří
+migrační plán. Čtecí `impact` graf neupravuje.
+[Záznam změny](changes/241_guardLocalFlywayScanPublication.md).
+
+Stejnou kontrolu před zápisem používá `kgmaker hook-context --root ./service`.
+Při přeskočené obnově zachová poslední platnou generaci, vrátí `{}`
+s kódem 0 a vypíše důvod na stderr. [Doklad a omezení](changes/245_guardFlywayHookPublication.md).
+
+Pro explicitní manifest workspace použijte `status --workspace` a
+`update --workspace`. Cache jednotlivého repozitáře zahrnuje otisk
+zachyceného plánu Flyway a případného aktivního počátečního snapshotu
+i pro vstupy mimo běžný strukturální inventář.
+[Příkazy](flyway-workspace-proofs.md#workspace-manifest) ·
+[Záznam změny](changes/248_bindExplicitWorkspaceFlywayInputs.md).
+
+Klíč workspace cache zahrnuje i účinný místní plán Flyway z výchozí cesty
+nebo čitelné lokální konfigurace. Platí také vedle nezávislého výslovného
+streamu. Změna plánu zjištěná při přípravě snapshotu vrátí kód 3 před
+uložením cache.
+Starší disková položka bez dokladu v kontrolním součtu se přepočítá.
+`status --workspace` ji ponechá beze změny. Úspěšný zápis ji nahradí pod
+aktuálním klíčem. Klíč repozitáře bez aktivního replaye zůstává stejný.
+[Rozsah a výsledky](changes/249_bindImplicitWorkspaceFlywayInputs.md).
+
+Příprava ověřila, že zapisující příkaz při pozdní změně migrace, výslovného
+výběru v manifestu nebo diagnostiky po smazání prázdného umístění vrátí
+kód 3 se zachováním posledního grafu. Cache obsahuje diagnostiku v identitě
+aktivního plánu. Starší aktivní klíče jednou vyžádají přepočet i při prázdné
+diagnostice. Už uložené položky mohou zůstat pod původními klíči a
+repozitáře bez aktivního replaye využívají dosavadní klíč.
+[Meze a doklady](changes/251_guardWorkspaceFlywayPublication.md).
+
+Workspace před autoritativní výměnou `graph.json` znovu ověří zachycený
+běžný inventář i přítomnost a identitu kořenového adresáře. Při úspěšném
+zápisu projde každý přítomný checkout jednou pod existujícím zámkem.
+Před průchodem i po něm ověří, že deklarovaná cesta označuje zachycený
+kořenový adresář. Finální průchod hlásí chyby čtení adresářů a při čtení
+již rozpoznaných běžných souborů dodrží stávající limity jejich velikosti.
+Potom se ověří Flyway, cíle a manifest. Parsování a otisk manifestu používají
+stejné bajty. Závěrečná kontrola sleduje cíl deklarované cesty i fyzickou
+identitu souboru během výpočtu otisku. Při zjištěné změně nebo chybě čtení vrátí kód 3,
+zachová předchozí JSON a obnoví bajty dříve nahrazených pohledů, které
+zápis ještě vlastní. Platná
+cache položka z dřívějšího snímku může zůstat pod vlastním klíčem. Čtecí
+`status --workspace` výstupy ani diskovou cache nemění.
+[Ověření běžných zdrojů](changes/254_guardWorkspaceSourcePublication.md).
+
+Při novém offline replayi se index s doloženým členstvím ve vyřazeném
+sloupci objeví v historii `schema inspect` jako `DROPPED`. Výsledek stále
+odpovídá deklaracím migrací. `impact --evidence-only` dál čte doložené
+vazby už uložené generace. [Rekonstrukce, vstupy a meze](flyway-workspace-proofs.md#flyway-schema-reconstruction).
+
+Po smazání uložené verzované migrace s `CREATE TABLE` předejte její původní
+cestu. Podkladem je úplná lokální Flyway projekce uložená před smazáním
+příkazem `kgmaker scan` nebo zapisující lokální JVM či frontend
+inspekcí bez manifestu. Inspekce přepočítá offline projekci a ověří
+migrační plán, konfiguraci a původní bajty před výměnou generace.
+Při změně vstupů vrátí `STALE`.
+[JVM příklad](compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci) ·
+[Frontend příklad](compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
+
+```bash
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V1__customer.sql
+```
+
+Výstup označí historický index z jiné verzované migrace jako
+`SCHEMA_DEPENDENT / RECHECK`, když uložený graf doloží jedinou vazbu
+`contains_index` i přesné operace vytvoření tabulky a indexu ve stejném
+schématu, konfiguraci a snapshotu. Důvod uvádí původní hash a operaci
+tabulky a řádek indexu. Zadaná cesta musí prokazatelně chybět. Editace
+existujícího souboru, nedostupná cesta, repeatable deklarace a starší
+graf bez dokladu indexový důvod nepřidají. Report čte uložený graf.
 
 `changed_sources` porovnává soubory stejným způsobem jako uložený graf.
 U textových zdrojů scanneru je to hash textu s normalizovanými konci řádků.

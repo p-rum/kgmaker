@@ -16,6 +16,7 @@ from .agents import (
     TEST_EXPERT_AGENT_CONTENT,
 )
 from .analysis_agent import ANALYST_FILE, ANALYST_CONTENT, JUNIE_FILE, JUNIE_CONTENT
+from .analysis_model import atomic_write
 from .context import DEFAULT_TOKEN_BUDGET as DEFAULT_CONTEXT_TOKEN_BUDGET, prepare_task_packet
 from .data_agent import DATA_AUDITOR_FILE, DATA_AUDITOR_CONTENT, DATA_AUDITOR_JUNIE_FILE, DATA_AUDITOR_JUNIE_CONTENT
 from .confluence import (
@@ -40,9 +41,9 @@ from .semantic import (
     SEMANTIC_UPDATE_FILE,
     SEMANTIC_UPDATE_MARKDOWN,
     SEMANTIC_EXTRACT_MARKDOWN,
+    SEMANTIC_SCHEMA_VERSION,
     SemanticValidationError,
     apply_semantic_patch,
-    apply_semantic_layer,
     build_semantic_update,
     build_semantic_input,
     validate_semantic_data,
@@ -51,6 +52,7 @@ from .store import (
     GRAPH_FILE,
     PUBLICATION_LOCK,
     GraphPublicationConflict,
+    _publication_lock,
     graph_revision,
     query_nodes,
     MARKDOWN_FILE,
@@ -279,10 +281,36 @@ def init(root: Path, force: bool = False) -> int:
     return run(root, "init", force=force)
 
 
-def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
+def _local_graph_for_publication(root: Path, previous, publisher: str):
     from .feature import current_graph
+    from .inspection import (
+        _attach_local_flyway,
+        _capture_local_flyway_inputs,
+        _check_local_flyway_inputs,
+        _prepare_local_flyway_plan,
+    )
+
+    flyway_inputs = _capture_local_flyway_inputs(root, publisher)
+    flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, publisher, _guard_default_fallback=True)
+    result = current_graph(
+        root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, publisher),
+    )
+
+    def check_flyway_inputs():
+        _check_local_flyway_inputs(root, flyway_inputs, publisher)
+
+    return result, check_flyway_inputs
+
+
+def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
+    from .worker_protocol import WorkerError
+
     previous = graph_revision(root)
-    graph, semantic_counts, semantic_error = current_graph(root)
+    try:
+        (graph, semantic_counts, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'scan')
+    except WorkerError as error:
+        print(str(error), file=sys.stderr)
+        return error.code
     export_root = resolve_confluence_dir(root, confluence_dir)
     side_outputs = ()
     if export_root is not None:
@@ -304,9 +332,9 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
 
     try:
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
-                                               expected_revision=previous,
+                                               before_replace=check_flyway_inputs, expected_revision=previous,
                                                side_outputs=side_outputs)
-    except GraphPublicationConflict as error:
+    except (GraphPublicationConflict, WorkerError) as error:
         print(str(error), file=sys.stderr)
         return error.code
     if export_root is not None:
@@ -579,15 +607,15 @@ def semantic_apply(root: Path) -> int:
         update = json.loads((root / SEMANTIC_UPDATE_FILE).read_text(encoding="utf-8"))
         patch = json.loads((root / SEMANTIC_PATCH_FILE).read_text(encoding="utf-8"))
         graph = scan_repository(root)
-        candidate = apply_semantic_patch(patch, update, graph, root)
-    except (OSError, UnicodeError, json.JSONDecodeError, SemanticValidationError) as error:
+        with _publication_lock(root):
+            candidate = apply_semantic_patch(patch, update, graph, root)
+            atomic_write(root / SEMANTIC_FILE, json.dumps(candidate, indent=2, ensure_ascii=False) + "\n")
+    except GraphPublicationConflict as error:
+        print(f"Semantic patch was not applied: {error}", file=sys.stderr)
+        return error.code
+    except (OSError, ValueError) as error:
         print(f"Semantic patch was not applied: {error}", file=sys.stderr)
         return 2
-    artifact_path = root / SEMANTIC_FILE
-    artifact_path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = artifact_path.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(candidate, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    temporary.replace(artifact_path)
     print(f"Applied semantic patch: {len(candidate['nodes'])} concepts, {len(candidate['edges'])} relationships total.")
     print("Next: kgmaker semantic validate && kgmaker scan")
     return 0
@@ -708,56 +736,67 @@ def query(root: Path, terms: str, limit: int = 10, scope: str = "production",
 
 def memory_capture(root: Path, base: str, validation_values: list[str]) -> int:
     """Capture one idempotent Git-backed implementation episode."""
+    from .feature import local_graph_from_scan
+
+    semantic_path = root / SEMANTIC_FILE
+
+    def read_snapshot():
+        try:
+            return semantic_path.read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def require_same_snapshot():
+        if read_snapshot() != snapshot:
+            raise CaptureError("semantic artifact changed during capture; rerun with the current artifact")
+
     try:
         previous_graph = load_graph(root)
         if previous_graph is None:
             raise CaptureError("no readable pre-task graph found; run `kgmaker scan` before implementation")
         validations = parse_validations(validation_values)
         structural = scan_repository(root)
-        semantic_path = root / SEMANTIC_FILE
-        if semantic_path.exists():
-            data = json.loads(semantic_path.read_text(encoding="utf-8"))
+        snapshot = read_snapshot()
+        candidate = {
+            "schema_version": SEMANTIC_SCHEMA_VERSION,
+            "files": dict(structural.files),
+            "nodes": [],
+            "edges": [],
+            "episodes": [],
+        }
+        if snapshot is not None:
+            data = json.loads(snapshot.decode("utf-8"))
             validate_semantic_data(data, structural, root)
-        else:
-            data = {
-                "schema_version": 3,
-                "files": dict(structural.files),
-                "nodes": [],
-                "edges": [],
-                "episodes": [],
-            }
-        if not isinstance(data, dict) or data.get("schema_version") not in {1, 2, 3}:
-            raise CaptureError("semantic artifact must use schema_version 1, 2, or 3")
-        current_graph, _, semantic_error = apply_semantic_layer(structural, root)
+            candidate.update(nodes=data["nodes"], edges=data["edges"])
+            if data["schema_version"] == SEMANTIC_SCHEMA_VERSION:
+                candidate["episodes"] = data["episodes"]
+        # Project the same validated v3 evidence during migration and on retry.
+        current, _, semantic_error = local_graph_from_scan(root, structural, semantic_artifact=candidate)
         if semantic_error:
             raise CaptureError(f"semantic artifact must be refreshed before capture: {semantic_error}")
-        episode = build_capture_episode(root, base, previous_graph, current_graph, validations)
-        existing = data.get("episodes", []) if data.get("schema_version") == 3 else []
-        if not isinstance(existing, list):
-            raise CaptureError("semantic artifact episodes must be an array")
+        episode = build_capture_episode(root, base, previous_graph, current, validations)
         duplicate = next(
-            (item for item in existing if isinstance(item, dict)
-             and item.get("worktree_fingerprint") == episode["worktree_fingerprint"]),
+            (item for item in candidate["episodes"] if item["worktree_fingerprint"] == episode["worktree_fingerprint"]),
             None,
         )
-        if duplicate is not None:
-            print(f"Implementation episode already recorded: {duplicate.get('id', 'unknown')}")
-            return 0
-        candidate = {
-            "schema_version": 3,
-            "files": dict(structural.files),
-            "nodes": list(data.get("nodes", [])),
-            "edges": list(data.get("edges", [])),
-            "episodes": [*existing, episode],
-        }
-        validate_semantic_data(candidate, structural, root)
-        semantic_path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = semantic_path.with_suffix(".json.tmp")
-        temporary.write_text(json.dumps(candidate, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        temporary.replace(semantic_path)
-    except (OSError, UnicodeError, json.JSONDecodeError, CaptureError, SemanticValidationError, ValueError) as error:
+        if duplicate is None:
+            candidate["episodes"] = [*candidate["episodes"], episode]
+            validate_semantic_data(candidate, structural, root)
+        with _publication_lock(root):
+            if duplicate is not None:
+                require_same_snapshot()
+            else:
+                atomic_write(semantic_path, json.dumps(candidate, indent=2, ensure_ascii=False) + "\n",
+                             before_replace=require_same_snapshot)
+    except GraphPublicationConflict as error:
+        print(f"Implementation memory was not captured: {error}", file=sys.stderr)
+        return error.code
+    except (OSError, ValueError) as error:
         print(f"Implementation memory was not captured: {error}", file=sys.stderr)
         return 2
+    if duplicate is not None:
+        print(f"Implementation episode already recorded: {duplicate['id']}")
+        return 0
     print(f"Captured implementation episode: {episode['id']}")
     print("Next: kgmaker scan")
     return 0
@@ -866,12 +905,11 @@ def hook_context(root: Path, token_budget: int | None = None) -> int:
     try:
         if token_budget is not None and (isinstance(token_budget, bool) or not isinstance(token_budget, int) or token_budget < 1):
             raise ValueError("token budget must be a positive integer")
-        from .feature import current_graph
         previous = graph_revision(root)
-        graph, _, semantic_error = current_graph(root)
+        (graph, _, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'hook-context')
         if semantic_error:
             print(f"kgmaker omitted stale semantic entries: {semantic_error}", file=sys.stderr)
-        save_graph(graph, root, expected_revision=previous)
+        save_graph(graph, root, before_replace=check_flyway_inputs, expected_revision=previous)
         context_limit = max(80, token_budget * CHARS_PER_TOKEN_ESTIMATE) if token_budget else 8_000
         context = render_bootstrap(graph, limit=context_limit)
         sys.stdout.write(json.dumps({"additionalContext": context}, ensure_ascii=False) + "\n")
@@ -891,6 +929,8 @@ def build_parser() -> argparse.ArgumentParser:
     register_excel(sub)
     from .architecture_cli import register as register_architecture
     register_architecture(sub)
+    from .process_cli import register as register_process
+    register_process(sub)
     feature_cli.register(sub)
     from . import delivery_cli
     delivery_cli.register(sub)
@@ -1043,6 +1083,9 @@ def main() -> None:
     if len(sys.argv)>1 and sys.argv[1]=="architecture":
         from .architecture_cli import run as run_architecture
         raise SystemExit(run_architecture(sys.argv[2:]))
+    if len(sys.argv)>1 and sys.argv[1]=="process":
+        from .process_cli import run as run_process
+        raise SystemExit(run_process(sys.argv[2:]))
     parser = build_parser()
     args = parser.parse_args()
     if args.command == "impact" and args.evidence_only and args.workspace is not None:

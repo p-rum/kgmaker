@@ -28,7 +28,9 @@ kgmaker architecture interfaces --root /repo --catalog http-providers --interfac
 kgmaker architecture interfaces --catalog kafka --capture-local --workspace workspace.json
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50 --format mermaid
+kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50 --format markdown
 kgmaker architecture explain --root /repo --snapshot filtered.json --capture-snapshot topology-inputs.json --element service:checkout
+kgmaker architecture diff --root /repo --before before.json --after after.json --format json
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --view-cache .kgmaker/views/topology.json
 # Rejected context returns 2 and leaves the capture and last valid cache unchanged:
 kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --view-cache .kgmaker/views/topology.json --filter-contexts ctx-that-does-not-exist
@@ -48,6 +50,14 @@ context_id}]}`. In replay it asserts captured pins; `--scope` likewise asserts s
 Neither option reselects or rewrites a snapshot. `--expected-fingerprint` asserts its
 existing view fingerprint; mismatch returns 3 without output or repair.
 
+Monorepo captures use per-file [service ownership](architecture.md#service-ownership-and-coverage).
+A source-only repository inventory can cover several disjoint service roots. A
+path with overlapping owners keeps its ambiguity. A resolved static HTTP binding
+can be read, explained and exported from its exact production capture while
+runtime execution remains `NOT_OBSERVED`. The same method and route at another
+provider require a compatible explicit contract and release.
+[First native HTTP scenario](acceptance-inventory.md#t041--první-http-scénář-architektonické-přejímky). [Change note](changes/220_retainDisjointSourceOwners.md).
+
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
 and topology. Every declared repository must already have a valid original
 `.kgmaker/graph.json` BEFORE parser/capture work begins. Missing/corrupt originals
@@ -64,18 +74,75 @@ observes confined original source hashes through T018. Default pure explanation 
 NOT_CHECKED. A supplied `--source-status` replays that explicit sidecar rather than
 checking files now. Neither changes original view fingerprints or context freshness.
 
-Successful default stdout is one JSON document. T020 adds interfaces-only
-`--format markdown` over that same validated catalog. T021 adds topology-only
-`--format mermaid` over the same validated T017 envelope; JSON remains the default.
-Neither format performs another capture. The [interface Markdown contract](interface-markdown.md)
-and [topology Mermaid contract](#architecture-topology-mermaid-t021) preserve the
-same evidence and exit semantics. Explain remains JSON-only. Diagnostics use fixed JSON on stderr and
+Successful default stdout is one JSON document. [Interfaces](interface-markdown.md) accept `--format markdown`
+over the same validated catalog. Topology accepts `--format mermaid` and
+`--format markdown` over the same validated T017 envelope. Each format preserves
+the captured evidence and the command's exit semantics. Explain and diff use JSON.
+Diagnostics use fixed JSON on stderr and
 never echo raw argument values. Exits: 0 valid (including partial), 4 valid partial
 with `--strict`, 2 invalid input/original index, 3 typed baseline/capture conflict,
 130 cancellation, 141 broken pipe, 1 controlled unexpected internal error.
 `--cancel-file` checks an explicit cancellation marker before/after computation.
 Inputs/output are bounded; unsafe output fails without partial stdout or ID rewriting.
 Legacy `graph view`, `flow render`, and global version behavior remain available.
+
+## Compare supplied process views (T039)
+
+`architecture diff` reads two explicit schema-1 `ProcessView` JSON files.
+Supply `--before` and `--after`. `--root` resolves relative input paths.
+The report preserves the captured scope, context, evidence, coverage and
+omitted or unresolved boundaries. A comparable pair reports differences
+between recorded identities. An incompatible pair returns `INCOMPARABLE`
+with reasons and no changes. Both valid reports return exit 0. Malformed or
+unavailable inputs and exceeded input or output bounds return exit 2 with
+a bounded JSON diagnostic on stderr and empty stdout. The existing read
+guard uses exit 3 when a snapshot changes while it is being read. The
+command reads only the two supplied snapshots and writes the result to stdout.
+[Comparison rules and Python API](process-paths.md#compare-supplied-process-views-t039) ·
+[CLI implementation evidence](changes/247_compareExplicitProcessViewsCli.md).
+
+## Compare supplied HTTP provider catalogues (T039)
+
+Pass two saved schema-1 `ViewDocument` JSON outputs from
+`architecture interfaces --catalog http-providers --format json`. Use the
+currently supported catalogue rules
+`http-providers-2-ambiguous-variants+interface-contracts-1`.
+`--before` and `--after` take the emitted catalogue outputs. The interface
+capture bundle is used by `architecture interfaces` to produce each catalogue.
+
+```sh
+kgmaker architecture interfaces --catalog http-providers --interface-capture before-interface-inputs.json --format json > before-http-providers.json
+kgmaker architecture interfaces --catalog http-providers --interface-capture after-interface-inputs.json --format json > after-http-providers.json
+kgmaker architecture diff --before before-http-providers.json --after after-http-providers.json --format json
+```
+
+The comparator requires the same catalogue identity, supported scope and
+captured compiler context selection. It compares unique selected provider
+variants by logical ID, with matching owner, captured context, HTTP method and
+normalized route. `before` and `after` retain each view's coverage, limits and
+unresolved or truncated IDs. Multiple selected variants remain ambiguous.
+A missing selected observation is recorded as `not_observed_before` or
+`not_observed_after`.
+
+A changed row under `changes.interfaces.changed` distinguishes
+`presentation: ["label"]` from `contract: ["raw_sha256"]`. The contract record
+retains the declared revision, exact file identity, operation pointer and
+evidence reference. The qualified contract path must match its proof locator.
+The OpenAPI pointer must identify the same method and route after the existing
+route normalization. The raw digest describes the captured declaration bytes.
+`payload_compatibility` remains `UNKNOWN`.
+
+Different supported scopes, context selections or unproven release compatibility
+produce `INCOMPARABLE` with empty `changes` and exit 0. An inconsistent source
+locator or operation pointer reports `UNPROVEN_CONTRACT_BINDING`. An unsupported
+scope or malformed snapshot returns exit 2 with empty stdout and a fixed JSON
+diagnostic. The command keeps the same read and output limits as process diff.
+
+Python callers can use `kgmaker.view_diff.diff_http_provider_catalogues(before,
+after)` with two validated `ViewDocument` objects. The comparison reads only the
+two supplied catalogue snapshots and writes the report to stdout. Comparing
+topology, cross-release bindings and effective T032 process reviews remains
+separate. [Implementation evidence](changes/253_compareHttpProviderCatalogues.md).
 
 ## Architecture topology Mermaid (T021)
 
@@ -115,6 +182,65 @@ cite directly. Conflicts return `TOPOLOGY_MERMAID_FOREIGN_SCOPE` or
 `TOPOLOGY_MERMAID_FOREIGN_CONTEXT`. Unknown scope and absent context metadata
 stay eligible. Provenance cited only by an omitted frontier entry remains in
 the metadata. [Scope validation evidence](changes/138_rejectForeignTopologyEvidence.md).
+
+## Architecture topology Markdown (T022)
+
+```sh
+kgmaker architecture topology --root /repo --capture-snapshot topology-inputs.json --max-nodes 50 --format markdown
+```
+
+The report embeds the exact T021 Mermaid output and lists captured services,
+relationships, original IDs and evidence references. It shows the selected scope
+and contexts, coverage, limits, unresolved elements, each known omitted boundary
+and whether upstream truncation leaves the omission inventory incomplete.
+
+The pure `kgmaker.architecture_render.render_topology_markdown(document_or_t017_result)`
+API uses the same scope and visible-evidence validation as Mermaid. It operates
+on captured inputs. Source references remain in the captured provenance, while source
+locations report `SOURCE_LOCATOR_UNAVAILABLE` and current source observation is
+`NOT_CHECKED`. Use the explicit T018 explanation inputs for source observations.
+The CLI keeps its usual strict partial exit 4 and publishes an explicit derived
+view cache only after a successful exit-0 render and output. [Topology model](service-topology.md#markdown-report-t022)
+and [test evidence](changes/195_renderTopologyMarkdown.md).
+
+## Atomic topology export (T038)
+
+```sh
+kgmaker architecture export --root /repo --capture-snapshot topology-inputs.json --output reports/topology
+kgmaker architecture export --root /repo --capture-snapshot topology-inputs.json --output reports/topology \
+  --scope production --focus service:orders --max-nodes 50 --timeout 30 --cancel-file cancel-export
+```
+
+Supply the explicit [T016 capture](service-topology.md) as one JSON input.
+The command validates and replays that capture, applies the existing topology
+filters and publishes the complete T017 envelope as `view.json`. The same
+generation contains `view.mmd` and `view.md`, which embeds the exact diagram.
+The output receipt on stdout is the stored `manifest.json`, which identifies
+one immutable generation. Read all three files through this manifest and
+their recorded SHA-256 hashes. The manifest's `view_fingerprint` is the same
+filtered document fingerprint used by the topology read command.
+
+The capture carries its selected contexts. `--scope` asserts the captured
+scope and `--filter-contexts` narrows the displayed selection. The command
+also accepts `--focus`, `--direction`, `--max-hops`, `--max-nodes` and
+`--relations`. A valid partial result may be published with exit 0. The
+JSON envelope, diagram and report retain captured scope, original IDs,
+provenance and omitted frontiers.
+
+The verified publication platform is Linux with POSIX descriptor operations.
+Choose a dedicated output directory inside the coordinator. Traversal,
+symlinks and incompatible existing manifests are rejected. The command
+reads the explicit input snapshot, checks its bytes and file identity through
+publication, and uses read-only captured data to compute the view. A competing
+write or changed input returns 3. A cancellation marker returns 130 before
+publication. The cooperative deadline defaults to 30 seconds and returns 1
+if exceeded before publication. Invalid paths, input or render errors return 2.
+These failures preserve an existing active generation. A confirmed manifest
+remains authoritative when its stdout receipt is interrupted. A repeated export
+of the same active artifacts returns the existing manifest. Older generations
+are retained for readers that already opened their manifests.
+
+[Reproduction and checks](changes/216_publishArchitectureTopology.md).
 
 ## Historical validation checkpoint
 

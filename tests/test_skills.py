@@ -19,7 +19,20 @@ def test_init_installs_complete_skills_and_local_references(tmp_path, capsys):
     assert init(tmp_path) == 0
     output = capsys.readouterr().out
     entrypoints = [p for p in SKILL_FILES if p.name == "SKILL.md"]
-    assert len(entrypoints) == 6
+    assert set(entrypoints) == {
+        Path(".agents/skills") / name / "SKILL.md"
+        for name in (
+            "kgmaker-context",
+            "kgmaker-data-audit",
+            "kgmaker-excel-migration",
+            "kgmaker-feature-analysis",
+            "kgmaker-fx-architecture",
+            "kgmaker-kotlin-concurrency",
+            "kgmaker-semantic",
+            "kgmaker-task-analysis",
+            "kgmaker-testgen",
+        )
+    }
     for path, text in SKILL_FILES.items():
         assert (tmp_path / path).read_text(encoding="utf-8") == text
         assert path.as_posix() in output
@@ -199,3 +212,30 @@ def test_testgen_reference_validates_without_export_or_execution(tmp_path):
     assert testgen.apply(tmp_path, "current-suite-id", candidate)["valid"]
     assert not (tmp_path / "tests").exists()
     assert testgen.report(tmp_path, "current-suite-id")["execution"] == "NOT_RUN"
+
+
+def _check_skill_upgrade(tmp_path, monkeypatch, skill, count):
+    from kgmaker.installation import run
+
+    relative_paths = [p for p in SKILL_FILES if skill in p.parts]
+    assert len(relative_paths) == count
+    with monkeypatch.context() as old_release:
+        for relative in relative_paths:
+            old_release.delitem(SKILL_FILES, relative)
+        assert init(tmp_path) == 0
+        assert all(not (tmp_path / p).exists() for p in relative_paths)
+    assert run(tmp_path, "upgrade") == 0
+    for relative in relative_paths:
+        assert (tmp_path / relative).read_text(encoding="utf-8") == SKILL_FILES[relative]
+
+
+def test_upgrade_adds_kotlin_concurrency_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-kotlin-concurrency", 4)
+
+
+def test_upgrade_adds_fx_architecture_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-fx-architecture", 5)
+
+
+def test_upgrade_adds_task_analysis_skill_and_references(tmp_path, monkeypatch):
+    _check_skill_upgrade(tmp_path, monkeypatch, "kgmaker-task-analysis", 3)

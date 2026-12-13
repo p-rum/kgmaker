@@ -1,18 +1,25 @@
+from copy import deepcopy
+from dataclasses import replace
 import hashlib
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 from unittest.mock import patch
 
 import pytest
 
-from kgmaker import feature, workspace
-from kgmaker.analysis_model import AnalysisError, inventory_candidate, read_json, write_json
+from test_stage_content_cache import transport
+
+from kgmaker import feature, inspection, store, workspace
+from kgmaker.analysis_model import AnalysisError, INPUT_METADATA, digest, inventory_candidate, read_json, write_json
+from kgmaker.callgraph import callees
 from kgmaker.cli import main, scan
-from kgmaker.graph_provider import dependency_impact, validate_context_snapshot
+from kgmaker.graph_provider import _compiler_input_absent, dependency_impact, validate_context_snapshot
 from kgmaker.inspection import command, inspect_jvm
 from kgmaker.model import Edge, KnowledgeGraph, Node
+from kgmaker.scanner import scan_repository
 from kgmaker.store import GRAPH_FILE, save_graph
 from kgmaker.worker_protocol import WorkerError
 
@@ -36,6 +43,633 @@ def _require_javac_worker():
         if os.environ.get("KGMAKER_REQUIRE_WORKERS") == "1":
             raise
         pytest.skip(str(error))
+
+
+def _native_jvm_peer_fixture(root, backend, *, overlap=False, edit_peer=True, control_class=False,
+                             split_peer=False):
+    try:
+        argv = command('jvm', kotlin_backend=backend)
+        stdlib = Path(argv[-1]).parent / 'lib' / 'kotlin-stdlib.jar'
+        if not stdlib.is_file():
+            raise WorkerError('Matching Kotlin stdlib unavailable', 'TOOLCHAIN_UNAVAILABLE')
+    except WorkerError as error:
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1' or (
+                backend == 'k2' and os.environ.get('KGMAKER_REQUIRE_K2') == '1'):
+            raise
+        pytest.skip(str(error))
+    peers = {}
+    for module in ('edited', 'selected', 'control'):
+        peers[module] = _write(root, f'{module}/src/main/kotlin/Example.kt',
+                                f'package {module}\nfun target(value: Int): Int = value\n'
+                                'fun run(value: Int): Int = target(value)\n')
+    java = _write(root, 'edited/src/main/java/Witness.java', 'package edited;\nclass Witness {}\n')
+    extra = {'edited': [java.relative_to(root).as_posix()]}
+    if split_peer:
+        peers['edited'].write_text('package edited\nfun target(value: Int): Int = value\n', encoding='utf-8')
+        caller = _write(root, 'edited/src/main/kotlin/Caller.kt',
+                        'package edited\nfun run(value: Int): Int = target(value)\n')
+        extra['edited'] += [caller.relative_to(root).as_posix(), 'edited/src/main/kotlin/Added.kt']
+    if overlap:
+        extra['selected'] = [peers['edited'].relative_to(root).as_posix()] if split_peer else extra['edited']
+    if control_class:
+        path = 'control/src/main/java/Independent.java'
+        _write(root, path, 'package control;\nclass Independent {}\n')
+        extra['control'] = [path]
+    model = {'source_sets': [
+        {'module': module, 'id': 'main', 'scope': 'production',
+         'files': [file.relative_to(root).as_posix(), *extra.get(module, [])]}
+        for module, file in peers.items()]}
+    options = {'repo_id': 'peers', 'project_model': model, 'kotlin_backend': backend,
+               'classpath': [str(stdlib)]}
+    for module in peers:
+        assert inspect_jvm(root, module=module, **options)['exit_code'] == 0
+    initial = store.load_graph(root)
+    if edit_peer:
+        _write(root, peers['edited'], 'package edited\nfun target(value: Boolean): Int = if (value) 1 else 0\n'
+               'fun run(value: Int): Int = target(value)\n')
+    _write(root, peers['selected'], 'package selected\nfun replacement(value: Int): Int = value\n'
+           'fun run(value: Int): Int = replacement(value)\n')
+    return options, peers, java, initial
+
+
+def _compiler_layer(graph, context_id):
+    def in_scope(items):
+        return [item for item in items if item.get('context_id') == context_id]
+
+    return ([context for context in graph.contexts if context.get('id') == context_id],
+            in_scope(graph.symbols), in_scope(graph.call_sites), in_scope(graph.cfgs),
+            [edge for edge in graph.edges if context_id in edge.context_ids],
+            [item for item in graph.evidence if context_id in item.get('context_ids', [])])
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_actual_jvm_isolated_stale_peer_publication_and_guards(tmp_path, backend):
+    options, peers, java, initial = _native_jvm_peer_fixture(tmp_path, backend)
+    ids = {context['module']: context['id'] for context in initial.contexts
+           if context.get('analyzer_version')}
+    edited, selected, control = (ids[key] for key in ('edited', 'selected', 'control'))
+    diagram = tmp_path / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% previous output rollback witness\n')
+    previous = _store_bytes(tmp_path)
+    request = inspection.request_worker
+
+    def selected_drifts(*args, **kwargs):
+        response = request(*args, **kwargs)
+        assert response['coverage']['calls_resolved'] == 1
+        peers['selected'].write_bytes(peers['selected'].read_bytes() + b'// changed after analyze\n')
+        return response
+
+    selected_bytes = peers['selected'].read_bytes()
+    with patch.object(inspection, 'request_worker', selected_drifts), \
+            pytest.raises(WorkerError, match='snapshot changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and _store_bytes(tmp_path) == previous
+    peers['selected'].write_bytes(selected_bytes)
+
+    changed_classpath = next(context for context in initial.contexts if context.get('id') == edited)
+    dependency = changed_classpath['classpath'][0]
+    unbound = tmp_path / 'unbound-library.jar'
+    unbound.write_bytes(Path(dependency['path']).read_bytes())
+    for key, value in [('sha256', '0' * 64), ('path', str(unbound))]:
+        original = dependency[key]
+        dependency[key] = value
+        store.save_graph(initial, tmp_path)
+        tampered = _store_bytes(tmp_path)
+        with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+            inspect_jvm(tmp_path, module='selected', **options)
+        assert error.value.status == 'STALE' and _store_bytes(tmp_path) == tampered
+        dependency[key] = original
+
+    old_site = next(site for site in initial.call_sites if site['context_id'] == edited)
+    target = next(node.id for node in initial.nodes if node.kind == 'file' and node.path == old_site['path'])
+    initial.analysis_annotations.append({'id': 'annotation:shared', 'origin': 'LLM_ANNOTATION',
+                                         'target_ids': [target], 'evidence_ids': old_site['evidence_ids']})
+    store.save_graph(initial, tmp_path)
+    with_annotation = _store_bytes(tmp_path)
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and _store_bytes(tmp_path) == with_annotation
+    initial.analysis_annotations.clear()
+    for path, data in previous.items():
+        (tmp_path / path).write_bytes(data)
+
+    replace = store.os.replace
+    java_bytes = java.read_bytes()
+    replaced = []
+
+    def peer_drifts_after_first_replace(source, destination):
+        replace(source, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not replaced:
+            replaced.append(destination)
+            assert destination.read_bytes() != previous[store.MERMAID_FILE]
+            java.write_bytes(java_bytes.replace(b'\n', b'\r\n'))
+
+    with patch.object(store.os, 'replace', peer_drifts_after_first_replace), \
+            pytest.raises(WorkerError, match='source-stage inputs changed before commit') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and len(replaced) == 1
+    assert _store_bytes(tmp_path) == previous
+    java.write_bytes(java_bytes)
+
+    result = inspect_jvm(tmp_path, module='selected', **options)
+    graph = store.load_graph(tmp_path)
+    stale, symbols, calls, cfgs, edges, evidence = _compiler_layer(graph, edited)
+    assert stale[0]['freshness'] == 'STALE' and 'source/config inputs changed' in stale[0]['stale_reason']
+    assert not any((symbols, calls, cfgs, edges, evidence))
+    assert not _compiler_layer(graph, selected)[0]
+    assert _compiler_layer(graph, control) == _compiler_layer(initial, control)
+    assert graph.to_dict() == result['graph']
+    new_id = result['context']['id']
+    new_site, = [site for site in graph.call_sites if site['context_id'] == new_id]
+    new_target = next(symbol for symbol in graph.symbols if symbol['id'] == new_site['declared_target'])
+    assert new_target['name'] == 'replacement' and new_target.get('logical_key')
+    assert new_site['sha256'] == hashlib.sha256(selected_bytes).hexdigest()
+    assert not any(entry['key']['context']['id'] == edited
+                   for entry in graph.extraction_cache.get('entries', []))
+
+
+def test_actual_jvm_overlapping_stale_peer_still_aborts(tmp_path):
+    options, _, _, _ = _native_jvm_peer_fixture(tmp_path, 'k1', overlap=True)
+    previous = _store_bytes(tmp_path)
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and _store_bytes(tmp_path) == previous
+
+
+def test_compiler_input_absence_distinguishes_unavailable_paths(tmp_path):
+    target = 'src/Target.kt'
+    future = tmp_path / target
+    future.parent.mkdir()
+    assert _compiler_input_absent(tmp_path, target)
+    assert not _compiler_input_absent(tmp_path, '../Target.kt')
+    future.write_bytes(b'\xff')
+    assert not _compiler_input_absent(tmp_path, target)
+    future.unlink()
+    with patch.object(Path, 'lstat', side_effect=PermissionError):
+        assert not _compiler_input_absent(tmp_path, target)
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='requires local symlinks')
+def test_compiler_input_absence_rejects_dangling_symlinks(tmp_path):
+    (tmp_path / 'Target.kt').symlink_to('not-here.kt')
+    (tmp_path / 'src').symlink_to('not-here', target_is_directory=True)
+    assert not _compiler_input_absent(tmp_path, 'Target.kt')
+    assert not _compiler_input_absent(tmp_path, 'src/Target.kt')
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_actual_jvm_retirement_of_deleted_owned_peer_input(tmp_path, backend):
+    options, peers, _, initial = _native_jvm_peer_fixture(tmp_path, backend, edit_peer=False, split_peer=True)
+    source = peers['edited']
+    path = source.relative_to(tmp_path).as_posix()
+    ids = {item['module']: item['id'] for item in initial.contexts if item.get('analyzer_version')}
+    diagram = tmp_path / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% deleted peer rollback witness\n')
+    previous = _store_bytes(tmp_path)
+    generation = store.graph_revision(tmp_path)
+    old_bytes = source.read_bytes()
+    source.unlink()
+
+    with patch('subprocess.Popen', side_effect=AssertionError('Unexpected implicit compiler process')):
+        impact = dependency_impact(tmp_path, [path])
+    assert impact['graph_sha256'] == hashlib.sha256(previous[GRAPH_FILE]).hexdigest()
+    assert impact['changed_sources'] == [{'path': path, 'before_sha256': hashlib.sha256(old_bytes).hexdigest(),
+                                          'after_sha256': None}]
+    assert {(r['kind'], r['path'], r['status']) for r in impact['affected']} == {
+        ('COMPILER_CALLER', 'edited/src/main/kotlin/Caller.kt', 'RECHECK')}
+    dry = inspect_jvm(tmp_path, module='selected', publish=False, **options)
+    assert dry['exit_code'] == 0 and dry['coverage']['calls_resolved'] == 1
+    assert store.graph_revision(tmp_path) == generation and _store_bytes(tmp_path) == previous
+
+    added = source.with_name('Added.kt')
+    for incompatible, data in [(source, b'\xff'), (added, b'\xff'), (added, b'package edited\nfun added() = 1\n'),
+                               (tmp_path / 'edited/build.gradle', b'// changed configuration\n')]:
+        incompatible.write_bytes(data)
+        with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+            inspect_jvm(tmp_path, module='selected', **options)
+        assert error.value.status == 'STALE' and _store_bytes(tmp_path) == previous
+        incompatible.unlink()
+
+    original_replace = store.os.replace
+    replaced = []
+
+    def deleted_input_reappears(input_path, destination):
+        original_replace(input_path, destination)
+        if destination == diagram and not replaced:
+            assert destination.read_bytes() != previous[store.MERMAID_FILE]
+            replaced.append(destination)
+            source.write_bytes(old_bytes)
+
+    with patch.object(store.os, 'replace', deleted_input_reappears), \
+            pytest.raises(WorkerError, match='input reappeared or became unavailable before commit') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and replaced == [diagram]
+    assert store.graph_revision(tmp_path) == generation and _store_bytes(tmp_path) == previous
+    source.unlink()
+
+    result = inspect_jvm(tmp_path, module='selected', **options)
+    graph = store.load_graph(tmp_path)
+    stale, *retired = _compiler_layer(graph, ids['edited'])
+    assert stale[0]['freshness'] == 'STALE' and 'source/config inputs changed' in stale[0]['stale_reason']
+    assert 'deleted compiler inputs: ' + path in stale[0]['stale_reason']
+    assert not any(retired) and path not in graph.files
+    assert not _compiler_layer(graph, ids['selected'])[0]
+    assert _compiler_layer(graph, ids['control']) == _compiler_layer(initial, ids['control'])
+    assert graph.to_dict() == result['graph']
+    new_site, = [site for site in graph.call_sites if site['context_id'] == result['context']['id']]
+    target = next(symbol for symbol in graph.symbols if symbol['id'] == new_site['declared_target'])
+    assert target['name'] == 'replacement' and target.get('logical_key')
+    assert new_site['sha256'] == hashlib.sha256(peers['selected'].read_bytes()).hexdigest()
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_actual_jvm_retirement_after_mixed_owned_peer_changes(tmp_path, backend):
+    options, peers, _, initial = _native_jvm_peer_fixture(tmp_path, backend, edit_peer=False, split_peer=True)
+    removed = peers['edited']
+    survivor = removed.with_name('Caller.kt')
+    removed_path = removed.relative_to(tmp_path).as_posix()
+    survivor_path = survivor.relative_to(tmp_path).as_posix()
+    original = removed.read_bytes()
+    edited = b'package edited\nfun run(value: Int): Int = value + 1\n'
+    ids = {item['module']: item['id'] for item in initial.contexts if item.get('analyzer_version')}
+    diagram = tmp_path / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% mixed peer rollback witness\n')
+    previous = _store_bytes(tmp_path)
+    generation = store.graph_revision(tmp_path)
+    removed.unlink()
+    survivor.write_bytes(edited)
+
+    dry = inspect_jvm(tmp_path, module='selected', publish=False, **options)
+    assert dry['exit_code'] == 0 and dry['coverage']['calls_resolved'] == 1
+    assert store.graph_revision(tmp_path) == generation and _store_bytes(tmp_path) == previous
+
+    added = _write(tmp_path, removed.with_name('Added.kt'), 'package edited\nfun added() = 1\n')
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE'
+    assert store.graph_revision(tmp_path) == generation and _store_bytes(tmp_path) == previous
+    added.unlink()
+
+    original_replace = store.os.replace
+    for path, late_bytes, diagnostic in (
+        (removed, original, 'input reappeared or became unavailable before commit'),
+        (survivor, edited.replace(b'\n', b'\r\n'), 'source-stage inputs changed before commit'),
+    ):
+        replaced = []
+
+        def drift_after_first_replace(source, destination):
+            original_replace(source, destination)
+            if destination == diagram and not replaced:
+                assert destination.read_bytes() != previous[store.MERMAID_FILE]
+                replaced.append(destination)
+                path.write_bytes(late_bytes)
+
+        with patch.object(store.os, 'replace', drift_after_first_replace), \
+                pytest.raises(WorkerError, match=diagnostic) as error:
+            inspect_jvm(tmp_path, module='selected', **options)
+        assert error.value.status == 'STALE' and replaced == [diagram]
+        assert store.graph_revision(tmp_path) == generation and _store_bytes(tmp_path) == previous
+        removed.unlink(missing_ok=True)
+        survivor.write_bytes(edited)
+
+    result = inspect_jvm(tmp_path, module='selected', **options)
+    graph = store.load_graph(tmp_path)
+    stale, *retired = _compiler_layer(graph, ids['edited'])
+    assert stale[0]['freshness'] == 'STALE'
+    assert 'deleted compiler inputs: ' + removed_path in stale[0]['stale_reason']
+    assert 'changed compiler inputs: ' + survivor_path in stale[0]['stale_reason']
+    assert not any(retired) and removed_path not in graph.files
+    assert graph.files[survivor_path] == hashlib.sha256(edited).hexdigest()
+    assert not _compiler_layer(graph, ids['selected'])[0]
+    assert _compiler_layer(graph, ids['control']) == _compiler_layer(initial, ids['control'])
+    assert graph.to_dict() == result['graph']
+    new_site, = [site for site in graph.call_sites if site['context_id'] == result['context']['id']]
+    target = next(symbol for symbol in graph.symbols if symbol['id'] == new_site['declared_target'])
+    assert target['name'] == 'replacement' and target.get('logical_key')
+    assert new_site['sha256'] == hashlib.sha256(peers['selected'].read_bytes()).hexdigest()
+
+
+def test_actual_jvm_overlapping_deleted_peer_input_still_aborts(tmp_path):
+    options, peers, _, _ = _native_jvm_peer_fixture(tmp_path, 'k1', overlap=True,
+                                                   edit_peer=False, split_peer=True)
+    previous = _store_bytes(tmp_path)
+    peers['edited'].unlink()
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE' and _store_bytes(tmp_path) == previous
+
+
+def test_actual_jvm_stale_peer_requires_unambiguous_runtime_proof_owner(tmp_path):
+    options, _, _, initial = _native_jvm_peer_fixture(tmp_path, 'k1')
+    ids = {context['module']: context['id'] for context in initial.contexts
+           if context.get('analyzer_version')}
+    peer, control = ids['edited'], ids['control']
+    site = next(item for item in initial.call_sites if item['context_id'] == control)
+    request = inspection.request_worker
+    resolutions = []
+
+    def resolved_selected(*args, **kwargs):
+        response = request(*args, **kwargs)
+        resolutions.append(response['coverage']['calls_resolved'])
+        return response
+
+    # Use the runtime importer's stored evidence shape over real compiler nodes.
+    # The capture is intentionally unbound and has no runtime execution receipt.
+    cases = [({'context_id': peer}, False, False),
+             ({'context_id': control, 'context_ids': None}, False, False),
+             ({'context_id': control, 'context_ids': [peer]}, False, False),
+             ({'context_id': control}, True, False),
+             ({'context_id': control}, False, True)]
+    for fields, peer_endpoint, allowed in cases:
+        nodes, target = initial.nodes, site['declared_target']
+        if peer_endpoint:
+            node = Node('runtime:stored-endpoint', 'method', 'stored endpoint', '<runtime>',
+                        scope='production', metadata={'context_id': peer})
+            nodes, target = [*nodes, node], node.id
+        record = {'kind': 'RUNTIME_OBSERVED', 'source': site['caller'], 'target': target,
+                  'relation': 'observed_dispatch_to', 'runtime_id': 'scope-fixture',
+                  'build_id': 'synthetic-build', 'scenario': '', 'async': False,
+                  'observation_source': None, **fields}
+        proof = {'id': 'evidence:' + digest(record), **record}
+        edge = Edge(record['source'], record['target'], record['relation'], evidence_kind='RUNTIME_OBSERVED',
+                    context_ids=(control,), evidence_ids=(proof['id'],))
+        stored = replace(initial, nodes=nodes, evidence=[*initial.evidence, proof], edges=[*initial.edges, edge])
+        store.save_graph(stored, tmp_path, generate_docs=False)
+        previous = _store_bytes(tmp_path)
+        with patch.object(inspection, 'request_worker', resolved_selected):
+            if allowed:
+                assert inspect_jvm(tmp_path, module='selected', **options)['exit_code'] == 0
+                after = store.load_graph(tmp_path)
+                assert proof in after.evidence and edge in after.edges
+                assert _compiler_layer(after, peer)[0][0]['freshness'] == 'STALE'
+                assert any(row['kind'] == 'RUNTIME_OBSERVED' and row['evidence_ids'] == [proof['id']]
+                           for row in callees(after, site['caller'])['results'])
+            else:
+                with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+                    inspect_jvm(tmp_path, module='selected', **options)
+                assert error.value.status == 'STALE' and _store_bytes(tmp_path) == previous
+    assert resolutions == [1] * len(cases)
+
+
+def test_actual_jvm_stale_peer_checks_cfg_and_typed_proof_references(tmp_path):
+    options, _, _, initial = _native_jvm_peer_fixture(tmp_path, 'k1', control_class=True)
+    captures = {context['module']: context['id'] for context in initial.contexts
+                if context.get('analyzer_version')}
+    peer, control = captures['edited'], captures['control']
+    peer_site = next(item for item in initial.call_sites if item['context_id'] == peer)
+    control_site = next(item for item in initial.call_sites if item['context_id'] == control)
+    classes = {symbol['context_id']: symbol for symbol in initial.symbols
+               if symbol['kind'] == 'class' and str(symbol.get('path', '')).endswith('.java')}
+
+    def compiler_source(context_id):
+        symbol = classes[context_id]
+        return {'symbol_id': symbol['id'], 'sha256': symbol['sha256'],
+                'path': symbol['path'], 'context_id': context_id}
+
+    framework = {'kind': 'FRAMEWORK_DERIVED', 'relation': 'produces_bean',
+                 'context_ids': [control], 'source_file': control_site['path'], 'source_line': 3,
+                 'detail': 'Stored compiler provenance fixture', 'framework_rules': {}}
+    runtime = {'kind': 'RUNTIME_OBSERVED', 'relation': 'observed_dispatch_to', 'context_id': control,
+               'runtime_id': 'scope-reference-fixture', 'build_id': 'synthetic-build',
+               'scenario': '', 'async': False, 'observation_source': None}
+    control_cfg = next(cfg for cfg in initial.cfgs if cfg['context_id'] == control)
+    cases = {
+        'cfg-null': None,
+        'compiler-sources': {**framework, 'compiler_sources': [compiler_source(peer)]},
+        'compiler-symbol': {**framework, 'compiler_symbol_id': classes[peer]['id']},
+        'compiler-call-site': {**framework, 'compiler_symbol_id': peer_site['id']},
+        'runtime-call-site': {**runtime, 'call_site': peer_site['id'], 'receiver_type': classes[control]['id']},
+        'runtime-receiver': {**runtime, 'call_site': control_site['id'], 'receiver_type': classes[peer]['id']},
+        'independent-compiler': {**framework, 'compiler_sources': [compiler_source(control)],
+                                 'compiler_symbol_id': classes[control]['id']},
+        'independent-compiler-site': {**framework, 'relation': 'may_traverse_proxy',
+                                      'compiler_symbol_id': control_site['id']},
+        'independent-runtime': {**runtime, 'call_site': control_site['id'], 'receiver_type': classes[control]['id']},
+    }
+    outcomes, resolutions = {}, []
+    request = inspection.request_worker
+
+    def resolved_selected(*args, **kwargs):
+        response = request(*args, **kwargs)
+        resolutions.append(response['coverage']['calls_resolved'])
+        return response
+
+    for case, record in cases.items():
+        proof = None
+        if record is None:
+            stored = replace(initial, cfgs=[{**cfg, 'evidence_ids': None} if cfg == control_cfg else cfg
+                                           for cfg in initial.cfgs])
+        else:
+            record = {**record, 'source': control_site['caller'], 'target': control_site['declared_target']}
+            proof = {'id': 'evidence:' + digest(record), **record}
+            edge = Edge(record['source'], record['target'], record['relation'], evidence_kind=record['kind'],
+                        context_ids=(control,), evidence_ids=(proof['id'],))
+            stored = replace(initial, evidence=[*initial.evidence, proof], edges=[*initial.edges, edge])
+        store.save_graph(stored, tmp_path, generate_docs=False)
+        before = _store_bytes(tmp_path)
+        with patch.object(inspection, 'request_worker', resolved_selected):
+            try:
+                inspected = inspect_jvm(tmp_path, module='selected', **options)
+            except WorkerError as error:
+                outcomes[case] = (error.status, _store_bytes(tmp_path) == before)
+            except TypeError:
+                outcomes[case] = ('TypeError', _store_bytes(tmp_path) == before)
+            else:
+                assert inspected['exit_code'] == 0
+                after = store.load_graph(tmp_path)
+                assert _compiler_layer(after, peer)[0][0]['freshness'] == 'STALE'
+                assert proof is not None and proof in after.evidence and edge in after.edges
+                if record['kind'] == 'RUNTIME_OBSERVED':
+                    assert any(row.get('call_site') == record['call_site']
+                               and row.get('receiver_type') == record['receiver_type']
+                               for row in callees(after, control_site['caller'])['results'])
+                outcomes[case] = ('PUBLISHED', False)
+    assert resolutions == [1] * len(cases)
+    assert outcomes == {case: ('PUBLISHED', False) if case.startswith('independent-') else ('STALE', True)
+                        for case in cases}
+
+
+@pytest.mark.parametrize('retire_peer', [False, True], ids=['no-retirement', 'isolated-retirement'])
+def test_actual_jvm_uncaptured_eol_drift_during_peer_publication(tmp_path, retire_peer):
+    options, _, _, _ = _native_jvm_peer_fixture(tmp_path, 'k1', edit_peer=retire_peer)
+    path = 'outside/src/main/java/Uncaptured.java'
+    outside = _write(tmp_path, path, 'class Uncaptured { }\n')
+    before = _store_bytes(tmp_path)
+    replace = store.os.replace
+    edited = []
+
+    def outside_drifts_after_first_replace(source, destination):
+        replace(source, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not edited:
+            outside.write_bytes(b'class Uncaptured { }\r\n')
+            edited.append(destination)
+
+    with patch.object(store.os, 'replace', outside_drifts_after_first_replace):
+        result = inspect_jvm(tmp_path, module='selected', **options)
+    assert result['exit_code'] == 0 and len(edited) == 1
+    assert _store_bytes(tmp_path)[GRAPH_FILE] != before[GRAPH_FILE]
+    captures = [context for context in result['graph']['contexts'] if context.get('analyzer_version')]
+    assert all(path not in context['source_files'] for context in captures)
+    peer = next(context for context in captures if context['module'] == 'edited')
+    assert peer['freshness'] == ('STALE' if retire_peer else 'CONTENT_VERIFIED')
+
+
+def _native_javac_scope_fixture(root, control_scope='test', *, selected_scope='production', shared_module=False):
+    _require_javac_worker()
+    selected_set = 'test' if selected_scope == 'test' else 'main'
+    api = f'edited/src/{selected_set}/java/Api.java'
+    caller = f'edited/src/{selected_set}/java/Caller.java'
+    selected = f'selected/src/{selected_set}/java/Entry.java'
+    control_module = 'selected' if shared_module else 'control'
+    control_set = 'test' if control_scope == 'test' else 'main'
+    control = f'{control_module}/src/{control_set}/java/Control.java'
+    target = _write(root, api, 'package edited; class Api { static int value(int n) { return n; } }\n')
+    _write(root, caller, 'package edited; class Caller { int run() { return Api.value(1); } }\n')
+    entry = _write(root, selected,
+                   'package selected; class Entry { static int old() { return 1; } int run() { return old(); } }\n')
+    _write(root, control,
+           'package control; class Control { static int stable() { return 1; } int run() { return stable(); } }\n')
+    selections = [('edited', selected_scope, selected_set, [api, caller]),
+                  ('selected', selected_scope, selected_set, [selected]),
+                  (control_module, control_scope, control_set, [control])]
+    options = {'repo_id': 'separate-scopes', 'project_model': {'source_sets': [
+        {'module': module, 'scope': scope, 'id': source_set, 'files': files}
+        for module, scope, source_set, files in selections]}}
+    contexts = []
+    for module, scope, source_set, _ in selections:
+        result = inspect_jvm(root, module=module, scope=scope, source_set=source_set, **options)
+        assert result['exit_code'] == 0 and result['coverage']['calls_resolved'] == 1
+        contexts.append(result['context'])
+    initial = store.load_graph(root)
+    target.write_text('package edited; class Api { static int value(String n) { return n.length(); } }\n',
+                      encoding='utf-8')
+    entry.write_text('package selected; class Entry { static int newValue() { return 2; } '
+                     'int run() { return newValue(); } }\n', encoding='utf-8')
+    return options, (api, caller, control), contexts, initial
+
+
+def _assert_javac_peer_retirement(tmp_path, selected_scope, control_scope):
+    options, (api, caller, control), (edited, selected, retained), initial = _native_javac_scope_fixture(
+        tmp_path, control_scope, selected_scope=selected_scope)
+    selected_options = {**options, 'module': 'selected', 'scope': selected_scope, 'source_set': selected['source_set']}
+    diagram = tmp_path / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% scoped rollback witness\n')
+    before = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with patch('subprocess.Popen', side_effect=AssertionError('unexpected implicit compiler process')):
+        impact = dependency_impact(tmp_path, [api])
+        assert validate_context_snapshot(tmp_path, retained) == ()
+    assert impact['graph_sha256'] == hashlib.sha256(before[GRAPH_FILE]).hexdigest()
+    assert [(row['kind'], row['path'], row['status']) for row in impact['affected']] == [
+        ('COMPILER_CALLER', caller, 'RECHECK')]
+    assert {(reason['dependency_path'], reason['context_id']) for reason in impact['affected'][0]['reasons']} == {
+        (api, edited['id'])}
+    dry = inspect_jvm(tmp_path, publish=False, **selected_options)
+    assert dry['exit_code'] == 0 and dry['coverage']['calls_resolved'] == 1
+    assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
+
+    if selected_scope != control_scope:
+        control_file = tmp_path / control
+        original = control_file.read_bytes()
+        replace_file = store.os.replace
+        replaced = []
+
+        def control_drifts_after_first_replace(source, destination):
+            replace_file(source, destination)
+            if destination == diagram and not replaced:
+                assert destination.read_bytes() != before[store.MERMAID_FILE]
+                replaced.append(destination)
+                control_file.write_bytes(original.replace(b'\n', b'\r\n'))
+
+        with patch.object(store.os, 'replace', control_drifts_after_first_replace), \
+                pytest.raises(WorkerError) as error:
+            inspect_jvm(tmp_path, **selected_options)
+        assert error.value.status == 'STALE' and replaced == [diagram]
+        assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
+        control_file.write_bytes(original)
+
+    result = inspect_jvm(tmp_path, **selected_options)
+    graph = store.load_graph(tmp_path)
+    retired, *old_layer = _compiler_layer(graph, edited['id'])
+    assert retired[0]['freshness'] == 'STALE' and not any(old_layer)
+    assert 'source/config inputs changed' in retired[0]['stale_reason']
+    assert not _compiler_layer(graph, selected['id'])[0]
+    assert _compiler_layer(graph, retained['id']) == _compiler_layer(initial, retained['id'])
+    assert [node for node in graph.nodes if node.path == control] == [
+        node for node in initial.nodes if node.path == control]
+    assert graph.to_dict() == result['graph'] and store.graph_revision(tmp_path) != revision
+    new_site, = [site for site in graph.call_sites if site['context_id'] == result['context']['id']]
+    target = next(item for item in graph.symbols if item['id'] == new_site['declared_target'])
+    assert target['name'] == 'newValue'
+
+
+@pytest.mark.parametrize('control_scope', ['test', 'production'])
+def test_actual_javac_preserves_fresh_control_during_production_peer_retirement(tmp_path, control_scope):
+    _assert_javac_peer_retirement(tmp_path, 'production', control_scope)
+
+
+def test_actual_javac_preserves_fresh_production_control_during_test_peer_retirement(tmp_path):
+    _assert_javac_peer_retirement(tmp_path, 'test', 'production')
+
+
+def test_actual_javac_rejects_drifting_production_control_during_test_peer_retirement(tmp_path):
+    options, (_, _, control), _, _ = _native_javac_scope_fixture(tmp_path, 'production', selected_scope='test')
+    control_file = tmp_path / control
+    control_file.write_bytes(control_file.read_bytes().replace(b'return 1;', b'return 2;'))
+    before = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', scope='test', source_set='test', **options)
+    assert error.value.status == 'STALE'
+    assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
+
+
+@pytest.mark.parametrize('case', ['drifting-test', 'shared-module', 'shared-old-selected-proof',
+                                  'unknown-old-selected-owner', 'missing-retained-test-scope',
+                                  'null-retained-test-worker', 'missing-retained-test-id'])
+def test_actual_javac_rejects_unqualified_test_control_during_peer_retirement(tmp_path, case):
+    options, (_, _, control), (edited, selected, retained), initial = _native_javac_scope_fixture(
+        tmp_path, shared_module=case == 'shared-module')
+    if case == 'drifting-test':
+        file = tmp_path / control
+        file.write_bytes(file.read_bytes().replace(b'return 1;', b'return 2;'))
+    elif case == 'shared-old-selected-proof':
+        old_site, = [row for row in initial.call_sites if row['context_id'] == selected['id']]
+        control_edge, = [edge for edge in initial.edges if retained['id'] in edge.context_ids
+                         and edge.kind == 'resolves_to']
+        cross_scope = replace(control_edge, target=old_site['declared_target'])
+        initial.edges.append(cross_scope)
+        store.save_graph(initial, tmp_path)
+        assert cross_scope in store.load_graph(tmp_path).edges
+    elif case == 'unknown-old-selected-owner':
+        marker = {'analyzer_version': selected['analyzer_version'], 'freshness': 'STALE',
+                  'selection_key': selected['selection_key']}
+        initial.contexts.append(marker)
+        write_json(tmp_path / GRAPH_FILE, initial.to_dict())
+        assert marker in store.load_graph(tmp_path).contexts
+    elif case in {'missing-retained-test-scope', 'null-retained-test-worker', 'missing-retained-test-id'}:
+        malformed = next(row for row in initial.contexts if row.get('id') == retained['id'])
+        if case == 'missing-retained-test-id':
+            # Keep the real context for its existing evidence references.
+            malformed = dict(malformed)
+            malformed.pop('id')
+        else:
+            initial.contexts.remove(malformed)
+            if case == 'missing-retained-test-scope':
+                malformed.pop('scope')
+            else:
+                malformed['worker'] = None
+        initial.contexts.append(malformed)
+        write_json(tmp_path / GRAPH_FILE, initial.to_dict())
+        saved = store.load_graph(tmp_path).contexts
+        assert saved[-1] == malformed
+        assert any(row.get('id') == edited['id'] for row in saved[:-1])
+    before = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with pytest.raises(WorkerError, match='source/config inputs changed') as error:
+        inspect_jvm(tmp_path, module='selected', **options)
+    assert error.value.status == 'STALE'
+    assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
 
 
 def test_actual_javac_signature_change_reaches_transitive_callers_without_workers(tmp_path):
@@ -341,6 +975,171 @@ def test_replayed_schema_and_openapi_citation_invalidate_only_proven_dependents(
     assert _store_bytes(tmp_path) == expected_store
 
 
+def _apply_openapi_inputs(root, analysis_id, *, balance_citations=()):
+    packet = feature.prepare(root, "requirement.md", analysis_id)
+    candidate = inventory_candidate(packet)
+    prefix = f"analysis:{analysis_id}"
+    for name, path in [("balance", "openapi.json"), ("health", "independent.openapi.json")]:
+        operation = "get" + name.capitalize()
+        candidate["evidence"].append({
+            "id": f"{prefix}:evidence:{name}", "source_id": path, "kind": "CONTRACT", "path": path,
+            "sha256": packet["source_manifest"][path]["sha256"],
+            "location": {"type": "json_pointer", "pointer": f"/paths/~1{name}/get/operationId"},
+            "value": operation, "supports": "The contract declares this operation name.",
+            "method": "EXTRACTED", "confidence": 1, "validity": "VALID",
+        })
+    for name, dependencies in [("balance", []), ("label", ["balance"]), ("style", ["balance"]),
+                               ("summary", ["label", "style"]), ("page", ["summary"]), ("health", [])]:
+        evidence_ids = []
+        if name in balance_citations:
+            evidence_ids.append(f"{prefix}:evidence:balance")
+        elif not dependencies:
+            evidence_ids.append(f"{prefix}:evidence:{name}")
+        candidate["input_requirements"].append({
+            **dict.fromkeys(INPUT_METADATA), "id": f"{prefix}:input:{name}", "name": name,
+            "requirement_ids": [candidate["requirements"][0]["id"]], "source_ids": [], "question_ids": [],
+            "evidence_ids": evidence_ids,
+            "dependency_ids": [f"{prefix}:input:{dependency}" for dependency in dependencies],
+            "availability": "UNKNOWN", "acquisition": "DERIVED" if dependencies else "UNRESOLVED",
+            "usability": "UNASSESSED", "verification_scope": "Only the cited local contracts.",
+            "next_step": "Verify the mapping on the implementation.", "owner_role": None,
+            "transformation": "Map the input operation into a display value." if dependencies else None,
+        })
+    result = feature.apply(root, analysis_id, candidate)
+    assert result["valid"], result
+    return packet
+
+
+@pytest.fixture
+def openapi_input_dependencies(tmp_path):
+    _write(tmp_path, "requirement.md", "Map the published operation to a display label.")
+    source = _write(tmp_path, "openapi.json",
+                    '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    _write(tmp_path, "independent.openapi.json",
+           '{"openapi":"3.0.3","paths":{"/health":{"get":{"operationId":"getHealth"}}}}')
+    assert scan(tmp_path, generate_docs=False) == 0
+    prior = _apply_openapi_inputs(tmp_path, "contracts")
+    return source, prior
+
+
+def test_openapi_impact_follows_applied_input_dependencies(tmp_path, openapi_input_dependencies, monkeypatch, capsys):
+    source, prior = openapi_input_dependencies
+    source.write_bytes(source.read_bytes().replace(b"getBalance", b"fetchBalance"))
+    assert feature.prepare(tmp_path, "requirement.md", "contracts")["revision"] == 2
+    expected_store = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr("sys.argv", ["kgmaker", "impact", "--root", str(tmp_path), "--evidence-only",
+                                   "--format", "json", source.name])
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")), pytest.raises(SystemExit) as exit:
+        main()
+    assert exit.value.code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["coverage"] == "PARTIAL"
+    assert report["graph_sha256"] == hashlib.sha256(expected_store[GRAPH_FILE]).hexdigest()
+    assert _store_bytes(tmp_path) == expected_store and store.graph_revision(tmp_path) == revision
+    declaration, = [item for item in report["affected"] if item["kind"] == "CONTRACT_DECLARATION"]
+    assert (declaration["path"], declaration["status"]) == (source.name, "RECHECK")
+
+    prefix = "analysis:contracts:input:"
+    impacted = [item for item in report["affected"] if item["kind"] == "FEATURE_CONCLUSION"]
+    assert [item["id"] for item in impacted] == [prefix + name for name in (
+        "balance", "label", "page", "style", "summary",
+    )]
+    assert all(item["status"] == "STALE" and item["path"] is None for item in impacted)
+    direct, = impacted[0]["reasons"]
+    assert direct == {"analysis_id": "contracts", "collection": "input_requirements", "revision": 1,
+                      "conclusion_id": prefix + "balance", "evidence_id": "analysis:contracts:evidence:balance",
+                      "path": source.name, "before_sha256": prior["source_manifest"][source.name]["sha256"],
+                      "after_sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+    dependencies = {"label": ["balance"], "page": ["summary"], "style": ["balance"], "summary": ["label", "style"]}
+    for item in impacted[1:]:
+        assert [reason["dependency_id"] for reason in item["reasons"]] == [
+            prefix + dependency for dependency in dependencies[item["id"].removeprefix(prefix)]
+        ]
+        for reason in item["reasons"]:
+            assert reason == {**direct, "conclusion_id": item["id"], "dependency_id": reason["dependency_id"],
+                              "source_conclusion_id": prefix + "balance"}
+
+
+def test_openapi_impact_does_not_expand_unchanged_input_dependencies(tmp_path, openapi_input_dependencies):
+    source, _ = openapi_input_dependencies
+    expected_store = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with (patch.object(feature, "_input_dependency_citations", create=True,
+                       side_effect=AssertionError("expanded dependencies for an unchanged source")),
+          patch.object(workspace, "_regular_file_hashes", wraps=workspace._regular_file_hashes) as read_hashes,
+          patch("subprocess.Popen", side_effect=AssertionError("implicit process"))):
+        report = dependency_impact(tmp_path, [source.name])
+    read_hashes.assert_called_once()
+    assert not report["affected"] and not report["changed_sources"]
+    assert _store_bytes(tmp_path) == expected_store and store.graph_revision(tmp_path) == revision
+
+
+def test_openapi_impact_coalesces_input_citations_for_same_source(tmp_path, openapi_input_dependencies):
+    source, _ = openapi_input_dependencies
+    _apply_openapi_inputs(tmp_path, "overlap", balance_citations=("label", "style"))
+    source.write_bytes(source.read_bytes().replace(b"getBalance", b"fetchBalance"))
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        report = dependency_impact(tmp_path, [source.name])
+    prefix = "analysis:overlap:input:"
+    impacted = {item["id"].removeprefix(prefix): item for item in report["affected"] if item["id"].startswith(prefix)}
+    assert set(impacted) == {"balance", "label", "page", "style", "summary"}
+    assert [(reason["dependency_id"], reason["source_conclusion_id"]) for reason in impacted["summary"]["reasons"]] == [
+        (prefix + "label", prefix + "label"), (prefix + "style", prefix + "style"),
+    ]
+    page, = impacted["page"]["reasons"]
+    assert page["dependency_id"] == prefix + "summary" and page["source_conclusion_id"] == prefix + "label"
+    for name in ("label", "style"):
+        direct, = [reason for reason in impacted[name]["reasons"] if "dependency_id" not in reason]
+        assert direct["conclusion_id"] == prefix + name and direct["evidence_id"] == "analysis:overlap:evidence:balance"
+
+
+@pytest.mark.parametrize("malformed", [
+    pytest.param(["analysis:other:input:balance"], id="foreign-reference"),
+    pytest.param(["analysis:contracts:input:balance"] * 2, id="duplicate-reference"),
+    pytest.param(["analysis:contracts:input:summary"], id="cycle"),
+    pytest.param("analysis:contracts:input:balance", id="not-a-list"),
+])
+def test_openapi_impact_ignores_malformed_applied_input_dependencies(tmp_path, openapi_input_dependencies, malformed):
+    source, _ = openapi_input_dependencies
+    source.write_bytes(source.read_bytes().replace(b"getBalance", b"fetchBalance"))
+    analysis = tmp_path / ".kgmaker/analyses/contracts"
+    applied = read_json(analysis / "analysis.json")
+    label = next(item for item in applied["input_requirements"] if item["id"].endswith(":label"))
+    label["dependency_ids"] = malformed
+    write_json(analysis / "analysis.json", applied)
+    # Give the malformed historical record a matching receipt so the dependency guard is exercised.
+    receipt_path = analysis / "receipts/1.json"
+    write_json(receipt_path, {**read_json(receipt_path), "candidate_hash": digest(applied)})
+    expected_store = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        report = dependency_impact(tmp_path, [source.name])
+    assert [item["id"] for item in report["affected"] if item["kind"] == "FEATURE_CONCLUSION"] == [
+        "analysis:contracts:input:balance",
+    ]
+    assert {"code": "FEATURE_INPUT_DEPENDENCIES_UNAVAILABLE", "analysis_id": "contracts", "revision": 1} in report["diagnostics"]
+    assert _store_bytes(tmp_path) == expected_store and store.graph_revision(tmp_path) == revision
+
+
+def test_openapi_impact_discards_input_dependencies_of_invalid_receipt(tmp_path, openapi_input_dependencies):
+    source, _ = openapi_input_dependencies
+    _apply_openapi_inputs(tmp_path, "other")
+    source.write_bytes(source.read_bytes().replace(b"getBalance", b"fetchBalance"))
+    receipt_path = tmp_path / ".kgmaker/analyses/contracts/receipts/1.json"
+    write_json(receipt_path, {**read_json(receipt_path), "candidate_hash": "0" * 64})
+    expected_store = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        report = dependency_impact(tmp_path, [source.name])
+    assert {"code": "FEATURE_REVISION_UNAVAILABLE", "analysis_id": "contracts"} in report["diagnostics"]
+    assert [item["id"] for item in report["affected"] if item["kind"] == "FEATURE_CONCLUSION"] == [
+        "analysis:other:input:" + name for name in ("balance", "label", "page", "style", "summary")
+    ]
+    assert _store_bytes(tmp_path) == expected_store and store.graph_revision(tmp_path) == revision
+
+
 def test_schema_dependency_follows_prior_migration_operations(tmp_path):
     migrations = "src/main/resources/db/migration/"
     created = _write(tmp_path, migrations + "V1__customers.sql", "CREATE TABLE customer (balance INTEGER);")
@@ -378,6 +1177,1719 @@ def test_schema_dependency_follows_prior_migration_operations(tmp_path):
     report = dependency_impact(tmp_path, paths)
     assert [reason["dependency_path"] for item in report["affected"] for reason in item["reasons"]] == [paths[1]]
     assert _store_bytes(tmp_path) == store
+
+
+@pytest.mark.parametrize('invalid_witness', [
+    None, 'valid-multistatement', 'snapshot', 'ownership', 'hash', 'operation', 'legacy',
+    'constraint-proof', 'constraint-hash', 'constraint-name', 'constraint-statement', 'constraint-normalized-bytes',
+])
+def test_public_impact_requires_proven_owned_flyway_constraint(tmp_path, monkeypatch, capsys, invalid_witness):
+    migrations = 'src/main/resources/db/migration/'
+    origin = migrations + 'V1__customer.sql'
+    declaration = migrations + 'V2__customer_constraint.sql'
+    independent = migrations + 'V5__supplier_column.sql'
+    _write(tmp_path, origin, 'CREATE TABLE customer (id INTEGER);\n')
+    constraint_sql = 'ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);'
+    if invalid_witness in {'valid-multistatement', 'constraint-statement'}:
+        constraint_sql += (' ALTER TABLE customer RENAME TO customer_alias;'
+                           ' ALTER TABLE customer_alias RENAME TO customer;')
+    line_ending = '\r\n' if invalid_witness == 'constraint-normalized-bytes' else '\n'
+    _write(tmp_path, declaration, constraint_sql + line_ending)
+    _write(tmp_path, migrations + 'V3__supplier.sql', 'CREATE TABLE supplier (id INTEGER);\n')
+    _write(tmp_path, migrations + 'V4__supplier_constraint.sql',
+           'ALTER TABLE supplier ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 1;\n')
+    _write(tmp_path, migrations + 'R__customer_view.sql', 'CREATE VIEW customer_ids AS SELECT id FROM customer;\n')
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+    graph_path = tmp_path / GRAPH_FILE
+    graph = read_json(graph_path)
+    table = next(node for node in graph['nodes'] if node['name'] == 'public.customer')
+    owned = next(node for node in graph['nodes'] if node['name'] == 'public.customer.unique_id')
+    supplier = next(node for node in graph['nodes'] if node['name'] == 'public.supplier.unique_id')
+    view = next(node for node in graph['nodes'] if node['kind'] == 'db_view_field')
+    ownership, = [edge for edge in graph['edges'] if (edge['source'], edge['target'], edge['kind'])
+                  == (table['id'], owned['id'], 'contains_constraint')]
+    create, = [edge for edge in graph['edges'] if (edge['target'], edge['kind'], edge['source_file'])
+               == (table['id'], 'operation_targets', origin)]
+    if invalid_witness in {'valid-multistatement', 'constraint-statement'}:
+        declarations = [edge for edge in graph['edges'] if (edge['target'], edge['kind'], edge['source_file'])
+                        == (owned['id'], 'operation_targets', declaration)]
+        assert len(declarations) == 3 and all(edge['source_line'] == 1 for edge in declarations)
+    history = table['metadata']['schema_identity']['origin']
+    assert (history['path'], history['line'], history['sha256']) == (origin, 1, graph['files'][origin])
+    assert (ownership['source_file'], ownership['source_line']) == (declaration, 1)
+    declaration_hash = owned['metadata']['schema_identity']['origin']['sha256']
+    assert (declaration_hash == graph['files'][declaration]) == (invalid_witness != 'constraint-normalized-bytes')
+
+    if invalid_witness == 'snapshot':
+        owned['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+    elif invalid_witness == 'ownership':
+        ownership.update(target=supplier['id'], source_file=supplier['path'])
+    elif invalid_witness == 'hash':
+        identity = table['metadata']['schema_identity']
+        history['sha256'] = 'f' * 64
+        identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+    elif invalid_witness == 'operation':
+        next(node for node in graph['nodes'] if node['id'] == create['source'])['name'] = 'ALTER'
+    elif invalid_witness == 'legacy':
+        table['metadata'].pop('schema_identity')
+    elif invalid_witness == 'constraint-proof':
+        owned['metadata']['schema_identity']['proof_hash'] = 'f' * 64
+    elif invalid_witness in {'constraint-hash', 'constraint-name', 'constraint-statement'}:
+        identity = owned['metadata']['schema_identity']
+        if invalid_witness == 'constraint-hash':
+            identity['origin']['sha256'] = 'f' * 64
+        elif invalid_witness == 'constraint-name':
+            identity['name'][-1] = 'wrong_name'
+        else:
+            identity['origin']['statement'] = 2
+        identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+    valid_witness = invalid_witness in {None, 'valid-multistatement'}
+    if not valid_witness and invalid_witness != 'constraint-normalized-bytes':
+        write_json(graph_path, graph)
+
+    _write(tmp_path, origin, 'CREATE TABLE customer_v2 (id INTEGER);\n')
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 2;\n')
+    before = _store_bytes(tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                   '--format', 'json', origin, independent])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    report = json.loads(output.out)
+    assert report['coverage'] == 'PARTIAL'
+    assert [row['path'] for row in report['changed_sources']] == [origin, independent]
+    assert report['graph_sha256'] == hashlib.sha256(before[Path(GRAPH_FILE)]).hexdigest()
+    assert _store_bytes(tmp_path) == before
+    affected = {row['id']: row for row in report['affected']}
+    expected = {view['id'], owned['id']} if valid_witness else {view['id']}
+    assert set(affected) == expected
+    if valid_witness:
+        assert affected[owned['id']] == {
+            'kind': 'SCHEMA_DEPENDENT', 'id': owned['id'], 'path': declaration, 'status': 'RECHECK',
+            'reasons': [{'dependency_path': origin, 'before_sha256': history['sha256'],
+                         'relation': 'contains_constraint', 'source_line': 1, 'evidence_kind': 'MIGRATION_DERIVED',
+                         'dependency_id': table['id'], 'operation_id': create['source'], 'operation_line': 1}],
+        }
+
+
+@pytest.mark.parametrize('operation,capture', [
+    pytest.param('create', 'lf', id='creation-with-verified-lf'),
+    pytest.param('rename', 'lf', id='rename-with-verified-lf'),
+    pytest.param('create', 'crlf', id='creation-without-verified-crlf'),
+    pytest.param('rename', 'crlf', id='rename-without-verified-crlf'),
+    pytest.param('create', 'excluded', id='scanner-excluded-history'),
+])
+def test_public_impact_uses_verified_raw_flyway_owner_history(tmp_path, monkeypatch, capsys, operation, capture):
+    folder = 'target/local-migrations' if capture == 'excluded' else 'src/main/resources/db/migration'
+    directory = tmp_path / folder
+    directory.mkdir(parents=True)
+    if capture == 'excluded':
+        (tmp_path / 'flyway.conf').write_bytes(b'flyway.locations=filesystem:target/local-migrations\n')
+    owner = 'V1__customers.sql'
+    renamed = 'V6__rename_tables.sql'
+    inputs = {
+        owner: b'CREATE TABLE customer (id INTEGER PRIMARY KEY);\nCREATE TABLE supplier (id INTEGER PRIMARY KEY);\n',
+        'V2__owned.sql': b'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(id);\n',
+        'V3__index.sql': b'CREATE INDEX ix_id ON customer(id);\n',
+        'V4__payment.sql': b'CREATE TABLE payment (id INTEGER REFERENCES customer(id));\n',
+        'V5__purchase.sql': b'CREATE TABLE purchase (id INTEGER REFERENCES supplier(id));\n',
+    }
+    if operation == 'rename':
+        inputs[renamed] = b'ALTER TABLE customer RENAME TO account;\nALTER TABLE supplier RENAME TO vendor;\n'
+    chosen = owner if operation == 'create' else renamed
+    path = f'{folder}/{chosen}'
+    target = tmp_path / path
+    lf = inputs[chosen]
+    crlf = lf.replace(b'\n', b'\r\n')
+    if capture == 'crlf':
+        inputs[chosen] = crlf
+    for name, raw in inputs.items():
+        (directory / name).write_bytes(raw)
+    historical_hash = hashlib.sha256(inputs[chosen]).hexdigest()
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path) == 0
+    graph = store.load_graph(tmp_path)
+    table_name = 'public.customer' if operation == 'create' else 'public.account'
+    table, = [node for node in graph.nodes if node.kind == 'db_table' and node.name == table_name]
+    constraint, = [node for node in graph.nodes if node.name == table_name + '.unique_customer']
+    assert any(edge.kind == 'contains_constraint' and (edge.source, edge.target) == (table.id, constraint.id)
+               for edge in graph.edges)
+    migration_operation, = [node for node in graph.nodes
+                             if node.kind == 'migration_operation' and node.path == path and node.id.endswith(':1')]
+    evidence = (table.metadata['schema_identity']['origin'] if operation == 'create'
+                else migration_operation.metadata['table_rename_operation_targets']['evidence'])
+    assert (evidence['path'], evidence['sha256']) == (path, historical_hash)
+    assert (graph.files.get(path) == historical_hash) == (capture == 'lf')
+    store_before = _store_bytes(tmp_path)
+    times_before = {file: (tmp_path / file).stat().st_mtime_ns for file in store_before}
+    revision = store.graph_revision(tmp_path)
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                   '--format', 'json', path])
+
+    def run_raw_flyway_owner_impact():
+        inputs_before = [(file, file.read_bytes(), file.stat().st_mtime_ns) for file in directory.glob('*.sql')]
+        with (patch('subprocess.Popen', side_effect=AssertionError('implicit process')),
+              patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')),
+              patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')),
+              pytest.raises(SystemExit) as result):
+            main()
+        stdout, stderr = capsys.readouterr()
+        assert result.value.code == 0 and not stderr
+        data = json.loads(stdout)
+        assert data['coverage'] == 'PARTIAL'
+        assert data['graph_sha256'] == hashlib.sha256(store_before[GRAPH_FILE]).hexdigest()
+        assert _store_bytes(tmp_path) == store_before and store.graph_revision(tmp_path) == revision
+        assert {file: (tmp_path / file).stat().st_mtime_ns for file in store_before} == times_before
+        assert all((file.read_bytes(), file.stat().st_mtime_ns) == (raw, mtime) for file, raw, mtime in inputs_before)
+        return data
+
+    unchanged = run_raw_flyway_owner_impact()
+    assert unchanged['changed_sources'] == unchanged['affected'] == []
+    target.write_bytes(lf + b'-- changed migration\n')
+    edited = run_raw_flyway_owner_impact()
+    target.write_bytes(lf if capture == 'crlf' else crlf)
+    raw_only = run_raw_flyway_owner_impact()
+    assert not raw_only['changed_sources']
+    if capture != 'lf':
+        assert not raw_only['affected']
+        assert not any(reason['relation'] == 'contains_constraint' for row in edited['affected'] for reason in row['reasons'])
+        if capture == 'excluded':
+            assert {'code': 'DEPENDENCY_PATH_NOT_CAPTURED', 'path': path} in raw_only['diagnostics']
+        return
+
+    owned, = [row for row in edited['affected'] if row['id'] == constraint.id]
+    assert owned['reasons'] == [{'before_sha256': historical_hash, 'dependency_id': table.id, 'dependency_path': path,
+                                'evidence_kind': 'MIGRATION_DERIVED', 'operation_id': migration_operation.id,
+                                'operation_line': 1, 'relation': 'contains_constraint', 'source_line': 1}]
+    expected = [{**row, 'reasons': reasons} for row in edited['affected']
+                if (reasons := [reason for reason in row['reasons'] if reason['dependency_id'] == table.id])]
+    assert raw_only['affected'] == expected
+    assert all('.purchase.' not in row['id'] and row['kind'] == 'SCHEMA_DEPENDENT' and row['status'] == 'RECHECK'
+               for row in raw_only['affected'])
+    assert not any(reason['relation'] == 'contains_index' for row in raw_only['affected'] for reason in row['reasons'])
+    if operation == 'create':
+        assert any(reason['relation'] == 'foreign_key_to' for row in raw_only['affected'] for reason in row['reasons'])
+        target.unlink()
+        deleted = run_raw_flyway_owner_impact()
+        assert deleted['changed_sources'] == [{'path': path, 'before_sha256': historical_hash, 'after_sha256': None}]
+        assert any(reason['relation'] == 'contains_index' for row in deleted['affected'] for reason in row['reasons'])
+
+
+@pytest.mark.parametrize('variant', [
+    'deleted', 'edited', 'unavailable', 'legacy', 'forged-owner', 'wrong-ordinal',
+    'duplicate-owner', 'missing-target', 'missing-parent', 'wrong-snapshot', 'wrong-realm',
+    'unobserved-owner', 'repeatable', 'partial', 'crlf',
+])
+def test_public_impact_requires_versioned_index_of_confirmed_deleted_owner(tmp_path, monkeypatch, capsys, variant):
+    migrations = 'src/main/resources/db/migration/'
+    origin = migrations + 'V1__customer.sql'
+    declaration = migrations + ('R__customer_index.sql' if variant == 'repeatable' else 'V3__customer_index.sql')
+    independent = migrations + 'V4__supplier_index.sql'
+    constraint_path = migrations + 'V5__customer_constraint.sql'
+    view_path = migrations + 'R__customer_view.sql'
+    upstream = migrations + 'V0__upstream.sql'
+    owner_sql = 'SET search_path TO public; CREATE TABLE customer(id INTEGER);\n'
+    if variant == 'unobserved-owner':
+        _write(tmp_path, upstream, 'CREATE TABLE source_table(id INTEGER);\n')
+        owner_sql += 'CREATE VIEW source_ids AS SELECT id FROM source_table;\n'
+    owner_input = _write(tmp_path, origin, owner_sql)
+    _write(tmp_path, 'flyway.conf', 'flyway.schemas=public,other\n')
+    _write(tmp_path, migrations + 'V2__supplier.sql', 'CREATE SCHEMA other; CREATE TABLE other.supplier(id INTEGER);\n')
+    ending = '\r\n' if variant == 'crlf' else '\n'
+    _write(tmp_path, declaration, 'SET search_path TO public; CREATE INDEX ix_id ON customer(id);' + ending)
+    _write(tmp_path, independent, 'SET search_path TO other; CREATE INDEX ix_id ON supplier(id);\n')
+    _write(tmp_path, constraint_path, 'ALTER TABLE public.customer ADD CONSTRAINT unique_customer_id UNIQUE(id);\n')
+    _write(tmp_path, view_path, 'CREATE VIEW public.customer_ids AS SELECT id FROM public.customer;\n')
+    if variant == 'partial':
+        _write(tmp_path, migrations + 'V6__unknown.sql', 'DO $$ BEGIN NULL; END $$;\n')
+    if variant == 'deleted':
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json'])
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as inspected:
+            main()
+        assert inspected.value.code == 0
+        schema = json.loads(capsys.readouterr().out)
+        assert schema['status'] == 'COMPLETE'
+        assert 'index_owner_binding' not in schema['objects']['index:public.ix_id']
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+    graph_path = tmp_path / GRAPH_FILE
+    graph = read_json(graph_path)
+    table, index, other_table, other_index = (
+        next(node for node in graph['nodes'] if node['name'] == name)
+        for name in ('public.customer', 'public.ix_id', 'other.supplier', 'other.ix_id')
+    )
+    status = 'PARTIAL' if variant == 'partial' else 'COMPLETE'
+    assert table['summary'] == index['summary'] == f'MIGRATION_DERIVED; {status}'
+    identity = index['metadata']['schema_identity']
+    assert (identity['origin']['path'], identity['origin']['line'], identity['origin']['statement']) == (declaration, 1, 2)
+    assert table['metadata']['schema_identity']['origin']['statement'] == 2
+    ownership, = [edge for edge in graph['edges'] if (edge['source'], edge['target'], edge['kind'])
+                  == (table['id'], index['id'], 'contains_index')]
+    creation, = [edge for edge in graph['edges'] if (edge['target'], edge['kind']) == (index['id'], 'operation_targets')]
+    parent, = [edge for edge in graph['edges'] if (edge['target'], edge['kind']) == (creation['source'], 'migration_changes')]
+
+    if variant == 'legacy':
+        index['metadata'].pop('index_owner_binding')
+    elif variant == 'forged-owner':
+        record = index['metadata']['index_owner_binding']
+        record['owner_id'] = other_table['id']
+        record['proof_hash'] = digest({key: value for key, value in record.items() if key != 'proof_hash'})
+    elif variant == 'wrong-ordinal':
+        identity['origin']['statement'] = 1
+        identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+    elif variant == 'duplicate-owner':
+        graph['edges'].append({**ownership, 'source': other_table['id']})
+    elif variant == 'missing-target':
+        graph['edges'].remove(creation)
+    elif variant == 'missing-parent':
+        graph['edges'].remove(parent)
+    elif variant == 'wrong-snapshot':
+        index['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+    elif variant == 'wrong-realm':
+        realm = index['metadata']['persistence_realm']
+        realm['database_id'] = 'other_database'
+        realm['proof_hash'] = digest({key: value for key, value in realm.items() if key != 'proof_hash'})
+    if variant in {'legacy', 'forged-owner', 'wrong-ordinal', 'duplicate-owner', 'missing-target',
+                   'missing-parent', 'wrong-snapshot', 'wrong-realm'}:
+        write_json(graph_path, graph)
+    elif variant in {'repeatable', 'partial'}:
+        assert 'index_owner_binding' not in index['metadata']
+
+    paths = [origin, declaration]
+    if variant == 'edited':
+        _write(tmp_path, origin, 'CREATE TABLE customer (id BIGINT);\n')
+    elif variant != 'unavailable':
+        owner_input.unlink()
+    if variant == 'unobserved-owner':
+        _write(tmp_path, upstream, 'CREATE TABLE source_table(id BIGINT);\n')
+        paths = [upstream, declaration]
+    before = {path: (path.read_bytes(), path.stat().st_mtime_ns)
+              for path in tmp_path.rglob('*') if path.is_file()}
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                    '--format', 'json', *paths])
+    original_hashes = workspace._regular_file_hashes
+
+    def read_hashes(path, **options):
+        if variant == 'unavailable' and path == owner_input:
+            raise PermissionError(path)
+        return original_hashes(path, **options)
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')), \
+            patch.object(workspace, '_regular_file_hashes', side_effect=read_hashes), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    report = json.loads(output.out)
+    assert report['coverage'] == 'PARTIAL'
+    assert report['graph_sha256'] == hashlib.sha256(before[graph_path][0]).hexdigest()
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns)
+            for path in tmp_path.rglob('*') if path.is_file()} == before
+    affected = {row['id']: row for row in report['affected']}
+    assert other_index['id'] not in affected
+    if variant == 'unavailable':
+        assert report['changed_sources'] == []
+        assert any(row['code'] == 'DEPENDENCY_PATH_UNAVAILABLE' and row['path'] == origin
+                   for row in report['diagnostics'])
+    elif variant == 'unobserved-owner':
+        assert [row['path'] for row in report['changed_sources']] == [upstream]
+        assert {row['path'] for row in affected.values()} == {origin}
+    else:
+        change, = report['changed_sources']
+        assert change['path'] == origin
+        assert (change['after_sha256'] is None) == (variant != 'edited')
+        retained = {view_path} if variant == 'partial' else {constraint_path, view_path}
+        assert retained <= {row['path'] for row in affected.values()}
+    if variant == 'deleted':
+        owner_create, = [edge['source'] for edge in graph['edges'] if (edge['target'], edge['kind'])
+                         == (table['id'], 'operation_targets')]
+        assert affected[index['id']] == {
+            'kind': 'SCHEMA_DEPENDENT', 'id': index['id'], 'path': declaration, 'status': 'RECHECK',
+            'reasons': [{'dependency_path': origin, 'before_sha256': graph['files'][origin],
+                         'relation': 'contains_index', 'source_line': 1, 'evidence_kind': 'MIGRATION_DERIVED',
+                         'dependency_id': table['id'], 'operation_id': owner_create, 'operation_line': 1}],
+        }
+    else:
+        assert index['id'] not in affected
+
+
+def test_index_owner_binding_is_only_projected_in_complete_local_versioned_graph(tmp_path):
+    from kgmaker.schema_replay import graph_entities, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__owner.sql', 'CREATE TABLE customer(id INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__index.sql', 'CREATE INDEX ix ON customer(id);\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        prefix = reconstruct(tmp_path, {'target': '1'})
+        write_json(tmp_path / 'snapshot.json', {'schema_version': 1, 'objects': prefix['objects']})
+        supplied = reconstruct(tmp_path, {'mode': 'snapshot', 'initial_snapshot': 'snapshot.json', 'baseline_version': '1'})
+        assert supplied['status'] == 'COMPLETE' and supplied.get('snapshot_provenance')
+        for schema, local, expected in ((supplied, True, False), (reconstruct(tmp_path), False, False),
+                                        (reconstruct(tmp_path), True, True)):
+            nodes, edges = graph_entities(schema, include_index_owner_bindings=local)
+            index, = [node for node in nodes if node.kind == 'db_index']
+            owner, = [edge for edge in edges if edge.kind == 'contains_index' and edge.target == index.id]
+            assert ('index_owner_binding' in index.metadata) == expected
+            if expected:
+                assert index.metadata['index_owner_binding']['owner_id'] == owner.source
+
+
+@pytest.mark.parametrize('variant', [
+    'exact', 'same-line', 'later-constraint-change', 'schema-rename', 'ordinary-alter',
+    'unchanged', 'repeatable', 'crlf', 'partial', 'legacy',
+    'hash-mismatch', 'scope-mismatch', 'origin-mismatch', 'missing-target', 'missing-parent', 'prior-ordinal',
+    'removed-later-edge',
+])
+def test_public_impact_requires_exact_captured_table_rename(tmp_path, monkeypatch, capsys, variant):
+    migrations = 'src/main/resources/db/migration/'
+    origin = migrations + 'V1__tables.sql'
+    declaration = migrations + 'V2__customer_constraint.sql'
+    original_table = 'initial.customer' if variant == 'schema-rename' else 'customer'
+    prelude = 'CREATE SCHEMA initial;\n' if variant == 'schema-rename' else ''
+    _write(tmp_path, origin,
+           f'{prelude}CREATE TABLE {original_table} (id INTEGER);\nCREATE TABLE supplier (id INTEGER);\n')
+    _write(tmp_path, declaration,
+           f'ALTER TABLE {original_table} ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    _write(tmp_path, migrations + 'V3__supplier_constraint.sql',
+           'ALTER TABLE supplier ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    changed = migrations + ('R__first_rename.sql' if variant == 'repeatable' else 'V4__customer.sql')
+    sql = 'ALTER TABLE customer RENAME TO account;'
+    table_name, column_name, ordinal = 'public.account', 'id', 1
+    if variant in {'same-line', 'later-constraint-change', 'prior-ordinal'}:
+        sql += ' ALTER TABLE account RENAME TO customer;'
+        table_name, ordinal = 'public.customer', 2
+    if variant == 'later-constraint-change':
+        sql += ' ALTER TABLE customer RENAME COLUMN id TO next_id;'
+        column_name = 'next_id'
+    elif variant == 'schema-rename':
+        sql, table_name = 'ALTER SCHEMA initial RENAME TO later;', 'later.customer'
+    elif variant == 'ordinary-alter':
+        sql, table_name = 'ALTER TABLE customer ALTER COLUMN id SET DEFAULT 1;', 'public.customer'
+    separator = '\r\n' if variant == 'crlf' else '\n'
+    changed_file = _write(tmp_path, changed, sql + separator)
+    independent = migrations + 'V5__supplier_column.sql'
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 1;\n')
+    if variant == 'partial':
+        _write(tmp_path, migrations + 'V6__unsupported.sql',
+               'ALTER TABLE account ALTER COLUMN id TYPE BIGINT USING id;\n')
+    view_source = migrations + 'R__view.sql'
+    _write(tmp_path, view_source,
+           f'CREATE VIEW customer_ids AS SELECT {column_name} AS id FROM {table_name};\n')
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+    graph_path = tmp_path / GRAPH_FILE
+    graph = read_json(graph_path)
+    prior_proof = None
+    if variant == 'removed-later-edge':
+        prior, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation' and node['path'] == changed]
+        prior_proof = prior['metadata']['table_rename_operation_targets']
+        _write(tmp_path, changed, sql + ' ALTER TABLE account RENAME COLUMN id TO next_id;\n')
+        _write(tmp_path, view_source, f'CREATE VIEW customer_ids AS SELECT next_id AS id FROM {table_name};\n')
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            assert scan(tmp_path, generate_docs=False) == 0
+        graph = read_json(graph_path)
+    table, = [node for node in graph['nodes'] if node['kind'] == 'db_table' and node['name'] == table_name]
+    owned, = [node for node in graph['nodes'] if node['name'] == table_name + '.unique_id']
+    supplier, = [node for node in graph['nodes'] if node['name'] == 'public.supplier.unique_id']
+    view, = [node for node in graph['nodes'] if node['kind'] == 'db_view_field']
+    operation, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation'
+                  and node['path'] == changed and node['id'].endswith(f':{ordinal}')]
+    if variant == 'exact':
+        from kgmaker.schema_replay import reconstruct
+
+        schema = reconstruct(tmp_path)
+        assert schema['checkpoints'][-1]['reused']
+        public, = [item for item in schema['operations'] if item['id'] == operation['id']]
+        assert set(public) == {'id', 'kind', 'evidence', 'targets', 'unresolved', 'data_effect_only'}
+        capsys.readouterr()
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json'])
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        schema = json.loads(capsys.readouterr().out)
+        public, = [item for item in schema['operations'] if item['id'] == operation['id']]
+        assert set(public) == {'id', 'kind', 'evidence', 'targets', 'unresolved', 'data_effect_only'}
+    if variant == 'legacy':
+        operation['metadata'].pop('table_rename_operation_targets')
+        write_json(graph_path, graph)
+    elif variant in {'hash-mismatch', 'scope-mismatch', 'origin-mismatch', 'missing-target', 'missing-parent', 'prior-ordinal'}:
+        proof = operation['metadata']['table_rename_operation_targets']
+        if variant == 'hash-mismatch':
+            proof['evidence']['sha256'] = 'f' * 64
+        elif variant == 'scope-mismatch':
+            owned['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+        elif variant == 'origin-mismatch':
+            identity = owned['metadata']['schema_identity']
+            identity['origin']['sha256'] = 'f' * 64
+            identity['proof_hash'] = digest({key: value for key, value in identity.items() if key != 'proof_hash'})
+        elif variant == 'missing-target':
+            graph['edges'] = [edge for edge in graph['edges'] if (edge['source'], edge['kind'], edge['target'])
+                              != (operation['id'], 'operation_targets', owned['id'])]
+        elif variant == 'missing-parent':
+            graph['edges'] = [edge for edge in graph['edges'] if (edge['kind'], edge['target'])
+                              != ('migration_changes', operation['id'])]
+        elif variant == 'prior-ordinal':
+            original_operation, = [node for node in graph['nodes'] if node['kind'] == 'migration_operation'
+                                   and node['path'] == changed and node['id'].endswith(':1')]
+            proof['operation_id'], proof['evidence']['statement'] = original_operation['id'], 1
+            original_operation['metadata']['table_rename_operation_targets'] = operation['metadata'].pop(
+                'table_rename_operation_targets')
+            original_operation['metadata']['schema_snapshot_fingerprint'] = proof['schema_snapshot_fingerprint']
+        proof['proof_hash'] = digest({key: value for key, value in proof.items() if key != 'proof_hash'})
+        write_json(graph_path, graph)
+    elif variant == 'removed-later-edge':
+        assert prior_proof is not None
+        assert 'table_rename_operation_targets' not in operation['metadata']
+        prior_proof['evidence']['sha256'] = graph['files'][changed]
+        prior_proof['schema_snapshot_fingerprint'] = owned['metadata']['schema_snapshot_fingerprint']
+        prior_proof['proof_hash'] = digest({key: value for key, value in prior_proof.items() if key != 'proof_hash'})
+        operation['metadata']['schema_snapshot_fingerprint'] = prior_proof['schema_snapshot_fingerprint']
+        operation['metadata']['table_rename_operation_targets'] = prior_proof
+        later = (operation['id'].removesuffix(':1') + ':2', 'operation_targets', owned['id'])
+        retained = [edge for edge in graph['edges'] if (edge['source'], edge['kind'], edge['target']) != later]
+        assert len(retained) == len(graph['edges']) - 1
+        graph['edges'] = retained
+        write_json(graph_path, graph)
+    if variant != 'unchanged':
+        with changed_file.open('ab') as stream:
+            stream.write(b'-- changed migration\n')
+    _write(tmp_path, independent, 'ALTER TABLE supplier ALTER COLUMN id SET DEFAULT 2;\n')
+    before_store = _store_bytes(tmp_path)
+    witness_files = [tmp_path / name for name in (changed, independent, origin, declaration)]
+    before_sources = [path.read_bytes() for path in witness_files]
+    capsys.readouterr()
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                   '--format', 'json', changed, independent])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    output = capsys.readouterr()
+    assert not output.err
+    report = json.loads(output.out)
+    expected_changes = [independent] if variant == 'unchanged' else sorted((changed, independent))
+    assert report['coverage'] == 'PARTIAL'
+    assert [row['path'] for row in report['changed_sources']] == expected_changes
+    assert report['graph_sha256'] == hashlib.sha256(before_store[Path(GRAPH_FILE)]).hexdigest()
+    assert _store_bytes(tmp_path) == before_store
+    assert [path.read_bytes() for path in witness_files] == before_sources
+    affected = {row['id']: row for row in report['affected']}
+    assert supplier['id'] not in affected
+    if variant != 'unchanged':
+        assert view['id'] in affected
+    if variant not in {'exact', 'same-line'}:
+        assert owned['id'] not in affected
+        return
+    assert affected[owned['id']] == {
+        'kind': 'SCHEMA_DEPENDENT', 'id': owned['id'], 'path': changed, 'status': 'RECHECK',
+        'reasons': [{'dependency_path': changed, 'before_sha256': graph['files'][changed],
+                     'relation': 'contains_constraint', 'source_line': operation['line'],
+                     'evidence_kind': 'MIGRATION_DERIVED', 'dependency_id': table['id'],
+                     'operation_id': operation['id'], 'operation_line': operation['line']}],
+    }
+
+
+def _write_unstable_flyway_prefix_fixture(root):
+    migrations = 'src/main/resources/db/migration/'
+    _write(root, migrations + 'V1__table.sql', 'CREATE TABLE customer (id INTEGER);\n')
+    _write(root, migrations + 'V2__constraint.sql', 'ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);\n')
+    changed = migrations + 'V3__rename.sql'
+    sql = 'ALTER TABLE customer RENAME TO account;\n'
+    _write(root, changed, sql)
+    later = migrations + 'V4__view.sql'
+    _write(root, later, 'CREATE VIEW customer_ids AS SELECT id FROM account;\n')
+    return changed, sql, later
+
+
+@pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
+def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeypatch, warm):
+    from kgmaker.schema_replay import migration_plan, reconstruct
+
+    changed, sql, later = _write_unstable_flyway_prefix_fixture(tmp_path)
+    if warm:
+        assert reconstruct(tmp_path)['status'] == 'COMPLETE'
+        stable = reconstruct(tmp_path)
+        assert stable['status'] == 'COMPLETE' and all(item['reused'] for item in stable['checkpoints'])
+
+    def mutate_after_plan(root, config):
+        plan = migration_plan(root, config)
+        _write(root, changed, 'ALTER TABLE customer RENAME TO unforeseen;\n')
+        return plan
+
+    with monkeypatch.context() as scoped, patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        scoped.setattr('kgmaker.schema_replay.migration_plan', mutate_after_plan)
+        partial, _, error = feature.current_graph(tmp_path)
+    assert error is None and not _store_bytes(tmp_path) and store.graph_revision(tmp_path) is None
+    customer, = [node for node in partial.nodes if node.kind == 'db_table']
+    assert (customer.name, customer.summary) == ('public.customer', 'MIGRATION_DERIVED; PARTIAL')
+    assert not any(node.path in {changed, later} and
+                   (node.kind.startswith('db_') or node.kind == 'migration_operation')
+                   for node in partial.nodes)
+    # Seed the legacy partial generation explicitly for the read-only impact check.
+    save_graph(partial, tmp_path, generate_docs=False)
+    stored = _store_bytes(tmp_path)
+    with patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+            patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+        report = dependency_impact(tmp_path, [changed])
+    assert [row['path'] for row in report['changed_sources']] == [changed]
+    assert report['coverage'] == 'PARTIAL' and report['affected'] == []
+    assert _store_bytes(tmp_path) == stored
+
+    _write(tmp_path, changed, sql)
+    recovered = reconstruct(tmp_path, capture_table_renames=True)
+    assert recovered['status'] == 'COMPLETE'
+    assert [item['reused'] for item in recovered['checkpoints']] == [True, True, warm, warm]
+    operation, = [item for item in recovered['operations'] if item['evidence']['path'] == changed]
+    assert operation['renamed_table_id'] == 'schema:default:main:table:public.customer'
+
+
+@pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
+def test_flyway_cli_rejects_unstable_captured_migration(tmp_path, monkeypatch, capsys, warm):
+    changed, sql, _ = _write_unstable_flyway_prefix_fixture(tmp_path)
+    target = tmp_path / changed
+    command = 'update' if warm else 'scan'
+
+    def run_unstable_flyway_cli(route):
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', route, '--root', str(tmp_path)])
+        run_unstable_flyway_entrypoint = main
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as result:
+            run_unstable_flyway_entrypoint()
+        output = capsys.readouterr()
+        return result.value.code, output.out, output.err
+
+    if warm:
+        code, _, error = run_unstable_flyway_cli('scan')
+        assert (code, error) == (0, '')
+    before = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    assert bool(before) == warm and (revision is not None) == warm
+    if warm:
+        assert {store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE} <= set(before)
+    mtimes = {path: (tmp_path / path).stat().st_mtime_ns for path in before}
+    capture = inspection._capture_local_flyway_inputs
+    changed_at_capture = []
+
+    def mutate_after_unstable_flyway_capture(root, publisher):
+        inputs = capture(root, publisher)
+        captured, = [entry for entry in inputs[0]['migrations'] if entry['path'] == changed]
+        assert captured['sha256'] == hashlib.sha256(sql.encode()).hexdigest()
+        assert root == tmp_path and publisher == 'scan' and target.read_text() == sql
+        target.write_text('ALTER TABLE customer RENAME TO unforeseen;\n')
+        changed_at_capture.append((target.read_bytes(), target.stat().st_mtime_ns))
+        return inputs
+
+    with (patch.object(inspection, '_capture_local_flyway_inputs', side_effect=mutate_after_unstable_flyway_capture),
+          patch('kgmaker.schema_replay.migration_plan', side_effect=AssertionError('uncaptured replay'))):
+        code, output, error = run_unstable_flyway_cli(command)
+    assert code == 3 and not output and 'Flyway inputs changed or became unavailable' in error
+    assert changed_at_capture == [(target.read_bytes(), target.stat().st_mtime_ns)]
+    assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
+    assert {path: (tmp_path / path).stat().st_mtime_ns for path in before} == mtimes
+
+    target.write_text(sql)
+    code, _, error = run_unstable_flyway_cli(command)
+    assert (code, error) == (0, '')
+    current = store.load_graph(tmp_path)
+    table, = [node for node in current.nodes if node.kind == 'db_table']
+    assert table.name == 'public.account' and store.graph_revision(tmp_path) != revision
+
+
+
+def test_flyway_drop_column_retires_only_indexes_bound_to_its_identity(tmp_path, capsys):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__tables.sql',
+           'CREATE TABLE customer (id INTEGER, "Retired" INTEGER);\n'
+           'CREATE TABLE supplier ("Retired" INTEGER);\n'
+           'CREATE SCHEMA other; CREATE TABLE other.supplier ("Retired" INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__indexes.sql',
+           'CREATE UNIQUE INDEX ix_retired ON customer ("Retired", id);\n'
+           'CREATE INDEX ix_kept ON customer (id);\n'
+           'CREATE INDEX ix_supplier ON supplier ("Retired");\n'
+           'SET search_path TO other; CREATE INDEX ix_retired ON supplier ("Retired");\n'
+           'SET search_path TO public;\n')
+    _write(tmp_path, migrations + 'V3__rename.sql',
+           'ALTER TABLE customer RENAME COLUMN "Retired" TO "Removed";\n'
+           'ALTER TABLE customer RENAME TO buyers;\n'
+           'ALTER INDEX ix_retired RENAME TO ix_renamed;\n')
+    inspect_argv = ['kgmaker', 'schema', 'inspect', '--root', str(tmp_path), '--format', 'json']
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            patch.object(sys, 'argv', inspect_argv):
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        initial = json.loads(capsys.readouterr().out)
+        assert initial['status'] == 'COMPLETE'
+        index_key, column_key = 'index:public.ix_renamed', 'column:public.buyers.Removed'
+        old_index, old_column = (initial['objects'][key] for key in (index_key, column_key))
+        assert set(old_index) == {'id', 'kind', 'name', 'lifecycle', 'origin', 'last_change',
+                                  'previous_names', 'creation_identity', 'table', 'unique', 'expression'}
+        assert old_index['table'] == ['public', 'buyers']
+        other_indexes = {key: obj for key, obj in initial['objects'].items()
+                         if obj['kind'] == 'index' and key != index_key}
+        assert set(other_indexes) == {'index:public.ix_kept', 'index:public.ix_supplier', 'index:other.ix_retired'}
+
+        drop = migrations + 'V4__drop.sql'
+        _write(tmp_path, drop, 'ALTER TABLE buyers DROP COLUMN IF EXISTS missing, DROP COLUMN "Removed";\n')
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        warm = json.loads(capsys.readouterr().out)
+        cold = reconstruct(tmp_path, use_cache=False)
+        assert [item['reused'] for item in warm['checkpoints']] == [True, True, True, False]
+        assert not any(item['reused'] for item in cold['checkpoints'])
+        for key in ('objects', 'history', 'operations', 'diagnostics', 'schema_parser_version'):
+            assert warm[key] == cold[key]
+        assert warm['status'] == cold['status'] == 'COMPLETE'
+        assert warm['provenance'] == 'MIGRATION_DERIVED' and not warm['deployment_verified']
+        assert column_key not in warm['objects']
+        assert {key: obj for key, obj in warm['objects'].items() if obj['kind'] == 'index'} == other_indexes
+        retired = [item for item in warm['history'] if item['lifecycle'] == 'DROPPED']
+        assert {item['id'] for item in retired} == {old_column['id'], old_index['id']}
+        assert all(item['last_change']['path'] == drop and item['last_change']['statement'] == 1 for item in retired)
+        operation, = [item for item in warm['operations'] if item['evidence']['path'] == drop]
+        assert set(operation['targets']) == {old_column['id'], old_index['id']}
+
+        assert scan(tmp_path, generate_docs=False) == 0
+        stored = read_json(tmp_path / GRAPH_FILE)
+        assert {node['id'] for node in stored['nodes'] if node['kind'] == 'db_index'} == {
+            obj['id'] for obj in other_indexes.values()}
+        assert {edge['target'] for edge in stored['edges'] if edge['kind'] == 'contains_index'} == {
+            obj['id'] for obj in other_indexes.values()}
+        saved = {path: ((tmp_path / path).stat().st_mtime_ns, content)
+                 for path, content in _store_bytes(tmp_path).items()}
+        with patch('kgmaker.scanner.scan_repository', side_effect=AssertionError('implicit scan')), \
+                patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+            assert dependency_impact(tmp_path, [drop])['graph_sha256'] == hashlib.sha256(saved[GRAPH_FILE][1]).hexdigest()
+        assert {path: ((tmp_path / path).stat().st_mtime_ns, content)
+                for path, content in _store_bytes(tmp_path).items()} == saved
+
+        _write(tmp_path, migrations + 'V5__recreate.sql',
+               'ALTER TABLE buyers ADD COLUMN "Removed" INTEGER;\n'
+               'CREATE INDEX ix_renamed ON buyers (id);\n'
+               'ALTER TABLE buyers DROP COLUMN "Removed";\n')
+        recreated = reconstruct(tmp_path)
+        assert recreated['status'] == 'COMPLETE' and column_key not in recreated['objects']
+        assert recreated['objects'][index_key]['id'] != old_index['id']
+        assert len({item['id'] for item in recreated['history']
+                    if item['kind'] == 'column' and item['lifecycle'] == 'DROPPED'}) == 2
+
+
+@pytest.mark.parametrize('definition', [
+    '((retired + 1))', '(id) INCLUDE (retired)', '(id) WHERE retired > 0',
+    '(retired DESC)', '(retired,)', '(retired text_ops)', '(1)',
+], ids=['expression', 'include', 'partial', 'ordering', 'trailing-comma', 'opclass', 'literal'])
+def test_flyway_drop_column_rolls_back_opaque_owned_index(tmp_path, definition):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__tables.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE TABLE supplier (id INTEGER, retired INTEGER);\n'
+           f'CREATE INDEX ix_uncertain ON customer {definition};\n'
+           f'CREATE INDEX ix_decoy ON supplier {definition};\n')
+    initial = reconstruct(tmp_path)
+    assert initial['status'] == 'COMPLETE'
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop, 'ALTER TABLE customer ADD COLUMN temporary INTEGER, DROP COLUMN retired;\n')
+    state = reconstruct(tmp_path)
+    assert state['status'] == 'PARTIAL'
+    assert state['objects'] == initial['objects'] and state['history'] == initial['history']
+    operation = state['operations'][-1]
+    assert state['diagnostics'] == [f"{drop}:1: {operation['unresolved']}"]
+    assert 'Unresolved index dependency for DROP COLUMN' in operation['unresolved']
+    assert 'public.ix_uncertain' in operation['unresolved'] and operation['targets'] == []
+
+    _write(tmp_path, migrations + 'V3__retry.sql',
+           'DROP INDEX ix_uncertain; ALTER TABLE customer DROP COLUMN retired;\n')
+    retried = reconstruct(tmp_path)
+    assert retried['status'] == 'PARTIAL' and retried['diagnostics'] == state['diagnostics']
+    assert 'index:public.ix_uncertain' not in retried['objects']
+    assert 'column:public.customer.retired' not in retried['objects']
+    assert retried['objects']['index:public.ix_decoy'] == initial['objects']['index:public.ix_decoy']
+    assert all(item['unresolved'] is None for item in retried['operations'][-2:])
+
+
+def test_flyway_drop_column_restores_index_binding_before_retry(tmp_path):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired);\n'
+           'CREATE VIEW customer_ids AS SELECT id FROM customer;\n')
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop,
+           'ALTER TABLE customer DROP COLUMN retired, DROP COLUMN id;\n'
+           'ALTER TABLE customer DROP COLUMN retired;\n')
+    result = reconstruct(tmp_path)
+    blocked, retried = [item for item in result['operations'] if item['evidence']['path'] == drop]
+    assert result['status'] == 'PARTIAL'
+    assert blocked['targets'] == [] and 'dependent view' in blocked['unresolved']
+    assert retried['unresolved'] is None and len(retried['targets']) == 2
+    assert 'index:public.ix_retired' not in result['objects']
+    assert 'view:public.customer_ids' in result['objects'] and 'column:public.customer.id' in result['objects']
+    retired = [item for item in result['history'] if item['lifecycle'] == 'DROPPED']
+    assert {item['kind'] for item in retired} == {'index', 'column'}
+    assert all(item['last_change']['statement'] == 2 for item in retired)
+
+
+def test_flyway_drop_column_does_not_infer_legacy_snapshot_index_dependency(tmp_path):
+    from kgmaker.schema_replay import reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired);\n')
+    initial = reconstruct(tmp_path)
+    write_json(tmp_path / 'snapshot.json', {'schema_version': 1, 'objects': initial['objects']})
+    drop = migrations + 'V2__drop.sql'
+    _write(tmp_path, drop, 'ALTER TABLE customer DROP COLUMN retired;\n')
+    state = reconstruct(tmp_path, {'mode': 'snapshot', 'initial_snapshot': 'snapshot.json',
+                                  'baseline_version': '1'})
+    assert state['status'] == 'PARTIAL' and state['snapshot_provenance']['path'] == 'snapshot.json'
+    assert state['objects'] == initial['objects'] and state['history'] == []
+    operation, = state['operations']
+    assert operation['evidence']['path'] == drop and operation['targets'] == []
+    assert 'Unresolved index dependency for DROP COLUMN' in operation['unresolved']
+
+
+def test_flyway_drop_column_ignores_checkpoints_without_index_bindings(tmp_path):
+    from kgmaker.schema_replay import _CHECKPOINTS, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (retired INTEGER); CREATE INDEX ix_retired ON customer (retired);\n')
+    initial = reconstruct(tmp_path)
+    _CHECKPOINTS[initial['checkpoints'][0]['fingerprint']].pop('index_columns', None)
+    _write(tmp_path, migrations + 'V2__drop.sql', 'ALTER TABLE customer DROP COLUMN retired;\n')
+    recovered = reconstruct(tmp_path)
+    assert recovered['status'] == 'COMPLETE' and not any(item['reused'] for item in recovered['checkpoints'])
+    assert 'index:public.ix_retired' not in recovered['objects']
+    warm = reconstruct(tmp_path)
+    assert all(item['reused'] for item in warm['checkpoints'])
+    assert [warm[key] for key in ('objects', 'history', 'operations', 'diagnostics')] == [
+        recovered[key] for key in ('objects', 'history', 'operations', 'diagnostics')]
+
+
+def test_flyway_drop_column_invalidates_old_persisted_workspace_cache(tmp_path, monkeypatch):
+    from kgmaker import schema_replay
+
+    backend = tmp_path / 'backend'
+    coordinator = tmp_path / 'coordinator'
+    migrations = 'src/main/resources/db/migration/'
+    _write(backend, migrations + 'V1__table.sql',
+           'CREATE TABLE customer (id INTEGER, retired INTEGER);\n'
+           'CREATE INDEX ix_retired ON customer (retired); CREATE INDEX ix_kept ON customer (id);\n')
+    drop_tokens = 'ALTER TABLE customer DROP COLUMN retired'.split()
+    migration = _write(backend, migrations + 'V2__drop.sql', ' '.join(drop_tokens) + ';\n')
+    manifest = coordinator / 'workspace.json'
+    write_json(manifest, {'schema_version': 1, 'workspace_id': 'index-cache', 'repositories': [
+        {'id': 'backend', 'role': 'backend', 'path': '../backend',
+         'flyway': {'database_id': 'receiver', 'stream_id': 'main'}}]})
+    monkeypatch.setattr(workspace, '_REPO_CACHE', {})
+    apply = schema_replay.Replay.apply
+
+    def apply_legacy_drop(replay, tokens):
+        if tokens == drop_tokens:
+            return replay.drop('column', ('public', 'customer', 'retired'))
+        return apply(replay, tokens)
+
+    with monkeypatch.context() as legacy:
+        legacy.setattr(schema_replay, 'PARSER_VERSION', 'postgres-ddl-4-creation-identity')
+        legacy.setattr(schema_replay.Replay, 'apply', apply_legacy_drop)
+        old, coverage, _, old_graph, _ = workspace.snapshot_workspace(
+            manifest, cache_root=coordinator, persist_cache=True)
+    old_schema, = coverage['schemas']['backend']
+    assert old_schema['status'] == 'COMPLETE' and 'index:public.ix_retired' in old_schema['objects']
+    assert {node.name for node in old_graph.nodes if node.kind == 'db_index'} == {'public.ix_retired', 'public.ix_kept'}
+    old_key = old['repositories']['backend']['cache_key']
+    cache_dir = coordinator / '.kgmaker/workspace-cache'
+    old_artifact = cache_dir / f'{old_key}.json'
+    old_bytes, old_mtime = old_artifact.read_bytes(), old_artifact.stat().st_mtime_ns
+    old_payload = json.loads(old_bytes)
+    assert old_payload['payload_hash'] == digest(old_payload['payload'])
+    assert old_payload['payload']['schemas'] == [old_schema]
+    inputs = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in (migration, manifest)}
+
+    workspace._REPO_CACHE.clear()
+    fresh, coverage, _, graph, _ = workspace.snapshot_workspace(manifest, cache_root=coordinator, persist_cache=True)
+    new_key = fresh['repositories']['backend']['cache_key']
+    assert new_key != old_key and (cache_dir / f'{new_key}.json').is_file()
+    assert fresh['working_tree_fingerprint'] == old['working_tree_fingerprint']
+    new_schema, = coverage['schemas']['backend']
+    assert new_schema['status'] == 'COMPLETE' and 'index:public.ix_retired' not in new_schema['objects']
+    assert {node.name for node in graph.nodes if node.kind == 'db_index'} == {'public.ix_kept'}
+
+    workspace._REPO_CACHE.clear()
+    with patch('kgmaker.feature.current_graph', side_effect=AssertionError('current cache was not reused')):
+        warm, warm_coverage, _, warm_graph, _ = workspace.snapshot_workspace(manifest, cache_root=coordinator)
+    assert warm == fresh and warm_coverage['schemas'] == coverage['schemas'] and warm_graph.to_dict() == graph.to_dict()
+    assert (old_artifact.read_bytes(), old_artifact.stat().st_mtime_ns) == (old_bytes, old_mtime)
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in inputs} == inputs
+
+
+def test_explicit_composite_fk_columns_join_historical_migration_operations(tmp_path):
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__tables.sql',
+           'CREATE TABLE parent(a INTEGER, b INTEGER, other INTEGER, UNIQUE(b,a));\n'
+           'CREATE TABLE sibling(b INTEGER);\n')
+    fk_path = migrations + 'V2__reference.sql'
+    _write(tmp_path, fk_path, 'CREATE TABLE child(x INTEGER, y INTEGER, '
+           'CONSTRAINT child_parent FOREIGN KEY(x,y) REFERENCES parent(b,a));\n')
+    changes = [(migrations + f'V{n}__{table}_{column}.sql', table, column)
+               for n, (table, column) in enumerate(
+                   [('parent', 'b'), ('parent', 'a'), ('parent', 'other'), ('sibling', 'b')], 3)]
+    for path, table, column in changes:
+        _write(tmp_path, path, f'ALTER TABLE {table} ALTER COLUMN {column} SET DEFAULT 1;\n')
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+        graph = store.load_graph(tmp_path)
+        foreign_key = next(node for node in graph.nodes if node.kind == 'db_constraint' and node.path == fk_path)
+        target_ids = {node.name.rsplit('.', 1)[-1]: node.id for node in graph.nodes
+                      if node.kind == 'db_column' and node.name in {'public.parent.a', 'public.parent.b'}}
+        operations = {node.path: node for node in graph.nodes if node.kind == 'migration_operation'
+                      and node.path in {path for path, _, _ in changes}}
+        for path, _, column in changes[:2]:
+            operation = operations[path]
+            assert operation.metadata.get('foreign_key_operation_targets') == {
+                'operation_id': operation.id, 'source_file': path, 'source_line': 1,
+                'schema_snapshot_fingerprint': foreign_key.metadata['schema_snapshot_fingerprint'],
+                'column_ids': [target_ids[column]],
+            }
+        assert all('foreign_key_operation_targets' not in operations[path].metadata for path, _, _ in changes[2:])
+        captured = _store_bytes(tmp_path)
+        for path, table, column in changes:
+            _write(tmp_path, path, f'ALTER TABLE {table} ALTER COLUMN {column} SET DEFAULT 2;\n')
+        with patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+            report = dependency_impact(tmp_path, [path for path, _, _ in changes])
+        assert _store_bytes(tmp_path) == captured
+        assert scan(tmp_path, generate_docs=False) == 0
+        replayed = store.load_graph(tmp_path)
+        assert replayed.files != graph.files
+        assert {node.id for node in replayed.nodes if node.name in {'public.sibling', 'public.sibling.b'}} == {
+            node.id for node in graph.nodes if node.name in {'public.sibling', 'public.sibling.b'}
+        }
+        assert not dependency_impact(tmp_path, [path for path, _, _ in changes])['affected']
+
+    assert {row['path'] for row in report['changed_sources']} == {path for path, _, _ in changes}
+    assert [(row['kind'], row['id'], row['status']) for row in report['affected']] == [
+        ('SCHEMA_DEPENDENT', foreign_key.id, 'RECHECK'),
+    ]
+    reasons = report['affected'][0]['reasons']
+    assert {(row['dependency_path'], row['dependency_id']) for row in reasons} == {
+        (path, target_ids[column]) for path, _, column in changes[:2]
+    }
+    assert all(row['relation'] == 'foreign_key_references_column' and row['operation_id']
+               and row['operation_line'] == 1 for row in reasons)
+    assert {edge.target for edge in graph.edges if edge.kind == 'foreign_key_references_column'
+            and edge.source == foreign_key.id} == set(target_ids.values())
+    parent = next(node for node in graph.nodes if node.kind == 'db_table' and node.name == 'public.parent')
+    assert foreign_key.metadata['foreign_key_targets'] == {
+        'table_id': parent.id, 'column_ids': [target_ids['b'], target_ids['a']],
+    }
+    assert {edge.target for edge in replayed.edges if edge.kind == 'foreign_key_references_column'
+            and edge.source == foreign_key.id} == set(target_ids.values())
+
+
+def test_fk_operation_column_witness_requires_typed_provenance():
+    from kgmaker.graph_provider import _fk_operation_owns_column
+
+    operation = Node('operation', 'migration_operation', 'ALTER', 'V3__alter.sql', 1)
+    snapshot = 'a' * 64
+    witness = {'operation_id': operation.id, 'source_file': operation.path, 'source_line': operation.line,
+               'schema_snapshot_fingerprint': snapshot, 'column_ids': ['column']}
+
+    def owns(record):
+        metadata = {'schema_snapshot_fingerprint': snapshot, 'foreign_key_operation_targets': record}
+        return _fk_operation_owns_column(replace(operation, metadata=metadata), 'column')
+
+    assert owns(witness)
+    assert not _fk_operation_owns_column(operation, 'column')
+    assert not owns(None)
+    for field, invalid in (
+        ('operation_id', None), ('source_file', None), ('source_line', True), ('source_line', 2),
+        ('schema_snapshot_fingerprint', None), ('schema_snapshot_fingerprint', 'b' * 64),
+        ('column_ids', 'column'), ('column_ids', ['column', 'column']), ('column_ids', []),
+    ):
+        assert not owns({**witness, field: invalid}), field
+    assert not _fk_operation_owns_column(replace(operation, metadata={
+        'schema_snapshot_fingerprint': snapshot, 'foreign_key_operation_targets': witness,
+    }), 'another_column')
+
+
+def test_foreign_key_column_gate_preserves_legacy_table_and_view_reasons(tmp_path):
+    migrations = 'src/main/resources/db/migration/'
+    tables = migrations + 'V1__tables.sql'
+    _write(tmp_path, tables, 'CREATE TABLE parent (id INTEGER UNIQUE, other INTEGER);\n'
+           'CREATE TABLE child (p INTEGER, CONSTRAINT child_parent FOREIGN KEY(p) REFERENCES parent(id));\n')
+    altered = migrations + 'V2__alter.sql'
+    _write(tmp_path, altered, 'ALTER TABLE parent ALTER COLUMN id SET DEFAULT 1;\n')
+    _write(tmp_path, migrations + 'R__view.sql', 'CREATE VIEW ids AS SELECT id FROM parent;\n')
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+        before = _store_bytes(tmp_path)
+        _write(tmp_path, tables, 'CREATE TABLE parent (id INTEGER UNIQUE, other BIGINT);\n'
+               'CREATE TABLE child (p INTEGER, CONSTRAINT child_parent FOREIGN KEY(p) REFERENCES parent(id));\n')
+        _write(tmp_path, altered, 'ALTER TABLE parent ALTER COLUMN id SET DEFAULT 2;\n')
+        paths = [tables, altered]
+
+        def relations():
+            report = dependency_impact(tmp_path, paths)
+            return {reason['relation'] for row in report['affected'] for reason in row['reasons']}
+
+        assert relations() == {'foreign_key_references_column', 'foreign_key_to', 'derived_from'}
+        with patch('kgmaker.graph_provider._fk_operation_owns_column', return_value=False):
+            assert relations() == {'foreign_key_to', 'derived_from'}
+        assert _store_bytes(tmp_path) == before
+
+
+def _check_local_flyway_publication(root, publish):
+    migrations = 'src/main/resources/db/migration/'
+    relative = migrations + 'V1__account.sql'
+    owner = _write(root, relative, 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n')
+    original = owner.read_bytes()
+    changed = original.replace(b'INTEGER', b'BIGINT')
+    _write(root, 'flyway.conf', 'flyway.schemas=public,other\n')
+    _write(root, migrations + 'V2__payment.sql',
+           'CREATE TABLE payment (account_id INTEGER, CONSTRAINT payment_account '
+           'FOREIGN KEY (account_id) REFERENCES account(id));\n')
+    _write(root, migrations + 'V3__index.sql', 'CREATE INDEX ix_id ON public.account (id);\n')
+    _write(root, migrations + 'V4__independent.sql', 'CREATE SCHEMA other; CREATE TABLE other.supplier(id INTEGER); '
+           'SET search_path TO other; CREATE INDEX ix_id ON supplier (id);\n')
+    _write(root, 'src/main/java/Sample.java',
+           'final class Sample { int one() { return 1; } int call() { return one(); } }\n')
+
+    def observed_dependents(relations):
+        before = _store_bytes(root)
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            result = {row['id']: [reason for reason in row['reasons'] if reason['relation'] in relations]
+                      for row in dependency_impact(root, [relative])['affected']
+                      if row['kind'] == 'SCHEMA_DEPENDENT'}
+        assert _store_bytes(root) == before
+        return {entity: reasons for entity, reasons in result.items() if reasons}
+
+    assert scan(root, generate_docs=False) == 0
+    assert store.load_graph(root).schema_version == 2
+    fk_relations = {'foreign_key_references_column', 'foreign_key_to'}
+    owner.write_bytes(changed)
+    fk_reasons = observed_dependents(fk_relations)
+    assert {reason['relation'] for reasons in fk_reasons.values() for reason in reasons} == fk_relations
+    owner.unlink()
+    index_reasons = observed_dependents({'contains_index'})
+    assert set(index_reasons) == {'schema:default:main:index:public.ix_id'}
+    owner.write_bytes(original)
+    sources = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in root.rglob('*')
+               if path.is_file() and '.kgmaker' not in path.relative_to(root).parts}
+    result = publish(root)
+    assert result['exit_code'] == 0 and result['context']['freshness'] == 'CONTENT_VERIFIED'
+    assert store.load_graph(root).to_dict() == result['graph']
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in sources} == sources
+    owner.write_bytes(changed)
+    assert observed_dependents(fk_relations) == fk_reasons
+    owner.unlink()
+    assert observed_dependents({'contains_index'}) == index_reasons
+    return result
+
+
+def test_jvm_publication_retains_flyway_fk_and_deleted_owner_witnesses(transport):
+    _check_local_flyway_publication(transport[0], inspect_jvm)
+
+
+def test_actual_javac_publication_retains_flyway_fk_and_deleted_owner_witnesses(tmp_path):
+    _require_javac_worker()
+    result = _check_local_flyway_publication(tmp_path, inspect_jvm)
+    assert any(site.get('declared_target') for site in result['graph']['call_sites'])
+
+
+def _write_frontend_project(root):
+    source = _write(root, 'src/web/main.ts',
+                    'export function twice(n: number) { return n * 2; }\nexport const result = twice(2);\n')
+    config = _write(root, 'tsconfig.json', '{"compilerOptions":{"strict":true},"files":["src/web/main.ts"]}\n')
+    return source, config
+
+
+@pytest.fixture
+def frontend_transport(transport, monkeypatch):
+    root = transport[0]
+    source, config = _write_frontend_project(root)
+    project = {'compiler_options': {'strict': True}, 'program_files': [{'path': source.relative_to(root).as_posix()}],
+               'input_files': [{'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
+                               for path in (source, config)]}
+    analyze = inspection.request_worker
+
+    def request(argv, payload, **kwargs):
+        if payload['operation'] == 'project':
+            return {'project': deepcopy(project)}
+        return {**analyze(argv, payload, **kwargs), 'project': deepcopy(project)}
+
+    monkeypatch.setattr(inspection, 'request_worker', request)
+    return root
+
+
+def test_frontend_publication_retains_flyway_fk_and_deleted_owner_witnesses(frontend_transport):
+    _check_local_flyway_publication(frontend_transport, inspection.inspect_frontend)
+
+
+def test_actual_frontend_publication_retains_javac_flyway_and_index_owner(tmp_path, monkeypatch, capsys):
+    _require_javac_worker()
+    try:
+        command('typescript')
+    except WorkerError as error:
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            raise
+        pytest.skip(str(error))
+    _write_frontend_project(tmp_path)
+
+    def publish_frontend(root):
+        jvm = inspect_jvm(root)
+        javac, = [site for site in jvm['graph']['call_sites'] if site.get('declared_target')]
+        assert javac['evidence_kind'] == 'SYMBOL_RESOLVED' and javac['path'] == 'src/main/java/Sample.java'
+        capsys.readouterr()
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'frontend', '--root', str(root), '--format', 'json'])
+        with pytest.raises(SystemExit) as status:
+            main()
+        output = capsys.readouterr()
+        assert status.value.code == 0 and not output.err
+        result = json.loads(output.out)
+        assert any(context['id'] == jvm['context']['id'] and context['freshness'] == 'CONTENT_VERIFIED'
+                   for context in result['graph']['contexts'])
+        assert javac in result['graph']['call_sites']
+        frontend, = [site for site in result['graph']['call_sites'] if site['context_id'] == result['context']['id']]
+        assert frontend['declared_target'] and frontend['evidence_kind'] == 'SYMBOL_RESOLVED'
+        assert frontend['path'] == 'src/web/main.ts'
+        return {**result, 'graph': KnowledgeGraph.from_dict(result['graph']).to_dict(), 'exit_code': status.value.code}
+
+    _check_local_flyway_publication(tmp_path, publish_frontend)
+
+
+@pytest.mark.parametrize('when', ['after-analyze', 'after-first-output'])
+def test_frontend_publication_rejects_raw_flyway_drift(frontend_transport, monkeypatch, when):
+    root = frontend_transport
+    _write(root, 'flyway.conf', 'flyway.locations=filesystem:target/local-migrations\n')
+    migration = _write(root, 'target/local-migrations/V1__parent.sql', 'CREATE TABLE parent (id integer);\n')
+    assert scan(root) == 0
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    revision = store.graph_revision(root)
+    mutated = []
+
+    def drift():
+        migration.write_bytes(migration.read_bytes().replace(b'\n', b'\r\n'))
+        mutated.append((migration.read_bytes(), migration.stat().st_mtime_ns))
+
+    if when == 'after-analyze':
+        request = inspection.request_worker
+
+        def mutate_after_worker(argv, payload, **kwargs):
+            result = request(argv, payload, **kwargs)
+            if payload['operation'] == 'analyze':
+                drift()
+            return result
+
+        monkeypatch.setattr(inspection, 'request_worker', mutate_after_worker)
+    else:
+        replace_file = store.os.replace
+
+        def mutate_after_first_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not mutated:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                drift()
+
+        monkeypatch.setattr(store.os, 'replace', mutate_after_first_replace)
+
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspection.inspect_frontend(root)
+    assert error.value.status == 'STALE'
+    assert mutated == [(migration.read_bytes(), migration.stat().st_mtime_ns)]
+    assert _store_bytes(root) == before and store.graph_revision(root) == revision
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in times.items()
+               if when != 'after-first-output' or path != store.MERMAID_FILE)
+
+
+@pytest.mark.parametrize('corrupt', [False, True], ids=['readable-deactivation', 'ambiguous-config'])
+def test_frontend_publication_distinguishes_unavailable_from_readable_deactivation(frontend_transport, corrupt):
+    root = frontend_transport
+    config = _write(root, 'src/main/resources/application.properties',
+                    'spring.flyway.locations=filesystem:target/local-migrations\n')
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE parent (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE child (parent_id INTEGER REFERENCES parent(id));\n')
+    assert scan(root) == 0
+    assert {edge.kind for edge in store.load_graph(root).edges if edge.kind.startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    previous = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes(b'\0' if corrupt else b'message=ordinary\n')
+    source_state = (config.read_bytes(), config.stat().st_mtime_ns)
+    if corrupt:
+        with pytest.raises(WorkerError, match='Flyway') as error:
+            inspection.inspect_frontend(root)
+        assert error.value.status == 'STALE' and store.graph_revision(root) == previous
+        assert _store_bytes(root) == before
+        assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+    else:
+        assert inspection.inspect_frontend(root)['exit_code'] == 0
+        assert store.graph_revision(root) != previous
+        assert not any(edge.kind.startswith('foreign_key_') for edge in store.load_graph(root).edges)
+    assert (config.read_bytes(), config.stat().st_mtime_ns) == source_state
+
+
+def test_frontend_publication_accepts_cold_project_with_unrelated_config(frontend_transport):
+    root = frontend_transport
+    config = _write(root, 'src/main/resources/application.properties', 'message=ordinary\n')
+    config.write_bytes(b'message=caf\xe9\n')
+    result = inspection.inspect_frontend(root)
+    assert result['exit_code'] == 0 and result['context']['freshness'] == 'CONTENT_VERIFIED'
+    assert not any(node.kind == 'database' for node in store.load_graph(root).nodes)
+
+
+@pytest.mark.parametrize('route', ['dry-run', 'manifest'])
+def test_frontend_publication_only_captures_flyway_for_ordinary_local_write(frontend_transport, monkeypatch, capsys, route):
+    root = frontend_transport
+    _write(root, 'src/main/resources/db/migration/V1__parent.sql', 'CREATE TABLE parent (id INTEGER);\n')
+
+    def reject_plan(*args, **kwargs):
+        pytest.fail('Out-of-scope frontend inspection must not capture a local Flyway plan')
+
+    monkeypatch.setattr('kgmaker.flyway.local_migration_plan', reject_plan)
+    if route == 'dry-run':
+        assert inspection.inspect_frontend(root, publish=False)['exit_code'] == 0
+        assert not _store_bytes(root)
+    else:
+        manifest = _write(root, 'capture.json', '{"tsconfig":"tsconfig.json"}\n')
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'frontend', '--root', str(root), '--manifest', str(manifest)])
+        with pytest.raises(SystemExit) as status:
+            main()
+        assert status.value.code == 0 and not capsys.readouterr().err
+
+
+@pytest.mark.parametrize('relative,raw', [
+    pytest.param('src/main/resources/application.properties', b'message=caf\xe9\n', id='latin1-properties'),
+    pytest.param('pom.xml', ('<?xml version="1.0" encoding="UTF-16"?>\n'
+                            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                            '<modelVersion>4.0.0</modelVersion><groupId>example</groupId>'
+                            '<artifactId>sample</artifactId><version>1</version></project>\n').encode('utf-16'),
+                 id='utf16-maven'),
+    pytest.param('pom.xml', ('<?xml version="1.0" encoding="UTF-16"?>\n'
+                            '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+                            '<modelVersion>4.0.0</modelVersion><groupId>example</groupId>'
+                            '<artifactId>sample</artifactId><version>1</version>'
+                            '<!-- future flyway-maven-plugin --></project>\n').encode('utf-16'),
+                 id='utf16-maven-comment'),
+    pytest.param('flyway.toml', b'flyway = false\n', id='inactive-scalar-toml'),
+])
+def test_jvm_publication_accepts_ordinary_configs_without_activated_flyway(transport, monkeypatch, capsys, relative, raw):
+    root, _, _, _, calls, _ = transport
+    config = root / relative
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_bytes(raw)
+    config_mtime = config.stat().st_mtime_ns
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 0 and not output.err
+    result = json.loads(output.out)
+    assert result['context']['freshness'] == 'CONTENT_VERIFIED' and calls['analyze'] == 1
+    graph = store.load_graph(root)
+    assert any(context['id'] == result['context']['id'] and context['freshness'] == 'CONTENT_VERIFIED'
+               for context in graph.contexts)
+    assert not any(edge.kind.startswith('foreign_key_') for edge in graph.edges)
+    assert (config.read_bytes(), config.stat().st_mtime_ns) == (raw, config_mtime)
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX optional configuration symlink')
+def test_jvm_publication_ignores_an_optional_symlink_for_cold_inactive_project(transport, monkeypatch):
+    from kgmaker import flyway
+
+    root, _, _, _, calls, _ = transport
+    target = _write(root, 'target/linked.properties', 'spring.flyway.locations=filesystem:target/ignored\n')
+    config = root / 'src/main/resources/application.properties'
+    config.parent.mkdir(parents=True)
+    config.symlink_to(target)
+    read = flyway.read_regular_bytes
+
+    def reject_link(path):
+        assert path not in {config, target}
+        return read(path)
+
+    monkeypatch.setattr(flyway, 'read_regular_bytes', reject_link)
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0 and calls['analyze'] == 1
+    assert not any(node.kind == 'database' for node in store.load_graph(root).nodes)
+    assert config.is_symlink()
+
+
+@pytest.mark.parametrize('location,keep_declaration', [
+    pytest.param('src/main/resources/db/migration', True, id='default-readable-declaration'),
+    pytest.param('src/main/resources/db/migration', False, id='default-destroyed-declaration'),
+    pytest.param('target/local-migrations', True, id='custom-readable-declaration'),
+])
+def test_jvm_publication_still_rejects_unreadable_active_flyway_config(
+    transport, monkeypatch, capsys, location, keep_declaration,
+):
+    root, _, _, _, calls, _ = transport
+    config = _write(root, 'src/main/resources/application.properties', f'spring.flyway.locations=filesystem:{location}\n')
+    _write(root, f'{location}/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as seed:
+        main()
+    assert seed.value.code == 0
+    original = json.loads(capsys.readouterr().out)
+    assert {edge['kind'] for edge in original['graph']['edges'] if edge['kind'].startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes((config.read_bytes() if keep_declaration else b'') + b'message=caf\xe9\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 3 and not output.err and calls['analyze'] == 1
+    assert json.loads(output.out)['status'] == 'STALE'
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+
+
+@pytest.mark.parametrize('replacement', [
+    'utf16', 'corrupt', 'readable-deactivation', 'late-corrupt',
+    pytest.param('link', marks=pytest.mark.skipif(os.name != 'posix', reason='POSIX optional configuration symlink')),
+])
+def test_jvm_publication_distinguishes_unavailable_from_readable_custom_deactivation(
+    transport, monkeypatch, capsys, replacement,
+):
+    root = transport[0]
+    declaration = 'spring.flyway.locations=filesystem:target/local-migrations\n'
+    config = _write(root, 'src/main/resources/application.properties', declaration)
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as seed:
+        main()
+    assert seed.value.code == 0
+    original = json.loads(capsys.readouterr().out)
+    assert {edge['kind'] for edge in original['graph']['edges'] if edge['kind'].startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    if replacement == 'utf16':
+        config.write_bytes(declaration.encode('utf-16'))
+    elif replacement == 'corrupt':
+        config.write_bytes(b'\xff\x80')
+    elif replacement == 'link':
+        config.unlink()
+        config.symlink_to(_write(root, 'target/linked.properties', 'message=ordinary\n'))
+    else:
+        config.write_text('message=ordinary\n', encoding='utf-8')
+    exchanged = []
+    if replacement == 'late-corrupt':
+        replace_file = store.os.replace
+
+        def corrupt_after_first_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not exchanged:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                config.write_bytes(b'\xff\x80')
+                exchanged.append(target)
+
+        monkeypatch.setattr(store.os, 'replace', corrupt_after_first_replace)
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = json.loads(capsys.readouterr().out)
+    if replacement == 'readable-deactivation':
+        assert status.value.code == 0
+        assert not any(edge.kind.startswith('foreign_key_') for edge in store.load_graph(root).edges)
+        assert store.graph_revision(root) != generation
+        return
+    assert status.value.code == 3 and output['status'] == 'STALE'
+    assert 'Flyway' in str(output['diagnostics'])
+    assert _store_bytes(root) == before and store.graph_revision(root) == generation
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in times.items()
+               if replacement != 'late-corrupt' or path != store.MERMAID_FILE)
+    assert exchanged == ([diagram] if replacement == 'late-corrupt' else [])
+
+
+@pytest.mark.parametrize('invalid', [False, True])
+def test_jvm_publication_recognizes_formfeed_custom_flyway_config_before_dispatch(transport, invalid):
+    root, _, _, _, calls, _ = transport
+    config = _write(root, 'src/main/resources/application.properties',
+                    '\fspring.flyway.locations=filesystem:target/local-migrations\n')
+    _write(root, 'target/local-migrations/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    if invalid:
+        config.write_bytes(config.read_bytes() + b'message=caf\xe9\n')
+        with pytest.raises(WorkerError, match='Flyway') as error:
+            inspect_jvm(root)
+        assert error.value.status == 'STALE' and calls['analyze'] == 0
+        assert not _store_bytes(root)
+    else:
+        assert inspect_jvm(root)['exit_code'] == 0 and calls['analyze'] == 1
+        assert any(node.name == 'public.account' for node in store.load_graph(root).nodes)
+
+
+@pytest.mark.parametrize('relative,text', [
+    pytest.param('flyway.toml', 'flyway = false\n', id='unsupported-toml-shape'),
+    pytest.param('flyway.toml', '[\n', id='independent-toml-syntax-error'),
+    pytest.param('pom.xml', '<project/><\n', id='independent-xml-syntax-error'),
+])
+def test_jvm_publication_reports_partial_for_independently_active_replay(transport, relative, text):
+    root = transport[0]
+    _write(root, relative, text)
+    _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0
+    account, = [node for node in store.load_graph(root).nodes if node.kind == 'db_table' and node.name == 'public.account']
+    assert account.summary == 'MIGRATION_DERIVED; PARTIAL'
+
+
+_CUSTOM_FLYWAY_LOCATION = 'filesystem:target/local-migrations'
+_CUSTOM_FLYWAY_PROPERTIES = f'spring.flyway.locations={_CUSTOM_FLYWAY_LOCATION}\n'
+_CUSTOM_FLYWAY_TOML = f'[flyway]\nlocations = ["{_CUSTOM_FLYWAY_LOCATION}"]\n'
+_CUSTOM_FLYWAY_MAVEN = (
+    '<project xmlns="http://maven.apache.org/POM/4.0.0">'
+    '<modelVersion>4.0.0</modelVersion><groupId>example</groupId><artifactId>sample</artifactId><version>1</version>'
+    '<build><plugins><plugin><groupId>org.flywaydb</groupId><artifactId>flyway-maven-plugin</artifactId>'
+    f'<configuration><locations><location>{_CUSTOM_FLYWAY_LOCATION}</location></locations></configuration>'
+    '</plugin></plugins></build></project>\n'
+)
+
+
+@pytest.mark.parametrize('relative,ready,replacement', [
+    pytest.param('pom.xml', _CUSTOM_FLYWAY_MAVEN, (_CUSTOM_FLYWAY_MAVEN + '<\n').encode(), id='invalid-xml'),
+    pytest.param('flyway.toml', _CUSTOM_FLYWAY_TOML, (_CUSTOM_FLYWAY_TOML + '[\n').encode(), id='invalid-toml'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 b'\0', id='nul-only'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 _CUSTOM_FLYWAY_PROPERTIES.encode('utf-16-le'), id='utf16-le-without-bom'),
+    pytest.param('src/main/resources/application.properties', _CUSTOM_FLYWAY_PROPERTIES,
+                 _CUSTOM_FLYWAY_PROPERTIES.encode('utf-16-be'), id='utf16-be-without-bom'),
+])
+def test_jvm_publication_keeps_prior_custom_schema_on_ambiguous_config(transport, monkeypatch, capsys,
+                                                                     relative, ready, replacement):
+    root = transport[0]
+    config = _write(root, relative, ready)
+    _write(root, 'target/local-migrations/V1__tables.sql', 'CREATE TABLE account (id INTEGER PRIMARY KEY);\n'
+           'CREATE TABLE payment (account_id INTEGER REFERENCES account(id));\n')
+    seed = inspect_jvm(root)
+    assert seed['exit_code'] == 0
+    assert {edge.kind for edge in store.load_graph(root).edges if edge.kind.startswith('foreign_key_')} == {
+        'foreign_key_to', 'foreign_key_references_column',
+    }
+    generation = store.graph_revision(root)
+    before = _store_bytes(root)
+    times = {path: (root / path).stat().st_mtime_ns for path in before}
+    config.write_bytes(replacement)
+    assert config.read_bytes().decode('utf-8')
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'inspect', 'code', '--root', str(root), '--format', 'json'])
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')), pytest.raises(SystemExit) as status:
+        main()
+    output = capsys.readouterr()
+    assert status.value.code == 3 and not output.err
+    result = json.loads(output.out)
+    assert result['status'] == 'STALE' and 'Flyway' in str(result['diagnostics'])
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert {path: (root / path).stat().st_mtime_ns for path in before} == times
+    assert config.read_bytes() == replacement
+
+
+@pytest.mark.parametrize('drift,after_replace', [
+    ('raw', False), ('removed', False), ('config', False), ('diagnostics', False), ('activation', False),
+    ('raw', True), ('inventory', True), ('unavailable', True),
+])
+def test_jvm_publication_rejects_flyway_drift_outside_the_structural_scan(transport, monkeypatch, drift, after_replace):
+    root = transport[0]
+    controls = 'flyway.locations=filesystem:target/local-migrations,filesystem:target/empty\n'
+    config = root / 'flyway.conf'
+    if drift != 'activation':
+        config = _write(root, 'flyway.conf', controls)
+    empty = root / 'target/empty'
+    empty.mkdir(parents=True)
+    migration = _write(root, 'target/local-migrations/V1__account.sql', 'CREATE TABLE account (id INTEGER);\n')
+    assert scan(root) == 0
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'%% rollback witness\n')
+    before = _store_bytes(root)
+    before_times = {path: (root / path).stat().st_mtime_ns for path in before}
+    generation = store.graph_revision(root)
+    initial_scan = scan_repository(root).to_dict()
+    initial_scan.pop('generated_at')
+    assert config.name not in initial_scan['files'] and migration.relative_to(root).as_posix() not in initial_scan['files']
+    changed = []
+
+    def mutate():
+        if drift == 'raw':
+            migration.write_bytes(migration.read_bytes().replace(b'\n', b'\r\n'))
+        elif drift == 'removed':
+            migration.unlink()
+        elif drift == 'config':
+            config.write_text(controls + 'flyway.target=1\n', encoding='utf-8')
+        elif drift == 'diagnostics':
+            empty.rmdir()
+        elif drift == 'activation':
+            config.write_text(controls, encoding='utf-8')
+        elif drift == 'inventory':
+            _write(root, 'target/local-migrations/V2__new.sql', 'CREATE TABLE new_account (id INTEGER);\n')
+        else:
+            config.write_bytes(b'\xff')
+        current_scan = scan_repository(root).to_dict()
+        current_scan.pop('generated_at')
+        assert current_scan == initial_scan
+        changed.append(drift)
+
+    if after_replace:
+        replace_file = store.os.replace
+
+        def mutate_after_replace(source, target):
+            replace_file(source, target)
+            if target == diagram and not changed:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
+                mutate()
+
+        monkeypatch.setattr(store.os, 'replace', mutate_after_replace)
+    else:
+        request = inspection.request_worker
+
+        def mutate_after_worker(*args, **kwargs):
+            result = request(*args, **kwargs)
+            mutate()
+            return result
+
+        monkeypatch.setattr(inspection, 'request_worker', mutate_after_worker)
+
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspect_jvm(root)
+    assert error.value.status == 'STALE' and changed == [drift]
+    assert store.graph_revision(root) == generation and _store_bytes(root) == before
+    assert all((root / path).stat().st_mtime_ns == mtime for path, mtime in before_times.items()
+               if not after_replace or path != store.MERMAID_FILE)
+
+
+def test_jvm_publication_rejects_transient_raw_drift_observed_by_replay(transport, monkeypatch):
+    from kgmaker import schema_replay
+
+    root = transport[0]
+    migration = _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    assert scan(root) == 0
+    before = _store_bytes(root)
+    reconstruct = schema_replay.reconstruct
+    observed = []
+
+    def transient_replay(*args, **kwargs):
+        raw = migration.read_bytes()
+        migration.write_bytes(raw.replace(b'INTEGER', b'BIGINT'))
+        try:
+            schema = reconstruct(*args, **kwargs)
+            observed.extend(schema['diagnostics'])
+            return schema
+        finally:
+            migration.write_bytes(raw)
+
+    monkeypatch.setattr(schema_replay, 'reconstruct', transient_replay)
+    with pytest.raises(WorkerError, match='Flyway') as error:
+        inspect_jvm(root)
+    assert error.value.status == 'STALE'
+    assert any(value.startswith('Migration content changed during replay: ') for value in observed)
+    assert _store_bytes(root) == before
+
+
+def test_jvm_publication_preserves_stable_partial_flyway_scope(transport):
+    root = transport[0]
+    migrations = 'src/main/resources/db/migration/'
+    _write(root, migrations + 'V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    _write(root, migrations + 'V2__index.sql', 'CREATE INDEX ix_id ON account(id);\n')
+    _write(root, migrations + 'V3__unsupported.sql', 'DO $$ BEGIN NULL; END $$;\n')
+    result = inspect_jvm(root)
+    assert result['exit_code'] == 0 and result['status'] == 'COMPLETE_WITHIN_SUPPORTED_MATRIX'
+    graph = store.load_graph(root)
+    index, = [node for node in graph.nodes if node.kind == 'db_index' and node.name == 'public.ix_id']
+    assert index.summary == 'MIGRATION_DERIVED; PARTIAL'
+    assert 'index_owner_binding' not in index.metadata
+
+
+@pytest.mark.parametrize('options', [{'publish': False}, {'build_context': {}}], ids=['dry-run', 'import-context'])
+def test_jvm_publication_leaves_other_routes_outside_local_flyway_projection(transport, monkeypatch, options):
+    root = transport[0]
+    migration = _write(root, 'src/main/resources/db/migration/V1__account.sql', 'CREATE TABLE account(id INTEGER);\n')
+    assert scan(root, generate_docs=False) == 0
+    before = _store_bytes(root)
+
+    def reject_plan(*args, **kwargs):
+        pytest.fail('Out-of-scope inspects must not capture a local Flyway publication plan')
+
+    monkeypatch.setattr('kgmaker.flyway.local_migration_plan', reject_plan, raising=False)
+    result = inspect_jvm(root, **options)
+    assert result['exit_code'] == 0
+    assert migration.read_text() == 'CREATE TABLE account(id INTEGER);\n'
+    if not options.get('publish', True):
+        assert _store_bytes(root) == before
+
+
+def test_explicit_fk_column_rejects_unbound_stored_scope_or_operation(tmp_path):
+    from kgmaker.schema_replay import reconstruct, schema_snapshot_fingerprint
+
+    migrations = 'src/main/resources/db/migration/'
+    tables = migrations + 'V1__parent.sql'
+    _write(tmp_path, tables, 'CREATE TABLE parent(id INTEGER UNIQUE, other INTEGER UNIQUE); '
+           'CREATE TABLE sibling(id INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__fk.sql', 'CREATE TABLE child(p INTEGER, '
+           'CONSTRAINT child_parent FOREIGN KEY(p) REFERENCES parent(id));\n'
+           'CREATE TABLE independent(p INTEGER, '
+           'CONSTRAINT independent_other FOREIGN KEY(p) REFERENCES parent(other));\n')
+    altered = migrations + 'V3__alter.sql'
+    _write(tmp_path, altered, 'ALTER TABLE parent ALTER COLUMN id SET DEFAULT 1;\n')
+    independent = migrations + 'V4__independent.sql'
+    _write(tmp_path, independent, 'ALTER TABLE parent ALTER COLUMN other SET DEFAULT 1;\n')
+    related = 'foreign_key_references_column'
+    graph_path = tmp_path / GRAPH_FILE
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+        captured = read_json(graph_path)
+        fk = next(row['id'] for row in captured['nodes'] if row['name'] == 'public.child.child_parent')
+        edge, = [row for row in captured['edges'] if row['kind'] == related and row['source'] == fk]
+        other, = [row for row in captured['edges'] if row['kind'] == related and row['source'] != fk]
+        parent, = [row['target'] for row in captured['edges'] if row['kind'] == 'foreign_key_to'
+                   and row['source'] == edge['source']]
+        operation, = [row for row in captured['edges'] if row['kind'] == 'operation_targets'
+                      and row['target'] == edge['target'] and row['source_file'] == altered]
+        sibling = next(row['id'] for row in captured['nodes'] if row['name'] == 'public.sibling.id')
+        _write(tmp_path, altered, 'ALTER TABLE parent ALTER COLUMN id SET DEFAULT 2;\n')
+        _write(tmp_path, independent, 'ALTER TABLE parent ALTER COLUMN other SET DEFAULT 2;\n')
+        other_snapshot = schema_snapshot_fingerprint(reconstruct(tmp_path))
+        assert dependency_impact(tmp_path, [altered])['affected'][0]['id'] == edge['source']
+
+        for identity in (edge['source'], edge['target'], parent, operation['source']):
+            malformed = deepcopy(captured)
+            node = next(row for row in malformed['nodes'] if row['id'] == identity)
+            assert node['metadata']['schema_snapshot_fingerprint'] != other_snapshot
+            node['metadata']['schema_snapshot_fingerprint'] = other_snapshot
+            write_json(graph_path, malformed)
+            before = _store_bytes(tmp_path)
+            assert not dependency_impact(tmp_path, [altered])['affected']
+            assert _store_bytes(tmp_path) == before
+
+        wrong_parent = deepcopy(captured)
+        next(row for row in wrong_parent['edges'] if row == edge)['target'] = sibling
+        next(row for row in wrong_parent['edges'] if row == operation)['target'] = sibling
+        write_json(graph_path, wrong_parent)
+        before = _store_bytes(tmp_path)
+        assert not dependency_impact(tmp_path, [altered])['affected']
+        assert _store_bytes(tmp_path) == before
+
+        wrong_column = deepcopy(captured)
+        next(row for row in wrong_column['edges'] if row == edge)['target'] = other['target']
+        write_json(graph_path, wrong_column)
+        before = _store_bytes(tmp_path)
+        assert [row['id'] for row in dependency_impact(tmp_path, [independent])['affected']] == [other['source']]
+        assert _store_bytes(tmp_path) == before
+
+        mismatched_path = deepcopy(captured)
+        next(row for row in mismatched_path['edges'] if row == operation)['source_file'] = tables
+        write_json(graph_path, mismatched_path)
+        before = _store_bytes(tmp_path)
+        assert not dependency_impact(tmp_path, [altered])['affected']
+        assert _store_bytes(tmp_path) == before
+
+        legacy = deepcopy(captured)
+        legacy['edges'] = [row for row in legacy['edges'] if row['kind'] != related]
+        for row in legacy['nodes']:
+            if row['kind'] == 'migration_operation':
+                row['metadata'].pop('schema_snapshot_fingerprint', None)
+        write_json(graph_path, legacy)
+        _write(tmp_path, tables, 'CREATE TABLE parent(id INTEGER UNIQUE, other INTEGER UNIQUE); '
+               'CREATE TABLE sibling(id BIGINT);\n')
+        before = _store_bytes(tmp_path)
+        report = dependency_impact(tmp_path, [tables, altered])
+        assert {(row['id'], row['status']) for row in report['affected']} == {
+            (edge['source'], 'RECHECK'), (other['source'], 'RECHECK'),
+        }
+        assert all([reason['relation'] for reason in row['reasons']] == ['foreign_key_to'] for row in report['affected'])
+        assert _store_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize('authority', ['implicit', 'missing', 'partial', 'supplied-snapshot'])
+def test_fk_column_projection_requires_all_named_columns_and_complete_local_replay(tmp_path, authority):
+    from kgmaker.schema_replay import graph_entities, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    ddl = 'CREATE TABLE parent(a INTEGER, b INTEGER, UNIQUE(b,a));\n'
+    refs = 'parent' if authority == 'implicit' else 'parent(b,a)'
+    _write(tmp_path, migrations + 'V1__fk.sql', ddl + 'CREATE TABLE child(x INTEGER, y INTEGER, '
+           f'CONSTRAINT child_parent FOREIGN KEY(x,y) REFERENCES {refs});\n')
+    if authority == 'partial':
+        _write(tmp_path, migrations + 'V2__blocked.sql', 'ALTER TABLE parent DROP COLUMN b;\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        schema = reconstruct(tmp_path)
+        assert schema['status'] == ('PARTIAL' if authority == 'partial' else 'COMPLETE')
+        if authority == 'missing':
+            schema['objects'].pop('column:public.parent.a')
+        if authority == 'supplied-snapshot':
+            write_json(tmp_path / 'snapshot.json', {'schema_version': 1, 'objects': schema['objects']})
+            schema = reconstruct(tmp_path, {'mode': 'snapshot', 'initial_snapshot': 'snapshot.json',
+                                            'baseline_version': '1'})
+            assert schema['status'] == 'COMPLETE' and schema.get('snapshot_provenance')
+        _, edges = graph_entities(schema, include_named_fk_columns=True)
+    assert any(edge.kind == 'foreign_key_to' for edge in edges)
+    assert not any(edge.kind == 'foreign_key_references_column' for edge in edges)
+
+
+def test_fk_column_projection_retains_renamed_identity_and_replaces_recreated_target(tmp_path):
+    from kgmaker.schema_replay import graph_entities, reconstruct
+
+    migrations = 'src/main/resources/db/migration/'
+    _write(tmp_path, migrations + 'V1__fk.sql',
+           'CREATE TABLE parent(a INTEGER, b INTEGER UNIQUE);\n'
+           'CREATE TABLE child(x INTEGER, CONSTRAINT child_parent FOREIGN KEY(x) REFERENCES parent(b));\n')
+
+    def references():
+        schema = reconstruct(tmp_path)
+        assert schema['status'] == 'COMPLETE'
+        nodes, edges = graph_entities(schema, include_named_fk_columns=True)
+        edge, = [edge for edge in edges if edge.kind == 'foreign_key_references_column']
+        target = next(node for node in nodes if node.id == edge.target)
+        return (edge.source, edge.target), target.name
+
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        original, name = references()
+        assert name == 'public.parent.b'
+        _write(tmp_path, migrations + 'V2__rename.sql', 'ALTER TABLE parent RENAME COLUMN b TO renamed;\n')
+        renamed, name = references()
+        assert original == renamed and name == 'public.parent.renamed'
+        _write(tmp_path, migrations + 'V3__replace.sql', 'ALTER TABLE child DROP CONSTRAINT child_parent;\n'
+               'ALTER TABLE parent DROP COLUMN renamed; ALTER TABLE parent ADD COLUMN renamed INTEGER UNIQUE;\n'
+               'ALTER TABLE child ADD CONSTRAINT child_parent FOREIGN KEY(x) REFERENCES parent(renamed);\n')
+        recreated, name = references()
+        assert set(recreated).isdisjoint(original) and name == 'public.parent.renamed'
 
 
 @pytest.mark.parametrize("changed_path", ["req/requirement.md", "context.md"])

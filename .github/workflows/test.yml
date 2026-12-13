@@ -118,10 +118,10 @@ jobs:
       - name: Install pinned worker/build distributions explicitly
         run: |
           mkdir -p "$RUNNER_TEMP/kgmaker-tools"
-          curl --fail --location --output "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 10 --output "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz
           echo "a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b  $RUNNER_TEMP/kgmaker-tools/maven.tar.gz" | sha512sum --check
           tar -xzf "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" -C "$RUNNER_TEMP/kgmaker-tools"
-          curl --fail --location --output "$RUNNER_TEMP/kgmaker-tools/kotlin.zip" https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 10 --output "$RUNNER_TEMP/kgmaker-tools/kotlin.zip" https://github.com/JetBrains/kotlin/releases/download/v2.1.10/kotlin-compiler-2.1.10.zip
           echo "c6e9e2636889828e19c8811d5ab890862538c89dc2a3101956dfee3c2a8ba6b1  $RUNNER_TEMP/kgmaker-tools/kotlin.zip" | sha256sum --check
           unzip -q "$RUNNER_TEMP/kgmaker-tools/kotlin.zip" -d "$RUNNER_TEMP/kgmaker-tools"
           echo "$RUNNER_TEMP/kgmaker-tools/apache-maven-3.9.9/bin" >> "$GITHUB_PATH"
@@ -189,7 +189,7 @@ jobs:
       - name: Explicitly prepare Maven exporter for installed-wheel acceptance
         run: |
           mkdir -p "$RUNNER_TEMP/kgmaker-tools"
-          curl --fail --location --output "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz
+          curl --fail --location --retry 8 --retry-all-errors --retry-delay 10 --output "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.9/apache-maven-3.9.9-bin.tar.gz
           echo "a555254d6b53d267965a3404ecb14e53c3827c09c3b94b5678835887ab404556bfaf78dcfe03ba76fa2508649dca8531c74bca4d5846513522404d48e8c4ac8b  $RUNNER_TEMP/kgmaker-tools/maven.tar.gz" | sha512sum --check
           tar -xzf "$RUNNER_TEMP/kgmaker-tools/maven.tar.gz" -C "$RUNNER_TEMP/kgmaker-tools"
           python workers/build/build.py --maven-home "$RUNNER_TEMP/kgmaker-tools/apache-maven-3.9.9" --java-home "$JAVA_HOME"

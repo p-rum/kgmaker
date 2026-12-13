@@ -43,6 +43,25 @@ použij vyšší `--token-budget` pro přípravu tohoto packetu. Rozpočet profi
 zůstává stejný. Existující platný společný review packet se použije znovu
 v původním rozsahu. Po selhání testu nebo `REQUEST_CHANGES` vrátí `feedback` s původními
 nálezy do implementace, pokud platí source fingerprint a zbývá další iterace.
+Pokud se ve fázi `implement` od dokončeného implementačního artefaktu změnil
+HEAD nebo otisk zdrojů, `completion handoff` ponechá stejnou iteraci a
+vrátí packet role `implementation`. S `--apply` uloží tento packet pro
+`kgmaker task record … --role implementation`. Do testu přejde až po
+záznamu pro aktuální revizi. Ve fázi `test` nebo ve fázi `review` s aktuálním
+testem vyvolá chybějící či zastaralý implementační artefakt akci `retry` do
+další iterace `implement`. Na hranici počtu iterací vrátí `hold` bez packetu
+a beze změny úlohy. Starší artefakty se zachovají. Změnu HEAD a otisku
+kontroluje příkaz při zápisu přechodu, před vydáním připraveného testovacího
+nebo review packetu a po načtení existujícího společného review packetu.
+Po obnovení práce příkaz porovná implementační doklad předchozí iterace
+s aktuální vazbou. Vrátí související diagnostiku a dostupný artefakt i bez
+testovacího výsledku nebo po testu, který na nové revizi prošel. Původní
+neúspěšný test včetně příkazu zůstane součástí zpětné vazby i po úpravě
+zdrojů, pokud má stejnou uloženou vazbu jako dokončená implementace téže
+iterace.
+Zaznamenaný blocker v implementaci nebo testu se zobrazí i při nedostupném
+inventáři zdrojů.
+[Oprava předání po změně revize](changes/240_guardStaleTestImplementation.md).
 Při souběžné změně úlohy nebo zdroje je potřeba načíst aktuální stav. Příkaz
 nevykonává validační příkazy a schválenou úlohu ponechá pro explicitní T045
 rozhodnutí. Při tvrdém ukončení během držení zámku je nutné ověřit jeho vlastníka
@@ -72,3 +91,21 @@ načti jeho stav, přepočítej plán pro aktuální inventář a ověř zdrojov
 Po integraci aktualizuj existující stavové dokumenty skutečnými výsledky.
 [První běh a neověřené kroky](changes/134_addCompletionOrchestrator.md).
 [Obnova dlouhého kontextu](changes/148_resumeCompletionPacketBudget.md).
+
+## Záznam implementační epizody
+
+Před změnou ulož výchozí graf příkazem `kgmaker scan` bez externího exportu
+Confluence. Po implementaci a skutečných kontrolách použij
+`kgmaker memory capture --base <merge-base> --validation <label>=<status>`.
+Výpočet rozdílu používá stejnou lokální projekci jako scan, včetně šablon,
+workbooků, uchovaných compiler kontextů a lokálního Flyway replay. Capture
+ověří původní artefakt a v paměti promítne sémantiku ve formátu v3. První
+zápis po migraci a jeho opakování nad stejnými vstupy tak mají stejný otisk.
+Kontrola původních bajtů těsně před výměnou odmítne zjištěnou změnu artefaktu
+s kódem 2. Capture a `kgmaker semantic apply` používají stejný publikační
+zámek checkoutu. Při obsazeném zámku vrátí kód 3. Po doběhnutí aktivního
+příkazu zopakuj odmítnutý příkaz. Pak můžeš explicitním scanem zveřejnit
+nový graf. Záznamy existujících epizod se nemění.
+Porovnání s grafem uloženým s externím exportem Confluence nebo s odlišnou
+projekcí workspace do tohoto ověření nespadá.
+[Reprodukce a ověření](changes/202_alignMemoryCaptureProjection.md).
