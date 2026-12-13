@@ -3,7 +3,7 @@ Task ID: T060
 Revision: 2
 Datum: 2026-12-13
 Stav: SPECIFICATION
-Baseline: 47781efd92a3e817f1f58608c3aaa9a912f4b9df (revize 1 vycházela z 67540f7a4f2e8ec7e1bd214b514db4cea59442ee)
+Baseline: 7d0beefc40315b9042c47e5b8ed418428907994c (revize 1 vycházela z 67540f7a4f2e8ec7e1bd214b514db4cea59442ee)
 Větev: feat/t060-adaptive-analysis-skills
 
 Závislosti tvoří dodané části [T050](50_addTargetProjectSkills.md) pro katalog a

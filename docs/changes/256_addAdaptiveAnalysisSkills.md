@@ -3,7 +3,7 @@
 Původní základna `67540f7a4f2e8ec7e1bd214b514db4cea59442ee`. Revize 2 navazuje
 na [#241](https://github.com/p-rum/kgmaker/pull/241) s předchozím HEAD
 `5b0434a859add7f7a19c715e710d21420f3d0973` a na integrační základnu
-`47781efd92a3e817f1f58608c3aaa9a912f4b9df`.
+`7d0beefc40315b9042c47e5b8ed418428907994c` po [#153](https://github.com/p-rum/kgmaker/pull/153).
 
 ## T060-S01 / AC01
 
@@ -50,6 +50,7 @@ napojení na feature/trace zůstává samostatné zadání.
 
 ### Ověření revize 2
 
-- `PYTHONDONTWRITEBYTECODE=1 python -m pytest -p no:cacheprovider -q tests/test_skills.py tests/test_rovo_handoff.py tests/test_installation.py tests/test_installation_distribution.py` na základně `47781efd`. **136 PASS, 0 SKIP** na Pythonu 3.12.14. Zahrnuje sestavení offline wheelu a běh `python -I -m kgmaker.rovo_handoff` mimo checkout.
-- Živý výběr kontrol v Atlassian Rovo a integrační běh v připojené organizaci `NOT_RUN`. Lokální JSON fixture ověřuje kontrakt, chování hostitele má samostatnou acceptance.
+- `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" python -m pytest -p no:cacheprovider -q tests/test_skills.py tests/test_rovo_handoff.py tests/test_installation.py tests/test_installation_distribution.py tests/test_workflow_profiles.py tests/test_workflow.py tests/test_t040_add_agent_process_instructions.py` proti základně `7d0beefc` na zdrojovém headu `7e9eb83d`. **183 PASS, 0 SKIP** na Pythonu 3.12.14. Zahrnuje stávající role/handoff, sestavení offline wheelu a běh `python -I -m kgmaker.rovo_handoff` mimo checkout. Před #153 prošla užší sada se čtyřmi prvními soubory na základně `47781efd`, **136 PASS, 0 SKIP**.
+- Místní pilot v Codexu ručním načtením tří přenosných skillů na `7e9eb83d`. Syntetické FX zadání oddělilo podmíněnou integraci od nezávislého zobrazení, jednoduchý popisek potřeboval jediný balíček a revize rozsahu zachovala původní ID a přidala otázku k historii. Pět čistých příkazů `python -m kgmaker.rovo_handoff SNAPSHOT [--item ID]` ověřilo výřezy, přenos blokérů, digesty obou revizí, nezměněné vstupy a žádné schválení. Automatické objevení skillů a běh v připojené Atlassian organizaci `NOT_RUN`.
+- `git diff --check origin/main...HEAD` a kontrola aktivních `.agents`, `.github/hooks`, `.junie` a `.kgmaker` cest prošly na integrovaném kandidátovi. Celá pytest sada a Actions nového headu `NOT_RUN` v tomto ověření.
 - Nezávislé review aktuální dvojice base/head navazuje na dokončené kontroly kandidáta.

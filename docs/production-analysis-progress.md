@@ -2190,7 +2190,8 @@ Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 
 
 Dodání `PR_OPEN` v [#241](https://github.com/p-rum/kgmaker/pull/241), ověření
 `PARTIAL`. T060-AC01 a AC02 pokrývá cílená lokální sada pro skilly, upgrade,
-lokální handoff a CLI z instalovaného wheelu mimo checkout. Živý pilot T060-AC03
-zůstává samostatný. Použité části instalace T050, upgrade T053 a technického
+lokální handoff a CLI z instalovaného wheelu mimo checkout. T060-AC03 má místní
+pilot v Codexu s ručním načtením skillů a `NOT_RUN` v Atlassian Rovo. Použité
+části instalace T050, upgrade T053 a technického
 handoffu T058 jsou sloučené, ověření jejich živého hostitele zůstává částečné.
 [Zadání](tasks/60_addAdaptiveAnalysisSkills.md) · [Přesné kontroly](changes/256_addAdaptiveAnalysisSkills.md).

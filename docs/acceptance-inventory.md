@@ -2584,4 +2584,4 @@ Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 
 |---|---|---|
 | T060-AC01 | VERIFIED_IN_SCOPE | 19 instalovaných skillů, shoda deseti přenosných kopií se šablonami, upgrade bez přepsání lokálně upravených skillů, čistý wheel mimo checkout. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |
 | T060-AC02 | VERIFIED_IN_SCOPE | Validace UTF-8 a JSON, omezení referencí a výstupu, tranzitivní a nezávislý výřez, zachování snapshotu, skutečný CLI příkaz z čistého wheelu. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |
-| T060-AC03 | NOT_RUN | Živý Atlassian Rovo a hostitelské scénáře adaptivního výběru analýzy. Lokální fixture v AC02 ověřuje formát předávky. |
+| T060-AC03 | PARTIAL | Místní pilot v Codexu ručním načtením skillů ověřil scénáře FX, jednoduchou opravu i revizi rozsahu a pět výřezů přes CLI. Živý Atlassian Rovo a automatické objevení skillů `NOT_RUN`. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |
