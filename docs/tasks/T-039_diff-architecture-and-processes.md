@@ -61,3 +61,12 @@ Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flo
 4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
 5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T039** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
 6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+
+## Ověření dílčího porovnání topologie
+
+Kandidát nad `c83c1b533d2e29c5d9ce4f646e36b971757900af` porovnává dva
+výslovně dodané snímky T016 se shodným výběrem a deklarovanými release.
+V Cloud Environment prošlo 214 cílených testů a sedm kontrol veřejného CLI
+na oddělených fixture. Přehled ověření AC01–AC06, hranic výřezu a stavu
+review je v [Change259](../changes/259_compareServiceTopologyCaptures.md).
+T039 zůstává `PARTIAL`.
