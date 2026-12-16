@@ -233,7 +233,7 @@ class ScannerTests(unittest.TestCase):
             existing.parent.mkdir(parents=True)
             existing.write_text("user-managed", encoding="utf-8")
 
-            init(root)
+            self.assertEqual(init(root), 0)
 
             self.assertEqual(existing.read_text(encoding="utf-8"), "user-managed")
             self.assertTrue((root / ".github" / "agents" / "kgmaker.agent.md").exists())
@@ -243,8 +243,13 @@ class ScannerTests(unittest.TestCase):
             self.assertIn("infer: true", architect_content)
             self.assertIn("read-only repository context scout", architect_content)
             self.assertIn("kgmaker query", architect_content)
-            instructions = (root / ".github" / "copilot-instructions.md").read_text(encoding="utf-8")
-            self.assertIn("consult the `kgmaker-architect` custom agent", instructions)
+            instructions_file = root / ".github" / "copilot-instructions.md"
+            instructions = " ".join(instructions_file.read_text(encoding="utf-8").split())
+            self.assertIn("For a bounded local edit, inspect the affected source, callers and checks directly", instructions)
+            self.assertIn(
+                "Consult `kgmaker-architect` when material uncertainty remains about architecture, contracts or cross-module impact",
+                instructions,
+            )
             extract_agent = root / ".github" / "agents" / "kgmaker-extract.agent.md"
             self.assertTrue(extract_agent.exists())
             self.assertIn("semantic validate", extract_agent.read_text(encoding="utf-8"))

@@ -140,9 +140,64 @@ diagnostic. The command keeps the same read and output limits as process diff.
 
 Python callers can use `kgmaker.view_diff.diff_http_provider_catalogues(before,
 after)` with two validated `ViewDocument` objects. The comparison reads only the
-two supplied catalogue snapshots and writes the report to stdout. Comparing
-topology, cross-release bindings and effective T032 process reviews remains
-separate. [Implementation evidence](changes/253_compareHttpProviderCatalogues.md).
+two supplied catalogue snapshots and writes the report to stdout. Cross-release
+comparison and effective T032 process reviews remain outside this catalogue
+comparison. [Implementation evidence](changes/253_compareHttpProviderCatalogues.md).
+
+## Compare supplied service topology captures (T039)
+
+Supply two trusted T016 `service-topology-capture-1` JSON files with
+`LOCAL_COMMON_CAPTURE` authority. The existing Python capture boundary reads
+one explicit workspace and its existing indexes. Save its returned capture
+at each point you intend to compare. Pass the same explicit compiler pins
+for matching contexts. The pin file in this example uses the existing
+schema-1 `contexts` rows with `service_id`, `repo_id`, `module` and `context_id`.
+
+```python
+import json
+from pathlib import Path
+
+from kgmaker.service_topology import capture_topology_inputs
+
+pins = json.loads(Path("production-pins.json").read_bytes())["contexts"]
+selected = {
+    (row["service_id"], row["repo_id"], row["module"]): row["context_id"]
+    for row in pins
+}
+captured = capture_topology_inputs(
+    "workspace.json", scope="production", selected_contexts=selected
+)
+Path("before-topology-capture.json").write_text(json.dumps(captured), encoding="utf-8")
+```
+
+Save the later capture as `after-topology-capture.json`. A normal topology
+read can replay either capture. Diff takes the two capture files directly.
+
+```sh
+kgmaker architecture topology --capture-snapshot before-topology-capture.json --format json
+kgmaker architecture diff --before before-topology-capture.json --after after-topology-capture.json --format json
+```
+
+Both inputs replay the existing default T017 view, with direction `both`,
+a limit of 200 nodes and no extra selection filters. The workspace, scope,
+whole normalized captured selection, including unresolved rows, and full
+declared release roster must agree. Each chosen compiler context must match
+its explicit pin and recorded verification. Rows with `context_id: null`
+remain in the report. Different supported scopes, context selections or
+release bindings return `INCOMPARABLE`, empty `changes` and exit 0. T017 JSON
+output, including a T038 `view.json`, omits the full release roster. Those
+files and mixed input formats return `INVALID_INPUT`, exit 2 and empty stdout.
+
+A comparable pair preserves evidence, limits, coverage and unresolved or
+truncated boundaries. An edge missing from one recorded view is
+`not_observed_before` or `not_observed_after`. For example, the captured
+Kafka pair changes from four recorded edges to two under `UNKNOWN`, with
+the same three services. The two retained edges have evidence-only changes.
+The comparison reads the two supplied files and writes the report to stdout.
+The existing input, read and output bounds apply. Python callers can use
+`kgmaker.view_diff.diff_topology_captures(before, after)` with two capture
+objects. [T016 capture contract](service-topology.md) ·
+[Implementation evidence](changes/259_compareServiceTopologyCaptures.md).
 
 ## Architecture topology Mermaid (T021)
 
