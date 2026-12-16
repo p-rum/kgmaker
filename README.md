@@ -1184,6 +1184,13 @@ SHA-256 for the same logical provider. Payload compatibility remains `UNKNOWN`.
 [Catalogue input and report rules](docs/architecture-json-cli.md#compare-supplied-http-provider-catalogues-t039) ·
 [Implementation evidence](docs/changes/253_compareHttpProviderCatalogues.md).
 
+Compare two supplied T016 service topology captures with the same command.
+The comparison replays the default bounded T017 view for each capture and
+requires matching workspace, scope, selected contexts and declared releases.
+An edge seen only in the earlier incomplete capture is `not_observed_after`.
+[Capture and comparison rules](docs/architecture-json-cli.md#compare-supplied-service-topology-captures-t039) ·
+[Implementation evidence](docs/changes/259_compareServiceTopologyCaptures.md).
+
 ### Kafka interface catalogue
 
 The pure [Kafka catalogue](docs/kafka-interfaces.md) projects explicit upstream

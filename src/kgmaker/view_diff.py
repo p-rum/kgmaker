@@ -1,4 +1,4 @@
-"""Pure comparison of explicit process or HTTP provider catalogue snapshots."""
+"""Pure comparison of explicit processes, HTTP provider catalogues and topology captures."""
 
 from copy import deepcopy
 import re
@@ -170,15 +170,15 @@ def _category(collection, field):
     return 'topology'
 
 
-def _record_delta(collection, before, after, complete):
+def _record_delta(collection, before, after, complete, *, fields_for=_record_fields, category_for=_category):
     left = {row['id']: row for row in before}
     right = {row['id']: row for row in after}
     changed = []
     for identity in sorted(left.keys() & right.keys()):
         old, new = left[identity], right[identity]
         fields = {}
-        for field in _changes(_record_fields(collection, old), _record_fields(collection, new)):
-            fields.setdefault(_category(collection, field), []).append(field)
+        for field in _changes(fields_for(collection, old), fields_for(collection, new)):
+            fields.setdefault(category_for(collection, field), []).append(field)
         if fields:
             changed.append({'id': identity, 'fields': fields, 'before': old, 'after': new})
     return {key: records for key, records in (
@@ -435,3 +435,103 @@ def diff_http_provider_catalogues(before: ViewDocument, after: ViewDocument) -> 
             changes['interfaces'] = records
     return {'status': 'INCOMPARABLE' if reasons else 'COMPARABLE', 'reasons': reasons, 'changes': changes,
             'before': _catalogue_binding(left, old), 'after': _catalogue_binding(right, new)}
+
+
+def _replay_topology_capture(captured, side):
+    from .data_resources import VERSION as data_rules
+    from .remote_interfaces import VERSION as remote_rules
+    from .service_topology import aggregate_service_topology
+    from .topology_filter import filter_topology
+
+    original = aggregate_service_topology(captured)
+    identity = f"{captured['workspace_id']}:{original.scope}"
+    upstream = captured['data_document'], captured['remote_document']
+    expected = (('data-resources:' + identity, data_rules), ('view:remote-interfaces:' + identity, remote_rules))
+    if tuple((row['view_id'], row['rules_version']) for row in upstream) != expected:
+        raise ViewValidationError([{'code': 'UNBOUND_TOPOLOGY_CAPTURE', 'path': side}])
+    return filter_topology(original)
+
+
+def _topology_selection(captured):
+    actual = captured['actual_selection']
+    requested = captured['remote_selection']['selected_contexts']
+    scope = captured['input_binding']['scope']
+    if set(actual) != {'services'} or not isinstance(actual['services'], dict) or not requested:
+        return None
+    selection = _structured_selection(actual['services'], scope, [])
+    if selection is None:
+        return None
+    chosen = [(service, row) for service, group in selection['services'].items() for row in group['contexts']
+              if row['context_id'] is not None]
+    if any(row.get('mode') != 'COMPILER' or row.get('freshness') not in
+           ('CURRENT', 'CONTENT_VERIFIED', 'EXECUTION_BOUND') for _, row in chosen):
+        return None
+    pins = [{'key': [service, row['repo_id'], row['module']], 'context_id': row['context_id']}
+            for service, row in chosen]
+    if sorted(pins, key=canonical) == sorted(requested, key=canonical):
+        return selection
+    return None
+
+
+def _topology_binding(captured, replay):
+    document = replay['document']
+    return {
+        'capture_id': captured['capture_id'], 'authority': captured['authority'], 'workspace_id': captured['workspace_id'],
+        'view_id': document['view_id'], 'scope': document['scope'], 'rules_version': document['rules_version'],
+        'context_selection': captured['remote_selection'], 'actual_selection': captured['actual_selection'],
+        'actual_selection_fingerprint': document['context_selection']['actual_selection_fingerprint'],
+        'release_bindings': sorted(captured['release_bindings'], key=canonical),
+        'coverage': document['coverage'], 'filtering': replay['filtering'], 'diagnostics': document['diagnostics'],
+        'limits': document['limits'],
+        'unresolved_node_ids': [row['id'] for row in document['nodes'] if row['resolution_status'] != 'RESOLVED'],
+        'unresolved_edge_ids': [row['id'] for row in document['edges'] if row['resolution_status'] != 'RESOLVED'],
+    }
+
+
+def _topology_evidence_attribute(field):
+    return field.startswith('origin_') or field in {'source_claims', 'original_attributes_hash', 'original_boundary_hash'}
+
+
+def _topology_record_fields(collection, row):
+    fields = _record_fields(collection, row)
+    if collection not in {'nodes', 'edges'}:
+        return fields
+    attributes = fields['attributes']
+    evidence = {key: value for key, value in attributes.items() if _topology_evidence_attribute(key)}
+    return {**fields, 'attributes': {key: value for key, value in attributes.items() if key not in evidence},
+            **{'attributes.' + key: value for key, value in evidence.items()}}
+
+
+def _topology_category(collection, field):
+    if field.startswith('attributes.') and _topology_evidence_attribute(field.removeprefix('attributes.')):
+        return 'evidence'
+    return _category(collection, field)
+
+
+def diff_topology_captures(before: dict, after: dict) -> dict:
+    """Compare observations from two explicit trusted T016 handoffs at default T017 limits."""
+    left = _replay_topology_capture(before, 'before')
+    right = _replay_topology_capture(after, 'after')
+    old, new = _topology_binding(before, left), _topology_binding(after, right)
+    left_selection, right_selection = _topology_selection(before), _topology_selection(after)
+    if old['scope'] != new['scope']:
+        reasons = ['SCOPE_MISMATCH']
+    elif old['workspace_id'] != new['workspace_id']:
+        reasons = ['WORKSPACE_MISMATCH']
+    elif left_selection is None or right_selection is None:
+        reasons = ['UNPROVEN_CONTEXT_SELECTION']
+    elif canonical(left_selection) != canonical(right_selection):
+        reasons = ['CONTEXT_SELECTION_MISMATCH']
+    elif canonical(old['release_bindings']) != canonical(new['release_bindings']):
+        reasons = ['RELEASE_BINDINGS_MISMATCH']
+    else:
+        reasons = []
+    changes = {}
+    if not reasons:
+        for collection in ('nodes', 'edges', 'provenance'):
+            delta = _record_delta(collection, left['document'][collection], right['document'][collection], False,
+                                  fields_for=_topology_record_fields, category_for=_topology_category)
+            if delta:
+                changes[collection] = delta
+    return deepcopy({'status': 'INCOMPARABLE' if reasons else 'COMPARABLE', 'reasons': reasons,
+                     'before': old, 'after': new, 'changes': changes})
