@@ -110,6 +110,64 @@ def test_launch_capture_hashes_without_materializing_platform_files(java_launch,
     assert launch_inputs(argv)['files'] == expected
 
 
+@pytest.mark.parametrize('unavailable', ['runtime-option', 'platform-file'])
+def test_incomplete_launch_still_guards_observed_executable(tmp_path, java_launch, monkeypatch, unavailable):
+    argv, platform_symbols = java_launch
+    if unavailable == 'runtime-option':
+        monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-Duser.timezone=UTC')
+    else:
+        platform_symbols.unlink()
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    stages.guard()
+    Path(argv[0]).write_bytes(b'changed inert launcher')
+    assert launch_inputs(argv) is None
+    with pytest.raises(WorkerError, match='launcher changed') as error:
+        stages.guard()
+    assert error.value.status == 'STALE'
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
+@pytest.mark.parametrize(('variable', 'before', 'after'), [
+    (b'LD_LIBRARY_PATH', None, b''),
+    (b'NODE_OPTIONS', b'kgmaker-inert-option-\xfe', b'kgmaker-inert-option-\xff'),
+])
+def test_incomplete_node_launch_still_guards_observed_environment(tmp_path, monkeypatch, variable, before, after):
+    executable = tmp_path / 'node'
+    executable.write_bytes(b'inert launcher fixture')
+    argv = [str(executable)]
+    monkeypatch.setenv('NODE_OPTIONS', '--no-warnings')
+    if before is None:
+        monkeypatch.delitem(os.environb, variable, raising=False)
+    else:
+        monkeypatch.setitem(os.environb, variable, before)
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    stages.guard()
+    monkeypatch.setitem(os.environb, variable, after)
+    assert launch_inputs(argv) is None
+    with pytest.raises(WorkerError, match='launcher changed') as error:
+        stages.guard()
+    assert error.value.status == 'STALE'
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX launcher path bytes')
+def test_incomplete_launch_keeps_non_utf8_path_out_of_cache_key(tmp_path, monkeypatch):
+    executable = tmp_path / os.fsdecode(b'launcher-\xff') / 'node'
+    executable.parent.mkdir()
+    executable.write_bytes(b'inert launcher fixture')
+    argv = [str(executable)]
+    monkeypatch.setenv('NODE_OPTIONS', '--no-warnings')
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    result = stages.run('worker-analysis', lambda: {'status': 'COMPLETE'}, lambda payload: payload)
+    assert result == {'status': 'COMPLETE'}
+    assert stages.report()['stages'] == [
+        {'stage': 'worker-analysis', 'status': 'BYPASS', 'reason': 'INCOMPLETE_INPUT_CLOSURE'},
+    ]
+    assert not stages.entries
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java locale capture')
 @pytest.mark.parametrize('name', ['LANG', 'LC_ALL', 'LC_CTYPE'])
 def test_java_launch_capture_binds_exact_locale(java_launch, monkeypatch, name):

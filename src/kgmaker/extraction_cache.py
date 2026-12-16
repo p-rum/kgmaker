@@ -124,49 +124,57 @@ def _launch_file_hash(path):
 
 
 def launch_inputs(argv):
-    """Capture the selected executable/platform, without starting a process."""
+    """Return a cache-key launch snapshot when every required input was captured."""
+    observed, complete = _capture_launch(argv)
+    return observed if complete else None
+
+
+def _capture_launch(argv):
+    """Capture observable launch inputs even when some inputs prevent caching."""
     launcher = Path(argv[0])
     try:
         executable = launcher.resolve(strict=True)
     except (OSError, RuntimeError):
         # Python 3.12 pathlib reports symlink loops as RuntimeError.
-        return None
-    try:
-        files = {str(executable): _launch_file_hash(executable)}
-    except OSError:
-        return None
+        executable = None
+    complete = executable is not None
+    files = {}
     java_names = {'java', 'java.exe'}
     is_java = (os.path.normcase(launcher.name) in java_names
-               or os.path.normcase(executable.name) in java_names)
-    if is_java:
-        platform_files = ('release', 'lib/modules', 'lib/ct.sym')
-        if sys.platform == 'linux':
-            platform_files += (
-                'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
-                'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
-            )
-        try:
-            for relative in platform_files:
-                target = executable.parent.parent / relative
-                if not target.is_file():
-                    return None
-                files[str(target)] = _launch_file_hash(target)
-        except OSError:
-            return None
+               or (executable is not None and os.path.normcase(executable.name) in java_names))
+    if executable is not None:
+        paths = [executable]
+        if is_java:
+            platform_files = ('release', 'lib/modules', 'lib/ct.sym')
+            if sys.platform == 'linux':
+                platform_files += (
+                    'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
+                    'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
+                )
+            paths.extend(executable.parent.parent / relative for relative in platform_files)
+        for path in paths:
+            try:
+                if path.is_file():
+                    files[str(path)] = _launch_file_hash(path)
+                else:
+                    complete = False
+            except OSError:
+                complete = False
     environment = {name: os.environ.get(name) for name in
                    ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH')}
-    # Arbitrary runtime options may add uncaptured loaders/files. Keep explicit
-    # inspection usable, but do not replay such an incompletely closed launch.
-    if any(value and not (name == 'JAVA_TOOL_OPTIONS' and value == '-XX:-UsePerfData')
-           for name, value in environment.items()):
-        return None
+    # Arbitrary runtime options may add uncaptured loaders/files. Their exact
+    # bytes still matter to the live freshness guard, including non-UTF-8 values.
+    for name, value in environment.items():
+        if value and not (name == 'JAVA_TOOL_OPTIONS' and value == '-XX:-UsePerfData'):
+            complete = False
+            environment[name] = os.fsencode(value).hex()
     byte_environment = ('LANG', 'LC_ALL', 'LC_CTYPE') if is_java and os.name == 'posix' else ()
     if sys.platform == 'linux':
         byte_environment += ('LD_LIBRARY_PATH', 'LD_PRELOAD', 'LD_AUDIT')
     for name in byte_environment:
         value = os.environ.get(name)
         environment[name] = os.fsencode(value).hex() if value is not None else None
-    return {'argv': list(argv), 'files': files, 'environment_sha256': digest(environment)}
+    return {'argv': list(argv), 'files': files, 'environment_sha256': digest(environment)}, complete
 
 
 def retain(metadata, context_ids):
@@ -185,7 +193,9 @@ class InspectionStages:
         self.cancel_file = Path(cancel_file) if cancel_file is not None else None
         self.deadline = time.monotonic() + timeout
         self.engine = engine_fingerprint()
-        self.launch = launch_inputs(argv)
+        self._launch_observation = _capture_launch(self.argv)
+        observed, complete = self._launch_observation
+        self.launch = observed if complete else None
         worker = selected.get('worker', {})
         self.eligible = (self.launch is not None and worker.get('protocol_version') == 1
                          and isinstance(worker.get('worker'), str)
@@ -202,7 +212,7 @@ class InspectionStages:
             raise WorkerError('Inspection cancelled before publication', 'CANCELLED')
         if time.monotonic() >= self.deadline:
             raise WorkerError('Inspection timed out before publication', 'TIMED_OUT')
-        if self.engine != engine_fingerprint() or self.launch != launch_inputs(self.argv):
+        if self.engine != engine_fingerprint() or self._launch_observation != _capture_launch(self.argv):
             raise WorkerError('Extraction engine/launcher changed during inspection', 'STALE')
 
     def run(self, stage, builder, validator, *, base=None, upstream=None):

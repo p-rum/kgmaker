@@ -89,6 +89,10 @@ Dílčí W01-AC01 a W01-AC03 také ověřují obsah Linux `lib/libverify.so`.
 Nativní test zachová poslední graf i předchozí bajty odvozených výstupů,
 když zvolená verifikační knihovna zmizí po nahrazení Mermaid.
 [Rozsah a cílené ověření](changes/257_bindLinuxJdkVerifyLibrary.md).
+Při neúplném otisku zkoušky s Javacem 21 ověřují odmítnutí změny locale
+po analýze a po výměně Mermaid a zachování předchozích výstupů. Stabilní
+TypeScript inspekce s neúplným otiskem dál vrací `BYPASS`.
+[Ověření neúplného otisku](changes/261_guardIncompleteLaunchInputs.md).
 W01-AC01 zůstává `PARTIAL`. [Persistentní warm HIT](https://github.com/p-rum/kgmaker/issues/116)
 
 Historické dodání [#114](https://github.com/p-rum/kgmaker/pull/114) a regrese baseline [#116](https://github.com/p-rum/kgmaker/issues/116). Dílčí [oprava #119](https://github.com/p-rum/kgmaker/pull/119) má 97 cílených PASS na main po T052 a 8 Spring fail-closed PASS z dřívějšího scope. Oprava s W05 je sloučená v [#127](https://github.com/p-rum/kgmaker/pull/127). Stav je MERGED / PARTIAL, protože návrat výkonového HIT má vlastní acceptance. Viz [výsledek integrace](changes/143_recordCompilerIntegrationMerge.md). Následující tabulka zachovává historickou scoped acceptance `1823ad2` nad main `84f94d4`.

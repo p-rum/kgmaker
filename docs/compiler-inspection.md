@@ -1601,8 +1601,10 @@ Worker použije stejnou cestu i po přechodu do adresáře projektu.
 Příklad spuštění s Node dostupným přes `./tools/node` je v [kontraktu cache](stage-content-cache.md#použití).
 [Ověření na skutečném TypeScript workeru](changes/188_anchorTypeScriptNodeLauncher.md).
 Chybějící nebo nečitelný vstup otisku ponechá případný živý výsledek v režimu
-`BYPASS/INCOMPLETE_INPUT_CLOSURE`. Změna zachyceného otisku během běhu
-vyvolá `STALE` před dokončením publikace.
+`BYPASS/INCOMPLETE_INPUT_CLOSURE`. Kontrola dál sleduje dostupné bajty
+launcheru a platformních souborů i zachycené hodnoty prostředí. Zjištěná
+změna vrátí `STALE` a zachová předchozí generaci.
+[Ověření neúplného otisku](changes/261_guardIncompleteLaunchInputs.md).
 Graph/store v1/v2/v3 a interní envelope v1 zůstávají čitelné.
 A competing graph publication or intervening generation yields `STALE`
 and exit 3. The next explicit inspection can read the newly committed graph
