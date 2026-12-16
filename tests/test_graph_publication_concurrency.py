@@ -1189,7 +1189,7 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
     from hashlib import sha256
     from pathlib import Path
 
-    from kgmaker import workspace_cli
+    from kgmaker import workspace, workspace_cli
     from kgmaker.cli import build_parser
     from test_workspace import _explicit_flyway_workspace_cli as run_workspace_process
 
@@ -1224,7 +1224,7 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
     assert store.load_graph(output_root).files[source_key] == sha256(primary_source.read_bytes()).hexdigest()
     events = []
     original_save_graph = store.save_graph
-    read_manifest_text = Path.read_text
+    read_workspace_manifest = workspace.read_regular_bytes
     read_manifest_bytes = Path.read_bytes
     inspect_manifest_path = Path.lstat
     final_reads = []
@@ -1239,19 +1239,13 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
         events.append("retarget")
         return original_save_graph(candidate, *args, **kwargs)
 
-    def edit_after_manifest_read(path, captured):
+    def read_workspace_manifest_then_edit(path, **kwargs):
+        captured = read_workspace_manifest(path, **kwargs)
         if path == primary_manifest and not events:
-            assert captured in {original_manifest, original_manifest.decode("utf-8")}
-            assert read_manifest_bytes(primary_manifest) == original_manifest
-            primary_manifest.write_bytes(manifest_bytes("../alternate/checkout"))
+            assert captured == original_manifest
+            path.write_bytes(manifest_bytes("../alternate/checkout"))
             events.append("new bytes")
         return captured
-
-    def read_text_then_edit(path, *args, **kwargs):
-        return edit_after_manifest_read(path, read_manifest_text(path, *args, **kwargs))
-
-    def read_bytes_then_edit(path):
-        return edit_after_manifest_read(path, read_manifest_bytes(path))
 
     def change_manifest_during_final_read():
         assert request_manifest.resolve() == primary_manifest
@@ -1287,8 +1281,7 @@ def test_workspace_manifest_authority_change_preserves_generation(tmp_path, monk
         if selection_drift == "aliased-target":
             publication.setattr(store, "save_graph", publish_after_manifest_retarget)
         elif selection_drift == "manifest-bytes":
-            publication.setattr(Path, "read_text", read_text_then_edit)
-            publication.setattr(Path, "read_bytes", read_bytes_then_edit)
+            publication.setattr(workspace, "read_regular_bytes", read_workspace_manifest_then_edit)
         else:
             publication.setattr(Path, "read_bytes", read_old_manifest_during_publication)
             publication.setattr(Path, "lstat", inspect_manifest_during_publication)
