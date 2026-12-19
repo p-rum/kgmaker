@@ -2293,10 +2293,12 @@ ověření aktuálních zdrojů kontroluje zachycenou dokumentaci v obou
 zveřejněných pohledech. Oba příkazy předávají načtený graf při ověření
 compiler kontextu. `check` použije stejný graf i pro ověření pohledů.
 Cílená sada druhé revize má 14 průchodů bez přeskočení s raw kódem 0.
-Externí report odděluje tento rozsah od vlastní indexace
-vygenerovaného reportu uvnitř projektu. T001-FA-20 zůstává `PARTIAL`.
+Samostatná oprava vlastní indexace vynechává výstupy s přesným verzovaným
+komentářem před limitem zdrojů. Platí pro výchozí i vlastní cesty a výstup
+bez exportu. Běžný Markdown zůstává zdrojem. T001-FA-20 zůstává `PARTIAL`.
 [Ověření rozsahu](acceptance-inventory.md#offline-confluence-capture-t001-s03) ·
-[Záznam změny](changes/270_checkCapturedConfluenceViews.md).
+[Čtení zachycených pohledů](changes/270_checkCapturedConfluenceViews.md) ·
+[Vynechání vygenerovaných reportů](changes/273_ignoreGeneratedConfluenceReports.md).
 
 ## T045 revize 3 — review smysluplnosti a konzistence
 

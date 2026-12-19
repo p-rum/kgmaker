@@ -11,6 +11,7 @@ import os
 import re
 import stat
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -85,18 +86,30 @@ def analysis_dir(root: Path, analysis_id: str) -> Path:
     return safe_path(root, f".kgmaker/analyses/{analysis_id}")
 
 
-def read_regular_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
-    """Read one open regular file and enforce a byte cap when requested."""
+@contextmanager
+def _open_regular_file(path: Path, *, buffering: int = -1):
     if not stat.S_ISREG(path.lstat().st_mode):
         raise OSError(f"Not a regular file: {path.name}")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
-    with os.fdopen(os.open(path, flags), "rb") as stream:
+    with os.fdopen(os.open(path, flags), "rb", buffering=buffering) as stream:
         if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
             raise OSError(f"Not a regular file: {path.name}")
+        yield stream
+
+
+def read_regular_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
+    """Read one open regular file and enforce a byte cap when requested."""
+    with _open_regular_file(path) as stream:
         raw = stream.read(-1 if max_bytes is None else max_bytes + 1)
     if max_bytes is not None and len(raw) > max_bytes:
         raise OSError(f"File exceeds {max_bytes} bytes: {path.name}")
     return raw
+
+
+def read_regular_prefix(path: Path, size: int) -> bytes:
+    """Read at most size bytes of a regular file, without buffered read-ahead."""
+    with _open_regular_file(path, buffering=0) as stream:
+        return stream.read(size)
 
 
 def decode_json(raw: str | bytes, label: str) -> Any:

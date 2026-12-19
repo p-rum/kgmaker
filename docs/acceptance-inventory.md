@@ -1127,9 +1127,12 @@ selhání a dvě průchozí kontroly. Na připraveném zdroji prošlo šest př�
 bez přeskočení s raw kódem 0. Revize po review má 14 průchodů bez
 přeskočení. Ověřila jeden odečet grafu pro oba příkazy včetně chybějícího
 indexu, výměnu generace během kontroly a následné rozpoznání zastaralých
-pohledů. T001-FA-20 zůstává `PARTIAL`.
+pohledů. Samostatná oprava vnitřních reportů ověřuje výchozí a vlastní cesty,
+prázdný report bez exportu, zachování běžného Markdownu, limit skutečných zdrojů
+a shodu inkrementálního a čistého běhu. T001-FA-20 zůstává `PARTIAL`.
 [CLI příklady a hranice](architecture.md#captured-confluence-views) ·
-[Záznam změny](changes/270_checkCapturedConfluenceViews.md).
+[Čtení zachycených pohledů](changes/270_checkCapturedConfluenceViews.md) ·
+[Vynechání vygenerovaných reportů](changes/273_ignoreGeneratedConfluenceReports.md).
 
 
 ## T002

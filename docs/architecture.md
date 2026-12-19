@@ -49,8 +49,9 @@ Confluence exports are optional and read-only. `kgmaker docs check --confluence-
 
 ### Captured Confluence views
 
-Keep the report outside the scanned root to separate generated output from the
-project's source inventory in this example.
+The following example stores the report outside the scanned root. The default
+`docs/generated/confluence-inconsistencies.md` and custom project destinations
+also support keeping the generated report beside the source.
 
 ```bash
 kgmaker scan --root ./service --confluence-dir ../export --confluence-report ../confluence-report.md
@@ -72,11 +73,15 @@ read commands can use a published capture when the export has moved.
 validation index. Run `scan` with the export again to publish a new capture
 in the graph and views.
 
-A newly generated report within the scanned root may appear as a changed or
-new source file on the next read. An external report path avoids this separate
-source inventory issue.
+The exact versioned first-line comment on a generated report keeps it outside
+ordinary source discovery and its file cap. `docs check` uses the same comment
+on its no-export placeholder. Existing unmarked files are ordinary source
+inputs even if they have the default report name. To replace a legacy report
+with a generated one, explicitly regenerate it and scan again. Keep the report
+path separate from inputs configured for other roles, such as the export itself.
 [Acceptance evidence](acceptance-inventory.md#offline-confluence-capture-t001-s03) ·
-[Change record](changes/270_checkCapturedConfluenceViews.md).
+[Captured views](changes/270_checkCapturedConfluenceViews.md) ·
+[Generated report ownership](changes/273_ignoreGeneratedConfluenceReports.md).
 
 ## Relationship confidence
 
