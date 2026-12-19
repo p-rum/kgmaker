@@ -1566,6 +1566,20 @@ W02-AC01 zůstává `PARTIAL`.
 [Příkazy a hranice](stage-content-cache.md#historické-důvody-volání-jvm) ·
 [Záznam ověření](changes/279_preserveHistoricalJvmCallerRechecks.md).
 
+## T003-S10-W02 — historický důvod vlastněného omezení Flyway
+
+Místní zápis úplného Flyway replaye uchová `RECHECK` samostatného
+omezení po potvrzené změně bajtů stále existující verzované migrace,
+která vytváří tutéž tabulku. Zachycená deklarace omezení a konfigurace
+zůstávají stejné. Navazující místní `scan`, `update` a `build` při
+stejném snapshotu uchovají již uložený záznam. Cílené
+ověření sleduje původní řádky, shodu aktivního výsledku se studeným
+během a zachování generace při odmítnutí zápisu. Starší čitelný graf
+s číselným ID původní operace i přesun vytvoření tabulky do jiné
+migrace zachovají běžný zápis. W02-AC01 zůstává `PARTIAL`.
+[Příkazy a hranice](stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
+[Záznam ověření](changes/282_preserveHistoricalFlywayOwnerRechecks.md).
+
 ## T003-S10-W02 — místní čtení při nedostupné konfiguraci Flyway
 
 Na `707c236d734e269f5c768389843315f4bdec4963` lokální `status` i `check`

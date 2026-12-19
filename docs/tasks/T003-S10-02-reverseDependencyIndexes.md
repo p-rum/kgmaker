@@ -80,6 +80,16 @@ Tento rozsah pokrývá dílčí část W02-AC01.
 [Podporovaný rozsah](../stage-content-cache.md#historické-důvody-volání-jvm) ·
 [Záznam ověření](../changes/279_preserveHistoricalJvmCallerRechecks.md).
 
+Pro kroky 3 a 4 ověř historický `RECHECK` vlastněného omezení Flyway při
+bajtové změně existující verzované migrace vytvoření téže tabulky.
+Vyžaduj čitelnou původní vazbu, stejnou samostatnou deklaraci omezení
+a úplný replay ve stabilní místní konfiguraci. Původní a aktuální
+příkaz vytvoření musí náležet k téže migraci. Zkoušej opakovaný
+i studený běh, pozdní změnu, starší čitelné ID operace a změnu migrace
+vytvoření tabulky. Tento důkaz pokrývá dílčí část W02-AC01.
+[Podporovaný rozsah](../stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
+[Záznam ověření](../changes/282_preserveHistoricalFlywayOwnerRechecks.md).
+
 ## Dílčí místní čtení Flyway
 
 Pro kroky 3 a 4 ověř shodu lokálního výběru Flyway při publikaci i živém

@@ -250,6 +250,40 @@ kgmaker update --root ./service
 [Ověření rozsahu](acceptance-inventory.md#t003-s10-w02--reverse-dependency-indexy) ·
 [Záznam změny](changes/279_preserveHistoricalJvmCallerRechecks.md).
 
+### Historické důvody vlastněných omezení Flyway
+
+Místní `scan`, `update` a `build` při úplném verzovaném Flyway replayi
+mohou uložit do `.kgmaker/graph.json` diagnostiku
+`HISTORICAL_FLYWAY_OWNER_RECHECK`. Dříve vybraná migrace musí stále
+vytvářet stejnou tabulku a mít potvrzenou bajtovou změnu. Oddělená
+verzovaná deklarace omezení musí mít stejné bajty a aktuální úplný replay
+musí doložit stejné vlastnictví v nezměněné místní konfiguraci. Posun
+řádku příkazu `CREATE TABLE` v téže migraci je možný.
+
+`affected` obsahuje položku `SCHEMA_DEPENDENT` se stavem `RECHECK`,
+cestou a ID omezení. Důvod uvádí původní `dependency_path`, ID tabulky
+v `dependency_id` a ID příkazu vytvoření v `operation_id`. `source_line`
+je původní řádek samostatné deklarace omezení a `operation_line` je
+původní řádek příkazu vytvoření tabulky. `before_sha256` a `after_sha256`
+jsou otisky bajtů stejné migrace před změnou a po ní. Záznam slouží
+k ověření historického vztahu, zatímco aktivní schéma odpovídá čerstvému replayi.
+
+Navazující lokální `scan`, `update` a `build` při stejném
+`schema_snapshot_fingerprint` uchovají již uložený záznam. Mezilehlý
+zápis jiným příkazem, například `hook-context`, může záznam vyřadit.
+Další spuštění potřebuje nově doloženou změnu, aby jej uložilo znovu.
+Studený běh sestaví aktivní schéma a pohledy z právě dostupných vstupů.
+`impact --evidence-only` dál porovnává právě uloženou generaci. Smazaný vstup, jiný původ
+tabulky, neúplný replay, změněná konfigurace nebo starší operace bez
+podporovaného ID historický důvod nezaloží.
+
+```bash
+kgmaker update --root ./service
+```
+
+[Ověření rozsahu](acceptance-inventory.md#t003-s10-w02--reverse-dependency-indexy) ·
+[Záznam změny](changes/282_preserveHistoricalFlywayOwnerRechecks.md).
+
 ### Nedostupný migrační adresář Flyway
 
 Chyba při výčtu aktivního lokálního adresáře Flyway nebo jeho podadresáře

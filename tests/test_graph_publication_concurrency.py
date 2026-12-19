@@ -92,7 +92,7 @@ def test_scan_does_not_replace_a_generation_published_during_capture(tmp_path, m
     source.write_text("def newer(): pass\n")
     newer = scan_repository(tmp_path)
 
-    def capture(root, *, _flyway_projection, _audit_jvm_callers):
+    def capture(root, *, _flyway_projection, _stored_graph, _audit_jvm_callers):
         store.save_graph(newer, root)
         return previous, (0, 0), None
 
@@ -174,7 +174,7 @@ def test_stale_scan_does_not_replace_confluence_assertions_or_report(tmp_path, m
     index = tmp_path / ".kgmaker/confluence-index.json"
     index.write_text("committed assertions\n")
 
-    def capture(root, *, _flyway_projection, _audit_jvm_callers):
+    def capture(root, *, _flyway_projection, _stored_graph, _audit_jvm_callers):
         store.save_graph(newer, root)
         return previous, (0, 0), None
 

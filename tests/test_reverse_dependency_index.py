@@ -1449,6 +1449,170 @@ def test_openapi_impact_discards_input_dependencies_of_invalid_receipt(tmp_path,
     assert _store_bytes(tmp_path) == expected_store and store.graph_revision(tmp_path) == revision
 
 
+@pytest.mark.parametrize('publisher', ['scan', 'update', 'build'])
+def test_local_publication_preserves_historical_flyway_owner_recheck(tmp_path, capsys, publisher):
+    migrations = 'src/main/resources/db/migration/'
+    owner_path = migrations + 'V1__customers.sql'
+    old_sql = 'CREATE TABLE customer (code INTEGER);\n'
+    new_sql = 'CREATE TABLE customer (code BIGINT);' + ('\r\n' if publisher == 'scan' else '\n')
+    if publisher == 'build':
+        new_sql = '-- Shift the CREATE to the next line.\n' + new_sql
+    owner = _write(tmp_path, owner_path, old_sql)
+    constraint = _write(tmp_path, migrations + 'V2__constraint.sql',
+                        'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(code);\n')
+    independent = _write(tmp_path, migrations + 'V3__independent.sql',
+                         'CREATE TABLE control (code INTEGER UNIQUE);\n')
+    history_code = 'HISTORICAL_FLYWAY_OWNER_RECHECK'
+
+    def cli(*args, expected=0):
+        capsys.readouterr()
+        with (patch.object(sys, 'argv', ['kgmaker', *args, '--root', str(tmp_path)]),
+              patch('subprocess.Popen', side_effect=AssertionError('implicit process')),
+              pytest.raises(SystemExit) as result):
+            main()
+        assert result.value.code == expected
+        return capsys.readouterr()
+
+    def impact():
+        return json.loads(cli('impact', '--evidence-only', '--format', 'json', owner_path).out)
+
+    def payload():
+        return read_json(tmp_path / GRAPH_FILE)
+
+    def history():
+        return [item for item in payload()['diagnostics'] if item['code'] == history_code]
+
+    cli('scan')
+    assert history() == [] and impact()['affected'] == []
+    previous_bytes = _store_bytes(tmp_path)
+    previous_revision = store.graph_revision(tmp_path)
+    owner.write_text(new_sql, encoding='utf-8')
+    historical, = impact()['affected']
+    reason, = historical['reasons']
+    assert (historical['kind'], historical['status'], historical['path']) == (
+        'SCHEMA_DEPENDENT', 'RECHECK', constraint.relative_to(tmp_path).as_posix(),
+    )
+    assert reason['relation'] == 'contains_constraint'
+    assert reason['before_sha256'] == hashlib.sha256(old_sql.encode()).hexdigest()
+    assert _store_bytes(tmp_path) == previous_bytes
+
+    replace_output = store.os.replace
+    interrupted = []
+
+    def edit_after_diagram(candidate, destination):
+        replace_output(candidate, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not interrupted:
+            interrupted.append(destination)
+            owner.write_text(new_sql + '-- late edit\n', encoding='utf-8')
+
+    with patch.object(store.os, 'replace', edit_after_diagram):
+        cli(publisher, expected=3)
+    assert interrupted and store.graph_revision(tmp_path) == previous_revision
+    assert _store_bytes(tmp_path) == previous_bytes
+    owner.write_text(new_sql, encoding='utf-8')
+
+    def publish():
+        with (patch('kgmaker.graph_provider._reverse_dependency_index', side_effect=AssertionError('full impact index')),
+              patch('kgmaker.graph_provider.dependency_impact', side_effect=AssertionError('public impact'))):
+            cli(publisher)
+
+    publish()
+    diagnostic, = history()
+    assert diagnostic['affected'] == [{**historical, 'reasons': [{**reason,
+        'after_sha256': hashlib.sha256(new_sql.encode()).hexdigest()}]}]
+    current = payload()
+    columns = {row['name']: row['signature'] for row in current['nodes'] if row['kind'] == 'db_column'}
+    assert columns == {'public.control.code': 'INTEGER', 'public.customer.code': 'BIGINT'}
+    if publisher == 'build':
+        table, = [node for node in current['nodes'] if node['kind'] == 'db_table' and node['name'] == 'public.customer']
+        assert table['line'] == 2 and reason['operation_line'] == 1
+    assert any(edge['kind'] == 'contains_constraint' and edge['target'] == historical['id'] for edge in current['edges'])
+    assert impact()['affected'] == []
+    cli('status')
+    cli('check')
+    publish()
+    assert history() == [diagnostic]
+
+    independent.write_text('CREATE TABLE control (code BIGINT UNIQUE);\n', encoding='utf-8')
+    publish()
+    assert history() == []
+    independent.write_text('CREATE TABLE control (code INTEGER UNIQUE);\n', encoding='utf-8')
+    publish()
+    assert history() == []
+    (tmp_path / GRAPH_FILE).unlink()
+    publish()
+    assert history() == []
+    cold = payload()
+    for item in (current, cold):
+        item.pop('generated_at')
+        item['diagnostics'] = [row for row in item['diagnostics'] if row['code'] != history_code]
+    assert current == cold
+
+
+@pytest.mark.parametrize('variant', ['missing-owner', 'partial-schema', 'changed-declaration', 'changed-config'])
+def test_local_flyway_owner_rechecks_require_observed_complete_stable_plan(tmp_path, variant):
+    migrations = 'src/main/resources/db/migration/'
+    owner = _write(tmp_path, migrations + 'V1__customers.sql', 'CREATE TABLE customer (code INTEGER);\n')
+    constraint = _write(tmp_path, migrations + 'V2__constraint.sql',
+                        'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(code);\n')
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path, generate_docs=False) == 0
+        owner.write_text('CREATE TABLE customer (code BIGINT);\n', encoding='utf-8')
+        if variant == 'missing-owner':
+            owner.unlink()
+        elif variant == 'partial-schema':
+            _write(tmp_path, migrations + 'V3__unsupported.sql', 'DO $$ BEGIN NULL; END $$;\n')
+        elif variant == 'changed-declaration':
+            constraint.write_text(constraint.read_text(encoding='utf-8') + '-- changed declaration\n', encoding='utf-8')
+        else:
+            _write(tmp_path, 'flyway.conf', 'flyway.target=2\n')
+        assert scan(tmp_path, generate_docs=False) == 0
+    assert not any(item['code'] == 'HISTORICAL_FLYWAY_OWNER_RECHECK' for item in store.load_graph(tmp_path).diagnostics)
+
+
+@pytest.mark.parametrize('variant', ['numeric-old-operation', 'different-current-owner'])
+def test_local_flyway_rebuild_ignores_unqualified_historical_owners(tmp_path, variant):
+    migrations = 'src/main/resources/db/migration/'
+    owner_path = migrations + 'V1__customers.sql'
+    owner = _write(tmp_path, owner_path, 'CREATE TABLE customer (code INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__constraint.sql',
+           'ALTER TABLE customer ADD CONSTRAINT unique_customer UNIQUE(code);\n')
+    assert scan(tmp_path, generate_docs=False) == 0
+    stored = tmp_path / GRAPH_FILE
+    if variant == 'numeric-old-operation':
+        previous = read_json(stored)
+        operation, = [node for node in previous['nodes'] if node['kind'] == 'migration_operation'
+                      and node['name'] == 'CREATE' and node['path'] == owner_path]
+        old_id = operation['id']
+        operation['id'] = 1
+        for edge in previous['edges']:
+            if edge['source'] == old_id:
+                edge['source'] = 1
+            if edge['target'] == old_id:
+                edge['target'] = 1
+        write_json(stored, previous)
+        assert any(node.id == 1 for node in store.load_graph(tmp_path).nodes)
+        owner.write_text('CREATE TABLE customer (code BIGINT);\n', encoding='utf-8')
+        after_path = owner_path
+    else:
+        after_path = migrations + 'V0__new_owner.sql'
+        _write(tmp_path, after_path, 'CREATE TABLE customer (code BIGINT);\n')
+        owner.write_text('CREATE TABLE independent (code INTEGER);\n', encoding='utf-8')
+
+    with (patch.object(sys, 'argv', ['kgmaker', 'update', '--root', str(tmp_path)]),
+          patch('subprocess.Popen', side_effect=AssertionError('implicit process')),
+          pytest.raises(SystemExit) as result):
+        main()
+    assert result.value.code == 0
+    graph = store.load_graph(tmp_path)
+    assert all(isinstance(node.id, str) for node in graph.nodes)
+    column, = [node for node in graph.nodes if node.name == 'public.customer.code']
+    assert column.path == after_path and column.signature == 'BIGINT'
+    assert any(edge.kind == 'contains_constraint' and edge.target.endswith(':constraint:public.customer.unique_customer')
+               for edge in graph.edges)
+    assert not any(item['code'] == 'HISTORICAL_FLYWAY_OWNER_RECHECK' for item in graph.diagnostics)
+
+
 def test_schema_dependency_follows_prior_migration_operations(tmp_path):
     migrations = "src/main/resources/db/migration/"
     created = _write(tmp_path, migrations + "V1__customers.sql", "CREATE TABLE customer (balance INTEGER);")
