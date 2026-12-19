@@ -1721,7 +1721,8 @@ def _write_unstable_flyway_prefix_fixture(root):
 
 @pytest.mark.parametrize('warm', [False, True], ids=['cold', 'warm'])
 def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeypatch, warm):
-    from kgmaker.schema_replay import migration_plan, reconstruct
+    from kgmaker.flyway import local_migration_plan
+    from kgmaker.schema_replay import reconstruct
 
     changed, sql, later = _write_unstable_flyway_prefix_fixture(tmp_path)
     if warm:
@@ -1729,13 +1730,13 @@ def test_flyway_replay_stops_before_unstable_migration_capture(tmp_path, monkeyp
         stable = reconstruct(tmp_path)
         assert stable['status'] == 'COMPLETE' and all(item['reused'] for item in stable['checkpoints'])
 
-    def mutate_after_plan(root, config):
-        plan = migration_plan(root, config)
+    def mutate_after_plan(root, *, _unavailable):
+        plan = local_migration_plan(root, _unavailable=_unavailable)
         _write(root, changed, 'ALTER TABLE customer RENAME TO unforeseen;\n')
         return plan
 
     with monkeypatch.context() as scoped, patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
-        scoped.setattr('kgmaker.schema_replay.migration_plan', mutate_after_plan)
+        scoped.setattr('kgmaker.flyway.local_migration_plan', mutate_after_plan)
         partial, _, error = feature.current_graph(tmp_path)
     assert error is None and not _store_bytes(tmp_path) and store.graph_revision(tmp_path) is None
     customer, = [node for node in partial.nodes if node.kind == 'db_table']

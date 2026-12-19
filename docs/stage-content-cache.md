@@ -221,6 +221,34 @@ Po obnovení přístupu k adresáři zopakujte `kgmaker update --root ./service`
 [Příklady workspace a inspekce schématu](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
 [Záznam ověření](changes/264_guardActiveFlywayInventory.md).
 
+### Místní čtení s volitelnou konfigurací Flyway
+
+`status`, `check`, lokální `query`, entitní `impact` a `feature prepare`
+používají místní Flyway plán. Při neaktivním Flyway převezmou strukturální
+graf i tehdy, když cesta k volitelné konfiguraci vede přes odmítnutý
+symbolický odkaz, pokud uložený graf chybí nebo jeho čitelný stav nedokládá
+dřívější místní replay. Při nečitelném nebo nepodporovaném uloženém grafu
+a odmítnuté konfigurační cestě se příprava nového packetu zastaví.
+Při odmítnuté cestě k volitelné konfiguraci aktivního nebo dříve doloženého
+Flyway, případně při odmítnutém či nečitelném aktivním migračním adresáři,
+`check` a `status` s čitelným uloženým grafem vypíší diagnostiku na stderr
+a vrátí kód 2. Příprava nového feature packetu se v těchto případech zastaví.
+Při skutečném odstranění volitelné konfigurace lze po ukončení Flyway replaye
+dál číst strukturální graf.
+
+`status` a lokální `query` nejprve potřebují čitelný uložený graf. Při jeho
+absenci nebo nečitelnosti vracejí kód 1. Příkaz `check` potřebuje pro potvrzení
+aktuálnosti vygenerované pohledy. Pokud chybějí, vrátí kód 2.
+
+```bash
+kgmaker status --root ./service
+kgmaker check --root ./service
+```
+
+Souborový `impact` s `--evidence-only` čte uloženou generaci.
+[Kontrakt inspekce schématu a workspace](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
+[Záznam změny](changes/267_alignLocalFlywayReaders.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte

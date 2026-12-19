@@ -1613,6 +1613,18 @@ Hook ve stejném případě vrátí `{}` s kódem 0 a vypíše důvod na stderr.
 [Příkazy a diagnostika](docs/stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](docs/changes/264_guardActiveFlywayInventory.md).
 
+Živé místní čtení může vynechat nedostupnou volitelnou konfiguraci
+neaktivního Flyway, pokud uložený graf chybí nebo jeho čitelný stav
+nedokládá dřívější replay. Pokud uložený graf existuje a jeho obsah
+nelze ověřit, příprava feature packetu se zastaví.
+Při odmítnuté cestě k volitelné konfiguraci aktivního nebo dříve doloženého
+Flyway, případně při odmítnutém či nečitelném aktivním migračním adresáři,
+`check` a `status` s čitelným uloženým grafem vypíší důvod a vrátí kód 2.
+`status` i lokální `query` při chybějícím či nečitelném uloženém grafu
+vracejí kód 1.
+[Rozsah místního čtení](docs/stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Záznam změny](docs/changes/267_alignLocalFlywayReaders.md).
+
 Lokální `scan`, `build` a `update` ověří těsně před výměnou grafu také
 bajty a seznam textových zdrojů strukturálního scanu. Po čtení zdrojů znovu
 porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Zvolený

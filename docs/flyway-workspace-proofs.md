@@ -78,6 +78,22 @@ still publish `PARTIAL`. Readable deactivation, explicit location selection
 and stable partial replay remain supported.
 [Change note](changes/241_guardLocalFlywayScanPublication.md).
 
+The live graph for local `status`, `check`, `query`, entity impact and
+`feature prepare` uses the ordinary local Flyway capture. Local `status` and
+`query` first require a readable saved graph and return exit 1 if it is
+missing or unreadable. A passing `check` requires the rendered views. It can omit an
+unavailable optional configuration when no local Flyway replay is active
+and the saved graph is absent or readable without evidence of an earlier
+local replay. If an existing saved graph cannot be read or verified while the
+optional configuration is unavailable, feature preparation stops before
+creating a packet.
+Local `status` and `check` report the path and return exit 2 when an optional
+configuration path is rejected for active or previously captured Flyway, or
+when the active migration directory is rejected or cannot be listed. A local feature packet with
+active Flyway uses the same captured replay as its graph projection.
+[Commands and diagnostics](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Change record](changes/267_alignLocalFlywayReaders.md).
+
 The local `hook-context` used by Copilot `sessionStart` shares those Flyway
 publication checks. A skipped refresh preserves the last valid graph and
 returns the hook response `{}`, a diagnostic on stderr and exit 0. The next

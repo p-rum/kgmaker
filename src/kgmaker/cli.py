@@ -16,7 +16,7 @@ from .agents import (
     TEST_EXPERT_AGENT_CONTENT,
 )
 from .analysis_agent import ANALYST_FILE, ANALYST_CONTENT, JUNIE_FILE, JUNIE_CONTENT
-from .analysis_model import atomic_write
+from .analysis_model import AnalysisError, atomic_write
 from .context import DEFAULT_TOKEN_BUDGET as DEFAULT_CONTEXT_TOKEN_BUDGET, prepare_task_packet
 from .data_agent import DATA_AUDITOR_FILE, DATA_AUDITOR_CONTENT, DATA_AUDITOR_JUNIE_FILE, DATA_AUDITOR_JUNIE_CONTENT
 from .confluence import (
@@ -417,7 +417,11 @@ def status(root: Path) -> int:
         print("No readable graph found. Run `kgmaker scan`.")
         return 1
     from .feature import current_graph
-    live, _, semantic_error = current_graph(root)
+    try:
+        live, _, semantic_error = current_graph(root)
+    except AnalysisError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     stale_contexts = [context for context in live.contexts
                       if context.get("analyzer_version") and context.get("freshness") == "STALE"]
     indexed = graph.files
@@ -448,7 +452,11 @@ def status(root: Path) -> int:
 def check(root: Path) -> int:
     """CI-friendly validation of the committed Markdown and Mermaid graph views."""
     from .feature import current_graph
-    graph, _, semantic_error = current_graph(root)
+    try:
+        graph, _, semantic_error = current_graph(root)
+    except AnalysisError as error:
+        print(str(error), file=sys.stderr)
+        return 2
     stale = [context for context in graph.contexts
              if context.get("analyzer_version") and context.get("freshness") == "STALE"]
     if stale:
@@ -1218,7 +1226,6 @@ def main() -> None:
         if args.evidence_only:
             if not args.files or args.entity or args.include_data_flow or args.format != "json" or args.scope != "all" or args.context:
                 parser.error("--evidence-only needs file paths and --format json and uses all published contexts")
-            from .analysis_model import AnalysisError
             from .graph_provider import dependency_impact
             try:
                 result = dependency_impact(root, args.files)

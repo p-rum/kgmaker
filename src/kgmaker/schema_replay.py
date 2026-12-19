@@ -638,6 +638,11 @@ class Replay:
         raise AnalysisError('Unresolved SQL effects: ' + upper[0])
 
 
+def _public_operations(operations: list[dict]) -> list[dict]:
+    return [{key: value for key, value in operation.items() if key != 'renamed_table_id'}
+            if 'renamed_table_id' in operation else operation for operation in operations]
+
+
 def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = True,
                 capture_table_renames: bool = False, _captured_plan: dict | None = None) -> dict:
     """Replay captured migrations, with private operation details for graph publication."""
@@ -723,10 +728,7 @@ def reconstruct(root: Path, config: dict | None = None, *, use_cache: bool = Tru
                                          'index_columns': replay._index_columns,
                                          'replay_diagnostics': [d for d in replay.diagnostics if d not in plan['diagnostics']]})
         checkpoints.append({'fingerprint': key, 'migration': migration['path'], 'reused': False})
-    operations = replay.operations
-    if not capture_table_renames:
-        operations = [{key: value for key, value in operation.items() if key != 'renamed_table_id'}
-                      if 'renamed_table_id' in operation else operation for operation in operations]
+    operations = replay.operations if capture_table_renames else _public_operations(replay.operations)
     return {**plan, 'status': 'PARTIAL' if replay.diagnostics else 'COMPLETE',
             'objects': dict(sorted(replay.objects.items())), 'history': replay.history,
             'operations': operations, 'diagnostics': sorted(set(replay.diagnostics)),
