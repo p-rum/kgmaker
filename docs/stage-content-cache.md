@@ -201,6 +201,22 @@ Kontrola se vztahuje na UTF-8 zdroje v rozsahu a velikostním limitu
 strukturálního scanu. [Zápis workspace](#selektivní-dopad-změn) má vlastní
 kontrolu inventáře. [Ověření lokálního zápisu](changes/263_guardLocalSourcePublication.md).
 
+### Nedostupný migrační adresář Flyway
+
+Chyba při výčtu aktivního lokálního adresáře Flyway nebo jeho podadresáře
+zastaví rekonstrukci schématu. `scan`, `build` a `update` vrátí kód 3.
+`hook-context` přeskočí obnovu s `{}`, kódem 0 a diagnostikou na stderr.
+Předchozí generace grafu a pohledů zůstane dostupná. `schema inspect`
+a zápis explicitního i implicitního workspace vrátí kód 3 s cestou
+k nedostupnému adresáři relativní k repozitáři.
+
+Čitelný prázdný adresář je platný prázdný vstup. Chybějící cesta nebo
+běžný soubor na místě adresáře vyvolá diagnostiku `Missing migration location`.
+Po obnovení přístupu k adresáři zopakujte `kgmaker update --root ./service`.
+
+[Příklady workspace a inspekce schématu](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
+[Záznam ověření](changes/264_guardActiveFlywayInventory.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte

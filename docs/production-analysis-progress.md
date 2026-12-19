@@ -1512,6 +1512,19 @@ W02 a W02-AC01 zůstávají
 [Lokální kontrola a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Výsledky místní publikace](changes/263_guardLocalSourcePublication.md).
 
+Dílčí příprava W02 nad `a07c97568e2e69590c9725b7922eb814d5710832` ověřila
+chybu výčtu aktivního lokálního migračního adresáře Flyway při skutečné
+ztrátě přístupu. Čtyři původní zápisové případy a případ relativního kořene
+na výchozím zdroji selhaly. Cílené ověření přípravného stromu
+`c63d42ea204ea710d138981fd5c31cc5ea783441` má 7 průchodů bez přeskočení,
+doprovodná sada 306 průchodů a 36 přeskočení kvůli JDK 21. Dvě samostatné
+nativní kontroly s Javacem a TypeScriptem prošly bez přeskočení. Veřejná
+sonda zahrnula inspekci schématu a oba druhy workspace, kód 3 při nedostupném
+adresáři, shodné bajty i časy zápisu grafu a cache a úspěšné opakování.
+W02-AC01 zůstává `PARTIAL`.
+[Lokální příkazy a rozsah](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Záznam ověření](changes/264_guardActiveFlywayInventory.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

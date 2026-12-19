@@ -496,6 +496,53 @@ def test_local_source_publication_preserves_previous_generation(
 
 
 @pytest.mark.skipif(os.name != 'posix' or os.geteuid() == 0, reason='requires POSIX permission enforcement')
+@pytest.mark.parametrize('command', ['update', 'hook-context'])
+@pytest.mark.parametrize('blocked_at', ['location', 'nested'])
+def test_local_flyway_unreadable_migration_directory_preserves_generation(
+        tmp_path, local_flyway_cli, command, blocked_at):
+    import json
+
+    location = tmp_path / 'target/local-migrations'
+    nested = location / 'nested'
+    nested.mkdir(parents=True)
+    migration = nested / 'V1__seed.sql'
+    migration.write_text('CREATE TABLE public.seed_inventory (id int);\n')
+    (tmp_path / 'flyway.toml').write_text('[flyway]\nlocations = ["filesystem:target/local-migrations"]\n')
+    (tmp_path / 'service.py').write_text('def greet(name):\n    return name\n')
+    assert local_flyway_cli('scan')[0] == 0
+    assert any(node.name == 'public.seed_inventory' for node in store.load_graph(tmp_path).nodes)
+    prior_revision = store.graph_revision(tmp_path)
+    paths = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    prior_bytes = {path: (tmp_path / path).read_bytes() for path in paths}
+    migration.write_text('CREATE TABLE public.recovered_inventory (id int);\n')
+    blocked = location if blocked_at == 'location' else nested
+
+    try:
+        blocked.chmod(0)
+        assert not os.access(blocked, os.R_OK | os.X_OK)
+        code, stdout, stderr = local_flyway_cli(command)
+        if command == 'hook-context':
+            assert (code, json.loads(stdout)) == (0, {})
+            assert stderr == 'kgmaker hook skipped: Local Flyway inputs unavailable during hook-context publication\n'
+        else:
+            assert (code, stdout, stderr) == (3, '', 'Local Flyway inputs unavailable during scan publication\n')
+        assert store.graph_revision(tmp_path) == prior_revision
+        assert {path: (tmp_path / path).read_bytes() for path in paths} == prior_bytes
+        assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+    finally:
+        blocked.chmod(0o700)
+
+    code, stdout, stderr = local_flyway_cli(command)
+    assert (code, stderr) == (0, '')
+    if command == 'hook-context':
+        assert json.loads(stdout)['additionalContext']
+    assert store.graph_revision(tmp_path) != prior_revision
+    names = {node.name for node in store.load_graph(tmp_path).nodes}
+    assert 'public.recovered_inventory' in names and 'public.seed_inventory' not in names
+    assert local_flyway_cli('status')[0] == 0
+
+
+@pytest.mark.skipif(os.name != 'posix' or os.geteuid() == 0, reason='requires POSIX permission enforcement')
 @pytest.mark.parametrize(('relative', 'late'), [
     ('unrelated', False), ('src/main/resources', False), ('captured', True),
 ])

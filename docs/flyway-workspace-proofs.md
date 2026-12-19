@@ -27,6 +27,16 @@ Flyway Maven-plugin XML are inspected without executing build scripts. Conflicti
 settings, dynamic expressions, remote/JAR locations and missing roots are diagnostics.
 Credentials are not extracted; model context redacts sensitive config lines.
 
+If enumeration fails in an active local migration directory or a nested
+directory, `schema inspect` and workspace publication return exit 3 with
+`Unavailable Flyway migration location` and the repository-relative path.
+Workspace publication preserves the prior graph and disk cache in both
+explicit and implicit Flyway configurations. Restore access before retrying
+the command. A readable empty directory is a valid empty input and a missing
+or non-directory location produces `Missing migration location`.
+[Local publication diagnostics](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Change note](changes/264_guardActiveFlywayInventory.md).
+
 Versions use numeric dotted/underscore ordering with trailing-zero equivalence.
 Equivalent duplicates within one migration kind/stream invalidate the plan.
 Numeric gaps alone are not diagnosed as missing history. Repeatables follow
