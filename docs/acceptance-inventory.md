@@ -1122,6 +1122,16 @@ worktree: `python3 -m pytest -q` — **184 passed in 15.93 s**, Python 3.12.
 | T001-FA-73 | NOT_IMPLEMENTED | dependency-aware LLM extraction reuse | žádný přímý acceptance test | NOT_RUN |
 | T001-FA-74 | VERIFIED_IN_SCOPE | data-check/apply isolation v1 | `test_data_check.py::test_fa74_validate_apply_report_preserve_sources_and_as_is` | 184 PASS |
 
+### Obnova výběru compiler kontextu v packetu
+
+Pro T001-FA-13 a FA-25 ověřuje
+`test_actual_javac_feature_status_guides_explicit_context_recovery` skutečnou
+výměnu Javac capture a pokračování podle `feature status` s výslovným
+výběrem. Kontrola zahrnuje nezávislý kontext, prázdný výběr, cestu požadavku
+s počáteční pomlčkou a tabulátorem, původní rozsah a bajty předchozího packetu, aplikované revize a
+receipt. W02-AC01 zůstává `PARTIAL`.
+[Záznam ověření](changes/275_guideFeatureContextRecovery.md).
+
 ### Offline Confluence capture (T001-S03)
 
 Dílčí příprava T001-FA-20 ověřila externí report ze samostatného lokálního

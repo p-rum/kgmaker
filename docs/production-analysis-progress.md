@@ -2300,6 +2300,15 @@ bez exportu. Běžný Markdown zůstává zdrojem. T001-FA-20 zůstává `PARTIA
 [Čtení zachycených pohledů](changes/270_checkCapturedConfluenceViews.md) ·
 [Vynechání vygenerovaných reportů](changes/273_ignoreGeneratedConfluenceReports.md).
 
+## T001 — obnova feature packetu po výměně capture
+
+`feature status` vystaví postup s explicitním ID v původním rozsahu packetu.
+Po skutečné Javac inspekci ověřuje regresní test doporučený postup i zachování
+historických bajtů předchozí aplikované revize a receipt. W02-AC01 zůstává
+`PARTIAL`.
+[Příkazy](feature-analysis.md#preparation-after-a-context-disappears) ·
+[Záznam ověření](changes/275_guideFeatureContextRecovery.md).
+
 ## T045 revize 3 — review smysluplnosti a konzistence
 
 T045-S04 a T045-AC05 mají stav dodání `MERGED` a ověření `PARTIAL`.

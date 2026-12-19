@@ -63,10 +63,10 @@ kgmaker feature compare --root . --analysis additional-hedge --variant no-new-ap
 kgmaker query --root . --analysis additional-hedge liquidity
 ```
 
-`--context` may be omitted only when the selected scope has zero or one fresh
-compiler context. Multiple module/profile variants fail preparation with the list
-of available IDs. The packet records `graph_selection`, and later commands reuse
-it. Supplying a different `--scope` or `--context` to validate/apply/report/status
+For a new packet, `--context` may be omitted when the selected scope has zero or
+one fresh compiler context. Multiple module/profile variants fail preparation
+with the list of available IDs. The packet records `graph_selection`, and later
+commands reuse it. Supplying a different `--scope` or `--context` to validate/apply/report/status
 is rejected; prepare a new revision to change the selection. A selected context
 that later becomes stale remains visible in packet diagnostics while its compiler
 facts are excluded.
@@ -120,6 +120,26 @@ result with `--require-complete`. The latter option is available on feature comm
 for apply it does not suppress storage of a valid incomplete candidate. Completion
 is always present in successful machine output. A stale report is written with a
 prominent warning and exits 3. Existing impact/query commands remain compatible.
+
+### Preparation after a context disappears
+
+A compiler inspection can replace a capture ID, including when compiler
+inputs or configuration change. `feature status` and `feature validate` mark
+the saved packet stale and give the original scope and a command template.
+Choose the intended ID from the current contexts listed in that scope. If the
+list is empty, publish a compiler context for that scope first. For example,
+after choosing the intended capture and using its ID in place of
+`CONTEXT_ID`, run the preparation from the analysis root.
+
+```bash
+kgmaker feature status --root . --analysis additional-hedge
+kgmaker feature prepare --root . --requirement=requirements/new-hedge.md --id additional-hedge --scope production --context CONTEXT_ID
+```
+
+Preparation archives the old packet and writes a new candidate template.
+The previously applied revision and receipt stay available for historical
+reporting. Regenerate and validate the candidate against the new packet.
+[Change record](changes/275_guideFeatureContextRecovery.md).
 
 ## Candidate contract, schema version 1
 

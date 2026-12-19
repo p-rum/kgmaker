@@ -520,10 +520,14 @@ kgmaker feature report --root . --analysis new-feature
 kgmaker feature report --root . --analysis new-feature --format json
 ```
 
-`--context` is optional when the selected scope has at most one fresh compiler
-context. With multiple module/profile variants, `prepare` requires the explicit
-context ID and stores it with `--scope` in the packet. Validate, apply, status and
-report reuse that selection; passing a different selection is rejected.
+For a new packet, `--context` is optional when the selected scope has at most one
+fresh compiler context. With multiple module/profile variants, `prepare` requires
+the explicit context ID and stores it with `--scope` in the packet. Validate,
+apply, status and report reuse that selection. To prepare a new revision after
+the saved ID disappears, use the scope and explicit context choice shown by
+`feature status`.
+[Recovery steps](docs/feature-analysis.md#preparation-after-a-context-disappears) ·
+[Change record](docs/changes/275_guideFeatureContextRecovery.md).
 
 Run `kgmaker init` to install the `kgmaker-analyst` custom agent and JetBrains
 analysis command instructions. Reports expose independent Required/Existing/Missing/Derived/External/Unresolved facets,
