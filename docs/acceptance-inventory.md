@@ -533,6 +533,18 @@ operace. Chybějící nebo neplatný doklad vynechá důvod pro sloupec.
 Stávající důvody pro tabulku a view zůstávají dostupné.
 W02-AC01 má stav `PARTIAL`. [Ověření sloupců](changes/191_indexNamedForeignKeyColumns.md).
 
+**W02-AC01 / T047-S03 / T047-AC03 — PARTIAL.** U úplného lokálního
+verzovaného replaye uložené vlastnictví složeného cizího klíče dokládá
+místní členy v pořadí. Klíč může použít identitu přidělenou replayem.
+`impact --evidence-only` odliší změnu jeho dříve
+vytvářející operace od stejně pojmenovaného sloupce v jiné tabulce.
+`test_local_composite_fk_members_report_exact_historical_recheck` ověřuje
+oba místní členy, odkazovaný člen, studený replay a zachované výstupy
+čtecího reportu. Soukromá příprava nad `f8819260f227475d8b4a068e61875aa7800cc067` má 24 cílených PASS,
+jeden skutečný Javac caller PASS a jednu kontrolu závislosti W03 PASS.
+Všechny proběhly bez přeskočení. W03 stále vyžaduje `VERIFIED_IN_SCOPE`
+pro W02-AC01. [Dílčí kontrola a hranice](changes/291_indexLocalForeignKeyMembers.md).
+
 Přípravné ověření čtecího dopadu na aplikovanou analýzu pokrývá přímou
 citaci OpenAPI a navazující vstupy stejné revize včetně sdíleného
 potomka. Při nezměněných bajtech report použije jeden odečet otisku

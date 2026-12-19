@@ -847,9 +847,10 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
 def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_capture=None):
     from .analysis_model import AnalysisError, digest
     from .flyway import version
-    from .schema_replay import (FK_COLUMN_RELATION, INDEX_OWNER_BINDING, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
-                                Replay, persistence_pair, realm_prefix, schema_index_owner_binding,
-                                schema_last_change_binding)
+    from .schema_replay import (FK_COLUMN_RELATION, FK_LOCAL_COLUMN_RELATION, FK_LOCAL_MEMBERS,
+                                INDEX_OWNER_BINDING, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
+                                Replay, persistence_pair, realm_prefix, schema_fk_local_binding,
+                                schema_index_owner_binding, schema_last_change_binding)
 
     if graph.schema_version == 1:
         return defaultdict(list)
@@ -891,6 +892,18 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
                 and type(edge.source_line) is int and edge.source_line > 0)
 
     foreign_key_tables = defaultdict(list)
+    local_groups = {} if audit_flyway_owner else {
+        node.id: node.metadata[FK_LOCAL_MEMBERS] for node in graph.nodes
+        if node.kind == 'db_constraint' and isinstance(node.metadata, dict)
+        and isinstance(node.metadata.get(FK_LOCAL_MEMBERS), dict)
+    }
+    local_ids = {member['column_id'] for record in local_groups.values()
+                 if isinstance(record.get('members'), list) for member in record['members']
+                 if isinstance(member, dict) and isinstance(member.get('column_id'), str)}
+    local_creations = local_ids | local_groups.keys()
+    local_owners = defaultdict(list)
+    local_columns = defaultdict(list)
+    referenced_columns = defaultdict(list)
     index_owners = defaultdict(int)
     migration_parents = defaultdict(list)
     migration_operations = defaultdict(list)
@@ -907,6 +920,12 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
             if (source.kind == 'db_constraint' and target.kind == 'db_table'
                     and edge.source_line == source.line and schema_relation(edge, source, target)):
                 foreign_key_tables[source.id].append(target)
+        if edge.kind == 'contains_constraint' and target.id in local_groups:
+            local_owners[target.id].append(edge)
+        if edge.kind == 'contains_column' and target.id in local_ids:
+            local_columns[target.id].append(edge)
+        if edge.kind == FK_COLUMN_RELATION and edge.source in local_groups:
+            referenced_columns[edge.source].append(edge)
         if edge.kind == 'migration_changes':
             parent_edges[target.id] += 1
             migration, operation = nodes[edge.source], target
@@ -916,7 +935,7 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
                 migration_parents[operation.id].append(migration)
         if edge.kind != 'operation_targets' or target.kind not in ('db_table', 'db_column', 'db_constraint', 'db_index'):
             continue
-        if target.kind in ('db_table', 'db_index'):
+        if target.kind in ('db_table', 'db_index') or target.id in local_creations:
             target_edges[edge.source, target.id] += 1
         operations = migration_operations[target.id]
         operation = nodes[edge.source]
@@ -995,12 +1014,13 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
         except (TypeError, ValueError, RecursionError):
             return False
 
-    def index_creation(node, name, scope):
+    def bound_creation(node, name, scope, command='CREATE'):
         persisted = node.metadata['persistence_realm']
-        if (not _reference_ids(name) or len(name) != 2 or node.name != '.'.join(name)
+        size = 3 if node.kind in ('db_column', 'db_constraint') else 2
+        if (not _reference_ids(name) or len(name) != size or node.name != '.'.join(name)
                 or persisted.get('schema') != name[0] or not verified_record(persisted)):
             return None
-        operation = creation_operation(node.id, 'CREATE', scope)
+        operation = creation_operation(node.id, command, scope)
         if (operation is None or (operation.path, operation.line) != (node.path, node.line)
                 or node.metadata['schema_identity'].get('name') != name
                 or target_edges[operation.id, node.id] != 1 or parent_edges[operation.id] != 1):
@@ -1017,6 +1037,93 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
                 and parents[0].metadata.get('persistence_realm') == operation_realm):
             return operation
         return None
+
+    def scoped_object(identity, kind, scope, size):
+        node = nodes.get(identity)
+        if (node is None or node.kind != kind or replay_scope(node.id) != scope
+                or node.summary != 'MIGRATION_DERIVED; COMPLETE'):
+            return None
+        name = node.metadata.get('schema_object')
+        realm = node.metadata['persistence_realm']
+        if (not _reference_ids(name) or len(name) != size or node.name != '.'.join(name)
+                or realm.get('schema') != name[0] or not verified_record(realm)):
+            return None
+        return node
+
+    def local_fk_creation(node, operation_id, scope):
+        operation = nodes.get(operation_id)
+        if (operation is None or operation.kind != 'migration_operation' or operation.name not in {'CREATE', 'ALTER'}
+                or replay_scope(operation.id) != scope
+                or bound_creation(node, node.metadata['schema_object'], scope, operation.name) != operation):
+            return None
+        origin = node.metadata['schema_identity']['origin']
+        migration_version = origin.get('version')
+        if not isinstance(migration_version, str) or not re.fullmatch(r'[0-9]+(?:[._][0-9]+)*', migration_version):
+            return None
+        return operation, version(migration_version)
+
+    for identity, record in local_groups.items():
+        scope = replay_scope(identity)
+        if scope is None:
+            continue
+        constraint = scoped_object(identity, 'db_constraint', scope, 3)
+        owner_id, declaration_id, members = (record.get(field) for field in ('table_id', 'declaration_operation_id', 'members'))
+        if (constraint is None or not isinstance(owner_id, str) or not isinstance(declaration_id, str)
+                or not isinstance(members, list) or not all(
+                    isinstance(member, dict) and set(member) == {'column_id', 'operation_id'}
+                    and _reference_ids(tuple(member.values())) for member in members)):
+            continue
+        owner = scoped_object(owner_id, 'db_table', scope, 2)
+        declaration = local_fk_creation(constraint, declaration_id, scope)
+        reference = constraint.metadata.get('foreign_key_targets')
+        targets = reference.get('column_ids') if isinstance(reference, dict) else None
+        columns = [member['column_id'] for member in members]
+        if (owner is None or declaration is None or not isinstance(reference, dict)
+                or set(reference) != {'table_id', 'column_ids'} or not isinstance(reference['table_id'], str)
+                or not _reference_ids(targets) or len(columns) < 2
+                or len(columns) != len(targets) or len(set(columns)) != len(columns) or len(set(targets)) != len(targets)
+                or record != schema_fk_local_binding(identity, owner_id, declaration_id, members, constraint.metadata)):
+            continue
+        owners = local_owners[identity]
+        if (len(owners) != 1 or owners[0].source != owner_id or owners[0].source_line != constraint.line
+                or not schema_relation(owners[0], constraint, owner)
+                or constraint.metadata['schema_object'][:-1] != owner.metadata['schema_object']):
+            continue
+        referenced = foreign_key_tables[identity]
+        remote_id = reference.get('table_id')
+        if len(referenced) != 1 or referenced[0].id != remote_id:
+            continue
+        remote = scoped_object(remote_id, 'db_table', scope, 2)
+        if remote is None:
+            continue
+        valid_targets = set()
+        for edge in referenced_columns[identity]:
+            target = scoped_object(edge.target, 'db_column', scope, 3)
+            if (target is not None and edge.source_line == constraint.line and schema_relation(edge, constraint, target)
+                    and target.metadata['schema_object'][:-1] == remote.metadata['schema_object']):
+                valid_targets.add(target.id)
+        if len(referenced_columns[identity]) != len(targets) or valid_targets != set(targets):
+            continue
+        witnesses = []
+        for member in members:
+            column = scoped_object(member['column_id'], 'db_column', scope, 3)
+            if column is None or column.metadata['schema_object'][:-1] != owner.metadata['schema_object']:
+                break
+            containers = local_columns[column.id]
+            if (len(containers) != 1 or containers[0].source != owner_id or containers[0].source_line != column.line
+                    or not schema_relation(containers[0], column, owner)):
+                break
+            proof = local_fk_creation(column, member['operation_id'], scope)
+            if (proof is None or proof[0].path == declaration[0].path or proof[1] >= declaration[1]
+                    or not _fk_operation_owns_column(proof[0], column.id)):
+                break
+            witnesses.append((column, proof[0]))
+        else:
+            for column, operation in witnesses:
+                add(operation.path, constraint.path, identity, 'SCHEMA_DEPENDENT', relation=FK_LOCAL_COLUMN_RELATION,
+                    source_line=constraint.line, evidence_kind='MIGRATION_DERIVED', dependency_id=column.id,
+                    operation_id=operation.id, operation_line=operation.line,
+                    target_raw_sha256=column.metadata['schema_identity']['origin']['sha256'])
 
     @cache
     def rename_witness(operation_id, scope):
@@ -1109,8 +1216,8 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
                 continue
             table_name = table.metadata.get('schema_object')
             index_name = dependent.metadata.get('schema_object')
-            operation = index_creation(table, table_name, scope)
-            declaration = index_creation(dependent, index_name, scope)
+            operation = bound_creation(table, table_name, scope)
+            declaration = bound_creation(dependent, index_name, scope)
             if (operation is None or declaration is None or table_name[0] != index_name[0]
                     or table.metadata['persistence_realm'] != dependent.metadata['persistence_realm']):
                 continue
