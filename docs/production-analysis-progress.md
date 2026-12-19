@@ -2273,6 +2273,20 @@ na T050, T051 a T053. Pro jejich zápis `Depends on:` vrací plánovač
 Nadřazené identity T050, T051 a T053 vyžadují odpovídající kanonické řádky,
 až se v zadáních sjednotí zápis závislostí.
 
+## T001-S03 — čtení zachycených Confluence pohledů
+
+Dílčí příprava T001-FA-20 nad `a10e7e3fb53a19ff6f832b05a35f4540ba50a425`
+rozlišuje aktuálnost lokálních zdrojů a uložený offline export.
+`status` zachovává kontrolu lokálního a sémantického grafu. `check` po
+ověření aktuálních zdrojů kontroluje zachycenou dokumentaci v obou
+zveřejněných pohledech. Oba příkazy předávají načtený graf při ověření
+compiler kontextu. `check` použije stejný graf i pro ověření pohledů.
+Cílená sada druhé revize má 14 průchodů bez přeskočení s raw kódem 0.
+Externí report odděluje tento rozsah od vlastní indexace
+vygenerovaného reportu uvnitř projektu. T001-FA-20 zůstává `PARTIAL`.
+[Ověření rozsahu](acceptance-inventory.md#offline-confluence-capture-t001-s03) ·
+[Záznam změny](changes/270_checkCapturedConfluenceViews.md).
+
 ## T045 revize 3 — review smysluplnosti a konzistence
 
 T045-S04 a T045-AC05 mají stav dodání `MERGED` a ověření `PARTIAL`.

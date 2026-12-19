@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from . import __version__
@@ -29,6 +30,7 @@ from .confluence import (
     resolve_confluence_dir,
     validate_documents,
     validation_index_text,
+    without_captured_export,
 )
 from .scanner import EXTENSIONS, scan_repository, source_snapshot_hashes
 from .memory import CaptureError, build_capture_episode, parse_validations, recall
@@ -418,7 +420,7 @@ def status(root: Path) -> int:
         return 1
     from .feature import current_graph
     try:
-        live, _, semantic_error = current_graph(root)
+        live, _, semantic_error = current_graph(root, _stored_graph=graph)
     except AnalysisError as error:
         print(str(error), file=sys.stderr)
         return 2
@@ -427,9 +429,12 @@ def status(root: Path) -> int:
     indexed = graph.files
     changed = sorted(path for path, digest in live.files.items() if indexed.get(path) != digest)
     removed = sorted(set(indexed) - set(live.files))
-    graph_changed = graph.nodes != live.nodes or graph.edges != live.edges
+    source = without_captured_export(graph)
+    graph_changed = source.nodes != live.nodes or source.edges != live.edges
     if not changed and not removed and not graph_changed and not semantic_error and not stale_contexts:
         print(f"Graph is current: {len(indexed)} files, {len(graph.nodes)} nodes, {len(graph.edges)} relationships.")
+        if source is not graph:
+            print("Confluence evidence is from the captured export. Run `kgmaker docs check` to revalidate the export.")
         return 0
     if changed or removed or graph_changed or semantic_error:
         print(f"Source graph is stale: {len(changed)} changed/new, {len(removed)} removed files, semantic/graph differences: {graph_changed}. Run `kgmaker scan`.")
@@ -452,8 +457,10 @@ def status(root: Path) -> int:
 def check(root: Path) -> int:
     """CI-friendly validation of the committed Markdown and Mermaid graph views."""
     from .feature import current_graph
+
+    saved = load_graph(root)
     try:
-        graph, _, semantic_error = current_graph(root)
+        graph, _, semantic_error = current_graph(root, _stored_graph=saved)
     except AnalysisError as error:
         print(str(error), file=sys.stderr)
         return 2
@@ -467,6 +474,14 @@ def check(root: Path) -> int:
     if semantic_error:
         print(f"Semantic artifact is stale or invalid: {semantic_error}")
         return 2
+    source = without_captured_export(saved) if saved is not None else None
+    if source is not saved:
+        if source.files != graph.files or source.nodes != graph.nodes or source.edges != graph.edges:
+            print("Source graph is stale. Run `kgmaker scan` before checking captured Confluence views.")
+            return 2
+        # The captured documentation facts extend the current graph. Keep
+        # freshly validated contexts and use the exact published node/edge order.
+        graph = replace(graph, nodes=saved.nodes, edges=saved.edges)
     markdown_path = root / MARKDOWN_FILE
     expected = render_markdown(graph)
     mermaid_path = root / MERMAID_FILE
@@ -487,6 +502,8 @@ def check(root: Path) -> int:
         return 2
     file_count = sum(node.kind == "file" for node in graph.nodes)
     print(f"Graph documentation is current: {file_count} files, {len(graph.nodes)} nodes, {len(graph.edges)} relationships.")
+    if source is not saved:
+        print("Confluence evidence is from the captured export. Run `kgmaker docs check` to revalidate the export.")
     return 0
 
 

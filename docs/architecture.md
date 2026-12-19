@@ -43,9 +43,40 @@ readable; v2 identities and symbol context membership are mandatory. Import, sca
 hook and feature commands remain non-executing. See [runtime contract and limits](runtime-trace.md)
 and [change122](changes/122_runtimeTraceProducer.md).
 
-The local index is built from repository source. No source files are sent to a service by kgmaker. The Copilot hook reads the index generation from the local process and writes JSON context to standard output. Graph JSON stays ignored by Git; `.kgmaker/GRAPH.md`, `.kgmaker/GRAPH.mmd`, and `.kgmaker/NOTES.md` may be shared if the repository wants them committed. `kgmaker scan --no-docs` updates only the machine index; `kgmaker docs` can regenerate both views later. `kgmaker semantic update --token-budget N` limits the changed-file context packet using a conservative character-to-token estimate; it cannot control the separate token accounting of the host Copilot model. `kgmaker check` compares fresh Markdown and Mermaid renders against the committed snapshots and can run in CI without the local JSON index.
+The local index is built from repository source. No source files are sent to a service by kgmaker. The Copilot hook reads the index generation from the local process and writes JSON context to standard output. Graph JSON stays ignored by Git; `.kgmaker/GRAPH.md`, `.kgmaker/GRAPH.mmd`, and `.kgmaker/NOTES.md` may be shared if the repository wants them committed. `kgmaker scan --no-docs` updates only the machine index; `kgmaker docs` can regenerate both views later. `kgmaker semantic update --token-budget N` limits the changed-file context packet using a conservative character-to-token estimate; it cannot control the separate token accounting of the host Copilot model. `kgmaker check` compares fresh Markdown and Mermaid renders against the committed snapshots and can run in CI without the local JSON index when the views contain only current local evidence.
 
-Confluence exports are optional and read-only. `kgmaker docs check --confluence-dir PATH` performs deterministic ingestion first, then compares assertions to current code. Verified code facts use `VERIFIED_BY_CODE`; business or external-system claims that static analysis cannot establish remain `NOT_VERIFIABLE_FROM_CODE` and are not reported as lies. The cache stores per-artifact SHA-256 values and `CodeEntity → DocumentationAssertions` reverse links so later code changes can revalidate affected documentation.
+Confluence exports are optional and read-only. `kgmaker docs check --confluence-dir PATH` performs deterministic ingestion first, then compares assertions with the available code graph. Verified code facts use `VERIFIED_BY_CODE`; business or external-system claims that static analysis cannot establish remain `NOT_VERIFIABLE_FROM_CODE` and are not reported as lies. The cache stores per-artifact SHA-256 values and `CodeEntity → DocumentationAssertions` reverse links so later code changes can revalidate affected documentation.
+
+### Captured Confluence views
+
+Keep the report outside the scanned root to separate generated output from the
+project's source inventory in this example.
+
+```bash
+kgmaker scan --root ./service --confluence-dir ../export --confluence-report ../confluence-report.md
+kgmaker status --root ./service
+kgmaker check --root ./service
+kgmaker docs check --root ./service --confluence-dir ../export --confluence-report ../confluence-report.md
+```
+
+`--confluence-dir ../export` and `--confluence-report ../confluence-report.md`
+are relative to `--root`. After a scan, `status` compares current local files
+and graph facts while recognizing the captured export's pages, attachments
+and assertions in `.kgmaker/graph.json`. With that saved graph, `check`
+requires current local sources, valid semantic and compiler evidence, and
+matching generated Markdown and Mermaid views including the captured
+assertions. Both commands reuse their initially loaded graph when retaining
+compiler evidence. `check` compares the views with that same graph. The
+read commands can use a published capture when the export has moved.
+`docs check` reads the current export and updates the report and its
+validation index. Run `scan` with the export again to publish a new capture
+in the graph and views.
+
+A newly generated report within the scanned root may appear as a changed or
+new source file on the next read. An external report path avoids this separate
+source inventory issue.
+[Acceptance evidence](acceptance-inventory.md#offline-confluence-capture-t001-s03) ·
+[Change record](changes/270_checkCapturedConfluenceViews.md).
 
 ## Relationship confidence
 

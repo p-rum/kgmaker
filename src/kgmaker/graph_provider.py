@@ -692,13 +692,15 @@ def _prepare_compiler_context(root: Path, fresh: KnowledgeGraph, selected_contex
     return graph, retired_paths, deleted_paths
 
 
-def retain_compiler_layer(root: Path, syntax: KnowledgeGraph) -> KnowledgeGraph:
+def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...) -> KnowledgeGraph:
     """Refresh syntax while retaining the saved, content-validated compiler layer.
 
     A stale context loses its compiler facts but remains as an explicit marker
     with the exact inspection command. Other valid contexts remain available.
+    A supplied None means the caller already checked for a saved graph.
     """
-    stored = load_graph(root)
+    if stored is ...:
+        stored = load_graph(root)
     if stored is None or not any(c.get("analyzer_version") for c in stored.contexts):
         return syntax
     contexts = _compiler_contexts(stored)

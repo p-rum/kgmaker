@@ -1052,7 +1052,7 @@ worktree: `python3 -m pytest -q` — **184 passed in 15.93 s**, Python 3.12.
 | T001-FA-17 | PARTIAL | proposal/report v1 | `test_feature_fixture.py::test_fixture_cli_lifecycle` | 184 PASS |
 | T001-FA-18 | VERIFIED_IN_SCOPE | bounded inventory/report v1 | `test_feature.py::test_fa18_19_small_budget_produces_incomplete_inventory` | 184 PASS |
 | T001-FA-19 | VERIFIED_IN_SCOPE | bounded inventory/report v1 | `test_feature.py::test_fa18_19_small_budget_produces_incomplete_inventory` | 184 PASS |
-| T001-FA-20 | PARTIAL | offline Confluence document validation v1 | `test_scanner.py::test_confluence_code_is_truth_and_report_preserves_stale_documentation` | 184 PASS |
+| T001-FA-20 | PARTIAL | offline Confluence document validation v1 | `test_scanner.py::test_confluence_code_is_truth_and_report_preserves_stale_documentation`; [ověření zachycených pohledů](#offline-confluence-capture-t001-s03) | Historicky 184 PASS, přípravný rozsah níže |
 | T001-FA-21 | NOT_IMPLEMENTED | approved methodology authority model | žádný přímý acceptance test | NOT_RUN |
 | T001-FA-22 | VERIFIED_IN_SCOPE | `xlsx-offline-1` | `test_workbooks.py::test_fa22_extracts_cells_formula_dependencies_named_ranges_and_cache` | 184 PASS |
 | T001-FA-23 | VERIFIED_IN_SCOPE | `xlsx-offline-1` | `test_workbooks.py::test_fa23_reports_shared_indirect_external_and_binary_xls` | 184 PASS |
@@ -1107,6 +1107,21 @@ worktree: `python3 -m pytest -q` — **184 passed in 15.93 s**, Python 3.12.
 | T001-FA-72 | VERIFIED_IN_SCOPE | Python CLI core | `test_data_check.py::test_fa71_72_cli_no_shell_and_incomplete_exit` | 184 PASS |
 | T001-FA-73 | NOT_IMPLEMENTED | dependency-aware LLM extraction reuse | žádný přímý acceptance test | NOT_RUN |
 | T001-FA-74 | VERIFIED_IN_SCOPE | data-check/apply isolation v1 | `test_data_check.py::test_fa74_validate_apply_report_preserve_sources_and_as_is` | 184 PASS |
+
+### Offline Confluence capture (T001-S03)
+
+Dílčí příprava T001-FA-20 ověřila externí report ze samostatného lokálního
+exportu. Nové případy v `test_scanner.py` pokrývají oba čtecí příkazy po novém
+`docs check`, platné `documented_calls` v obou pohledech a změnu zdroje,
+sémantické vazby, Markdownu nebo Mermaid. Základ vykázal čtyři očekávaná
+selhání a dvě průchozí kontroly. Na připraveném zdroji prošlo šest případů
+bez přeskočení s raw kódem 0. Revize po review má 14 průchodů bez
+přeskočení. Ověřila jeden odečet grafu pro oba příkazy včetně chybějícího
+indexu, výměnu generace během kontroly a následné rozpoznání zastaralých
+pohledů. T001-FA-20 zůstává `PARTIAL`.
+[CLI příklady a hranice](architecture.md#captured-confluence-views) ·
+[Záznam změny](changes/270_checkCapturedConfluenceViews.md).
+
 
 ## T002
 
