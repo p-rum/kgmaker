@@ -1562,6 +1562,8 @@ Kontrola sleduje dostupné vstupy launcheru i při `BYPASS / INCOMPLETE_INPUT_CL
 [Ověření neúplného otisku](docs/changes/261_guardIncompleteLaunchInputs.md).
 Při neúplném otisku se vynechá tvorba nepotřebného klíče a otisků cache.
 [Ověření nákladů stupně](docs/changes/262_skipDiscardedCacheWork.md).
+`status` a `check` při sloučení compiler kontextů ověří vybraný obal
+cache bez kopírování. [Ověření s Javacem](docs/changes/274_validateMergedCacheWithoutCopy.md).
 Při spuštění přes symbolický odkaz `java` se otisk váže na cílový JDK.
 Relativní položka `PATH` pro `java` i `node` se vyhodnotí v pracovním
 adresáři KGMAKERu, i když worker běží v analyzovaném projektu.

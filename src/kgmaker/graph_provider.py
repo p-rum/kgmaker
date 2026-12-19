@@ -410,7 +410,7 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
         symbols=[*fresh.symbols, *old_symbols], call_sites=[*fresh.call_sites, *old_sites],
         cfgs=[*fresh.cfgs, *old_cfgs], analysis_annotations=annotations,
     )
-    from .extraction_cache import retain, decode, MAX_ENTRIES
+    from .extraction_cache import MAX_ENTRIES, retain, valid_envelope
     eligible = {c['id'] for c in contexts if c.get('analyzer_version') and c.get('freshness') != 'STALE'}
     candidates = (retain(fresh.extraction_cache, eligible).get('entries', [])
                   + retain(stored.extraction_cache, eligible).get('entries', []))
@@ -418,7 +418,7 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
     # Prefer this selected generation. Oversized optimization metadata never
     # prevents publication of valid graph facts.
     del entries[MAX_ENTRIES:]
-    while entries and not decode({'schema_version': 1, 'entries': entries}):
+    while entries and not valid_envelope({'schema_version': 1, 'entries': entries}):
         entries.pop()
     result.extraction_cache = ({'schema_version': 1, 'entries': entries} if entries else {})
     KnowledgeGraph.from_dict(result.to_dict())
