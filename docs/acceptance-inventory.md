@@ -230,6 +230,18 @@ omezení Excel workeru jsou zachovány v change145.
 | T003-S10-W02-AC03 | VERIFIED_IN_SCOPE | `test_actual_javac_tampered_capture_cannot_ground_reverse_impact` odmítá změněný výběr compiler vstupů pod stejným raw ID. `test_actual_javac_malformed_capture_digest_is_ignored_in_public_impact` ověřuje obě uložené mapy otisků. CLI vynechá vazby poškozeného kontextu a zachová vazby druhého skutečného Javac capture. Testy pokrývají také chybný graf v3, nedostupný zdroj, čtyři FIFO vstupy na POSIX, chybné migrační vazby, relativní citaci, lidské rozhodnutí a stabilní CRLF OpenAPI. Smíšené `--workspace --evidence-only` vrací chybu použití před načtením manifestu. Report zachovává bajty store a sám nespouští proces. [#209](https://github.com/p-rum/kgmaker/pull/209) ověřuje návrat celého příkazu při nejednoznačné vazbě indexu téže tabulky a zachování indexu nezávislého vlastníka. Veřejná sonda na [#211](https://github.com/p-rum/kgmaker/pull/211) potvrdila shodu bajtů i mtime poslední platné generace. |
 | T003-S10-W02-AC04 | VERIFIED_IN_SCOPE | README, capability, stavová matice a change145 odlišují skutečný Javac/JDK21 a offline replay/contract fixture od širšího verification scope. T003-S10 zůstává PARTIAL. |
 
+**T003-S10-W02-AC01 / T047-S03 / T047-AC03 — PARTIAL.** Samostatná lokální
+sémantická relace v3 zachová hranu i dosavadní identifikátory aktuálních důkazů
+po odvolání jednoho ze dvou nezávislých zdrojů v libovolném pořadí. Poslední
+zdroj hranu odvolá. Ověření zahrnuje běžné `semantic update`, `semantic apply`,
+`semantic validate`, `update` a `status` nad oddělenými cílovými repozitáři.
+Test `test_delayed_citation_append_cannot_restore_an_explicitly_removed_relationship`
+dokládá odmítnutí opožděného patche se zachováním uloženého artefaktu a pohledů.
+Na soukromé přípravě nad `04b016a15519a38f26ea3a97f9b1cb60f4eb1f74` prošlo
+88 cílených testů bez přeskočení s kódem 0. Složené AND skupiny a souhrnná
+selektivní invalidace mají vlastní ověření. W03 stále vyžaduje `VERIFIED_IN_SCOPE`
+pro W02-AC01. [Dílčí záznam a přesné kontroly](changes/287_supportIndependentSemanticCitations.md).
+
 Dílčí publikace W02-AC01 a AC03 pokrývá Python API `inspect_jvm` s výhradně
 vlastněnými zdroji. Nativní K1/K2 fixture obnovuje jeden modul, odebere
 staré compiler důkazy změněného nezávislého modulu a zachová důkaz kontrolního

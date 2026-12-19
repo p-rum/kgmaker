@@ -43,6 +43,17 @@ Indexovat callers, schema/contract evidence a feature conclusions pro selektivn�
 - **T003-S10-W02-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
 - **T003-S10-W02-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
 
+## Dílčí odvolání sémantické podpory
+
+Pro T047-S03 ověř lokální sémantický artefakt v3 se dvěma nezávislými
+citacemi stejné relace. Po ztrátě libovolné z nich zůstává samotná relace
+a identita dosud aktuálního důkazu. Poslední ztráta relaci odvolá.
+Ověř přesné raw otisky, kompatibilní jednocitační vstupy, opakování a
+odmítnutí staršího patche po novějším zápisu nebo odvolání téže relace.
+Paket připrav před běžnou obnovou grafu. Jde o dílčí rozsah W02-AC01.
+[Souvislost s T047-S03](47_addReliableIncrementalContext.md#t047-s03--odvolání-podpory-a-zachování-sdílených-entit) ·
+[Doklad lokálního CLI](../changes/287_supportIndependentSemanticCitations.md).
+
 ## Dílčí lokální zápis grafu
 
 Před závěrečnou výměnou `graph.json` lokální `scan`, `build`, `update` a
