@@ -50,6 +50,26 @@ ověření; lokální testy dokazují soubory a nástrojové kontrakty, nikoli h
 
 Excel skill funguje bez grafu. Používá statické CLI a Java worker, makra nikdy nespouští. [Workflow migrace Excelu](excel-migration.md#jeden-pokyn-pro-copilot)
 
+### ID entity pro impact
+
+Místní `query` vypisuje deklarace, jejich umístění a dostupné signatury. Pro
+směrový dopad vyhledej v aktuálním uloženém `.kgmaker/graph.json` odpovídající
+uzel v `nodes` a použij jeho přesné `id`. Shodu ověř podle cesty, řádku,
+signatury a zvoleného compiler kontextu. Při chybějícím či nejednoznačném ID
+ověř vodítka ve zdroji a uveď omezení.
+
+```bash
+kgmaker query --scope production "calculator"
+kgmaker impact --scope production --entity "$ENTITY_ID" --include-data-flow --format json
+```
+
+Dosaď do `ENTITY_ID` vybrané ID. Ve workspace nastav `WORKSPACE` na zvolený
+manifest a ověř uložený graf příkazem `kgmaker status --workspace "$WORKSPACE"`
+z koordinátoru nebo jej urči pomocí `--root`. Dotaz i dopad nad tímto
+manifestem fungují i bez uloženého grafu koordinátoru. Pro `impact` vezmi
+`id` odpovídající položky `AS_IS` z `matches` v odpovědi `query --workspace`
+a zachovej stejný manifest, rozsah a případný `--context` · [Záznam ověření](changes/281_guideContextSkillEntityLookup.md).
+
 ## Údržba a ochrana existujících souborů
 
 Opakovaný běžný `init` zachovává existující obsah i mtime. Po aktualizaci Python

@@ -33,18 +33,32 @@ SKILL_FILES: dict[Path, str] = {
         "Navigate a project's existing kgmaker graph and verify architecture or change impact in source. Use for code questions and reconnaissance before implementation in a project using kgmaker.",
         """# Find the relevant code
 
-1. Run `kgmaker status` and inspect source and compiler freshness separately.
-   Read `.kgmaker/GRAPH.md` and `.kgmaker/NOTES.md` when present. Do not refresh an
-   index just to inspect saved compiler data. For a read-only question, keep files
-   unchanged and verify stale graph leads directly in source. If an index is
-   unavailable, use bounded source search and report that limitation. A deliberate
-   `kgmaker scan` can refresh a structural graph when graph maintenance is in scope;
-   it neither runs workers nor establishes compiler/runtime support.
-2. Run `kgmaker query "request terms"`; use the returned entity IDs and locations.
-   For directed dependency questions use
-   `kgmaker impact --entity <entity-id> --include-data-flow --format json`.
-   Replace placeholders with actual IDs. Trace only supported directed paths;
-   heuristic call edges and similarly named fields are navigation leads.
+1. For a local repository, run `kgmaker status` and inspect source and compiler
+   freshness separately. Read `.kgmaker/GRAPH.md` and `.kgmaker/NOTES.md` when
+   present. If the local index is unavailable, use bounded source search and
+   report that limitation.
+
+   For a workspace, set `WORKSPACE` to the chosen manifest and run
+   `kgmaker status --workspace "$WORKSPACE"` from the coordinator, or pass the
+   coordinator as `--root`. Inspect the source and compiler freshness fields.
+   Workspace query and impact can use the same manifest without a saved
+   coordinator graph.
+
+   Keep files unchanged for read-only work and verify stale graph leads directly
+   in source. Reserve `kgmaker scan` for graph maintenance in the requested scope.
+   A scan refreshes the structural graph. Worker execution and compiler or runtime
+   verification require their own steps.
+2. Run `kgmaker query --scope production "request terms"` to find declarations and
+   source locations. For a current local graph, read the matching node's `id` from
+   `nodes` in the saved `.kgmaker/graph.json`. Use the path, line, signature and
+   selected compiler context to distinguish matches. For a workspace query, use
+   the `id` of the `AS_IS` entry in `matches`. For directed value impact, put the
+   chosen ID in `ENTITY_ID` and run
+   `kgmaker impact --scope production --entity "$ENTITY_ID" --include-data-flow --format json`.
+   Keep the same scope and any `--context` or `--workspace` in both commands.
+   If a matching ID is missing or ambiguous, verify the source and report the gap.
+   Trace only supported directed paths. Treat heuristic call edges and similarly
+   named fields as navigation leads.
 3. Verify relevant source and nearby tests before explaining behavior. Return
    concrete paths/lines, the evidence layer, and gaps. Do not infer production
    availability from static declarations or tests that were not run.

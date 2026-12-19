@@ -43,6 +43,11 @@ projektu, CLI init integrace s preflightem, README a návod. Pokrytí T050-AC01 
 Regrese ochrany souborů a parity, kontrola wheelu mimo checkout, validace
 skillů, change note, matice a acceptance inventář. Pokrytí T050-AC01 až T050-AC05.
 
+U `kgmaker-context` ověř navigační výpis místního `query`, dohledání přesného
+ID v uloženém grafu a použití `impact --entity` ve stejném rozsahu. Workspace
+čte ID z odpovědi `query --workspace`.
+[Postup](../agent-skills.md#id-entity-pro-impact) · [Záznam](../changes/281_guideContextSkillEntityLookup.md).
+
 ### Kritéria ověření
 
 - **T050-AC01:** init v prázdném cíli vytvoří celý explicitní seznam skillů a
