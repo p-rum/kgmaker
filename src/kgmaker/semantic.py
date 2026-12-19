@@ -5,11 +5,14 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import stat
 import subprocess
 from dataclasses import replace
+from errno import ENOENT, ENOTDIR
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+from .analysis_model import AnalysisError, publication_metadata, read_regular_bytes, safe_path
 from .model import Edge, KnowledgeGraph, Node
 
 SEMANTIC_FILE = Path(".kgmaker/semantic.json")
@@ -22,6 +25,7 @@ LEGACY_SEMANTIC_SCHEMA_VERSION = 2
 SEMANTIC_SCHEMA_VERSION = 3
 SEMANTIC_UPDATE_SCHEMA_VERSION = 1
 DEFAULT_SEMANTIC_TOKEN_BUDGET = 4_000
+_SOURCE_OMISSIONS = {"missing", "directory", "unindexed"}
 CHARS_PER_TOKEN_ESTIMATE = 4
 SEMANTIC_RELATIONS = {
     "calls", "implements", "references", "cites", "owns", "models", "validates",
@@ -349,6 +353,22 @@ def _is_sensitive_path(path: str) -> bool:
     return any(part in names or "secret" in part or "credential" in part for part in parts)
 
 
+def _source_omission(path: Path, relative: str, metadata: tuple | int | None, *,
+                     check_unindexed: bool = True) -> str | None:
+    from .confluence import is_generated_report
+    from .scanner import _safe_source, is_default_source_path
+
+    if metadata in {ENOENT, ENOTDIR}:
+        return "missing"
+    if not isinstance(metadata, tuple) or not is_default_source_path(path, Path(relative)):
+        return None
+    if stat.S_ISDIR(metadata[2]):
+        return "directory"
+    if check_unindexed and stat.S_ISREG(metadata[2]) and (is_generated_report(path) or _safe_source(path)[1] is None):
+        return "unindexed"
+    return None
+
+
 def build_semantic_update(
     graph: KnowledgeGraph,
     root: Path,
@@ -542,7 +562,26 @@ def build_semantic_update(
         "estimated_diff_tokens": sum(len(item.get("diff", "")) for item in changed_files) // CHARS_PER_TOKEN_ESTIMATE,
     }
     if graph.raw_file_hashes is not None:
-        core["raw_file_hashes"] = {path: _raw_source(graph, path) for path in sorted(evidence_paths)}
+        raw_hashes = {path: _raw_source(graph, path) for path in sorted(evidence_paths)}
+        core["raw_file_hashes"] = raw_hashes
+        prior_citations = set().union(*edge_support_paths.values())
+        omissions = {}
+        for path in sorted(prior_citations):
+            if raw_hashes[path] is not None or _is_sensitive_path(path):
+                continue
+            try:
+                target = safe_path(root, path)
+                before = publication_metadata(target)
+                kind = _source_omission(target, path, before)
+                directory = kind == "directory"
+                if kind is not None and publication_metadata(safe_path(root, path), identity_only=directory) == (
+                    before[:4] if directory else before
+                ):
+                    omissions[path] = kind
+            except (OSError, AnalysisError):
+                continue  # An ambiguous source cannot attest a leaf kind in the packet.
+        if omissions:
+            core["semantic_source_omissions"] = omissions
         # Affected rows are a partial view. This compact index also binds which
         # untouched edges existed and which logical keys were absent.
         core["semantic_edge_state"] = {
@@ -553,8 +592,44 @@ def build_semantic_update(
     return core
 
 
-def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: Path) -> dict[str, Any]:
-    """Apply a scoped agent patch while preserving semantic facts outside the change impact."""
+def verify_semantic_support_sources(root: Path, witnesses: dict[str, str | None], update: dict) -> None:
+    """Recheck the observed bytes or omission kind of applicable typed sources."""
+    from .scanner import MAX_FILE_BYTES
+
+    changed_files = update["changed_files"]
+    omissions = {
+        item["path"]: "unindexed" for item in changed_files if item.get("indexed") is False
+        and item.get("status") != "D" and not item.get("sensitive")
+        and isinstance(item.get("current_sha256"), str) and re.fullmatch(r"[a-f0-9]{64}", item["current_sha256"])
+    } | update.get("semantic_source_omissions", {})
+    observed = {}
+    try:
+        for path, digest in sorted(witnesses.items()):
+            target = safe_path(root, path)
+            before = publication_metadata(target)
+            directory = False
+            if digest is None:
+                expected = omissions.get(path, "missing")
+                actual = _source_omission(target, path, before, check_unindexed=expected == "unindexed")
+                current = actual == expected
+                directory = actual == "directory"
+            else:
+                current = isinstance(before, tuple) and (
+                    hashlib.sha256(read_regular_bytes(target, max_bytes=MAX_FILE_BYTES)).hexdigest() == digest
+                )
+            if not current:
+                raise SemanticValidationError(f"raw support source changed before semantic publication: {path}")
+            observed[path] = (before[:4] if directory else before, directory)
+        for path, (before, directory) in observed.items():
+            if publication_metadata(safe_path(root, path), identity_only=directory) != before:
+                raise SemanticValidationError(f"raw support source changed before semantic publication: {path}")
+    except (OSError, AnalysisError) as error:
+        raise SemanticValidationError(f"raw support source unavailable before semantic publication: {path}") from error
+
+
+def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: Path, *,
+                         source_witnesses: dict[str, str | None] | None = None) -> dict[str, Any]:
+    """Build a scoped patch candidate and collect raw-source witnesses when requested."""
     if (not isinstance(update, dict) or isinstance(update.get("schema_version"), bool)
             or update.get("schema_version") != SEMANTIC_UPDATE_SCHEMA_VERSION):
         raise SemanticValidationError("semantic update packet is missing or unsupported; run `kgmaker semantic update`")
@@ -595,6 +670,12 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
             or any(graph.files.get(path) != digest for path, digest in expected_hashes.items())):
         raise SemanticValidationError("source files changed after the update packet was prepared; regenerate it before applying the patch")
     raw_hashes = update.get("raw_file_hashes")
+    omissions = update.get("semantic_source_omissions", {})
+    if not isinstance(omissions, dict) or any(
+            not isinstance(path, str) or not isinstance(kind, str) or kind not in _SOURCE_OMISSIONS
+            or not isinstance(raw_hashes, dict) or path not in raw_hashes or raw_hashes[path] is not None
+            for path, kind in omissions.items()):
+        raise SemanticValidationError("semantic update source omissions are malformed")
     edge_state = update.get("semantic_edge_state")
     if "semantic_edge_state" in update and (not isinstance(edge_state, dict) or any(
             not isinstance(key, str) or re.fullmatch(r"[a-f0-9]{64}", key) is None
@@ -674,8 +755,8 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
         row["source_file"] for _, supports in captured_rows for row in (supports or [])
         if row["source_file"] in observed_raw
     }
-    if any(path not in observed_raw or observed_raw[path] != _raw_source(graph, path)
-           for path in required_paths | observed_paths):
+    raw_paths = required_paths | observed_paths
+    if any(path not in observed_raw or observed_raw[path] != _raw_source(graph, path) for path in raw_paths):
         raise SemanticValidationError("raw support sources changed or are missing from the semantic update packet")
 
     current_ids = {node.id for node in graph.nodes}
@@ -779,6 +860,10 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
         "episodes": list(old.get("episodes", [])),
     }
     validate_semantic_data(candidate, graph, root)
+    if source_witnesses is not None:
+        source_witnesses.update((path, observed_raw[path]) for path in raw_paths)
+        source_witnesses.update((row["source_file"], row["sha256"])
+                                for item in edges for row in item.get("supports", []))
     return candidate
 
 

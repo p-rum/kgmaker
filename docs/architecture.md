@@ -129,6 +129,20 @@ A stale patch cannot overwrite a newer row or restore an explicitly removed edge
 Legacy single-citation artifacts and compatible old single-citation packets are
 still readable. Regenerate an old packet before using it to change typed supports.
 
+After writing its temporary file, `semantic apply` rechecks typed citation
+inputs under the existing publication lock. An indexed source must match the
+captured bytes. If a previously cited path has no indexed file, the local
+`semantic_source_omissions` map binds its observed state in `update_id`. The
+path can be missing, a directory in place of the old file, or a regular file
+excluded by the scanner. This capture also covers paths absent from the Git diff.
+The directory check reads only the entry's metadata. Apply refuses if the
+captured state changes, for example if a missing
+path reappears, a directory becomes a file, or an excluded file becomes indexable.
+On refusal it exits 2 and preserves the semantic artifact and graph views. Older
+packets can still identify unindexed edited files through their changed-file rows.
+Prepare a new packet to capture a replacement directory. When no typed citations
+are involved, apply keeps the existing behavior.
+
 For a deleted file, an ordinary refresh first can discard the source baseline
 needed to prepare that deletion packet. The live view can still project surviving
 citations, but durable revocation in this workflow requires preparation first.

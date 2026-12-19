@@ -152,6 +152,86 @@ Sonda odvolané relace nyní vrací kód 2 a potvrdila shodné bajty i časy
 uloženého artefaktu a tří výstupů, bez následného obnovení hrany.
 SHA-256 výstupu `22cffaa0c9c72105aa7808e5bbb489ab8e6f2d0c1b04be488f320d0e262221ad`.
 
+## Pozdní změna při zápisu sémantického patche
+
+Na zveřejněné revizi `b186c8815ecc4fef3fba1fb7c10ae4c9691e4d85`
+nezávislá sonda změnila LF na CRLF po zachycení zdrojů, při převzetí
+skutečného zámku zápisu. Volání `semantic apply` původně vrátilo 0 a
+uložilo artefakt, který bezprostřední `semantic validate` odmítl s kódem 2.
+Změna provedená před zachycením už byla správně odmítána. Opakování
+původní sondy má shodný výsledek se SHA-256
+`85c9543cf53d93f992fa4ff66a5146a76e8739bb051083f844db6d6327d91a18`.
+
+`semantic apply` znovu kontroluje použité typované citace a zachycené
+absence po `fsync` dočasného souboru, ještě před atomickou výměnou
+artefaktu a pod dosavadním zámkem. Změna relevantního souboru, nedostupný
+vstup nebo návrat odstraněného souboru vrátí 2 a zachovají artefakt i
+pohledy. Běžné nesouvisející vstupy se znovu nečtou. Starší jednocitační
+patch nad jednocitačním artefaktem používá stávající cestu.
+
+Na původní revizi tři nové regrese selhaly a jedna kontrola nesouvisejícího
+souboru prošla. Kód 1, JUnit SHA-256
+`b6198b221dab0713ac6b731dc4d885a91287eb8835fc80d9ceb14f7f933ba48a`.
+Po opravě prošlo 92 cílených případů bez přeskočení s kódem 0.
+Zkoušky zahrnují změnu při převzetí zámku i po `fsync`, návrat smazaného
+souboru, zachování bajtů a časů výstupů, opakování po ustálení zdrojů i
+předchozí scénáře W02. JUnit SHA-256
+`c4b7e4ba0f0aa54ad46ad051f8a56bad47fea46d464049effa959b6a6f328f98`.
+Stejná nezávislá sonda na opraveném zdroji odmítla oba případy kódem 2,
+bez zápisu sémantického artefaktu a beze změny grafu nebo pohledů.
+SHA-256 výstupu `b2f8802426a87b3b4bdb22aa6c02f6ca3b7fe06b4088dd5d1c775f4195084f77`.
+
+## Dříve citovaný soubor mimo index
+
+Předchozí kontrola zaměňovala fyzicky přítomný neindexovatelný soubor
+za smazaný soubor. Příprava u dříve citovaných cest s nulovým raw údajem
+ověřuje stav cesty. V `semantic_source_omissions` rozlišuje nepřítomnost,
+adresář a běžný soubor mimo index. Údaj je součástí výpočtu `update_id`.
+Platí i pro cestu změněnou v dřívějším commitu bez řádku v aktuálním
+rozdílu Gitu. Starší paket může použít svůj řádek pro změněný neindexovatelný
+soubor. Pro adresář nahrazující původní soubor je třeba připravit nový paket.
+
+Při atomickém zápisu se opakuje omezená kontrola cesty a způsobilosti
+k indexaci. Soubor s neplatným UTF-8, nad existujícím limitem skeneru nebo
+s rozpoznaným markerem generované zprávy může zůstat mimo index a trvale
+pozbýt původní citace. Zbývající důkaz si zachová ID. Po obnovení indexovatelnosti
+nebo návratu skutečně smazané cesty `semantic apply` odložený zápis odmítne.
+Odmítnutí zachová bajty a časy artefaktu i pohledů. Celý repozitář se znovu
+neprochází a výhradně původní jednocitační vstupy zůstávají kompatibilní.
+
+Na předchozí přípravě selhaly právě tři případy neindexovatelného zdroje
+bez řádku v Git diffu a dalších deset kontrol prošlo. Kód 1, JUnit SHA-256
+`d2117984951c32d77241a43b38e2726d30b52d487547e3727a4698c6270733ab`.
+Na opraveném zdroji nad `198c6715f91a46316bf21ad2b7b244730370fed7`
+prošlo 101 cílených testů bez přeskočení s kódem 0. JUnit SHA-256
+`5e3158349a581288b65d4e62d76256a36e8d11955044fbf2ec06e8d7d487aaa4`.
+Opakovaná nezávislá sonda ukázala pro všechny tři druhy dříve commitnutých
+neindexovatelných souborů i pro skutečné smazání kódy `0, 0, 0, 0`
+pro `semantic apply`, `semantic validate`, `update` a `status`. Původní
+identifikátor důkazu z druhé platné citace zůstal shodný.
+
+## Adresář na místě dříve citovaného souboru
+
+`semantic apply` odvolá starou citaci, pokud na její cestě zůstává adresář
+zachycený při přípravě. Ověření sleduje pouze metadata položky adresáře.
+Soubory uvnitř mají vlastní pravidla indexace. Pokud se
+mezitím na zachycené chybějící cestě objeví adresář nebo se zachycený
+adresář změní na soubor, zápis vrátí kód 2 a zachová artefakt i pohledy.
+
+Předchozí příprava odmítla oba stabilní případy nahrazení souboru
+adresářem, se samostatnou změnou v Gitu i po commitu mimo rozdíl.
+Kontroly vykázaly 2 FAIL a 8 PASS s kódem 1. JUnit SHA-256
+`604504488f7f90ec623fb8b1b5aa61baa0d855ef5e2ddacbeba1aae7def35c11`.
+Na opraveném zdroji nad `198c6715f91a46316bf21ad2b7b244730370fed7`
+prošlo 105 cílených testů bez přeskočení s kódem 0. JUnit SHA-256
+`8046d6c2839c2e03724a29ae7cf5559af7a904e4452cdbda3775d41476ac6793`.
+Opakovaná nezávislá sonda v obou případech zachovala druhý důkaz se
+shodným ID a vrátila `0, 0, 0, 0` pro `semantic apply`,
+`semantic validate`, `update` a `status`.
+
+Stavová matice obnovuje strojově čitelný zápis vlastníka T047-S03.
+Vlastníkem zůstává T003-S10-W02 a stav je `IN_PROGRESS/PARTIAL`.
+
 Samostatná kontrola závislosti W03 prošla s kódem 0.
 JUnit SHA-256 `1998a5264e0c1c0ff98581bdd7d03c0946ced6163bd9b75145ec633354523181`.
 Kontroly používají dočasné cílové repozitáře, veřejné příkazy, skutečné Git

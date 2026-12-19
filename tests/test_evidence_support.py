@@ -1,5 +1,7 @@
 """Public semantic support lifecycle on small, separate target repositories."""
 import json
+import os
+from contextlib import contextmanager
 from hashlib import sha256
 import subprocess
 import sys
@@ -564,3 +566,273 @@ def test_typed_semantic_patch_rejects_an_old_packet_without_edge_state(target, c
     assert run_patch(root, [edge]) == 2
     assert "require a fresh update packet with edge state" in capsys.readouterr().err
     assert not (root / SEMANTIC_FILE).exists() and stored_outputs(root) == before
+
+
+@pytest.mark.parametrize("seam", ["lock", "fsync"])
+def test_typed_semantic_publication_rechecks_source_bytes(target, monkeypatch, capsys, seam):
+    root, graph, edge = target
+    artifact = root / SEMANTIC_FILE
+    if seam == "fsync":
+        artifacts(root, graph, edge)
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    accepted = (artifact.read_bytes(), artifact.stat().st_mtime_ns) if artifact.exists() else None
+    before = stored_outputs(root)
+    source = root / A
+    original = source.read_bytes()
+    real_lock = cli._publication_lock
+    real_fsync = os.fsync
+    events = []
+
+    def edit_source():
+        events.append(seam)
+        source.write_bytes(original.replace(b"\n", b"\r\n"))
+
+    @contextmanager
+    def edit_after_lock(project):
+        with real_lock(project):
+            assert project == root
+            edit_source()
+            yield
+
+    def edit_after_fsync(descriptor):
+        real_fsync(descriptor)
+        edit_source()
+
+    with monkeypatch.context() as invocation:
+        if seam == "lock":
+            invocation.setattr(cli, "_publication_lock", edit_after_lock)
+        else:
+            invocation.setattr(os, "fsync", edit_after_fsync)
+        assert run_patch(root, [edge]) == 2
+    assert events == [seam]
+    assert f"raw support source changed before semantic publication: {A}" in capsys.readouterr().err
+    assert ((artifact.read_bytes(), artifact.stat().st_mtime_ns) if artifact.exists() else None) == accepted
+    assert stored_outputs(root) == before
+    assert not list(artifact.parent.glob(".kgmaker-*"))
+
+    source.write_bytes(original)
+    assert run_patch(root, [edge]) == 0
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    assert set(published_supports(root, graph, edge)) == {A, B}
+
+
+@pytest.mark.parametrize("reappearance", ["eligible", "non-utf8", "directory"])
+@pytest.mark.parametrize("committed", [False, True], ids=["changed", "committed"])
+def test_typed_semantic_publication_rechecks_named_deletion(target, monkeypatch, capsys, reappearance, committed):
+    root, graph, edge = target
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    commit_fixture(root, "published independent citations")
+    source = root / A
+    original = source.read_bytes()
+    source.unlink()
+    if committed:
+        commit_fixture(root, "record the supporting source deletion")
+        assert command(root, "update") == 0
+        (root / "unrelated.md").write_text("# Independent note\n")
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    packet = json.loads((root / SEMANTIC_UPDATE_FILE).read_bytes())
+    assert packet["raw_file_hashes"][A] is None
+    assert packet.get("semantic_source_omissions", {}).get(A, "missing") == "missing"
+    if committed:
+        assert [row["path"] for row in packet["changed_files"]] == ["unrelated.md"]
+    artifact = root / SEMANTIC_FILE
+    accepted = (artifact.read_bytes(), artifact.stat().st_mtime_ns)
+    before = stored_outputs(root)
+    real_lock = cli._publication_lock
+
+    restored = original if reappearance == "eligible" else original + b"\xff\xfe\n"
+
+    @contextmanager
+    def recreate_after_lock(project):
+        with real_lock(project):
+            if reappearance == "directory":
+                source.mkdir()
+                (source / "notes.md").write_text("# Independent note\n")
+            else:
+                source.write_bytes(restored)
+            yield
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(cli, "_publication_lock", recreate_after_lock)
+        assert run_patch(root) == 2
+    assert f"raw support source changed before semantic publication: {A}" in capsys.readouterr().err
+    assert (artifact.read_bytes(), artifact.stat().st_mtime_ns) == accepted and stored_outputs(root) == before
+    if reappearance == "directory":
+        assert (source / "notes.md").read_text() == "# Independent note\n"
+        (source / "notes.md").unlink()
+        source.rmdir()
+    else:
+        assert source.read_bytes() == restored
+        source.unlink()
+    assert run_patch(root) == 0
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    assert set(published_supports(root, graph, edge)) == {B}
+
+
+def test_typed_semantic_publication_leaves_unrelated_packet_sources_outside_recheck(target, monkeypatch):
+    root, graph, edge = target
+    unrelated = root / "unrelated.md"
+    unrelated.write_bytes(b"# Independent note\n")
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    packet = json.loads((root / SEMANTIC_UPDATE_FILE).read_bytes())
+    assert unrelated.name in packet["raw_file_hashes"]
+    real_lock = cli._publication_lock
+
+    @contextmanager
+    def edit_unrelated_after_lock(project):
+        with real_lock(project):
+            unrelated.write_bytes(b"# Independent note\r\n")
+            yield
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(cli, "_publication_lock", edit_unrelated_after_lock)
+        assert run_patch(root, [edge]) == 0
+    assert unrelated.read_bytes() == b"# Independent note\r\n"
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    assert set(published_supports(root, graph, edge)) == {A, B}
+
+
+@pytest.mark.parametrize("reason", ["non-utf8", "over-size", "generated-report"])
+@pytest.mark.parametrize("committed", [False, True], ids=["changed", "committed"])
+def test_typed_semantic_publication_preserves_stable_unindexed_retirement(target, monkeypatch, capsys, reason, committed):
+    from kgmaker.confluence import REPORT_MARKER
+    from kgmaker.scanner import MAX_FILE_BYTES
+
+    root, graph, edge = target
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    original_proofs = published_supports(root, graph, edge)
+    commit_fixture(root, "publish both independent citations")
+    source = root / A
+    original = source.read_bytes()
+    excluded = {
+        "non-utf8": original + b"\xff\xfe\n",
+        "over-size": original + b"x" * MAX_FILE_BYTES,
+        "generated-report": f"{REPORT_MARKER}\n# Non-source report\n".encode(),
+    }[reason]
+    source.write_bytes(excluded)
+    if committed:
+        commit_fixture(root, "record the prior source becoming unindexable")
+        assert command(root, "update") == 0
+        assert published_supports(root, graph, edge) == {B: original_proofs[B]}
+        (root / "unrelated.md").write_text("# Independent note\n")
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    packet_path = root / SEMANTIC_UPDATE_FILE
+    packet = json.loads(packet_path.read_bytes())
+    if committed:
+        assert [row["path"] for row in packet["changed_files"]] == ["unrelated.md"]
+        assert packet["affected_semantic_edges"] == []
+    else:
+        changed, = [item for item in packet["changed_files"] if item["path"] == A]
+        assert changed["status"] == "M" and changed["indexed"] is False
+        assert changed["current_sha256"] == sha256(excluded).hexdigest()
+        assert packet["affected_semantic_edges"] == [edge]
+        # A compatible older packet only has the unindexed Git entry.
+        packet.pop("semantic_source_omissions", None)
+        integrity = {key: value for key, value in packet.items() if key != "update_id"}
+        packet["update_id"] = sha256(json.dumps(integrity, ensure_ascii=False, sort_keys=True,
+                                                separators=(",", ":")).encode()).hexdigest()
+        write_json(packet_path, packet)
+    assert packet["raw_file_hashes"][A] is None
+    artifact = root / SEMANTIC_FILE
+    before = (artifact.read_bytes(), artifact.stat().st_mtime_ns)
+    outputs = stored_outputs(root)
+    real_fsync = os.fsync
+    events = []
+
+    def make_source_indexable_after_fsync(descriptor):
+        real_fsync(descriptor)
+        source.write_bytes(original)
+        events.append("after fsync")
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(os, "fsync", make_source_indexable_after_fsync)
+        assert run_patch(root) == 2
+    assert events == ["after fsync"]
+    assert f"raw support source changed before semantic publication: {A}" in capsys.readouterr().err
+    assert (artifact.read_bytes(), artifact.stat().st_mtime_ns) == before
+    assert stored_outputs(root) == outputs
+    assert not list(artifact.parent.glob(".kgmaker-*"))
+
+    source.write_bytes(excluded)
+    assert run_patch(root) == 0
+    if committed:
+        assert packet["semantic_source_omissions"] == {A: "unindexed"}
+    assert stored_outputs(root) == outputs
+    accepted = artifact.read_bytes()
+    assert run_patch(root) == 0 and artifact.read_bytes() == accepted
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    assert command(root, "status") == 0
+    assert published_supports(root, graph, edge) == {B: original_proofs[B]}
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["changed", "committed"])
+def test_typed_semantic_publication_retires_a_file_replaced_by_directory(target, monkeypatch, capsys, committed):
+    root, graph, edge = target
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    original_proofs = published_supports(root, graph, edge)
+    commit_fixture(root, "publish both independent citations")
+    source = root / A
+    original = source.read_bytes()
+    source.unlink()
+    source.mkdir()
+    note = source / "notes.md"
+    note.write_text("# Independent note\n")
+    if committed:
+        commit_fixture(root, "replace the old source with a directory")
+        assert command(root, "update") == 0
+        assert published_supports(root, graph, edge) == {B: original_proofs[B]}
+        (root / "unrelated.md").write_text("# Another note\n")
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    packet_path = root / SEMANTIC_UPDATE_FILE
+    packet = json.loads(packet_path.read_bytes())
+    assert packet["raw_file_hashes"][A] is None
+    if committed:
+        assert [row["path"] for row in packet["changed_files"]] == ["unrelated.md"]
+        assert not packet["affected_semantic_edges"]
+    else:
+        changed, = [item for item in packet["changed_files"] if item["path"] == A]
+        assert changed["status"] == "D" and not changed["indexed"]
+        assert f"{A}/notes.md" in {item["path"] for item in packet["changed_files"]}
+    artifact = root / SEMANTIC_FILE
+    before = (artifact.read_bytes(), artifact.stat().st_mtime_ns)
+    outputs = stored_outputs(root)
+    saved_directory = source.with_suffix(".saved")
+    real_fsync = os.fsync
+    events = []
+
+    def replace_with_regular_file_after_fsync(descriptor):
+        real_fsync(descriptor)
+        source.rename(saved_directory)
+        source.write_bytes(original)
+        events.append("after fsync")
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(os, "fsync", replace_with_regular_file_after_fsync)
+        assert run_patch(root) == 2
+    assert events == ["after fsync"]
+    assert f"raw support source changed before semantic publication: {A}" in capsys.readouterr().err
+    assert (artifact.read_bytes(), artifact.stat().st_mtime_ns) == before
+    assert stored_outputs(root) == outputs and not list(artifact.parent.glob(".kgmaker-*"))
+    source.unlink()
+    saved_directory.rename(source)
+    assert note.read_text() == "# Independent note\n"
+
+    assert run_patch(root) == 0
+    assert packet["semantic_source_omissions"] == {A: "directory"}
+    assert stored_outputs(root) == outputs
+    accepted = artifact.read_bytes()
+    assert run_patch(root) == 0 and artifact.read_bytes() == accepted
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    assert command(root, "status") == 0
+    assert published_supports(root, graph, edge) == {B: original_proofs[B]}
+    assert f"{A}/notes.md" in store.load_graph(root).files
+
+    before = (artifact.read_bytes(), artifact.stat().st_mtime_ns)
+    outputs = stored_outputs(root)
+    write_json(packet_path, {**packet, "semantic_source_omissions": {A: "missing"}})
+    assert run_patch(root) == 2
+    assert "semantic update packet was modified after preparation" in capsys.readouterr().err
+    assert (artifact.read_bytes(), artifact.stat().st_mtime_ns) == before and stored_outputs(root) == outputs

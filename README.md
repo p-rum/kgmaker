@@ -299,6 +299,7 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   Each alternative requires its own file, line, evidence and SHA-256 of exact source bytes.
   The relationship survives as long as one current citation remains. Single-citation artifacts remain readable.
   After editing a citation source, run `semantic update --base REF` before the ordinary `update`, then apply and validate the reviewed patch. The ordinary refresh projects only current citations. The semantic patch saves their removal and refuses a stale change to the same relationship.
+  Before replacement, `semantic apply` rechecks the citation bytes and the observed state of any formerly cited path that now has no indexed file. If that state changed during apply, it exits 2 and leaves the saved artifact intact.
   [CLI workflow and scope](docs/architecture.md#independent-semantic-citations) · [Change record](docs/changes/287_supportIndependentSemanticCitations.md).
 - `query` ranks relevant files and declarations, then includes one-hop graph neighbors.
   Use an exact ID from the current saved local graph for `impact --entity`.
