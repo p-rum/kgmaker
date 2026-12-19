@@ -89,6 +89,17 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
         "T051-S02": ("T046-S01", "T046-S05", "T051-S01"),
         "T051-S03": ("T046-S06", "T050-S01", "T051-S02"),
     }
+    testgen_prerequisites = ("T046-S01", "T046-S02", "T046-S03", "T046-S04")
+    skills = ("T050-S01", "T050-S02")
+    workflows = ("T051-S01", "T051-S02", "T051-S03")
+    installation = ("T053-S01", "T053-S02", "T053-S03", "T053-S04")
+    expected = {
+        "T057": testgen_prerequisites + skills + installation,
+        "T058": testgen_prerequisites + ("T046-S05", "T046-S06") + skills + workflows + installation,
+        "T059": testgen_prerequisites + skills + installation,
+    }
+    for task_id, dependencies in expected.items():
+        assert result["items"][task_id]["dependencies"] == dependencies
     assert result["items"]["T047-S01"]["dependencies"] == ()
     assert "T003-S10-W03" in result["items"]["T047-S04"]["dependencies"]
     assert "T003-S10-W02" in result["items"]["T003-S10-W04"]["dependencies"]

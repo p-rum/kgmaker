@@ -2313,11 +2313,19 @@ jako `3ca11d9e3c0c3bc40ab7d0a48704b5172d4495c3`. Workflow GitHub Test
 přidává opakování stažení Maven a Kotlin do dosavadních příkazů curl.
 Ze zde uvedených lokálních běhů nelze vyvodit výsledek simulace HTTP 429.
 
-Zadání uvádějí závislosti T057 a T059 na T050 a T053 a závislosti T058
-na T050, T051 a T053. Pro jejich zápis `Depends on:` vrací plánovač
-`dependencies: null` a blokaci `dependency declaration requires source review`.
-Nadřazené identity T050, T051 a T053 vyžadují odpovídající kanonické řádky,
-až se v zadáních sjednotí zápis závislostí.
+### Závislosti skillů T057 až T059
+
+T057 a T059 uvádějí přímo kroky T050 a T053 a úplné předpoklady testgenu
+T046-S01 až S04. T058 uvádí navíc kroky T051 a celý rozsah dodávky T046,
+kterou T051 vyžaduje. T053 zachovává návaznost na migrační návrh
+[T049-S06](tasks/49_separateTargetAgents.md#implementační-kroky). Dodání
+T049-S06 zůstává `PLANNED` a jeho ověření `NOT_RUN`.
+
+Chybějící, nedodaný nebo neúspěšně ověřený přímý krok blokuje závislý
+skill. Nad aktuálními řádky plán vrací pro všechny tři skilly akci
+`verify` bez blokace závislostí. Stav `MERGED/PARTIAL` a dosud
+neprovedené hostitelské scénáře zachycuje [inventář ověření](acceptance-inventory.md#t058--task-analysis-skill).
+[Záznam změny](changes/280_declareTargetSkillCompletionDependencies.md).
 
 ## T001-S03 — čtení zachycených Confluence pohledů
 
