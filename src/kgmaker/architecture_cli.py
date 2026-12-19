@@ -80,7 +80,7 @@ def _configure(parser):
     export.add_argument('--timeout', type=float, default=30.0, help='cooperative publication deadline in seconds')
     export.add_argument('--cancel-file', type=Path, help='coordinator-local file that cancels an unpublished export')
     _configure_topology_filters(export)
-    diff = actions.add_parser('diff', help='compare supplied ProcessView or HTTP provider catalogue snapshots',
+    diff = actions.add_parser('diff', help='compare supplied ProcessView, HTTP provider catalogues or topology captures',
                               allow_abbrev=False)
     diff.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator and relative input path root')
     diff.add_argument('--before', required=True, type=Path, help='earlier snapshot JSON')
@@ -326,7 +326,8 @@ def _explain(args,selected):
 def _diff(args):
     from .architecture_render_common import _bounded as bound_snapshot
     from .process_model import ProcessView
-    from .view_diff import diff_http_provider_catalogues, diff_process_views
+    from .service_topology import CAPTURE_VERSION as topology_capture_rules
+    from .view_diff import diff_http_provider_catalogues, diff_process_views, diff_topology_captures
 
     before = _read(args, args.before)
     bound_snapshot(before)
@@ -335,6 +336,9 @@ def _diff(args):
     if (isinstance(before, dict) and isinstance(after, dict) and 'kind' in before and 'kind' in after
             and before['kind'] == after['kind'] == 'interfaces'):
         return diff_http_provider_catalogues(ViewDocument.from_dict(before), ViewDocument.from_dict(after))
+    if (isinstance(before, dict) and isinstance(after, dict)
+            and before.get('rules_version') == after.get('rules_version') == topology_capture_rules):
+        return diff_topology_captures(before, after)
     return diff_process_views(ProcessView.from_dict(before), ProcessView.from_dict(after))
 
 

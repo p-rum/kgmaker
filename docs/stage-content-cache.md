@@ -34,7 +34,10 @@ Výsledek JSON obsahuje `cache.version = extraction-stages-1`
 a `cache.stages`. Každá fáze hlásí `BYPASS` s důvodem
 `UNVERIFIED_REPLAY`, `INCOMPLETE_INPUT_CLOSURE`
 nebo `CACHE_SIZE_LIMIT`. Coverage, diagnostics a exit code
-zachovávají svůj význam.
+zachovávají svůj význam. Při `INCOMPLETE_INPUT_CLOSURE` stupeň provede
+živý výpočet, validaci výsledku, kontrolu čerstvosti a ověření kanonického
+UTF-8 JSON. Klíč a otisky vznikají po splnění podmínek pro uložení kandidáta.
+[Ověření rozsahu a nákladů](changes/262_skipDiscardedCacheWork.md).
 
 ## Klíč a kontrola odvozených údajů
 
@@ -74,8 +77,13 @@ SHA-256 prostředí. Kontrola sleduje hodnoty od zachycení po publikaci.
 Doklad skutečného výběru knihoven a uzavření běhových vstupů vyžaduje
 samostatné ověření. [Ověření `LD_LIBRARY_PATH`](changes/198_bindLinuxLauncherEnvironment.md) ·
 [Ověření `LD_PRELOAD` a `LD_AUDIT`](acceptance-inventory.md#t003-s10-w01--obsahová-cache-explicitních-inspekčních-stupňů).
-Chybějící nebo nečitelný vstup otisku
+Chybějící či nečitelný vstup otisku nebo nepodporovaná běhová volba
 znamená `INCOMPLETE_INPUT_CLOSURE`, pokud živá inspekce proběhne úspěšně.
+Kontroly čerstvosti i v tomto případě porovnávají dostupné bajty launcheru
+a platformních souborů i zachycené hodnoty prostředí. Pokud se některý
+z těchto vstupů během inspekce změní, příkaz vrátí `STALE` a zachová
+předchozí generaci grafu.
+[Ověření neúplného otisku](changes/261_guardIncompleteLaunchInputs.md).
 Při výběru přes symbolický odkaz `java` tvoří otisk bajty cílové binárky
 a její JDK vstupy, i když má cílová binárka jiné jméno. Spustitelná binárka
 bez práva čtení může provést živou inspekci s `BYPASS/INCOMPLETE_INPUT_CLOSURE`.

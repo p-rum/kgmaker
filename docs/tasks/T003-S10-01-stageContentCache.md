@@ -52,8 +52,26 @@ s uchováním poslední platné generace. AC01 zůstává `PARTIAL`.
 [Kontroly a omezení](../changes/213_bindObservedJdkLibraries.md) ·
 [#116](https://github.com/p-rum/kgmaker/issues/116)
 
+## Dílčí kontrola neúplného otisku launcheru
+
+Explicitní inspekce hlídá během živého běhu a publikace dostupné otisky
+launcheru a zachycené hodnoty prostředí i při
+`BYPASS / INCOMPLETE_INPUT_CLOSURE`. Nativní zkouška s Javacem 21 ověřuje
+změnu locale po skutečné analýze a po výměně výstupu Mermaid. Oba případy
+vrátí `STALE` a zachovají předchozí JSON, Markdown a Mermaid. W01-AC01
+zůstává `PARTIAL`. [Rozsah a kontroly](../changes/261_guardIncompleteLaunchInputs.md) ·
+[#116](https://github.com/p-rum/kgmaker/issues/116)
+
+## Dílčí omezení nákladů neúplných vstupů
+
+Při `BYPASS / INCOMPLETE_INPUT_CLOSURE` živý stupeň zachovává validaci
+výsledku včetně kanonického UTF-8 JSON a kontrol čerstvosti. Vynechá tvorbu
+klíče a otisků kandidáta. Při úplných vstupech má záznam původní formát
+a velikostní limity. W01-AC01 zůstává `PARTIAL`.
+[Cílené ověření a měření](../changes/262_skipDiscardedCacheWork.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-01-stage-content-cache`; do stejné větve nepřidávej jiný work package.
 - Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S10`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, ověření v odděleném cílovém projektu podle aktuálního AGENTS.md a zdokumentované zbývající hranice.

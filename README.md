@@ -1184,6 +1184,13 @@ SHA-256 for the same logical provider. Payload compatibility remains `UNKNOWN`.
 [Catalogue input and report rules](docs/architecture-json-cli.md#compare-supplied-http-provider-catalogues-t039) ·
 [Implementation evidence](docs/changes/253_compareHttpProviderCatalogues.md).
 
+Compare two supplied T016 service topology captures with the same command.
+The comparison replays the default bounded T017 view for each capture and
+requires matching workspace, scope, selected contexts and declared releases.
+An edge seen only in the earlier incomplete capture is `not_observed_after`.
+[Capture and comparison rules](docs/architecture-json-cli.md#compare-supplied-service-topology-captures-t039) ·
+[Implementation evidence](docs/changes/259_compareServiceTopologyCaptures.md).
+
 ### Kafka interface catalogue
 
 The pure [Kafka catalogue](docs/kafka-interfaces.md) projects explicit upstream
@@ -1539,6 +1546,10 @@ Otisk prostředí na Linuxu zahrnuje
 přesné zděděné bajty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT` u JVM
 i TypeScriptu.
 Změna zachyceného vstupu během inspekce vrátí `STALE` a zachová poslední uložený graf.
+Kontrola sleduje dostupné vstupy launcheru i při `BYPASS / INCOMPLETE_INPUT_CLOSURE`.
+[Ověření neúplného otisku](docs/changes/261_guardIncompleteLaunchInputs.md).
+Při neúplném otisku se vynechá tvorba nepotřebného klíče a otisků cache.
+[Ověření nákladů stupně](docs/changes/262_skipDiscardedCacheWork.md).
 Při spuštění přes symbolický odkaz `java` se otisk váže na cílový JDK.
 Relativní položka `PATH` pro `java` i `node` se vyhodnotí v pracovním
 adresáři KGMAKERu, i když worker běží v analyzovaném projektu.

@@ -110,6 +110,64 @@ def test_launch_capture_hashes_without_materializing_platform_files(java_launch,
     assert launch_inputs(argv)['files'] == expected
 
 
+@pytest.mark.parametrize('unavailable', ['runtime-option', 'platform-file'])
+def test_incomplete_launch_still_guards_observed_executable(tmp_path, java_launch, monkeypatch, unavailable):
+    argv, platform_symbols = java_launch
+    if unavailable == 'runtime-option':
+        monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-Duser.timezone=UTC')
+    else:
+        platform_symbols.unlink()
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    stages.guard()
+    Path(argv[0]).write_bytes(b'changed inert launcher')
+    assert launch_inputs(argv) is None
+    with pytest.raises(WorkerError, match='launcher changed') as error:
+        stages.guard()
+    assert error.value.status == 'STALE'
+
+
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux launcher environment')
+@pytest.mark.parametrize(('variable', 'before', 'after'), [
+    (b'LD_LIBRARY_PATH', None, b''),
+    (b'NODE_OPTIONS', b'kgmaker-inert-option-\xfe', b'kgmaker-inert-option-\xff'),
+])
+def test_incomplete_node_launch_still_guards_observed_environment(tmp_path, monkeypatch, variable, before, after):
+    executable = tmp_path / 'node'
+    executable.write_bytes(b'inert launcher fixture')
+    argv = [str(executable)]
+    monkeypatch.setenv('NODE_OPTIONS', '--no-warnings')
+    if before is None:
+        monkeypatch.delitem(os.environb, variable, raising=False)
+    else:
+        monkeypatch.setitem(os.environb, variable, before)
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    stages.guard()
+    monkeypatch.setitem(os.environb, variable, after)
+    assert launch_inputs(argv) is None
+    with pytest.raises(WorkerError, match='launcher changed') as error:
+        stages.guard()
+    assert error.value.status == 'STALE'
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='POSIX launcher path bytes')
+def test_incomplete_launch_keeps_non_utf8_path_out_of_cache_key(tmp_path, monkeypatch):
+    executable = tmp_path / os.fsdecode(b'launcher-\xff') / 'node'
+    executable.parent.mkdir()
+    executable.write_bytes(b'inert launcher fixture')
+    argv = [str(executable)]
+    monkeypatch.setenv('NODE_OPTIONS', '--no-warnings')
+    assert launch_inputs(argv) is None
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=120, cancel_file=None)
+    result = stages.run('worker-analysis', lambda: {'status': 'COMPLETE'}, lambda payload: payload)
+    assert result == {'status': 'COMPLETE'}
+    assert stages.report()['stages'] == [
+        {'stage': 'worker-analysis', 'status': 'BYPASS', 'reason': 'INCOMPLETE_INPUT_CLOSURE'},
+    ]
+    assert not stages.entries
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java locale capture')
 @pytest.mark.parametrize('name', ['LANG', 'LC_ALL', 'LC_CTYPE'])
 def test_java_launch_capture_binds_exact_locale(java_launch, monkeypatch, name):
@@ -401,6 +459,77 @@ def test_linux_loader_environment_drift_preserves_generation(transport, java_lau
         # A replaced diagram is restored from backup. Unreplaced files retain their mtime.
         if boundary != 'during-publication' or name != diagram.name:
             assert (output_root / name).stat().st_mtime_ns == previous_mtime
+
+
+def test_incomplete_stage_avoids_candidate_hashes(tmp_path, java_launch, monkeypatch):
+    argv, _ = java_launch
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-Duser.timezone=UTC')
+    stages = extraction_cache.InspectionStages(tmp_path, {}, argv, timeout=60, cancel_file=None)
+    base = scan_repository(tmp_path)
+    upstream, payload = {'upstream': True}, {'payload': True}
+    validated = object()
+    events = []
+    guard, digest = stages.guard, extraction_cache.digest
+    graph_payload = extraction_cache.graph_payload
+
+    def record_guard():
+        events.append('guard')
+        guard()
+
+    def record_digest(value):
+        if value is upstream or value is payload or value.get('version') == extraction_cache.VERSION:
+            events.append('candidate-digest')
+        return digest(value)
+
+    def record_graph_payload(graph):
+        events.append('base-graph-payload')
+        return graph_payload(graph)
+
+    def build():
+        events.append('build')
+        return payload
+
+    def validate(value):
+        assert value is payload
+        events.append('validate')
+        return validated
+
+    monkeypatch.setattr(stages, 'guard', record_guard)
+    monkeypatch.setattr(extraction_cache, 'digest', record_digest)
+    monkeypatch.setattr(extraction_cache, 'graph_payload', record_graph_payload)
+    result = stages.run('compiler-graph', build, validate, base=base, upstream=upstream)
+    assert result is validated
+    assert stages.report()['stages'] == [{
+        'stage': 'compiler-graph', 'status': 'BYPASS', 'reason': 'INCOMPLETE_INPUT_CLOSURE',
+    }]
+    assert stages.attach(base).extraction_cache == {}
+    assert events == ['guard', 'build', 'validate', 'guard', 'guard']
+
+
+@pytest.mark.parametrize(('invalid', 'error', 'message'), [
+    (float('inf'), ValueError, 'not JSON compliant'),
+    ('\udcff', UnicodeEncodeError, 'surrogates not allowed'),
+])
+def test_incomplete_stage_rejects_nonserializable_live_worker_output(
+    transport, java_launch, monkeypatch, invalid, error, message,
+):
+    root, _, _, _, _, _ = transport
+    argv, _ = java_launch
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-Duser.timezone=UTC')
+    monkeypatch.setattr(inspection, 'command', lambda *args, **kwargs: argv)
+    assert inspection.inspect_jvm(root)['exit_code'] == 0
+    before = snapshot(root / '.kgmaker')
+    request = inspection.request_worker
+
+    def invalid_coverage(*args, **kwargs):
+        response = request(*args, **kwargs)
+        response['coverage']['count'] = invalid
+        return response
+
+    monkeypatch.setattr(inspection, 'request_worker', invalid_coverage)
+    with pytest.raises(error, match=message):
+        inspection.inspect_jvm(root)
+    assert snapshot(root / '.kgmaker') == before
 
 
 def test_public_inspect_cold_warm_reexecutes_all_stages(transport):

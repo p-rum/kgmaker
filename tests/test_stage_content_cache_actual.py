@@ -35,11 +35,15 @@ def comparable(value):
 
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java locale capture')
 @pytest.mark.parametrize('when', ['after-analyze', 'after-first-replace'])
-def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkeypatch, when):
+@pytest.mark.parametrize(('java_options', 'cache_reason'), [
+    ('-XX:-UsePerfData', 'UNVERIFIED_REPLAY'),
+    ('-XX:-UsePerfData -Duser.timezone=UTC', 'INCOMPLETE_INPUT_CLOSURE'),
+], ids=['complete-candidate', 'incomplete-candidate'])
+def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkeypatch, when, java_options, cache_reason):
     ready('jvm')
     for name in ('_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH'):
         monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-XX:-UsePerfData')
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', java_options)
     monkeypatch.setenv('LC_ALL', 'C')
     root = tmp_path / 'project'
     source = root / 'src/main/java/Example.java'
@@ -53,33 +57,37 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
     stages = cold['cache']['stages']
     assert len(stages) == 3
     assert {(stage['status'], stage['reason']) for stage in stages} == {
-        ('BYPASS', 'UNVERIFIED_REPLAY'),
+        ('BYPASS', cache_reason),
     }
 
     def outputs():
         return {path.relative_to(root): path.read_bytes()
                 for path in (root / '.kgmaker').rglob('*') if path.is_file()}
 
+    diagram = root / store.MERMAID_FILE
+    diagram.write_bytes(diagram.read_bytes() + b'\n%% Previous generated diagram\n')
     before = outputs()
+    generation = store.graph_revision(root)
     changes = []
-    if when == 'after-analyze':
-        request = inspection.request_worker
+    request = inspection.request_worker
 
-        def change_after_analyze(argv, payload, **kwargs):
-            response = request(argv, payload, **kwargs)
-            assert payload['operation'] == 'analyze'
-            assert response['status'] == 'COMPLETE'
-            changes.append(when)
+    def observe_analyze(argv, payload, **kwargs):
+        response = request(argv, payload, **kwargs)
+        assert payload['operation'] == 'analyze'
+        assert response['status'] == 'COMPLETE'
+        changes.append('analyze-completed')
+        if when == 'after-analyze':
             monkeypatch.setenv('LC_ALL', 'POSIX')
-            return response
+        return response
 
-        monkeypatch.setattr(inspection, 'request_worker', change_after_analyze)
-    else:
+    monkeypatch.setattr(inspection, 'request_worker', observe_analyze)
+    if when == 'after-first-replace':
         replace = store.os.replace
 
         def change_after_first_replace(source, target):
             replace(source, target)
-            if Path(target) == root / store.MERMAID_FILE and not changes:
+            if Path(target) == diagram and changes == ['analyze-completed']:
+                assert diagram.read_bytes() != before[store.MERMAID_FILE]
                 changes.append(when)
                 monkeypatch.setenv('LC_ALL', 'POSIX')
 
@@ -88,8 +96,13 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
     with pytest.raises(WorkerError, match='launcher changed') as error:
         inspection.inspect_jvm(root, **options)
     assert error.value.status == 'STALE'
-    assert changes == [when]
+    assert changes == (['analyze-completed', when] if when == 'after-first-replace' else ['analyze-completed'])
+    assert store.graph_revision(root) == generation
     assert outputs() == before
+    cache = load_graph(root).extraction_cache
+    if cache_reason == 'INCOMPLETE_INPUT_CLOSURE':
+        assert not cache
+        return
     jdk = Path(inspection.command('jvm', options['home'])[0]).resolve().parent.parent
     platform_inputs = ['lib/ct.sym']
     if sys.platform == 'linux':
@@ -97,7 +110,7 @@ def test_actual_jvm_locale_drift_preserves_published_generation(tmp_path, monkey
             'lib/jvm.cfg', 'lib/libjli.so', 'lib/server/libjvm.so', 'lib/libjava.so',
             'lib/libjimage.so', 'lib/libzip.so', 'lib/libverify.so',
         ))
-    worker_stage = load_graph(root).extraction_cache['entries'][0]
+    worker_stage = cache['entries'][0]
     assert worker_stage['key']['stage'] == 'worker-analysis'
     for relative in platform_inputs:
         path = jdk / relative

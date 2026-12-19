@@ -89,6 +89,14 @@ Dílčí W01-AC01 a W01-AC03 také ověřují obsah Linux `lib/libverify.so`.
 Nativní test zachová poslední graf i předchozí bajty odvozených výstupů,
 když zvolená verifikační knihovna zmizí po nahrazení Mermaid.
 [Rozsah a cílené ověření](changes/257_bindLinuxJdkVerifyLibrary.md).
+Při neúplném otisku zkoušky s Javacem 21 ověřují odmítnutí změny locale
+po analýze a po výměně Mermaid a zachování předchozích výstupů. Stabilní
+TypeScript inspekce s neúplným otiskem dál vrací `BYPASS`.
+[Ověření neúplného otisku](changes/261_guardIncompleteLaunchInputs.md).
+Při neúplném otisku cílené kontroly dokládají vynechání tvorby klíče a
+otisků kandidáta při zachované validaci živého výsledku. Skutečný Javac
+doložil shodné použití `BYPASS` pro úplné i neúplné zachycení vstupů.
+[Ověření rozsahu a nákladů](changes/262_skipDiscardedCacheWork.md).
 W01-AC01 zůstává `PARTIAL`. [Persistentní warm HIT](https://github.com/p-rum/kgmaker/issues/116)
 
 Historické dodání [#114](https://github.com/p-rum/kgmaker/pull/114) a regrese baseline [#116](https://github.com/p-rum/kgmaker/issues/116). Dílčí [oprava #119](https://github.com/p-rum/kgmaker/pull/119) má 97 cílených PASS na main po T052 a 8 Spring fail-closed PASS z dřívějšího scope. Oprava s W05 je sloučená v [#127](https://github.com/p-rum/kgmaker/pull/127). Stav je MERGED / PARTIAL, protože návrat výkonového HIT má vlastní acceptance. Viz [výsledek integrace](changes/143_recordCompilerIntegrationMerge.md). Následující tabulka zachovává historickou scoped acceptance `1823ad2` nad main `84f94d4`.
@@ -1940,11 +1948,11 @@ workerem a více repozitáři zůstává `NOT_RUN`.
 
 | Kritérium | Ověření | Důkaz |
 |---|---|---|
-| T039-AC01 | VERIFIED_IN_SCOPE | Přeuspořádání kanonických kolekcí, řádků výběru T025 a diagnostik vybraného kontextu i změna metadat generování dávají prázdný rozdíl. Samostatná kontrola ověřila 111 diagnostik skutečného snímku Javac. Dvojice shodných katalogů HTTP providerů a změna pořadí kolekcí vracejí prázdný rozdíl. |
-| T039-AC02 | PARTIAL | Testy oddělují změnu popisku, změnu technického vztahu a odebrání jednoho paralelního výskytu hrany. Dvojice explicitních HTTP katalogů s přesným kontextem oddělila popisek a změnu otisku deklarace `raw_sha256`. `payload_compatibility` zůstala `UNKNOWN`. Párování architektonických integračních hran má vlastní rozsah. |
-| T039-AC03 | PARTIAL | Neshoda scope, ID procesu, pravidel nebo kontextu dává `INCOMPARABLE` s prázdnými změnami. Nový otisk zachycení vyžaduje novou vazbu i při shodném klíči build varianty. Dvojice HTTP katalogů ověřila rozdílný scope, změněný kontext, odlišnou deklarovanou revizi i nesouhlas lokátoru nebo operace. Platné nesrovnatelné dvojice mají `INCOMPARABLE` bez změn, nepodporovaný scope kód 2. Párování odlišných release má vlastní rozsah. |
-| T039-AC04 | VERIFIED_IN_SCOPE | Neplatný vstup a překročení rozpočtu zachovávají bajty obou snímků i původního artefaktu. Změna vnořeného výsledku se do vstupu nepropíše. Samotné Python API porovnává bez otevření souborů, procesu nebo socketu. Deset přípravných volání katalogového CLI zachovalo bajty i mtime vstupů. |
-| T039-AC05 | VERIFIED_IN_SCOPE | Procesní snímky zachovávají nevyřešené hranice, freshness, původní důkazy a ID místně zkrácených uzlů a hran. Neúplné, zkrácené nebo odlišné pokrytí kvalifikuje absenci v příslušném snímku. Obsah plně zachycených srovnatelných výřezů má potvrzený rozdíl záznamů. V katalogu zůstávají víceznačné vybrané varianty, výskyty bez doloženého kontextu, coverage a omezení. Změna deklarace zachovává původní doklad `SOURCE_ONLY`. |
+| T039-AC01 | VERIFIED_IN_SCOPE | Přeuspořádání kanonických kolekcí, řádků výběru T025 a diagnostik vybraného kontextu i změna metadat generování dávají prázdný rozdíl. Samostatná kontrola ověřila 111 diagnostik skutečného snímku Javac. Dvojice shodných katalogů HTTP providerů a změna pořadí kolekcí vracejí prázdný rozdíl. Přeskládání záznamů a deklarovaných release T016 zachovává prázdný rozdíl. |
+| T039-AC02 | PARTIAL | Testy oddělují změnu popisku, změnu technického vztahu a odebrání jednoho paralelního výskytu hrany. Dvojice explicitních HTTP katalogů s přesným kontextem oddělila popisek a změnu otisku deklarace `raw_sha256`. `payload_compatibility` zůstala `UNKNOWN`. V zachycení T016 zůstaly tři služby a dvě dříve evidované hrany dostaly `not_observed_after`. U zachovaných hran se změnily pouze doklady. |
+| T039-AC03 | PARTIAL | Neshoda scope, ID procesu, pravidel nebo kontextu dává `INCOMPARABLE` s prázdnými změnami. Nový otisk zachycení vyžaduje novou vazbu i při shodném klíči build varianty. Dvojice HTTP katalogů ověřila rozdílný scope, změněný kontext, odlišnou deklarovanou revizi i nesouhlas lokátoru nebo operace. Platné nesrovnatelné dvojice mají `INCOMPARABLE` bez změn, nepodporovaný scope kód 2. Rozdílný scope nebo deklarované release vedou také u topologie k `INCOMPARABLE` s prázdnými změnami. |
+| T039-AC04 | VERIFIED_IN_SCOPE | Neplatný vstup a překročení rozpočtu zachovávají bajty obou snímků i původního artefaktu. Změna vnořeného výsledku se do vstupu nepropíše. Samotné Python API porovnává bez otevření souborů, procesu nebo socketu. Deset přípravných volání katalogového CLI zachovalo bajty i mtime vstupů. Sedm veřejných kontrol topologie zachovalo také předchozí artefakt. |
+| T039-AC05 | VERIFIED_IN_SCOPE | Procesní snímky zachovávají nevyřešené hranice, freshness, původní důkazy a ID místně zkrácených uzlů a hran. Neúplné, zkrácené nebo odlišné pokrytí kvalifikuje absenci v příslušném snímku. Obsah plně zachycených srovnatelných výřezů má potvrzený rozdíl záznamů. V katalogu zůstávají víceznačné vybrané varianty, výskyty bez doloženého kontextu, coverage a omezení. Změna deklarace zachovává původní doklad `SOURCE_ONLY`. Topologie zachovává `UNKNOWN`, nevyřešené kontexty, zkrácení a detaily dokladů. |
 | T039-AC06 | PARTIAL | Po opravách prošlo na vývojové dvojici 88 testů bez SKIP, raw exit 0, z toho 19 T039 a 69 T023. Obě nezávislé reprodukce mají dohromady pět úspěšných případů, obě raw exit 0. Doložené testy a příkazy jsou v [Change215](changes/215_compareCapturedProcessViews.md). Dílčí [#199](https://github.com/p-rum/kgmaker/pull/199) je sloučeno jako `e7391ea58bb4d6e519a1886c309710752d8472e4`. Na této revizi prošlo v Cloud Environment 102 cílených testů bez přeskočení, kód 0. Zahrnují procesní porovnání, procesní model a plánovač. Přesné ověření po sloučení uvádí popis PR. |
 
 Dílčí kontrola veřejného CLI na přípravném zdrojovém stromu `4577195` nad
@@ -1964,6 +1972,13 @@ Skutečný Javac 21 s K1 dodal přesné katalogové vstupy. Deset autorských a
 vstupy. Stav AC06 zůstává `PARTIAL`. Přesná publikovaná revize a formální
 review mají pro katalogový výřez stav `NOT_RUN`.
 [Katalogové kontroly a otisky](changes/253_compareHttpProviderCatalogues.md).
+
+Na kandidátu topologického výřezu nad `c83c1b533d2e29c5d9ce4f646e36b971757900af`
+prošlo v Cloud Environment 214 cílených testů bez přeskočení, kód 0. Sedm
+veřejných scénářů nad oddělenými, dříve zachycenými fixture ověřilo kódy,
+bajty výstupů a zachování vstupů i předchozího artefaktu.
+T039 zůstává `PARTIAL`. Stav celé sady a review je v change note.
+[Topologické kontroly a otisky](changes/259_compareServiceTopologyCaptures.md).
 
 ## T040 — instrukce pro výslovně dodaný pohled procesu
 
