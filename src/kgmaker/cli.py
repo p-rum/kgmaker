@@ -311,6 +311,7 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
     flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, publisher, _guard_default_fallback=True)
     result = current_graph(
         root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, publisher),
+        _audit_jvm_callers=publisher == 'scan',
     )
     graph = result[0]
     raw_hashes = graph.raw_file_hashes or {}

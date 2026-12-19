@@ -399,6 +399,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Historická diagnostika](stage-content-cache.md#historická-změna-jvm-zdrojů) ·
 [Záznam ověření](changes/276_preserveHistoricalJvmSourceDrift.md).
 
+Dílčí W02-AC01 až AC04 pokrývá
+`test_actual_javac_records_historical_callers_only_in_local_publication`.
+Při místním zápisu doloží přímé a tranzitivní `RECHECK` původního JVM
+kontextu, vynechá nezávislou metodu se stejnou cestou a zachová samostatný
+platný kontext. Kontroly pokrývají zachování předchozí generace při pozdní
+změně, chybějící lokátor, neodpovídající historický doklad a starší
+nepodporovaný typ hrany. Starší hrana při obnově zanikne a potvrzená cesta
+zůstane evidovaná. W02-AC01 zůstává `PARTIAL`.
+[Historické důvody volání](stage-content-cache.md#historické-důvody-volání-jvm) ·
+[Záznam ověření](changes/279_preserveHistoricalJvmCallerRechecks.md).
+
 Pro W02-AC02 a AC03 ověřuje `test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior`
 pořadí migrací a původní diagnostiku pro prázdné, chybějící a neadresářové
 umístění. `test_migration_inventory_skips_directory_symlinks_and_rejects_file_symlinks`
