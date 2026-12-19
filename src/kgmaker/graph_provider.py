@@ -84,7 +84,7 @@ def _inspection_command(context: dict) -> str:
     return shlex.join(values)
 
 
-def _stale_context(context: dict, reason: str) -> dict:
+def _stale_context(context: dict, reason: str, *, source_drift: _JvmSourceDrift | None = None) -> dict:
     diagnostic = {
         "code": "STALE_COMPILER_CONTEXT",
         "reason": reason,
@@ -92,6 +92,11 @@ def _stale_context(context: dict, reason: str) -> dict:
         "selection_key": _selection_key(context),
         "next_command": _inspection_command(context),
     }
+    if source_drift is not None:
+        diagnostic["historical_jvm_source_drift"] = {
+            "changed_paths": sorted(source_drift.changed),
+            "deleted_paths": sorted(source_drift.deleted),
+        }
     diagnostics = [item for item in context.get("diagnostics", [])
                    if item.get("code") != "STALE_COMPILER_CONTEXT"]
     return {**context, "freshness": "STALE", "status": "STALE",
@@ -712,7 +717,8 @@ def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...) -> 
         try:
             omitted = validate_context_snapshot(root, context)
         except WorkerError as error:
-            published.append(_stale_context(context, str(error)))
+            source_drift = error if isinstance(error, _JvmSourceDrift) else None
+            published.append(_stale_context(context, str(error), source_drift=source_drift))
         else:
             published.append(context)
             active_ids.add(context["id"])

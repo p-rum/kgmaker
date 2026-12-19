@@ -672,6 +672,95 @@ def test_actual_javac_rejects_unqualified_test_control_during_peer_retirement(tm
     assert _store_bytes(tmp_path) == before and store.graph_revision(tmp_path) == revision
 
 
+def test_actual_javac_offline_update_retains_historical_source_drift(tmp_path):
+    _require_javac_worker()
+    api, read, removed, control = (
+        'app/src/main/java/Api.java', 'app/src/main/java/Read.java',
+        'app/src/main/java/Temporary.java', 'service/src/main/java/Independent.java',
+    )
+    target = _write(tmp_path, api, 'class Api { static int value(int x) { return x; } }\n')
+    caller = _write(tmp_path, read, 'class Read { static int read() { return Api.value(1); } }\n')
+    absent = _write(tmp_path, removed, 'class Temporary {}\n')
+    _write(tmp_path, control, 'class Independent { static int read() { return Math.abs(-1); } }\n')
+    migration = _write(tmp_path, 'src/main/resources/db/migration/V1__account.sql',
+                      'CREATE TABLE account (balance INTEGER);\n')
+    contract = _write(tmp_path, 'openapi.json',
+                      '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    model = {'source_sets': [
+        {'module': 'app', 'id': 'main', 'scope': 'production', 'files': [api, read, removed]},
+        {'module': 'service', 'id': 'main', 'scope': 'production', 'files': [control]},
+    ]}
+    selected = inspect_jvm(tmp_path, module='app', project_model=model)
+    peer = inspect_jvm(tmp_path, module='service', project_model=model)
+    assert selected['exit_code'] == peer['exit_code'] == 0
+    old_id, control_id = selected['context']['id'], peer['context']['id']
+    original = store.load_graph(tmp_path)
+    previous_bytes, previous_revision = _store_bytes(tmp_path), store.graph_revision(tmp_path)
+    control_layer = _compiler_layer(original, control_id)
+    assert _compiler_layer(original, old_id)[2] and control_layer[2]
+
+    def run(command):
+        argv = ['kgmaker', command, '--root', str(tmp_path)]
+        with patch.object(sys, 'argv', argv), \
+                patch('subprocess.Popen', side_effect=AssertionError('offline graph command spawned a process')), \
+                pytest.raises(SystemExit) as result:
+            main()
+        return result.value.code
+
+    def stale_diagnostic(graph):
+        contexts, *retired_layer = _compiler_layer(graph, old_id)
+        context, = contexts
+        assert context['freshness'] == context['status'] == 'STALE'
+        assert not any(retired_layer)
+        assert _compiler_layer(graph, control_id) == control_layer
+        diagnostic, = [item for item in context['diagnostics'] if item['code'] == 'STALE_COMPILER_CONTEXT']
+        assert diagnostic['context_id'] == old_id and diagnostic['next_command'] == context['next_command']
+        assert diagnostic['reason'] == context['stale_reason'] == 'STALE_INDEX: source/config inputs changed; inspect again'
+        assert diagnostic in graph.diagnostics
+        return diagnostic
+
+    target.write_text('class Api { static int value(long x) { return (int)x; } }\n', encoding='utf-8')
+    absent.unlink()
+    migration.write_text('CREATE TABLE account (balance BIGINT);\n', encoding='utf-8')
+    contract.write_text(contract.read_text(encoding='utf-8').replace('getBalance', 'fetchBalance'), encoding='utf-8')
+
+    replace_output = store.os.replace
+    original_caller = caller.read_bytes()
+    interrupted = []
+
+    def edit_after_diagram(source, destination):
+        replace_output(source, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not interrupted:
+            interrupted.append(destination)
+            caller.write_bytes(original_caller + b'// edited during publication\n')
+
+    with patch.object(store.os, 'replace', edit_after_diagram):
+        assert run('update') == 3
+    assert interrupted and store.graph_revision(tmp_path) == previous_revision
+    assert _store_bytes(tmp_path) == previous_bytes
+    caller.write_bytes(original_caller)
+
+    assert run('update') == 0
+    published = store.load_graph(tmp_path)
+    diagnostic = stale_diagnostic(published)
+    assert diagnostic['historical_jvm_source_drift'] == {'changed_paths': [api], 'deleted_paths': [removed]}
+    assert original.files[api] != published.files[api] and removed not in published.files
+    assert any(node.kind == 'db_column' and 'BIGINT' in (node.signature or '').upper() for node in published.nodes)
+    assert any(item.get('operation_id') == 'fetchBalance' for node in published.nodes
+               for item in (node.metadata or {}).get('http_registrations', []))
+    assert run('scan') == 0
+    assert stale_diagnostic(store.load_graph(tmp_path)) == diagnostic
+
+    # An unavailable path cannot prove deletion, even if another input changed.
+    store.save_graph(original, tmp_path)
+    absent.mkdir()
+    assert run('update') == 0
+    legacy_diagnostic = stale_diagnostic(store.load_graph(tmp_path))
+    assert 'historical_jvm_source_drift' not in legacy_diagnostic
+    assert run('scan') == 0
+    assert stale_diagnostic(store.load_graph(tmp_path)) == legacy_diagnostic
+
+
 def test_actual_javac_signature_change_reaches_transitive_callers_without_workers(tmp_path):
     _require_javac_worker()
     src = "app/src/main/java/"

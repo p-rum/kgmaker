@@ -388,6 +388,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Rozsah a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Záznam ověření](changes/263_guardLocalSourcePublication.md).
 
+Dílčí W02-AC01 a AC03 pro místní zápis zachovávají v diagnostice starého
+JVM kontextu potvrzené změněné a odstraněné cesty. Test
+`test_actual_javac_offline_update_retains_historical_source_drift` používá
+Javac, ověřuje nezávislou compiler vrstvu, Flyway a OpenAPI a odmítnutí zápisu
+při pozdní změně. Nepřístupný vstup ani dříve obecná diagnostika nezískají
+nové doklady. Nezávislá sonda rozlišuje samotnou změnu JAR a současnou změnu
+JAR a zdroje. Při souběhu diagnostika zaznamená potvrzenou zdrojovou část.
+W02-AC01 zůstává `PARTIAL`.
+[Historická diagnostika](stage-content-cache.md#historická-změna-jvm-zdrojů) ·
+[Záznam ověření](changes/276_preserveHistoricalJvmSourceDrift.md).
+
 Pro W02-AC02 a AC03 ověřuje `test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior`
 pořadí migrací a původní diagnostiku pro prázdné, chybějící a neadresářové
 umístění. `test_migration_inventory_skips_directory_symlinks_and_rejects_file_symlinks`
