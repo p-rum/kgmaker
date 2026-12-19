@@ -2185,6 +2185,18 @@ a 33 offline PASS, bez přeskočení, raw kód 0. Úplná přejímka, skutečný
 broker a ověření výsledné integrace mají v přípravě stav `NOT_RUN`.
 [Rozsah a doklady](changes/244_verifyKafkaStaticArchitecture.md).
 
+## T041 — chybějící checkout ve statickém Kafka scénáři
+
+Dílčí T041-AC02, AC04 a AC05 v `test_pinned_kafka_architecture_pipeline`
+ověřují chybějící checkout konzumenta po úspěšném nativním zachycení a
+exportu. Nové místní zachycení vrátí `ORIGINAL_INDEX_REQUIRED` s kódem 2
+před spuštěním zachycení a zápisem cache. Čtení výslovného snapshotu má
+stejné bajty. Výslovná kontrola zdrojů hlásí `SOURCE_MISSING` pouze pro
+konzumenta a `CONTENT_MATCH` pro původní dostupné zdroje monorepa.
+Verze grafů, artefakty, vstupy i stav Git zůstávají doložené.
+Celá T041 a skutečné doručení přes broker mají stav `NOT_RUN`.
+[Příkazy a výsledky](changes/286_verifyMissingKafkaCheckout.md).
+
 ## T014 — current-parent descendant-result transfer
 
 - AC01–03: public hand-labelled HTTP/Kafka mapping, same URL/no mapping, wrong

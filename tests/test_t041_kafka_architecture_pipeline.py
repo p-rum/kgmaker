@@ -345,7 +345,9 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         replay.setattr(sqlite3, "connect", forbidden)
         replay.setattr(service_topology, "capture_topology_inputs", forbidden)
         raw = _public(tmp_path, capsys, "topology", *read)
-        (tmp_path / "topology.json").write_bytes(raw)
+        topology_input = tmp_path / "topology.json"
+        topology_input.write_bytes(raw)
+        observed.update(_fingerprints([topology_input]))
         document = ViewDocument.from_dict(json.loads(raw)["document"])
         assert {item.id for item in document.nodes if item.kind == "service"} == {
             "service:writer", "service:orders", "service:replica",
@@ -356,7 +358,7 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         consumed = [edge for edge in document.edges if edge.relation == "consumes_from_channel"]
         assert len(consumed) == 2
         for edge in consumed:
-            report = json.loads(_public(tmp_path, capsys, "explain", *read, "--snapshot", "topology.json",
+            report = json.loads(_public(tmp_path, capsys, "explain", *read, "--snapshot", topology_input.name,
                                        "--graph-snapshot", graph_path.name, "--element", edge.id))
             realm = edge.attributes["broker_realm"]
             mapping_id, writer_id, listener_id = MAPPINGS[realm]
@@ -405,6 +407,39 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         assert before_tree == sorted(path.relative_to(directory) for path in directory.rglob("*"))
         assert manifest_path.read_bytes() == receipt and artifacts(directory, manifest) == published
 
+        consumer = tmp_path / "consumer"
+        unavailable = tmp_path / "unavailable-consumer"
+        cache = tmp_path / "missing-checkout-cache.json"
+        consumer.rename(unavailable)
+        try:
+            missing = _public(tmp_path, capsys, "topology", "--capture-local", "--workspace", good.name,
+                              "--scope", "production", "--context-selection", "production-pins.json",
+                              "--view-cache", cache.name, status=2)
+            assert (missing["code"], missing["exit_code"]) == ("ORIGINAL_INDEX_REQUIRED", 2)
+            assert not consumer.exists() and not cache.exists()
+            assert _public(tmp_path, capsys, "topology", *read) == raw
+
+            beta, = [edge for edge in consumed if edge.attributes["broker_realm"] == "cluster-b"]
+            checked = json.loads(_public(tmp_path, capsys, "explain", *read, "--snapshot", topology_input.name,
+                                        "--graph-snapshot", graph_path.name, "--element", beta.id,
+                                        "--workspace", good.name, "--check-source"))
+            assert (checked["status"], checked["graph_status"], checked["current_source_status"]) == (
+                "EXPLAINED", "BOUND_PUBLIC_SNAPSHOT", "MIXED_SOURCE_STATUS",
+            )
+            assert checked["capture_id"] == captures["positive"]["capture_id"]
+            assert checked["view_fingerprint"] == document.content_fingerprint
+            assert {field: checked[field] for field in ABSENCE} == ABSENCE
+            locators = checked["source_locators"]
+            assert {(row["repo_id"], row["status"]) for row in locators} == {
+                ("consumer", "SOURCE_MISSING"), ("monorepo", "CONTENT_MATCH"),
+            }
+            assert all(row["current_sha256"] == (None if row["repo_id"] == "consumer" else row["source_sha256"])
+                       for row in locators)
+            assert _fingerprints(report_before) == report_before
+            assert before_tree == sorted(path.relative_to(directory) for path in directory.rglob("*"))
+        finally:
+            unavailable.rename(consumer)
+
     fence, = [token for token in MarkdownIt("commonmark").parse(published["markdown"].decode())
               if token.type == "fence" and token.info == "mermaid"]
     assert fence.content.encode() == published["mermaid"]
@@ -421,6 +456,9 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         "capture_ids": {key: value["capture_id"] for key, value in captures.items()},
         "immutable_inputs_sha256": {path.relative_to(tmp_path).as_posix(): digest for path, (_, digest) in observed.items()},
         "checkout_heads": heads, "projected_edges": projections, "bad_scope": error,
+        "missing_checkout": {"local_capture": missing, "replayed_view_fingerprint": checked["view_fingerprint"],
+                             "current_source_status": checked["current_source_status"],
+                             "source_locators": [(row["repo_id"], row["path"], row["status"]) for row in locators]},
         "published_manifest_sha256": _t041_kafka_fixture_sha256(manifest_path),
         "artifact_sha256": {key: sha256(value).hexdigest() for key, value in published.items()},
         "renderer": render_receipt, "aggregate_t041": "NOT_RUN",

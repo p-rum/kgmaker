@@ -74,6 +74,12 @@ observes confined original source hashes through T018. Default pure explanation 
 NOT_CHECKED. A supplied `--source-status` replays that explicit sidecar rather than
 checking files now. Neither changes original view fingerprints or context freshness.
 
+In the verified Kafka fixture, a missing consumer checkout makes `--capture-local`
+return exit 2 with `ORIGINAL_INDEX_REQUIRED`. Replaying an explicit capture
+still returns the same topology. An explicit source check reports `SOURCE_MISSING`
+for the missing consumer and `CONTENT_MATCH` for the reachable original sources.
+[Missing-checkout verification](changes/286_verifyMissingKafkaCheckout.md).
+
 Successful default stdout is one JSON document. [Interfaces](interface-markdown.md) accept `--format markdown`
 over the same validated catalog. Topology accepts `--format mermaid` and
 `--format markdown` over the same validated T017 envelope. Each format preserves

@@ -53,6 +53,15 @@ Specifická testovací matice: **E2E source→view; wrong release; missing check
 
 Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
 
+## Dílčí ověření chybějícího checkoutu
+
+`test_pinned_kafka_architecture_pipeline` ověřuje v krocích S03 a S04
+výslovný případ `missing checkout` po nativním zachycení a exportu.
+Rozlišuje zakázané nové zachycení bez originálu, shodné čtení uloženého
+snapshotu a chybějící zdroj pouze ve výslovné kontrole dostupnosti.
+Pokrývá dílčí AC02, AC04 a AC05. Stav úplné přejímky zůstává `NOT_RUN`.
+[Záznam ověření](../changes/286_verifyMissingKafkaCheckout.md).
+
 ## Větev, samostatný PR a Definition of Done
 
 1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
