@@ -46,7 +46,9 @@ stejné fixture T028 měla 60 PASS včetně nativních K1 a K2.
 Úplná S01 a úplné vysvětlení jejích hranic mají stav `NOT_RUN`.
 Samostatně zůstává propojení persistence s touto fixture, explicitně
 nedostupná hranice HTTP a opakování celého S02 na společném vstupu.
-Živý broker, běh aplikace, živý T040 host nebo model, úplná sada pro
-publikovanou revizi a GitHub Actions mají stav `NOT_RUN`.
+Živý broker, běh aplikace, živý T040 host nebo model mají stav `NOT_RUN`.
+V době soukromé přípravy měly úplná sada pro publikovanou revizi
+a GitHub Actions stav `NOT_RUN`. Stav kontrol publikované revize
+je uvedený v [PR #277](https://github.com/p-rum/kgmaker/pull/277).
 T042 a T044 zůstávají `PLANNED/NOT_RUN`.
 [Kontrakt procesu](../process-paths.md#explain-a-supplied-process-occurrence-t042).
