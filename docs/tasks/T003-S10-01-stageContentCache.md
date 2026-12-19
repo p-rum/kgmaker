@@ -62,6 +62,14 @@ vrátí `STALE` a zachovají předchozí JSON, Markdown a Mermaid. W01-AC01
 zůstává `PARTIAL`. [Rozsah a kontroly](../changes/261_guardIncompleteLaunchInputs.md) ·
 [#116](https://github.com/p-rum/kgmaker/issues/116)
 
+## Dílčí omezení nákladů neúplných vstupů
+
+Při `BYPASS / INCOMPLETE_INPUT_CLOSURE` živý stupeň zachovává validaci
+výsledku včetně kanonického UTF-8 JSON a kontrol čerstvosti. Vynechá tvorbu
+klíče a otisků kandidáta. Při úplných vstupech má záznam původní formát
+a velikostní limity. W01-AC01 zůstává `PARTIAL`.
+[Cílené ověření a měření](../changes/262_skipDiscardedCacheWork.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-01-stage-content-cache`; do stejné větve nepřidávej jiný work package.

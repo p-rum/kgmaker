@@ -1548,6 +1548,8 @@ i TypeScriptu.
 Změna zachyceného vstupu během inspekce vrátí `STALE` a zachová poslední uložený graf.
 Kontrola sleduje dostupné vstupy launcheru i při `BYPASS / INCOMPLETE_INPUT_CLOSURE`.
 [Ověření neúplného otisku](docs/changes/261_guardIncompleteLaunchInputs.md).
+Při neúplném otisku se vynechá tvorba nepotřebného klíče a otisků cache.
+[Ověření nákladů stupně](docs/changes/262_skipDiscardedCacheWork.md).
 Při spuštění přes symbolický odkaz `java` se otisk váže na cílový JDK.
 Relativní položka `PATH` pro `java` i `node` se vyhodnotí v pracovním
 adresáři KGMAKERu, i když worker běží v analyzovaném projektu.

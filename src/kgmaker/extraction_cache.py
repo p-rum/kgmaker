@@ -218,24 +218,29 @@ class InspectionStages:
     def run(self, stage, builder, validator, *, base=None, upstream=None):
         """Return the validated live result and retain its serialized candidate."""
         self.guard()
-        key = {'version': VERSION, 'stage': stage,
-               'root': str(self.root.resolve()), 'context': self.selected,
-               'engine': self.engine, 'launch': self.launch,
-               'base': digest(graph_payload(base)) if base is not None else None,
-               'upstream': digest(upstream) if upstream is not None else None}
-        identity = digest(key)
-        # Both the digest and payload are stored together. Structural validation
-        # alone cannot authenticate a concrete worker or graph claim from them.
-        reason = 'UNVERIFIED_REPLAY' if self.eligible else 'INCOMPLETE_INPUT_CLOSURE'
+        entry = None
+        if self.eligible:
+            key = {'version': VERSION, 'stage': stage,
+                   'root': str(self.root.resolve()), 'context': self.selected,
+                   'engine': self.engine, 'launch': self.launch,
+                   'base': digest(graph_payload(base)) if base is not None else None,
+                   'upstream': digest(upstream) if upstream is not None else None}
+            entry = {'key': key, 'key_sha256': digest(key)}
         payload = builder()
         validated = validator(payload)
         self.guard()
-        entry = {'key': key, 'key_sha256': identity,
-                 'payload': payload, 'payload_sha256': digest(payload)}
-        if self.eligible and _bounded({'schema_version': 1, 'entries': [*self.entries, entry]}):
-            self.entries.append(deepcopy(entry))
-        elif self.eligible:
-            reason = 'CACHE_SIZE_LIMIT'
+        if entry is None:
+            # Keep rejecting payloads that can't be represented as UTF-8 JSON.
+            canonical(payload).encode('utf-8')
+            reason = 'INCOMPLETE_INPUT_CLOSURE'
+        else:
+            # A digest stored with its payload cannot authenticate live facts.
+            entry.update(payload=payload, payload_sha256=digest(payload))
+            if _bounded({'schema_version': 1, 'entries': [*self.entries, entry]}):
+                self.entries.append(deepcopy(entry))
+                reason = 'UNVERIFIED_REPLAY'
+            else:
+                reason = 'CACHE_SIZE_LIMIT'
         self.statistics.append({'stage': stage, 'status': 'BYPASS', 'reason': reason})
         return validated
 
