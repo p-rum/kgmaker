@@ -123,9 +123,12 @@ Limit je 24 entries a 16 MiB pro celý envelope. Starší eligible entries se mo
 odložit; graph facts ostatních module/source-set/variant contexts se zachovají.
 Podporované selected contexty nemají nové entity IDs ani runtime evidence.
 Při sloučení kontextů se po deduplikaci uplatní početní limit před
-kontrolou obalu. Pokud výsledek překročí velikostní limit, dekodér
-ověří kratší sadu po odebrání posledního kandidáta.
+kontrolou obalu. Pokud výsledek překročí velikostní limit, validace
+ověří kratší sadu po odebrání posledního kandidáta. Sloučení již vybraný
+obal ověří bez kopírování. Dekódování při načtení indexu a výběru
+kontextů nadále vytváří oddělené kopie.
 [Důkaz opakované validace](changes/266_avoidRepeatedCachePrefixValidation.md).
+[Ověření čtení bez kopie při sloučení](changes/274_validateMergedCacheWithoutCopy.md).
 
 Store nejdřív validuje/serializuje graph a oba generated render výstupy. Po
 přípravě všech temp souborů je autoritativní graph JSON vyměněn poslední. Při

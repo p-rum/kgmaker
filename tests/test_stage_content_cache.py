@@ -905,15 +905,15 @@ def test_entry_count_cap_validates_the_retained_prefix_once(transport, monkeypat
     assert standalone_size < prefix_size
     monkeypatch.setattr(extraction_cache, 'MAX_ENTRIES', len(prefix))
     monkeypatch.setattr(extraction_cache, 'MAX_BYTES', standalone_size if overflow else prefix_size)
-    decode = extraction_cache.decode
+    validate = extraction_cache.valid_envelope
     prefix_checks = []
 
-    def record_decode(envelope):
+    def record_validation(envelope):
         if envelope and envelope['entries'] == prefix:
             prefix_checks.append(True)
-        return decode(envelope)
+        return validate(envelope)
 
-    monkeypatch.setattr(extraction_cache, 'decode', record_decode)
+    monkeypatch.setattr(extraction_cache, 'valid_envelope', record_validation)
     stored_contexts = [context for context in stored.contexts if context.get('analyzer_version')]
     result = _merge_contexts(fresh, stored, stored_contexts)
     expected_entries = prefix[:3] if overflow else prefix

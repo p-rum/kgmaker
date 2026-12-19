@@ -80,14 +80,14 @@ def _bounded(value):
         return False
 
 
-def decode(value):
-    """Unknown or malformed optimization metadata never invalidates graph facts."""
+def valid_envelope(value) -> bool:
+    """Check the selected cache envelope without making a copy."""
     try:
         if (type(value) is not dict or set(value) != {'schema_version', 'entries'}
                 or type(value['schema_version']) is not int or value['schema_version'] != 1
                 or type(value['entries']) is not list or len(value['entries']) > MAX_ENTRIES
                 or not _bounded(value)):
-            return {}
+            return False
         seen = set()
         for entry in value['entries']:
             if (type(entry) is not dict or set(entry) != {'key', 'key_sha256', 'payload', 'payload_sha256'}
@@ -97,8 +97,18 @@ def decode(value):
                     or entry['key_sha256'] in seen
                     or type(entry['payload']) is not dict
                     or 'extraction_cache' in entry['payload']):
-                return {}
+                return False
             seen.add(entry['key_sha256'])
+        return True
+    except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
+        return False
+
+
+def decode(value):
+    """Return a detached cache envelope while ignoring invalid optimization metadata."""
+    try:
+        if not valid_envelope(value):
+            return {}
         return deepcopy(value)
     except (ValueError, TypeError, KeyError, RecursionError, OverflowError):
         return {}

@@ -33,6 +33,62 @@ def comparable(value):
     return value
 
 
+@pytest.mark.parametrize('command', ['status', 'check'])
+def test_actual_jvm_readers_do_not_copy_the_merged_cache(tmp_path, monkeypatch, command):
+    from kgmaker import cli, extraction_cache, worker_protocol
+
+    ready('jvm')
+    for name in ('_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS', 'NODE_OPTIONS', 'CLASSPATH'):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv('JAVA_TOOL_OPTIONS', '-XX:-UsePerfData')
+    root = tmp_path / 'project'
+    source = root / 'src/main/java/Example.java'
+    source.parent.mkdir(parents=True)
+    source.write_text('class Example { int run() { return Math.abs(-1); } }\n', encoding='utf-8')
+
+    entries_copied = []
+    worker_requests = []
+    copy = extraction_cache.deepcopy
+    request = worker_protocol.request_worker
+
+    def observe_copy(value):
+        if isinstance(value, dict) and 'entries' in value:
+            entries_copied.append(len(value['entries']))
+        return copy(value)
+
+    def observe_request(argv, payload, **kwargs):
+        worker_requests.append(payload['operation'])
+        return request(argv, payload, **kwargs)
+
+    monkeypatch.setattr(extraction_cache, 'deepcopy', observe_copy)
+    monkeypatch.setattr(worker_protocol, 'request_worker', observe_request)
+    monkeypatch.setattr(inspection, 'request_worker', observe_request)
+
+    reader = getattr(cli, command)
+    assert cli.scan(root) == reader(root) == 0
+    assert entries_copied == worker_requests == []
+
+    result = inspection.inspect_jvm(root, home=ROOT / 'workers', module='core')
+    assert result['exit_code'] == 0
+    assert any(site['resolution_reason'] == 'JAVAC_ATTRIBUTED_SYMBOL'
+               for site in result['graph']['call_sites'])
+    assert len(result['cache']['stages']) == 3
+    assert {(stage['status'], stage['reason']) for stage in result['cache']['stages']} == {
+        ('BYPASS', 'UNVERIFIED_REPLAY'),
+    }
+    assert worker_requests == ['handshake', 'analyze']
+    worker_requests.clear()
+    entries_copied.clear()
+
+    artifacts = [root / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    before = [(path.read_bytes(), path.stat().st_mtime_ns) for path in artifacts]
+    assert reader(root) == 0
+    assert worker_requests == []
+    assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in artifacts] == before
+    # Store load and retain each need a detached cache. Merge only needs validity.
+    assert entries_copied == [3, 3]
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Java locale capture')
 @pytest.mark.parametrize('when', ['after-analyze', 'after-first-replace'])
 @pytest.mark.parametrize(('java_options', 'cache_reason'), [

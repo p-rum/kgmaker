@@ -74,6 +74,12 @@ Při ověření limitů sloučení pokryj souběh početního a velikostního li
 Kontrola sleduje pořadí přijatých kandidátů, zachování kontextů a jednu
 kontrolu každé skutečně zkrácené sady. [Cílené ověření](../changes/266_avoidRepeatedCachePrefixValidation.md).
 
+Při zachování compiler kontextu ověří `status` a `check` platný obal
+cache bez nadbytečné kopie uvnitř sloučení. Oba příkazy pracují offline.
+Test porovnává uložené bajty a časy souborů před čtením a po něm.
+[Formát a limity](../stage-content-cache.md#store-kompatibilita-a-limity).
+[Ověření s Javacem](../changes/274_validateMergedCacheWithoutCopy.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-01-stage-content-cache`; do stejné větve nepřidávej jiný work package.
