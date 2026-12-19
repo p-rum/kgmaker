@@ -261,6 +261,24 @@ jeho revize i bajty pohledů zůstanou dostupné. Zápis nezamyká cílové
 repozitáře. Po ustálení vstupů zopakujte `kgmaker update --root ./coordinator --workspace ./workspace.json`.
 [Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
 
+### Nečitelný migrační soubor Flyway
+
+Když přístupová práva zabrání přečtení vybrané SQL migrace při zachycení
+inventáře, `schema inspect` oznámí relativní cestu souboru a vrátí kód 3.
+Lokální `check`, entitní `impact` a `feature prepare` vrátí s touto
+diagnostikou kód 2. Totéž platí pro `status` a `query` s čitelným uloženým
+grafem. Příprava nového packetu se zastaví.
+Lokální `update` vrátí kód 3 a hook zachová poslední generaci s odpovědí
+`{}` a kódem 0. `status` a `update` ve workspace vrátí kód 3, pokud
+nedostupný soubor zjistí Flyway inventář. Ověřený příklad pro výslovný i
+implicitní Flyway používá `target/migrations` mimo strukturální inventář.
+Pokud čtení nedostupného souboru selže už ve strukturálním inventáři
+workspace, příkaz vrátí kód 1 s diagnostikou čtení zdroje.
+
+Po obnovení přístupu zopakujte `kgmaker update --root ./service`.
+[Inspekce schématu a příkazy workspace](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
+[Záznam změny](changes/269_diagnoseUnreadableFlywayFile.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte

@@ -87,6 +87,13 @@ zůstane shodný. Po ustálení vstupů porovnej opakovaný zápis se studeným 
 [Podporovaný rozsah](../stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
 [Záznam ověření](../changes/268_guardWorkspaceFinalPublication.md).
 
+Pro kroky 3 a 4 ověř diagnostiku relativní cesty při zamítnutém čtení
+vybraného SQL souboru po jeho nalezení v migračním adresáři. Místní i
+workspace zápis mají při odmítnutí zachovat předchozí generaci. Po obnovení
+přístupu ověř novou generaci a běžný výběr migračních souborů.
+[Popis kontraktu](../stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Záznam změny](../changes/269_diagnoseUnreadableFlywayFile.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.

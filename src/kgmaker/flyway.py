@@ -440,7 +440,11 @@ def _migration_plan(root: Path, config: dict) -> dict:
                 kind = 'PROGRAMMATIC'
             elif not sql:
                 continue
-            inventory.append({'path': relative, 'sha256': sha256(read_regular_bytes(path)).hexdigest(), 'kind': kind,
+            try:
+                checksum = sha256(read_regular_bytes(path)).hexdigest()
+            except PermissionError as error:
+                raise AnalysisError('Unavailable Flyway migration file: ' + relative, 3) from error
+            inventory.append({'path': relative, 'sha256': checksum, 'kind': kind,
                               'version': ver, 'description': description, 'sql': sql})
     versions = {}
     for item in inventory:

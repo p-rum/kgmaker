@@ -1549,6 +1549,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Lokální příkazy a hranice](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](changes/267_alignLocalFlywayReaders.md).
 
+Dílčí příprava W02 ověřila ztrátu přístupu k jednotlivé vybrané SQL
+migraci při počátečním zachycení inventáře. Výchozí sonda na `a10e7e3`
+zaznamenala neošetřený `PermissionError` ve vybraných lokálních příkazech.
+Příprava nad headem `86b5c01c57142083e70b5cf2a4574baa89459f5c` dokládá
+lokální diagnostiku kódu 2, inspekci schématu s kódem 3 a výslovný i
+implicitní workspace s kódem 3 pro migrační soubor mimo strukturální
+inventář. Odmítnutý zápis zachová revizi a uložené výstupy. Po obnovení přístupu
+opakování vydá novou generaci. W02-AC01 zůstává `PARTIAL`.
+[Příkazy a hranice](stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Záznam změny](changes/269_diagnoseUnreadableFlywayFile.md).
+
 ## T003-S10-W02 — závěrečná kontrola zápisu workspace
 
 Přípravná oprava závěrečné kontroly workspace nad `9179c14577ba77aa323994edae1db965ac814494`

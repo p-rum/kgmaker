@@ -419,6 +419,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Příkazy a rozsah pro AC04](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](changes/267_alignLocalFlywayReaders.md).
 
+Pro W02-AC02 a AC03 ověřuje `test_unreadable_migration_file_reports_relative_path_and_restores_inventory`
+diagnostiku vybrané SQL migrace s režimem `000`, původní filtr migračních
+souborů a úspěšný výčet po obnovení přístupu.
+`test_local_flyway_unreadable_migration_file_preserves_generation` ověřuje
+lokální čtení, odmítnutý zápis a přeskočený hook se zachováním revize,
+bajtů i časů zápisu grafu a pohledů. Veřejná sonda pokrývá také
+`schema inspect` a výslovný i implicitní Flyway ve workspace s migrací
+mimo strukturální inventář. W02-AC01 zůstává `PARTIAL`.
+[Příkazy a rozsah pro AC04](stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Záznam změny](changes/269_diagnoseUnreadableFlywayFile.md).
+
 Pro W02-AC02 a AC03 ověřuje `test_workspace_final_publication_brackets_flyway_and_sources`
 změnu repozitáře `alpha` při závěrečném čtení Flyway, opačné pořadí změny
 migrace, změnu manifestu a výměnu checkoutu. Přidání odpovídající migrace
