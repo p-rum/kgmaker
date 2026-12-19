@@ -70,6 +70,10 @@ klíče a otisků kandidáta. Při úplných vstupech má záznam původní form
 a velikostní limity. W01-AC01 zůstává `PARTIAL`.
 [Cílené ověření a měření](../changes/262_skipDiscardedCacheWork.md).
 
+Při ověření limitů sloučení pokryj souběh početního a velikostního limitu.
+Kontrola sleduje pořadí přijatých kandidátů, zachování kontextů a jednu
+kontrolu každé skutečně zkrácené sady. [Cílené ověření](../changes/266_avoidRepeatedCachePrefixValidation.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-01-stage-content-cache`; do stejné větve nepřidávej jiný work package.
