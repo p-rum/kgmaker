@@ -71,6 +71,15 @@ pokrývá jen část W02-AC01.
 [Podporovaný rozsah](../stage-content-cache.md#historická-změna-jvm-zdrojů) ·
 [Záznam ověření](../changes/276_preserveHistoricalJvmSourceDrift.md).
 
+Pro kroky 3 a 4 ověř, že místní zápis zachová historický důvod `RECHECK`
+pro přímé i tranzitivní volání z doloženého původního raw JVM kontextu.
+Průchod má rozlišit přesné ID ve stejné cestě a zachovat nezávislý compiler
+kontext. Chybějící lokátor, nepodporovaná hrana či nesouhlasící doklad
+nemají vytvářet důvod volání. Pozdní změna musí zachovat předchozí graf.
+Tento rozsah pokrývá dílčí část W02-AC01.
+[Podporovaný rozsah](../stage-content-cache.md#historické-důvody-volání-jvm) ·
+[Záznam ověření](../changes/279_preserveHistoricalJvmCallerRechecks.md).
+
 ## Dílčí místní čtení Flyway
 
 Pro kroky 3 a 4 ověř shodu lokálního výběru Flyway při publikaci i živém

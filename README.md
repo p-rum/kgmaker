@@ -276,6 +276,10 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   paths in the stale diagnostic for the previous compiler context.
   [Stored diagnostic and scope](docs/stage-content-cache.md#historická-změna-jvm-zdrojů) ·
   [Change record](docs/changes/276_preserveHistoricalJvmSourceDrift.md).
+  Local `scan`, `update` and `build` can also record proven historical JVM
+  callers that need rechecking in the previous compiler context.
+  [Caller audit](docs/stage-content-cache.md#historické-důvody-volání-jvm) ·
+  [Change record](docs/changes/279_preserveHistoricalJvmCallerRechecks.md).
 - `docs` regenerates `.kgmaker/GRAPH.md` and `.kgmaker/GRAPH.mmd` from the local machine index. The diagram groups code declarations by file and shows imports plus detected database, Kafka, API, frontend, and semantic relationships. Heuristic call edges are left out to keep the architecture view readable.
 - `impact FILE` lists transitive dependents through imports and name-based calls. Imports are exact path matches; `calls` are candidates and may be wrong when names collide.
 - `semantic prepare` writes a local inventory of stable graph IDs and per-file hashes, without copying source contents. The `kgmaker-extract` Copilot agent uses it for the first `.kgmaker/semantic.json` extraction.

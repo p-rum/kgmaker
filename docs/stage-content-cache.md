@@ -223,6 +223,33 @@ Zápis používá stávající offline ověření vstupů a nevyžaduje nový b�
 compileru. [Doklad a omezení](acceptance-inventory.md#t003-s10-w02--reverse-dependency-indexy) ·
 [Záznam změny](changes/276_preserveHistoricalJvmSourceDrift.md).
 
+### Historické důvody volání JVM
+
+Po lokálním `scan`, `update` nebo `build` může `STALE_COMPILER_CONTEXT`
+v `.kgmaker/graph.json` obsahovat také `historical_jvm_caller_rechecks`.
+Počáteční soubor musí mít potvrzenou bajtovou změnu nebo fyzicky chybět.
+Záznam vychází z jednoho dříve zachyceného raw JVM kontextu, platného
+lokátoru cíle a souhlasných dokladů o deklaraci a rozlišení volání.
+Tranzitivní průchod používá přesná ID symbolů. Jiná metoda ve stejném
+souboru sama o sobě do průchodu nevstoupí.
+
+Položka `COMPILER_CALLER` má stav `RECHECK`. Její důvody uvádějí původní
+`context_id`, závislou cestu a symbol, call-site ID, ID historických dokladů
+a raw otisk cílového zdroje v `dependency_raw_sha256`. Cesty a otisky dokládají
+změnu zachyceného vstupu. Starý záznam je podklad ke kontrole při další
+inspekci. Aktivní compiler důkazy mají vlastní validaci. Nepodporovaný typ
+hrany, chybějící lokátor nebo nesouhlasící doklad nemohou založit důvod
+volání. Potvrzená historická cesta zůstane dostupná i bez těchto vazeb.
+`status`, `check` a živý `hook-context` nové důvody při čtení či obnově
+hooku neodvozují.
+
+```bash
+kgmaker update --root ./service
+```
+
+[Ověření rozsahu](acceptance-inventory.md#t003-s10-w02--reverse-dependency-indexy) ·
+[Záznam změny](changes/279_preserveHistoricalJvmCallerRechecks.md).
+
 ### Nedostupný migrační adresář Flyway
 
 Chyba při výčtu aktivního lokálního adresáře Flyway nebo jeho podadresáře

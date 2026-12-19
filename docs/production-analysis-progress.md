@@ -1548,6 +1548,18 @@ obecnou diagnostiku. W02-AC01 zůstává `PARTIAL`.
 [Příkazy a hranice](stage-content-cache.md#historická-změna-jvm-zdrojů) ·
 [Záznam ověření](changes/276_preserveHistoricalJvmSourceDrift.md).
 
+## T003-S10-W02 — historické důvody volání JVM
+
+Dílčí místní zápis zachovává v diagnostice potvrzené důvody `RECHECK`
+pro přímá a tranzitivní volání původního JVM kontextu. Příprava se skutečným
+Javacem ověřila přesná ID v řetězci, nezávislou sourozeneckou metodu,
+platný oddělený kontext a rollback. Při nepodporovaném typu staré hrany
+zapisovač uchová potvrzenou cestu a může vyřadit starou vrstvu obvyklým
+způsobem. Důvody zachycují původní volání k ověření při nové inspekci.
+W02-AC01 zůstává `PARTIAL`.
+[Příkazy a hranice](stage-content-cache.md#historické-důvody-volání-jvm) ·
+[Záznam ověření](changes/279_preserveHistoricalJvmCallerRechecks.md).
+
 ## T003-S10-W02 — místní čtení při nedostupné konfiguraci Flyway
 
 Na `707c236d734e269f5c768389843315f4bdec4963` lokální `status` i `check`

@@ -1,6 +1,6 @@
 """Offline graph refresh preserving validated compiler evidence in the shared store."""
-from collections import defaultdict, deque
-from functools import cache
+from collections import Counter, defaultdict, deque
+from functools import cache, partial
 from pathlib import Path
 import re
 import shlex
@@ -697,7 +697,8 @@ def _prepare_compiler_context(root: Path, fresh: KnowledgeGraph, selected_contex
     return graph, retired_paths, deleted_paths
 
 
-def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...) -> KnowledgeGraph:
+def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...,
+                          audit_jvm_callers: bool = False) -> KnowledgeGraph:
     """Refresh syntax while retaining the saved, content-validated compiler layer.
 
     A stale context loses its compiler facts but remains as an explicit marker
@@ -710,6 +711,7 @@ def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...) -> 
         return syntax
     contexts = _compiler_contexts(stored)
     published, active_ids, omissions = [], set(), {}
+    drifts = {}
     for context in contexts:
         if context.get("freshness") == "STALE":
             published.append(context)
@@ -719,11 +721,19 @@ def retain_compiler_layer(root: Path, syntax: KnowledgeGraph, *, stored=...) -> 
         except WorkerError as error:
             source_drift = error if isinstance(error, _JvmSourceDrift) else None
             published.append(_stale_context(context, str(error), source_drift=source_drift))
+            if audit_jvm_callers and source_drift is not None:
+                drifts[context["id"]] = source_drift
         else:
             published.append(context)
             active_ids.add(context["id"])
             if omitted:
                 omissions[context["id"]] = omitted
+    if drifts:
+        historical = _historical_jvm_caller_rechecks(stored, drifts)
+        for context in published:
+            if reasons := historical.get(context["id"]):
+                diagnostic = next(item for item in context["diagnostics"] if item.get("code") == "STALE_COMPILER_CONTEXT")
+                diagnostic["historical_jvm_caller_rechecks"] = reasons
     return _merge_contexts(syntax, stored, published, layer_context_ids=active_ids, source_omissions=omissions)
 
 
@@ -743,6 +753,92 @@ def _fk_operation_owns_column(operation: Node, column_id: str) -> bool:
             and column_id in columns)
 
 
+def _dependency_files(graph: KnowledgeGraph) -> dict[str, str]:
+    return {path: checksum for path, checksum in graph.files.items()
+            if re.fullmatch(r"[a-f0-9]{64}", checksum)}
+
+
+def _index_dependency(index, files, path, dependent_path, target, kind, *, target_raw_sha256=None,
+                      deleted_owner_only=False, **witness):
+    if path in files and dependent_path in files:
+        index[path].append({"kind": kind, "id": target, "path": dependent_path,
+                            "target_raw_sha256": target_raw_sha256,
+                            "deleted_owner_only": deleted_owner_only,
+                            "reason": {"dependency_path": path, "before_sha256": files[path], **witness}})
+
+
+def _compiler_dependency_index(graph, files, nodes, proofs, *, context_ids=None):
+    """Derive verified compiler caller rows without observing project inputs."""
+    index = defaultdict(list)
+    if graph.schema_version != 3:
+        return index
+    contexts = {c.get("id"): c for c in graph.contexts
+                if isinstance(c.get("id"), str) and c.get("analyzer_version")
+                and (context_ids is None or c["id"] in context_ids)
+                and c.get("origin_trust") == "LOCAL_COMPILER_INPUTS"
+                and c.get("freshness") == "CONTENT_VERIFIED" and isinstance(c.get("source_files"), dict)
+                and ((c.get("source_snapshot_version") != JVM_RAW_SOURCE_SNAPSHOT
+                      and not c["id"].startswith(JVM_RAW_CAPTURE_PREFIX))
+                     or jvm_raw_capture_id(c) == c["id"])}
+    if not contexts:
+        return index
+    symbols = {item["id"]: item for item in graph.symbols}
+    compiler_edges = defaultdict(set)
+
+    @cache
+    def source_digest(context_id, path):
+        return compiler_source_digest(files, contexts[context_id], path)
+
+    for edge in graph.edges:
+        if (not isinstance(edge.kind, str)
+                or edge.kind not in {"declares_call", "declares_reference", "resolves_to"}
+                or edge.evidence_kind != "SYMBOL_RESOLVED" or len(edge.context_ids) != 1
+                or edge.context_ids[0] not in contexts or not isinstance(edge.source_file, str)
+                or edge.source_file not in files):
+            continue
+        context_id = edge.context_ids[0]
+        checksum = source_digest(context_id, edge.source_file)
+        if checksum is None:
+            continue
+        for identity in edge.evidence_ids:
+            proof = proofs[identity]
+            if (proof.get("source") == edge.source and proof.get("target") == edge.target
+                    and proof.get("relation") == edge.kind and proof.get("kind") == "SYMBOL_RESOLVED"
+                    and proof.get("context_ids") == [context_id] and proof.get("freshness") == "CONTENT_VERIFIED"
+                    and proof.get("origin_trust") == "LOCAL_COMPILER_INPUTS"
+                    and proof.get("source_file") == edge.source_file and proof.get("sha256") == checksum):
+                compiler_edges[(edge.source, edge.target, edge.kind, context_id, edge.source_file)].add(identity)
+
+    for site in graph.call_sites:
+        context_id, caller_id, target_id = site.get("context_id"), site.get("caller"), site.get("declared_target")
+        if (site.get("evidence_kind") != "SYMBOL_RESOLVED" or context_id not in contexts
+                or caller_id not in symbols or target_id not in symbols):
+            continue
+        caller, target = nodes[caller_id], nodes[target_id]
+        if (not isinstance(caller.path, str) or not isinstance(target.path, str)
+                or site.get("path") != caller.path or caller.path not in files or target.path not in files
+                or any(symbols[identity].get("context_id") != context_id for identity in (caller_id, target_id))
+                or source_digest(context_id, caller.path) is None):
+            continue
+        target_checksum = source_digest(context_id, target.path)
+        if target_checksum is None:
+            continue
+        relation = "declares_reference" if site.get("invocation_kind") == "METHOD_REFERENCE" else "declares_call"
+        ids = set(site.get("evidence_ids", []))
+        declaration = ids & compiler_edges[(caller_id, site["id"], relation, context_id, caller.path)]
+        resolution = ids & compiler_edges[(site["id"], target_id, "resolves_to", context_id, caller.path)]
+        if declaration and resolution:
+            target_locator = symbols[target_id]
+            target_raw_sha256 = target_locator.get("sha256")
+            if target_locator.get("path") != target.path or target_raw_sha256 != target_checksum:
+                target_raw_sha256 = None
+            _index_dependency(index, files, target.path, caller.path, caller_id, "COMPILER_CALLER",
+                              relation=relation, dependency_id=target_id, call_site_id=site["id"],
+                              context_id=context_id, evidence_ids=sorted(declaration | resolution),
+                              target_raw_sha256=target_raw_sha256)
+    return index
+
+
 def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     """Derive positive relationships from one already-published generation."""
     from .analysis_model import AnalysisError, digest
@@ -751,33 +847,13 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                                 Replay, persistence_pair, realm_prefix, schema_index_owner_binding,
                                 schema_last_change_binding)
 
-    index = defaultdict(list)
     if graph.schema_version == 1:
-        return index
-    files = {path: checksum for path, checksum in graph.files.items()
-             if re.fullmatch(r"[a-f0-9]{64}", checksum)}
+        return defaultdict(list)
+    files = _dependency_files(graph)
     nodes = {node.id: node for node in graph.nodes}
-    contexts = {c.get("id"): c for c in graph.contexts
-                if isinstance(c.get("id"), str) and c.get("analyzer_version")
-                and c.get("origin_trust") == "LOCAL_COMPILER_INPUTS"
-                and c.get("freshness") == "CONTENT_VERIFIED" and isinstance(c.get("source_files"), dict)
-                and ((c.get("source_snapshot_version") != JVM_RAW_SOURCE_SNAPSHOT
-                      and not c["id"].startswith(JVM_RAW_CAPTURE_PREFIX))
-                     or jvm_raw_capture_id(c) == c["id"])}
-    symbols = {item["id"]: item for item in graph.symbols} if graph.schema_version == 3 else {}
     proofs = {item["id"]: item for item in graph.evidence}
-    compiler_edges = defaultdict(set)
-
-    @cache
-    def source_digest(context_id, path):
-        return compiler_source_digest(files, contexts[context_id], path)
-
-    def add(path, dependent_path, target, kind, *, target_raw_sha256=None, deleted_owner_only=False, **witness):
-        if path in files and dependent_path in files:
-            index[path].append({"kind": kind, "id": target, "path": dependent_path,
-                                "target_raw_sha256": target_raw_sha256,
-                                "deleted_owner_only": deleted_owner_only,
-                                "reason": {"dependency_path": path, "before_sha256": files[path], **witness}})
+    index = _compiler_dependency_index(graph, files, nodes, proofs)
+    add = partial(_index_dependency, index, files)
 
     def realm(node):
         record = node.metadata.get("persistence_realm") if isinstance(node.metadata, dict) else None
@@ -976,23 +1052,10 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
         return True
 
     for edge in graph.edges:
-        source, target = nodes[edge.source], nodes[edge.target]
         if edge.kind in {"declares_call", "declares_reference", "resolves_to"} and edge.evidence_kind == "SYMBOL_RESOLVED":
-            if len(edge.context_ids) != 1 or edge.context_ids[0] not in contexts or edge.source_file not in files:
-                continue
-            context_id = edge.context_ids[0]
-            checksum = source_digest(context_id, edge.source_file)
-            if checksum is None:
-                continue
-            for identity in edge.evidence_ids:
-                proof = proofs[identity]
-                if (proof.get("source") == edge.source and proof.get("target") == edge.target
-                        and proof.get("relation") == edge.kind and proof.get("kind") == "SYMBOL_RESOLVED"
-                        and proof.get("context_ids") == [context_id] and proof.get("freshness") == "CONTENT_VERIFIED"
-                        and proof.get("origin_trust") == "LOCAL_COMPILER_INPUTS"
-                        and proof.get("source_file") == edge.source_file and proof.get("sha256") == checksum):
-                    compiler_edges[(edge.source, edge.target, edge.kind, context_id, edge.source_file)].add(identity)
-        elif (edge.kind, source.kind, target.kind) == (FK_COLUMN_RELATION, 'db_constraint', 'db_column'):
+            continue
+        source, target = nodes[edge.source], nodes[edge.target]
+        if (edge.kind, source.kind, target.kind) == (FK_COLUMN_RELATION, 'db_constraint', 'db_column'):
             scope = replay_scope(source.id)
             if (scope is None or replay_scope(target.id) != scope or edge.source_line != source.line
                     or not schema_relation(edge, source, target)):
@@ -1128,37 +1191,84 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                         evidence_kind="OPENAPI_DECLARATION", variant_fingerprint=record["variant_fingerprint"],
                         before_sha256=checksum)
 
-    for site in graph.call_sites if graph.schema_version == 3 else ():
-        context_id, caller_id, target_id = site.get("context_id"), site.get("caller"), site.get("declared_target")
-        if (site.get("evidence_kind") != "SYMBOL_RESOLVED" or context_id not in contexts
-                or caller_id not in symbols or target_id not in symbols):
-            continue
-        caller, target = nodes[caller_id], nodes[target_id]
-        if (site.get("path") != caller.path or caller.path not in files or target.path not in files
-                or any(symbols[identity].get("context_id") != context_id for identity in (caller_id, target_id))
-                or source_digest(context_id, caller.path) is None):
-            continue
-        target_checksum = source_digest(context_id, target.path)
-        if target_checksum is None:
-            continue
-        relation = "declares_reference" if site.get("invocation_kind") == "METHOD_REFERENCE" else "declares_call"
-        ids = set(site.get("evidence_ids", []))
-        declaration = ids & compiler_edges[(caller_id, site["id"], relation, context_id, caller.path)]
-        resolution = ids & compiler_edges[(site["id"], target_id, "resolves_to", context_id, caller.path)]
-        if declaration and resolution:
-            target_locator = symbols[target_id]
-            target_raw_sha256 = target_locator.get("sha256")
-            if target_locator.get("path") != target.path or target_raw_sha256 != target_checksum:
-                target_raw_sha256 = None
-            add(target.path, caller.path, caller_id, "COMPILER_CALLER", relation=relation, dependency_id=target_id,
-                call_site_id=site["id"], context_id=context_id, evidence_ids=sorted(declaration | resolution),
-                target_raw_sha256=target_raw_sha256)
     return index
+
+
+def _walk_dependency_index(index, seeds, observed, *, allowed=None):
+    """Follow only the admitted identities once, retaining every positive reason."""
+    seen = set(seeds)
+    queue = deque(sorted(seeds))
+    while queue:
+        path, identity = queue.popleft()
+        for item in index.get(path, ()):
+            if item["kind"] == "CONTRACT_DECLARATION":
+                continue
+            if item['deleted_owner_only'] and (path not in observed or observed[path] is not None):
+                continue
+            if allowed is not None and not allowed(item):
+                continue
+            reason = item["reason"]
+            if identity is not None and reason.get("dependency_id") != identity:
+                continue
+            dependent = item["path"], item["id"]
+            yield item
+            if dependent not in seen:
+                seen.add(dependent)
+                queue.append(dependent)
+
+
+def _record_affected_dependency(affected, kind, path, identity, status, reason):
+    from .analysis_model import canonical
+
+    record = affected.setdefault((kind, path, identity), {"kind": kind, "path": path, "id": identity,
+                                                          "status": status, "reasons": {}})
+    record["reasons"][canonical(reason)] = reason
+
+
+def _affected_dependency_records(affected):
+    values = []
+    for _, record in sorted(affected.items()):
+        record["reasons"] = [value for _, value in sorted(record["reasons"].items())]
+        values.append(record)
+    return values
+
+
+def _historical_jvm_caller_rechecks(graph: KnowledgeGraph, drifts: dict[str, _JvmSourceDrift]) -> dict:
+    """Use only old capture witnesses and the raw changes already observed by the writer."""
+    counts = Counter(context["id"] for context in graph.contexts if isinstance(context.get("id"), str))
+    contexts = {context["id"]: context for context in graph.contexts
+                if isinstance(context.get("id"), str) and context["id"] in drifts
+                and counts[context["id"]] == 1 and context.get("source_snapshot_version") == JVM_RAW_SOURCE_SNAPSHOT}
+    if not contexts:
+        return {}
+    files = _dependency_files(graph)
+    index = _compiler_dependency_index(graph, files, {node.id: node for node in graph.nodes},
+                                       {item["id"]: item for item in graph.evidence}, context_ids=contexts)
+    result = {}
+    for context_id, context in contexts.items():
+        inputs = set(context["compiler_inputs"])
+        drift = drifts[context_id]
+        observed = {**drift.changed, **dict.fromkeys(drift.deleted)}
+
+        def allowed(item):
+            reason = item["reason"]
+            return (reason["context_id"] == context_id and item["target_raw_sha256"] is not None
+                    and item["path"] in inputs and reason["dependency_path"] in inputs)
+
+        seeds = {(path, item["reason"]["dependency_id"]) for path, current_hash in observed.items()
+                 for item in index.get(path, ()) if allowed(item) and item["target_raw_sha256"] != current_hash}
+        affected = {}
+        for item in _walk_dependency_index(index, seeds, observed, allowed=allowed):
+            reason = {**item["reason"], "dependency_raw_sha256": item["target_raw_sha256"]}
+            _record_affected_dependency(affected, item["kind"], item["path"], item["id"], "RECHECK", reason)
+        if affected:
+            result[context_id] = _affected_dependency_records(affected)
+    return result
 
 
 def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     """Plan revalidation of evidenced dependents, without modifying a store or running workers."""
-    from .analysis_model import AnalysisError, canonical, safe_path
+    from .analysis_model import AnalysisError, safe_path
     from .feature import applied_dependency_citations, inherited_input_dependency_citations
     from .scanner import EXTENSIONS
     from .workspace import _regular_file_hashes
@@ -1215,28 +1325,10 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
 
     affected = {}
 
-    def add(kind, path, identity, status, reason):
-        record = affected.setdefault((kind, path, identity), {"kind": kind, "path": path, "id": identity,
-                                                              "status": status, "reasons": {}})
-        record["reasons"][canonical(reason)] = reason
+    add = partial(_record_affected_dependency, affected)
 
-    seen = set(seeds)
-    queue = deque(sorted(seeds))
-    while queue:
-        path, identity = queue.popleft()
-        for item in index.get(path, ()):
-            if item["kind"] == "CONTRACT_DECLARATION":
-                continue
-            if item['deleted_owner_only'] and (path not in observed or observed[path] is not None):
-                continue
-            reason = item["reason"]
-            if identity is not None and reason.get("dependency_id") != identity:
-                continue
-            dependent = item["path"], item["id"]
-            add(item["kind"], *dependent, "RECHECK", reason)
-            if dependent not in seen:
-                seen.add(dependent)
-                queue.append(dependent)
+    for item in _walk_dependency_index(index, seeds, observed):
+        add(item["kind"], item["path"], item["id"], "RECHECK", item["reason"])
     for path, current_hash in observed.items():
         for item in index.get(path, ()):
             reason = item["reason"]
@@ -1250,9 +1342,5 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     for item in changed_citations:
         add("FEATURE_CONCLUSION", None, item["conclusion_id"], "STALE",
             {**item, "after_sha256": observed[item["path"]]})
-    values = []
-    for _, record in sorted(affected.items()):
-        record["reasons"] = [value for _, value in sorted(record["reasons"].items())]
-        values.append(record)
     return {"schema_version": 1, "graph_sha256": fingerprint, "coverage": "PARTIAL",
-            "changed_sources": changed, "affected": values, "diagnostics": diagnostics}
+            "changed_sources": changed, "affected": _affected_dependency_records(affected), "diagnostics": diagnostics}

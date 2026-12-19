@@ -761,6 +761,136 @@ def test_actual_javac_offline_update_retains_historical_source_drift(tmp_path):
     assert stale_diagnostic(store.load_graph(tmp_path)) == legacy_diagnostic
 
 
+def test_actual_javac_records_historical_callers_only_in_local_publication(tmp_path):
+    _require_javac_worker()
+    app = 'app/src/main/java/'
+    api, bridge, consumer, independent, control = (
+        app + 'Api.java', app + 'Bridge.java', app + 'Consumer.java', app + 'Independent.java',
+        'service/src/main/java/Control.java',
+    )
+    source = _write(tmp_path, api, 'class Api { static int value(int x) { return x; } }\n')
+    bridge_source = _write(tmp_path, bridge, '''class Bridge {
+        static int through() { return Api.value(1); }
+        static int localIndependent() { return Independent.value(1); }
+    }\n''')
+    _write(tmp_path, consumer, '''class Consumer {
+        static int read() { return Bridge.through(); }
+        static int unrelated() { return Bridge.localIndependent(); }
+    }\n''')
+    _write(tmp_path, independent, 'class Independent { static int value(int x) { return -x; } }\n')
+    _write(tmp_path, control, 'class Control { static int read() { return Math.abs(-2); } }\n')
+    migration = _write(tmp_path, 'src/main/resources/db/migration/V1__account.sql',
+                       'CREATE TABLE account (balance INTEGER);\n')
+    contract = _write(tmp_path, 'openapi.json',
+                      '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    model = {'source_sets': [
+        {'module': 'app', 'id': 'main', 'scope': 'production', 'files': [api, bridge, consumer, independent]},
+        {'module': 'service', 'id': 'main', 'scope': 'production', 'files': [control]},
+    ]}
+    selected = inspect_jvm(tmp_path, module='app', project_model=model)
+    peer = inspect_jvm(tmp_path, module='service', project_model=model)
+    assert selected['exit_code'] == peer['exit_code'] == 0
+    old_id, control_id = selected['context']['id'], peer['context']['id']
+    old_graph = store.load_graph(tmp_path)
+    old_payload = read_json(tmp_path / GRAPH_FILE)
+    context = selected['context']
+    old_control = _compiler_layer(old_graph, control_id)
+    assert len(_compiler_layer(old_graph, old_id)[2]) >= 4 and old_control[2]
+    symbols = {symbol['id']: symbol for symbol in old_graph.symbols}
+    previous_bytes, previous_revision = _store_bytes(tmp_path), store.graph_revision(tmp_path)
+
+    from kgmaker.graph_provider import _historical_jvm_caller_rechecks
+
+    def no_source_lookups(*args, **kwargs):
+        with patch.object(Path, 'open', side_effect=AssertionError('historical caller audit opened a path')), \
+                patch.object(Path, 'stat', side_effect=AssertionError('historical caller audit read metadata')), \
+                patch.object(Path, 'lstat', side_effect=AssertionError('historical caller audit read metadata')):
+            return _historical_jvm_caller_rechecks(*args, **kwargs)
+
+    def update():
+        with patch.object(sys, 'argv', ['kgmaker', 'update', '--root', str(tmp_path)]), \
+                patch('kgmaker.graph_provider._historical_jvm_caller_rechecks', side_effect=no_source_lookups), \
+                patch('subprocess.Popen', side_effect=AssertionError('offline update started a process')), \
+                patch('kgmaker.graph_provider.load_graph_generation', side_effect=AssertionError('second graph read')), \
+                patch('kgmaker.graph_provider.dependency_impact', side_effect=AssertionError('public impact in writer')), \
+                patch('kgmaker.graph_provider._reverse_dependency_index', side_effect=AssertionError('full index in writer')), \
+                pytest.raises(SystemExit) as result:
+            main()
+        return result.value.code
+
+    def diagnostic(graph):
+        contexts, *retired_layer = _compiler_layer(graph, old_id)
+        stale, = contexts
+        assert stale['freshness'] == stale['status'] == 'STALE'
+        assert not any(retired_layer) and _compiler_layer(graph, control_id) == old_control
+        record, = [item for item in stale['diagnostics'] if item['code'] == 'STALE_COMPILER_CONTEXT']
+        assert record['context_id'] == old_id and record['reason'] == 'STALE_INDEX: source/config inputs changed; inspect again'
+        assert record['next_command'] == stale['next_command'] and record in graph.diagnostics
+        assert record['historical_jvm_source_drift'] == {'changed_paths': [api], 'deleted_paths': []}
+        return record
+
+    original_source = source.read_bytes()
+    source.write_text('class Api { static int value(long x) { return (int)x; } }\n', encoding='utf-8')
+    migration.write_text('CREATE TABLE account (balance BIGINT);\n', encoding='utf-8')
+    contract.write_text(contract.read_text(encoding='utf-8').replace('getBalance', 'fetchBalance'), encoding='utf-8')
+    prior_impact = dependency_impact(tmp_path, [api])
+    expected = [item for item in prior_impact['affected'] if item['kind'] == 'COMPILER_CALLER']
+    assert [(item['path'], symbols[item['id']]['name']) for item in expected] == [(bridge, 'through'), (consumer, 'read')]
+    assert expected[1]['reasons'][0]['dependency_id'] == expected[0]['id']
+    assert all(len(item['reasons'][0]['evidence_ids']) == 2 for item in expected)
+    assert 'historical_jvm_caller_rechecks' not in diagnostic(feature.current_graph(tmp_path)[0])
+
+    replace_output = store.os.replace
+    original_bridge = bridge_source.read_bytes()
+    interrupted = []
+
+    def edit_after_diagram(candidate, destination):
+        replace_output(candidate, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not interrupted:
+            interrupted.append(destination)
+            bridge_source.write_bytes(original_bridge + b'// edited during publication\n')
+
+    with patch.object(store.os, 'replace', edit_after_diagram):
+        assert update() == 3
+    assert interrupted and store.graph_revision(tmp_path) == previous_revision
+    assert _store_bytes(tmp_path) == previous_bytes
+    bridge_source.write_bytes(original_bridge)
+
+    assert update() == 0
+    graph = store.load_graph(tmp_path)
+    history = diagnostic(graph)['historical_jvm_caller_rechecks']
+    expected_history = [{**item, 'reasons': [{**reason, 'dependency_raw_sha256': context['source_files'][reason['dependency_path']]}
+                                            for reason in item['reasons']]} for item in expected]
+    assert history == expected_history
+    assert any(node.kind == 'db_column' and 'BIGINT' in (node.signature or '').upper() for node in graph.nodes)
+    assert any(item.get('operation_id') == 'fetchBalance' for node in graph.nodes
+               for item in (node.metadata or {}).get('http_registrations', []))
+
+    direct = expected[0]['reasons'][0]
+    source.write_bytes(original_source.replace(b'\n', b'\r\n'))
+    assert hashlib.sha256(original_source).hexdigest() != hashlib.sha256(source.read_bytes()).hexdigest()
+    for malformed in ('missing-locator', 'wrong-locator', 'wrong-proof-context', 'unsupported-edge-kind'):
+        payload = deepcopy(old_payload)
+        if malformed == 'unsupported-edge-kind':
+            previous_edge = next(item for item in payload['edges'] if item['kind'] == 'declares_call'
+                                 and item['target'] == direct['call_site_id'] and item['context_ids'] == [old_id])
+            previous_edge['kind'] = ['unsupported legacy field value']
+        elif malformed == 'wrong-proof-context':
+            previous_proof = next(item for item in payload['evidence'] if item['id'] in direct['evidence_ids'])
+            previous_proof['context_ids'] = [control_id]
+        else:
+            locator = next(item for item in payload['symbols'] if item['id'] == direct['dependency_id'])
+            if malformed == 'missing-locator':
+                del locator['sha256']
+            else:
+                locator['sha256'] = 'f' * 64
+        write_json(tmp_path / GRAPH_FILE, payload)
+        assert update() == 0
+        recovered = store.load_graph(tmp_path)
+        assert 'historical_jvm_caller_rechecks' not in diagnostic(recovered), malformed
+        assert all(isinstance(edge.kind, str) for edge in recovered.edges)
+
+
 def test_actual_javac_signature_change_reaches_transitive_callers_without_workers(tmp_path):
     _require_javac_worker()
     src = "app/src/main/java/"
