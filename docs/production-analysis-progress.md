@@ -115,6 +115,12 @@ W03 čeká na skutečně ověřený selektivní zápis ve W02 i po sloučení je
 čtecího rozsahu. Běžné závislosti mají dosavadní pravidlo.
 [Change175](changes/175_requireVerifiedDependencies.md).
 
+Kanonické deklarace v [krocích T046](tasks/46_addTemplatesTestsAndTraceability.md#implementační-kroky)
+obnovují osm přímých vazeb v plánu T052. T046-S03 má splněné předpoklady pro
+akci `verify` a jeho ověření zůstává `PARTIAL`. Připravenost je doložená v
+oddělené kopii inventáře i na malé fixture se simulovaným selháním předpokladu.
+[Záznam změny](changes/277_declareT046CompletionDependencies.md).
+
 Integrační baseline po ověřeném merge [#125](https://github.com/p-rum/kgmaker/pull/125)
 je main `1532f1725f2cbe0d76685c273adc32c2e0d239e0`. T052 runtime zaznamenal
 skutečný retry, dvojí nezávislé schválení a dokončený merge podle T045.
