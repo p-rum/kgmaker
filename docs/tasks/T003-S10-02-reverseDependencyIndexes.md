@@ -77,6 +77,16 @@ generace. Ověř společný zachycený replay pro graf i veřejné pokrytí pack
 [Podporovaný rozsah](../stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](../changes/267_alignLocalFlywayReaders.md).
 
+Pro kroky 3 a 4 ověř závěrečný zápis `update --workspace` při souběhu čtení
+Flyway a zdrojového inventáře. Po výměně pohledů musí v obou pořadích
+pozorované změny vrátit kód 3 a zachovat předchozí revizi i bajty. Ověření
+zahrnuje změnu manifestu, výměnu checkoutu a přírůstek v migračním
+adresáři. Přírůstek odpovídající aktivnímu plánu musí vrátit kód 3, běžný
+soubor mimo plán může přibýt při úspěšném zápisu. Nezávislý repozitář
+zůstane shodný. Po ustálení vstupů porovnej opakovaný zápis se studeným během.
+[Podporovaný rozsah](../stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](../changes/268_guardWorkspaceFinalPublication.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.

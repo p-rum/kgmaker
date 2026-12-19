@@ -1549,6 +1549,18 @@ W02-AC01 zůstává `PARTIAL`.
 [Lokální příkazy a hranice](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](changes/267_alignLocalFlywayReaders.md).
 
+## T003-S10-W02 — závěrečná kontrola zápisu workspace
+
+Přípravná oprava závěrečné kontroly workspace nad `9179c14577ba77aa323994edae1db965ac814494`
+zachová poslední platnou generaci při zjištěné změně mezi čtením Flyway a
+inventáře zdrojů. Doklad pokrývá obě pořadí souběhu, změnu manifestu a
+výměnu checkoutu. Zkouška s přidaným běžným souborem zachovala úspěšný
+zápis. Samostatné sondy ověřily explicitní snapshot, profilovou konfiguraci
+a rozsah položek migračních adresářů.
+W02-AC01 zůstává `PARTIAL`.
+[Závěrečná kontrola](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

@@ -249,6 +249,18 @@ Souborový `impact` s `--evidence-only` čte uloženou generaci.
 [Kontrakt inspekce schématu a workspace](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
 [Záznam změny](changes/267_alignLocalFlywayReaders.md).
 
+### Závěrečná kontrola zápisu workspace
+
+Při [`update --workspace`](flyway-workspace-proofs.md#workspace-manifest)
+se v závěrečné kontrole jednou ověří obsah Flyway a inventáře zdrojů. Znovu
+se porovná také identita checkoutů a metadata manifestu i sledovaných
+Flyway vstupů během čtení. Změnu položek adresáře ověří v rozsahu
+deklarovaných migrací. Běžný soubor mimo tento rozsah může přibýt i ve
+vnořeném adresáři nebo nahradit dříve neaktivní odkaz. Při zjištěné změně vstupů se vrátí kód 3 a předchozí graf,
+jeho revize i bajty pohledů zůstanou dostupné. Zápis nezamyká cílové
+repozitáře. Po ustálení vstupů zopakujte `kgmaker update --root ./coordinator --workspace ./workspace.json`.
+[Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte

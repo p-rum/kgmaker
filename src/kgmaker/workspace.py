@@ -13,8 +13,8 @@ from pathlib import Path
 from urllib.parse import quote, unquote
 
 from .analysis_model import (
-    AnalysisError, ID_PATTERN, decode_json, digest, file_hash, read_json, read_regular_bytes,
-    safe_path,
+    AnalysisError, ID_PATTERN, decode_json, digest, file_hash, publication_metadata, read_json,
+    read_regular_bytes, safe_path,
 )
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT
 from .model import Edge, KnowledgeGraph, Node
@@ -765,17 +765,20 @@ def _check_workspace_sources(identity, root, lexical_root, checkout, inventory, 
         raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
 
 
-def _check_workspace_manifest(manifest, captured_path, captured_hash, *, phase):
+def _workspace_manifest_value(manifest, captured_path, read, *, phase):
     try:
-        current_path = manifest.resolve(strict=True)
-        if current_path != captured_path:
+        if manifest.resolve(strict=True) != captured_path:
             raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
-        current_hash = _regular_file_hash(captured_path)
+        current = read(captured_path)
         if manifest.resolve(strict=True) != captured_path:
             raise AnalysisError(f'Manifest path changed during workspace {phase}', 3)
     except (OSError, RuntimeError) as error:
         raise AnalysisError(f'Unavailable manifest during workspace {phase}', 3) from error
-    if current_hash != captured_hash:
+    return current
+
+
+def _check_workspace_manifest(manifest, captured_path, captured_hash, *, phase):
+    if _workspace_manifest_value(manifest, captured_path, _regular_file_hash, phase=phase) != captured_hash:
         raise AnalysisError(f'Manifest changed during workspace {phase}', 3)
 
 
@@ -802,7 +805,7 @@ def _snapshot_workspace(
     baseline_repos, sources, exclusions, nodes, edges, graphs, schemas = {}, {}, [], [], [], {}, {}
     symbols, call_sites, cfgs, annotations = [], [], [], []
     diagnostics, pending = [], []
-    source_inputs, flyway_inputs = {}, {}
+    source_inputs, flyway_inputs, flyway_plans = {}, {}, {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
@@ -845,6 +848,7 @@ def _snapshot_workspace(
         if implicit_plan is not None:
             key_inputs['implicit_flyway_inputs'] = _workspace_flyway_plan_identity(implicit_plan)
         flyway_inputs[identity] = (root, copy.deepcopy(declared), explicit, digest(implicit_plan))
+        flyway_plans[identity] = (implicit_plan, tuple(plan for plan, _ in captures))
         key = digest(key_inputs)
         disk = safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json') if cache_root is not None else None
         if key not in _REPO_CACHE and disk is not None and disk.is_file():
@@ -1032,11 +1036,47 @@ def _snapshot_workspace(
         for identity, inputs in publication_inputs:
             _check_workspace_flyway_inputs(identity, *inputs, phase='publication')
 
-    def check_source_publication():
+    def check_final_publication():
+        from .flyway import observe_local_migration_inputs
+
+        phase = 'publication'
+        manifest_state = _workspace_manifest_value(manifest, manifest_path, publication_metadata, phase=phase)
+        observed_flyway = {}
+        for identity, (root, lexical_root, checkout, _) in source_inputs.items():
+            try:
+                _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+            except OSError as error:
+                raise AnalysisError(f'Unavailable sources during workspace {phase}: {identity}', 3) from error
+            if checkout is None:
+                continue
+            implicit_plan, explicit_plans = flyway_plans[identity]
+            try:
+                observed_flyway[identity] = observe_local_migration_inputs(root, implicit_plan, explicit_plans=explicit_plans)
+            except (AnalysisError, OSError) as error:
+                raise AnalysisError(f'Unavailable Flyway inputs during workspace {phase}: {identity}', 3) from error
+
+        # Observe both content checks in order. Cheap metadata checks close the
+        # interval when the source inventory is being read across checkouts.
+        check_flyway_publication()
         for identity, inputs in source_inputs.items():
             try:
-                _check_workspace_sources(identity, *inputs, phase='publication')
+                _check_workspace_sources(identity, *inputs, phase=phase)
             except OSError as error:
-                raise AnalysisError(f'Unavailable sources during workspace publication: {identity}', 3) from error
+                raise AnalysisError(f'Unavailable sources during workspace {phase}: {identity}', 3) from error
 
-    return (baseline, coverage, sources, graph, metadata), check_flyway_publication, check_source_publication
+        if _workspace_manifest_value(manifest, manifest_path, publication_metadata, phase=phase) != manifest_state:
+            raise AnalysisError(f'Manifest changed during workspace {phase}', 3)
+        for identity, (root, lexical_root, checkout, _) in source_inputs.items():
+            try:
+                _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+            except OSError as error:
+                raise AnalysisError(f'Unavailable sources during workspace {phase}: {identity}', 3) from error
+            if identity in observed_flyway:
+                try:
+                    unchanged = observed_flyway[identity]()
+                except OSError as error:
+                    raise AnalysisError(f'Unavailable Flyway inputs during workspace {phase}: {identity}', 3) from error
+                if not unchanged:
+                    raise AnalysisError(f'Flyway inputs changed during workspace {phase}: {identity}', 3)
+
+    return (baseline, coverage, sources, graph, metadata), check_flyway_publication, check_final_publication
