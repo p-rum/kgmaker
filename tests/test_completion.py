@@ -68,6 +68,18 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
     assert "T003-S09-W05" in result["items"]["T003-S10-W01"]["dependencies"]
     assert result["items"]["T003-S11-W01"]["dependencies"] == ()
     assert result["items"]["T003-S11-W04"]["dependencies"] == ("T003-S11-W01", "T003-S11-W02")
+    t046_dependencies = {
+        step: item["dependencies"] for step, item in result["items"].items()
+        if step.startswith("T046-")
+    }
+    assert t046_dependencies == {
+        "T046-S01": (),
+        "T046-S02": ("T046-S01",),
+        "T046-S03": ("T046-S01", "T046-S02"),
+        "T046-S04": ("T046-S03",),
+        "T046-S05": ("T046-S01",),
+        "T046-S06": ("T046-S03", "T046-S04", "T046-S05"),
+    }
     assert result["items"]["T047-S01"]["dependencies"] == ()
     assert "T003-S10-W03" in result["items"]["T047-S04"]["dependencies"]
     assert "T003-S10-W02" in result["items"]["T003-S10-W04"]["dependencies"]

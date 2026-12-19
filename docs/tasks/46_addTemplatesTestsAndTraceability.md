@@ -45,23 +45,53 @@ podpory testovacích frameworků. Omezení source/compiler evidence se nezvyšuj
 
 ## Implementační kroky
 
-1. **T046-S01 — Kontrakty a kompatibilita.** Přidat `provenance` do workflow prostoru,
-   obsahové reference, atomický journal a kontrolu souběhu. Workflow čte v1 a v2;
-   nové bindings revizí nesmějí měnit publikovaná runtime ID. Unknown historie zůstává UNKNOWN.
-2. **T046-S02 — Šablony.** Přidat `artifact_templates`, safe renderer, instalaci defaults,
-   konvenci názvů a obsahově vázanou evidenci generování. Nezaměnit s aplikačním `templates`.
-3. **T046-S03 — Testgen.** Přidat prepare/validate/apply/report/export nad existujícím
-   providerem a workspace; přesný target, explicitní řešení víceznačnosti frameworku,
-   nezávislé neměnné revize a přiznané mezery.
-4. **T046-S04 — Syntetická data.** Ověřit podporovaný JSON-schema subset, negativní
-   případy a foreign keys; JSON/CSV export musí předem odhalit kolize.
-5. **T046-S05 — Schvalování.** Lokální člověk/agent, rozhodnutí nad přesnou referencí,
-   volitelné policy, brány v knihovním save i advance rozhraní a source-bound review.
-6. **T046-S06 — Dohledání a předání.** CLI, kontextové pakety, instalované i zdrojové
-   instrukce agentů, dokumentace, acceptance, regresní a citlivý E2E test.
+[Záznam deklarací pro plánovač](../changes/277_declareT046CompletionDependencies.md).
 
-Závislosti: S01 → S02/S05; S01+S02 → S03 → S04; S03+S04+S05 → S06.
-Každý krok má samostatný commit/větev a PR; závislé PR výslovně uvádějí base.
+Každý krok má samostatný commit, větev a PR. Závislé PR výslovně uvádějí base.
+
+### T046-S01 — Kontrakty a kompatibilita
+
+- Závislosti: pouze baseline.
+
+Přidat `provenance` do workflow prostoru, obsahové reference, atomický journal
+a kontrolu souběhu. Workflow čte v1 a v2. Nové bindings revizí nesmějí měnit
+publikovaná runtime ID. Unknown historie zůstává UNKNOWN.
+
+### T046-S02 — Šablony
+
+- Závislosti: T046-S01.
+
+Přidat `artifact_templates`, safe renderer, instalaci defaults, konvenci názvů
+a obsahově vázanou evidenci generování. Nezaměnit s aplikačním `templates`.
+
+### T046-S03 — Testgen
+
+- Závislosti: T046-S01 a T046-S02.
+
+Přidat prepare/validate/apply/report/export nad existujícím providerem a workspace,
+přesný target, explicitní řešení víceznačnosti frameworku, nezávislé neměnné
+revize a přiznané mezery.
+
+### T046-S04 — Syntetická data
+
+- Závislosti: T046-S03.
+
+Ověřit podporovaný JSON-schema subset, negativní případy a foreign keys.
+JSON/CSV export musí předem odhalit kolize.
+
+### T046-S05 — Schvalování
+
+- Závislosti: T046-S01.
+
+Lokální člověk/agent, rozhodnutí nad přesnou referencí, volitelné policy,
+brány v knihovním save i advance rozhraní a source-bound review.
+
+### T046-S06 — Dohledání a předání
+
+- Závislosti: T046-S03, T046-S04 a T046-S05.
+
+CLI, kontextové pakety, instalované i zdrojové instrukce agentů, dokumentace,
+acceptance, regresní a citlivý E2E test.
 
 ## Acceptance a ověření
 

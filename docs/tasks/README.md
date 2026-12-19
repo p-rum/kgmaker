@@ -41,8 +41,10 @@ níže uvedených zadání. Pravidla jsou závazná v [AGENTS.md](../../AGENTS.m
 | T057 | [57_addFxArchitectureSkill.md](57_addFxArchitectureSkill.md) | RTDS-first FX architektura a inkrementální návrh jediného lístku | SPECIFICATION, revize 1 |
 | T058 | [58_addTaskAnalysisSkill.md](58_addTaskAnalysisSkill.md) | Analýza zadání, varianty, evidence odpovědí a blokující discovery | SPECIFICATION, revize 1 |
 
-Jednotlivé kroky a deklarované závislosti T050 a T053–T056 zpracovává T052 ze
-[stavové matice](../production-analysis-progress.md) a z uvedených zadání.
+Jednotlivé kroky a deklarované závislosti T046, T050 a T053–T056 zpracovává
+T052 ze [stavové matice](../production-analysis-progress.md) a z uvedených
+zadání. T046 uvádí přímé předpoklady v samostatných oddílech jednotlivých kroků.
+[Záznam změny](../changes/277_declareT046CompletionDependencies.md).
 
 T046 je již registrováno v `main`: kroky S01–S06 byly sloučeny v PR #41, #42,
 #43, #44, #45 a #40.
