@@ -10,16 +10,17 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import stat
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
-from dataclasses import asdict, replace
+from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
 from .model import Edge, KnowledgeGraph, Node
 from .dataflow import extract_dataflow
 from .classification import Classifier
-from .analysis_model import AnalysisError, digest, read_regular_bytes
+from .analysis_model import AnalysisError, digest, publication_metadata, read_regular_bytes
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
@@ -242,8 +243,31 @@ def _should_skip(path: Path, relative: Path) -> bool:
     return path.suffix.lower() not in EXTENSIONS
 
 
-def _candidate_files(root: Path, project_model: dict | None = None, *, excluded: str | None = None) -> list[Path]:
+@dataclass
+class _SourceSelection:
+    previous: _SourceSelection | None = None
+    directories: dict[Path, tuple | int | None] = field(default_factory=dict)
+    files: dict[Path, tuple | int | None] = field(default_factory=dict)
+    generated: set[Path] = field(default_factory=set)
+
+    def generated_report(self, path: Path) -> bool:
+        observed = publication_metadata(path)
+        self.files[path] = observed
+        if (self.previous is not None and isinstance(observed, tuple)
+                and self.previous.files.get(path) == observed):
+            generated = path in self.previous.generated
+        else:
+            generated = is_generated_report(path)
+        if generated:
+            self.generated.add(path)
+        return generated
+
+
+def _candidate_files(root: Path, project_model: dict | None = None, *, excluded: str | None = None,
+                     _selection: _SourceSelection | None = None) -> list[Path]:
     candidates: list[Path] = []
+    if _selection is not None:
+        _selection.directories[root] = publication_metadata(root)
     explicit_roots = [r for s in (project_model or {}).get("source_sets", []) for r in s.get("roots", [])]
     for current, directories, filenames in os.walk(root):
         current_path = Path(current)
@@ -252,6 +276,13 @@ def _candidate_files(root: Path, project_model: dict | None = None, *, excluded:
             explicit = any(r == relative or r.startswith(relative + "/") for r in explicit_roots)
             return ((name.lower() not in SKIP_DIRS and not name.startswith(".")) or explicit) and not name.endswith(".egg-info")
         directories[:] = sorted(name for name in directories if selected_directory(name))
+        if _selection is not None:
+            # Record admitted directories before os.walk enumerates their entries.
+            for name in directories:
+                child = current_path / name
+                observed = publication_metadata(child)
+                if isinstance(observed, tuple) and stat.S_ISDIR(observed[2]):
+                    _selection.directories[child] = observed
         for filename in filenames:
             path = current_path / filename
             relative = path.relative_to(root)
@@ -261,7 +292,7 @@ def _candidate_files(root: Path, project_model: dict | None = None, *, excluded:
             if not _should_skip(path, relative) or (in_explicit_root and not path.is_symlink()
                     and path.suffix.lower() in EXTENSIONS and path.name.lower() not in SENSITIVE_NAMES
                     and not any(token in path.name.lower() for token in (".pem", ".key", "secret", "credential"))):
-                if is_generated_report(path):
+                if (_selection.generated_report(path) if _selection is not None else is_generated_report(path)):
                     continue
                 candidates.append(path)
                 if len(candidates) > MAX_GRAPH_FILES:
@@ -271,11 +302,42 @@ def _candidate_files(root: Path, project_model: dict | None = None, *, excluded:
 
 def source_snapshot_hashes(root: Path, *, excluded: str | None = None) -> dict[str, str]:
     """Re-read the scanner's bounded text inputs without parsing another graph."""
-    hashes = {}
-    for path in _candidate_files(root, excluded=excluded):
+    root = root.resolve()
+    selection = _SourceSelection()
+    candidates = _candidate_files(root, excluded=excluded, _selection=selection)
+    captured = {}
+    for path in candidates:
         _, raw_hash = _safe_source(path)
         if raw_hash is not None:
-            hashes[path.relative_to(root).as_posix()] = raw_hash
+            captured[path] = raw_hash
+    hashes = {path.relative_to(root).as_posix(): raw_hash for path, raw_hash in captured.items()}
+
+    def directories_unchanged(observation):
+        return all(publication_metadata(path) == observed for path, observed in observation.directories.items())
+
+    def changed_files(observation):
+        return {path for path, observed in observation.files.items() if publication_metadata(path) != observed}
+
+    # Check routes before observing leaves. Ordinary edits can reject directly.
+    if directories_unchanged(selection):
+        changes = changed_files(selection)
+        if not changes:
+            return hashes
+        if changes & captured.keys():
+            raise AnalysisError("Source snapshot changed during publication check", 3)
+
+    # Reuse scanner admission for possibly added or no longer excluded paths.
+    refreshed = _SourceSelection(previous=selection)
+    selected = set(_candidate_files(root, excluded=excluded, _selection=refreshed))
+    if any(path not in selected or selection.files[path] != refreshed.files[path] for path in captured):
+        raise AnalysisError("Source selection changed during publication check", 3)
+    prior_candidates = set(candidates)
+    for path in sorted(selected - captured.keys()):
+        if path not in prior_candidates or refreshed.files[path] != selection.files[path]:
+            if _safe_source(path)[1] is not None:
+                raise AnalysisError("Source selection changed during publication check", 3)
+    if not directories_unchanged(refreshed) or changed_files(refreshed):
+        raise AnalysisError("Source selection changed during publication check", 3)
     return hashes
 
 
