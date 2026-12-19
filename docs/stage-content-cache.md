@@ -34,7 +34,10 @@ Výsledek JSON obsahuje `cache.version = extraction-stages-1`
 a `cache.stages`. Každá fáze hlásí `BYPASS` s důvodem
 `UNVERIFIED_REPLAY`, `INCOMPLETE_INPUT_CLOSURE`
 nebo `CACHE_SIZE_LIMIT`. Coverage, diagnostics a exit code
-zachovávají svůj význam.
+zachovávají svůj význam. Při `INCOMPLETE_INPUT_CLOSURE` stupeň provede
+živý výpočet, validaci výsledku, kontrolu čerstvosti a ověření kanonického
+UTF-8 JSON. Klíč a otisky vznikají po splnění podmínek pro uložení kandidáta.
+[Ověření rozsahu a nákladů](changes/262_skipDiscardedCacheWork.md).
 
 ## Klíč a kontrola odvozených údajů
 
