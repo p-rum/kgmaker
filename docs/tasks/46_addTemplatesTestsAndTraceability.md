@@ -45,6 +45,8 @@ podpory testovacích frameworků. Omezení source/compiler evidence se nezvyšuj
 
 ## Implementační kroky
 
+[Záznam deklarací pro plánovač](../changes/277_declareT046CompletionDependencies.md).
+
 Každý krok má samostatný commit, větev a PR. Závislé PR výslovně uvádějí base.
 
 ### T046-S01 — Kontrakty a kompatibilita
