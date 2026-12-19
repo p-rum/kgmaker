@@ -2454,13 +2454,21 @@ scénář pro jednu importovanou skupinu Kafka se skutečným Javacem 21/K1.
 První běh měl 5 PASS a 1 FAIL, raw exit 1. Test nesprávně četl chybějící pole
 `context_ids` na koncovém bodu T014. Po použití kontextu z doloženého
 `code_ref.context_id` a jeho převodu na identitu workspace prošlo 6 testů
-bez přeskočení, raw exit 0. Jde o výsledky izolované přípravy. [Test T042](../tests/test_t042_verify_process_acceptance.py) · [Přesné běhy a stav dodání](changes/246_verifyImportedRetryProcessAcceptance.md).
+bez přeskočení, raw exit 0. Jde o výsledky izolované přípravy. Samotný test
+jedné skupiny byl sloučen v [#231](https://github.com/p-rum/kgmaker/pull/231)
+na `9fa4f0efe542fb8977a630e4736558e9eeb0fc11`.
+[Test T042](../tests/test_t042_verify_process_acceptance.py) · [Přípravný doklad #231](changes/246_verifyImportedRetryProcessAcceptance.md).
+
+Dílčí export ze skutečného Javacu ověřuje, že JSON zachová správné vazby
+odběrů a nezávislost obou větví. Markdown zachová produkční scope, kontexty
+a zdrojové doklady. Mermaid zpracoval připnutý parser i renderer SVG.
+[Záznam ověření](changes/288_verifyNativeKafkaFanoutExport.md).
 
 | Kritérium | Přípravný doklad | Zbývající rozsah |
 |---|---|---|
-| T042-AC01, AC05 | Jedna importovaná skupina konzumenta. Statická cesta z výjimečného výstupu k retry a DLT, žádná cesta z normálního výstupu k retry. Výsledek zachovává kontext, zdrojové doklady a hodnoty `NOT_OBSERVED` a `UNKNOWN`. | Úplná S01 kombinace, Kafka fan-out, běžící broker a živé prostředí či model T040. |
+| T042-AC01, AC05 | #231 ověřuje jednu skupinu a cestu z výjimečného výstupu k retry a DLT bez cesty z normálního výstupu k retry. Nativní export dvou skupin zachovává každý odběr dosažitelný ze společného vstupu, správnou vazbu na jeho trigger a nezávislost skupin. Uzly a hrany Kafka nesou `NOT_OBSERVED` pro běh i doručení a `UNKNOWN` pro dokončení. Zdrojové doklady zůstávají dohledatelné. | Úplná S01 kombinace, běžící broker a živé prostředí či model T040. |
 | T042-AC02, AC04 | Po změně zdroje a novém zachycení se starý návrh a schválení odmítnou proti novému podkladu. Původní explicitní podklad, export a historie zůstávají čitelné. Neplatný návrh ani neplatný export nepřepisují uložené soubory. | Výsledky jednotlivých kandidátů se dokládají na jejich přesných revizích. |
-| T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad a shodnou technickou strukturu. Skutečný parser a renderer ověřily i samostatné Mermaid zobrazení s místně schváleným popiskem. | Vysvětlení nad stejným `ProcessView` má stav `NOT_RUN`. |
+| T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad. Nový výřez ověřuje doklady obou nativních skupin v Markdownu a skutečný Mermaid parser a SVG. #231 ověřil i samostatné Mermaid zobrazení se schváleným popiskem. | Vysvětlení nad stejným `ProcessView` má stav `NOT_RUN` a vyžaduje podporovaný procesní explain kontrakt. |
 | T042-AC06 | Izolovaná nativní sada a přesné počáteční selhání jsou doložené. | Úplná sada, publikace a přejímka mají vlastní doklady přesné revize. |
 
 ## T043 — limity velikosti a výkonu pohledů
