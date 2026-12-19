@@ -882,6 +882,46 @@ def test_entry_count_cap_preserves_other_context_facts(transport):
     assert calls['analyze'] == MAX_ENTRIES // 3 + 2
 
 
+@pytest.mark.parametrize('overflow', [False, True], ids=['fits', 'over-byte-cap'])
+def test_entry_count_cap_validates_the_retained_prefix_once(transport, monkeypatch, overflow):
+    from kgmaker.analysis_model import canonical
+    from kgmaker.graph_provider import _merge_contexts
+
+    root, _, _, _, _, _ = transport
+    inspection.inspect_jvm(root, module='retained')
+    stored = store.load_graph(root)
+    (root / '.kgmaker').rename(root.parent / 'retained-index')
+    inspection.inspect_jvm(root, module='fresh')
+    fresh = store.load_graph(root)
+    entries = fresh.extraction_cache['entries'] + stored.extraction_cache['entries']
+    assert len({entry['key_sha256'] for entry in entries}) == 6
+    prefix = entries[:4]
+
+    def envelope_size(envelope):
+        return len(canonical(envelope).encode('utf-8'))
+
+    standalone_size = max(envelope_size(graph.extraction_cache) for graph in (fresh, stored))
+    prefix_size = envelope_size({'schema_version': 1, 'entries': prefix})
+    assert standalone_size < prefix_size
+    monkeypatch.setattr(extraction_cache, 'MAX_ENTRIES', len(prefix))
+    monkeypatch.setattr(extraction_cache, 'MAX_BYTES', standalone_size if overflow else prefix_size)
+    decode = extraction_cache.decode
+    prefix_checks = []
+
+    def record_decode(envelope):
+        if envelope and envelope['entries'] == prefix:
+            prefix_checks.append(True)
+        return decode(envelope)
+
+    monkeypatch.setattr(extraction_cache, 'decode', record_decode)
+    stored_contexts = [context for context in stored.contexts if context.get('analyzer_version')]
+    result = _merge_contexts(fresh, stored, stored_contexts)
+    expected_entries = prefix[:3] if overflow else prefix
+    assert result.extraction_cache == {'schema_version': 1, 'entries': expected_entries}
+    assert {context['module'] for context in result.contexts if context.get('analyzer_version')} == {'fresh', 'retained'}
+    assert prefix_checks == [True]
+
+
 def test_late_source_mutation_during_store_preparation_does_not_publish(transport, monkeypatch):
     root, source, _, _, _, _ = transport
     inspection.inspect_jvm(root)

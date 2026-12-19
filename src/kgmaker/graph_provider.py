@@ -417,9 +417,10 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
     entries = list({entry['key_sha256']: entry for entry in reversed(candidates)}.values())[::-1]
     # Prefer this selected generation. Oversized optimization metadata never
     # prevents publication of valid graph facts.
-    while entries and not decode({'schema_version': 1, 'entries': entries[:MAX_ENTRIES]}):
+    del entries[MAX_ENTRIES:]
+    while entries and not decode({'schema_version': 1, 'entries': entries}):
         entries.pop()
-    result.extraction_cache = ({'schema_version': 1, 'entries': entries[:MAX_ENTRIES]} if entries else {})
+    result.extraction_cache = ({'schema_version': 1, 'entries': entries} if entries else {})
     KnowledgeGraph.from_dict(result.to_dict())
     return result
 

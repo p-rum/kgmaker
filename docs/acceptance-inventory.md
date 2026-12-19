@@ -97,6 +97,10 @@ Při neúplném otisku cílené kontroly dokládají vynechání tvorby klíče 
 otisků kandidáta při zachované validaci živého výsledku. Skutečný Javac
 doložil shodné použití `BYPASS` pro úplné i neúplné zachycení vstupů.
 [Ověření rozsahu a nákladů](changes/262_skipDiscardedCacheWork.md).
+`test_entry_count_cap_validates_the_retained_prefix_once` dokládá pro
+W01-AC02 a AC03 zachování obou kontextů i pořadí vybraných kandidátů.
+Zkušební případ s překročením limitu bajtů ověřuje každou kratší sadu
+jednou. [Cílené ověření a měření slučování](changes/266_avoidRepeatedCachePrefixValidation.md).
 W01-AC01 zůstává `PARTIAL`. [Persistentní warm HIT](https://github.com/p-rum/kgmaker/issues/116)
 
 Historické dodání [#114](https://github.com/p-rum/kgmaker/pull/114) a regrese baseline [#116](https://github.com/p-rum/kgmaker/issues/116). Dílčí [oprava #119](https://github.com/p-rum/kgmaker/pull/119) má 97 cílených PASS na main po T052 a 8 Spring fail-closed PASS z dřívějšího scope. Oprava s W05 je sloučená v [#127](https://github.com/p-rum/kgmaker/pull/127). Stav je MERGED / PARTIAL, protože návrat výkonového HIT má vlastní acceptance. Viz [výsledek integrace](changes/143_recordCompilerIntegrationMerge.md). Následující tabulka zachovává historickou scoped acceptance `1823ad2` nad main `84f94d4`.
