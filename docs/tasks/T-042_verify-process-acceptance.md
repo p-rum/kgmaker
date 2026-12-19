@@ -29,6 +29,12 @@ ověřuje oba odběry Kafka ze skutečného zachycení T028, jejich vazbu na vla
 trigger, samostatné cesty a společný podklad tří formátů. [Záznam ověření](../changes/288_verifyNativeKafkaFanoutExport.md).
 Dílčí přejímka vysvětlení čte stejný exportovaný `ProcessView` a dohledá
 v něm konkrétní technický krok nebo přechod. [Doklad vysvětlení](../changes/290_explainSuppliedProcessView.md).
+Další dílčí fixture zachytí skutečný HTTP vstup, oddělené větve CFG,
+podmíněné HTTP volání a dva odběry Kafka v jednom pracovním prostoru.
+Výjimečný konec první skupiny vede k deklarovanému retry a DLT.
+Test ověří každý odběr zvlášť, statické stavy uzlů a hran a shodný
+JSON vysvětlení při návratových kódech 0 a 4.
+[Doklad společného výřezu](../changes/292_verifyHttpKafkaRetryFlow.md).
 Celá S01 fixture a ověření všech jejích hranic mají samostatný rozsah.
 
 ## Vstupy, výstupy a invariants

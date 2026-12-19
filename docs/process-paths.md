@@ -470,6 +470,13 @@ captured source locators, with current source status `NOT_CHECKED`.
 [CLI arguments and exit codes](architecture-json-cli.md#explain-a-supplied-process-occurrence-t042) ·
 [Process explanation evidence](changes/290_explainSuppliedProcessView.md).
 
+A native fixture traces a compiled HTTP trigger through separate CFG branches
+to a conditional HTTP call and a two-group Kafka fan-out. Only the first
+group can reach its declared retry and DLT. The published process and the
+retry explanation use the same baseline. In this partial fixture, normal
+explanation returns 0 and strict explanation returns 4 with the same JSON.
+[Combined fixture evidence](changes/292_verifyHttpKafkaRetryFlow.md).
+
 ## Compare supplied process views (T039)
 
 Use the read-only CLI with two explicit schema-1 `ProcessView` JSON files.
