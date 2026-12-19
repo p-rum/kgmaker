@@ -170,8 +170,12 @@ Core wheel obsahuje skripty, lockfiles a zdroje trusted builderů. JDK/Node,
 Maven/Kotlin ani npm samotné nejsou součástí wheelu. Runtime JARs s knihovnami a
 TypeScript 5.7.3 se zabalí pouze tehdy, když je release builder předem explicitně
 připraví níže uvedenými příkazy. Stejné artefakty jsou zahrnuty i do sdist.
-Po přípravě použijte čistý build adresář, aby starý `build/lib` nezanesl do wheelu
-odstraněné soubory; sestavení ani instalace nespouštějí npm či compiler builder.
+Wheel sestavte z čisté kopie zdrojů, například z úplného Git archivu. Kořenový
+`build/` je výstup setuptools a čistý archiv ho neobsahuje. V použitém pracovním
+adresáři může starý `build/lib` ovlivnit obsah wheelu. Zdroje exporterů v
+`workers/build/` jsou součástí distribuce. Sestavení ani instalace
+nespouštějí npm či compiler builder.
+[Ověření sestavení wheelu](changes/283_buildWheelFromCurrentSources.md).
 
 ```bash
 # V čisté kopii zdrojů; nejprve explicitně připravte volitelné workery níže.

@@ -53,7 +53,10 @@ instrukce, skilly a ignore pravidla. Opakování je idempotentní.
 - Závislosti: T053-S02 a T053-S03.
 
 T053-AC04. Dry-run, konflikty, invalidní manifest, symlinky a chyba publikace
-mají nulovou mutaci. Kontrola zahrnuje CLI z jiného pracovního adresáře a instalovaný wheel.
+mají nulovou mutaci. Kontrola zahrnuje CLI z jiného pracovního adresáře a
+příkaz `upgrade` z instalovaného wheelu sestaveného z
+[úplného Git archivu](../compiler-inspection.md#instalace-mimo-checkout).
+[Ověření distribuce](../changes/283_buildWheelFromCurrentSources.md).
 
 ## Migrace a dokončení
 

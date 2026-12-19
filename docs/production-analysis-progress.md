@@ -92,6 +92,9 @@ Legacy rozpoznání má explicitní seznam otisků. Windows upgrade a uninstall,
 mají vlastní stav a ověření.
 [Kontrakty a příklady](project-installation.md) ·
 [Záznam kroků](changes/170_manageProjectInstallation.md) · [Záznam sloučení a ověření](changes/174_reconcileMergedDelivery.md).
+Wheel z [úplného Git archivu](compiler-inspection.md#instalace-mimo-checkout)
+obsahuje aktuální Python balíček a příkaz `upgrade`.
+[Ověření úplného archivu](changes/283_buildWheelFromCurrentSources.md).
 
 Instalované instrukce pro Copilot a Junie používají přidělené ID úkolu
 s anglickým názvem za pomlčkou. Ověřeno při čistém init i při upgradu projektů
@@ -1570,13 +1573,17 @@ W02-AC01 zůstává `PARTIAL`.
 
 Místní zápis úplného Flyway replaye uchová `RECHECK` samostatného
 omezení po potvrzené změně bajtů stále existující verzované migrace,
-která vytváří tutéž tabulku. Zachycená deklarace omezení a konfigurace
-zůstávají stejné. Navazující místní `scan`, `update` a `build` při
+která vytváří tutéž tabulku. Úplný replay potvrzuje, že stejné bajty
+deklarace stále vytvářejí stejné omezení stejným příkazem. Další
+úpravu CRLF dokládá předchozí potvrzený raw otisk téže vazby a
+výsledné operace vytvoření. Navazující místní `scan`, `update` a `build` při
 stejném snapshotu uchovají již uložený záznam. Cílené
 ověření sleduje původní řádky, shodu aktivního výsledku se studeným
 během a zachování generace při odmítnutí zápisu. Starší čitelný graf
 s číselným ID původní operace i přesun vytvoření tabulky do jiné
-migrace zachovají běžný zápis. W02-AC01 zůstává `PARTIAL`.
+migrace zachovají běžný zápis. Změna `search_path`, která přesune
+deklaraci omezení na jinou tabulku, historický důvod nezaloží.
+W02-AC01 zůstává `PARTIAL`.
 [Příkazy a hranice](stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
 [Záznam ověření](changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 

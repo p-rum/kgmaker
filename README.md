@@ -283,8 +283,9 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
 
 - Local `scan`, `update` and `build` can record a historical `RECHECK` for
   a separately declared Flyway constraint after a byte change in the
-  versioned migration that still creates its table. The constraint
-  declaration must be unchanged and the local replay complete.
+  versioned migration that still creates its table. The same
+  unchanged declaration must still create that constraint in the
+  complete local replay.
   [Stored diagnostic and scope](docs/stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
   [Change record](docs/changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 - `docs` regenerates `.kgmaker/GRAPH.md` and `.kgmaker/GRAPH.mmd` from the local machine index. The diagram groups code declarations by file and shows imports plus detected database, Kafka, API, frontend, and semantic relationships. Heuristic call edges are left out to keep the architecture view readable.
@@ -512,6 +513,9 @@ for the supported layout and build steps. Inspection resolves `--worker-home`
 first, then `KGMAKER_WORKERS_HOME`, then installed resources (or the source
 checkout when running directly with `PYTHONPATH=src`). An unavailable explicit
 selection fails with `TOOLCHAIN_UNAVAILABLE` and leaves the last graph intact.
+Build release wheels from a fresh source copy, such as a full Git archive,
+so setuptools packages the current Python sources from `src/kgmaker`.
+[Wheel build verification](docs/changes/283_buildWheelFromCurrentSources.md).
 
 Build exporter resources additionally carry a versioned `build/exporters.json`
 descriptor and Apache license. Explicit `project build-plan` / `build-run`

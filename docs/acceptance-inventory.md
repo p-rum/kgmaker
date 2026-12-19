@@ -61,7 +61,7 @@ Dodání MERGED v [#155](https://github.com/p-rum/kgmaker/pull/155) jako
 | T053-AC01 | VERIFIED_IN_SCOPE | Manifest skutečně instalovaných souborů, zachování cizího obsahu, idempotentní init a template páry. [Pravidlo názvů v čisté instalaci](changes/181_useAssignedTaskNames.md). |
 | T053-AC02 | VERIFIED_IN_SCOPE | Simulovaná změna distribuce ve všech kategoriích, nové/chybějící/retired výstupy, legacy otisky, zachování grafu a poznámek. [Upgrade instrukcí názvů s manifestem i bez něj](changes/181_useAssignedTaskNames.md). |
 | T053-AC03 | VERIFIED_IN_SCOPE | Odstranění integrace a dat, opakovaný uninstall, přesné zachování cizích souborů a ignore bajtů; po review opravené převzetí legacy ignore při init (4 RED → GREEN) |
-| T053-AC04 | VERIFIED_IN_SCOPE | Dry-run a konflikty, vadný manifest, symlinky, rollback při I/O chybě, CLI s odděleným cwd/root. Windows upgrade a uninstall, živý reload hostitelů a crash scénáře NOT_RUN |
+| T053-AC04 | VERIFIED_IN_SCOPE | Dry-run a konflikty, vadný manifest, symlinky, rollback při I/O chybě, CLI s odděleným cwd/root, `upgrade` z [wheelu sestaveného z úplného Git archivu](compiler-inspection.md#instalace-mimo-checkout), [lokální důkaz](changes/283_buildWheelFromCurrentSources.md). Windows upgrade a uninstall, živý reload hostitelů a crash scénáře NOT_RUN |
 
 Opravená PR větev po review: 133 PASS / 0 SKIP včetně wheelu; [příkazy a distribuce](changes/170_manageProjectInstallation.md).
 Dodání MERGED v [#154](https://github.com/p-rum/kgmaker/pull/154) jako
@@ -419,7 +419,15 @@ opakovaný a studený běh a zachování předchozí generace při pozdní změn
 `test_local_flyway_owner_rechecks_require_observed_complete_stable_plan` a
 `test_local_flyway_rebuild_ignores_unqualified_historical_owners` ověřují
 vynechání důvodu při změně rozsahu a úspěšný zápis se starším čitelným
-grafem nebo novou migrací vytvoření tabulky. W02-AC01 zůstává `PARTIAL`.
+grafem nebo novou migrací vytvoření tabulky.
+`test_local_flyway_recheck_requires_same_current_constraint_declaration`
+ověřuje přesun vytvoření omezení po změně `search_path`, přestože
+původní migrace má stále stejné bajty.
+`test_local_flyway_recheck_uses_captured_owner_bytes_for_successive_crlf_edits`
+ověřuje skutečné předchozí raw bajty i studený případ bez dokladu.
+`test_local_flyway_recheck_after_owner_statement_moves` ověřuje další
+úpravy po posunu pořadí `CREATE TABLE` včetně samotné změny konců řádků.
+W02-AC01 zůstává `PARTIAL`.
 [Diagnostika a příklad](stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
 [Záznam ověření](changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 

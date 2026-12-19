@@ -84,9 +84,13 @@ Pro kroky 3 a 4 ověř historický `RECHECK` vlastněného omezení Flyway při
 bajtové změně existující verzované migrace vytvoření téže tabulky.
 Vyžaduj čitelnou původní vazbu, stejnou samostatnou deklaraci omezení
 a úplný replay ve stabilní místní konfiguraci. Původní a aktuální
-příkaz vytvoření musí náležet k téže migraci. Zkoušej opakovaný
-i studený běh, pozdní změnu, starší čitelné ID operace a změnu migrace
-vytvoření tabulky. Tento důkaz pokrývá dílčí část W02-AC01.
+příkaz vytvoření tabulky musí náležet k téže migraci a omezení musí
+vytvářet stejná operace. Zkoušej opakovaný i studený běh, pozdní
+změnu, starší čitelné ID operace, změnu migrace vytvoření tabulky
+a přesun působnosti deklarace při změně `search_path`. Ověř opakovanou
+úpravu CRLF s doloženým předchozím raw otiskem a výsledným ID
+příkazu vytvoření, jehož pořadí se může změnit, i studený případ bez
+tohoto dokladu. Tento důkaz pokrývá dílčí část W02-AC01.
 [Podporovaný rozsah](../stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
 [Záznam ověření](../changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 
