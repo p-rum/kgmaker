@@ -296,6 +296,9 @@ Oprava čtení normalizovaného kontextu T032 je od 2026-11-21 v main přes [#13
 JSON renderování a katalog. Příprava a validace z dodaných souborů má cílený zdrojový doklad.
 [Render](changes/193_renderLocalProcess.md) · [Katalog](changes/214_listCurrentProcessCandidates.md) ·
 [Příprava a validace](changes/221_prepareValidateProcessFiles.md).
+Přímý technický Mermaid používá stejný současný výběr T034 a ověřený renderer
+T035. Dílčí kontrola zahrnuje parser, výstup s `--strict` a zachování vstupních
+bajtů. T034 zůstává `PARTIAL`. [Doklad Mermaid CLI](changes/285_renderCurrentProcessMermaid.md).
 
 ### Atomické položky
 

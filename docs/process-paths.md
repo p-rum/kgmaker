@@ -86,6 +86,8 @@ kgmaker process render --process "$PROCESS_ID" --workspace workspace.json \
   --context-selection contexts.json --format json
 kgmaker process render --process "$PROCESS_ID" --process-view process.json \
   --workspace workspace.json --context-selection contexts.json --format json
+kgmaker process render --process "$PROCESS_ID" --workspace workspace.json \
+  --context-selection contexts.json --format mermaid
 ```
 
 Use the exact `trigger:` ID or its corresponding `process_id` from the list
@@ -112,17 +114,21 @@ required in every workspace checkout.
 Local replay reads those files and current sources through the shared provider.
 Read-only Git may check checkout identity. Rendering issues no worker, build,
 network request or store/cache write. T025 defaults bound the traversal to depth
-3 and 500 nodes. Input files and output use the architecture limits of 32 MB
-per file and 4 million output characters respectively.
+3 and 500 nodes. Input files and canonical JSON use the architecture limits of
+32 MB per file and 4 million output characters respectively. The canonical JSON
+limit also applies when comparing an explicitly supplied view.
 
-The only format is `json`. Exit 0 returns a canonical `ProcessView` schema 1.
-`--strict` returns the same JSON with exit 4 for incomplete coverage. Malformed
-inputs or invalid selections return exit 2. Stale canonical content or a mismatch
-with `--expected-fingerprint` (64 lowercase hexadecimal characters) returns exit
-3. Errors 2 and 3 write a JSON diagnostic to stderr and leave stdout empty.
-The T025 result retains its technical status, selected context and provenance.
-The render command's supported format is JSON. The following section covers
-label packet preparation and validation over explicitly supplied files.
+The default `json` returns a canonical schema-1 `ProcessView` with exit 0.
+`--format mermaid` returns its technical T035 diagram on stdout, with the same
+scope, context and origin mapping. The T035 limits of 500 edges, 50,000 UTF-16
+flowchart units and 4,000,000 UTF-8 bytes apply. The diagram is written in
+UTF-8 and matches the Mermaid artifact from `process export` for the same
+view. `--strict` returns the same chosen document with exit 4 for incomplete
+coverage. Malformed inputs, invalid selections and renderer limit errors
+return exit 2. Stale canonical content or a mismatch with
+`--expected-fingerprint` (64 lowercase hexadecimal characters) returns exit 3.
+Errors 2 and 3 write a JSON diagnostic to stderr and leave stdout empty.
+[Mermaid CLI verification](changes/285_renderCurrentProcessMermaid.md).
 [Implementation evidence](changes/193_renderLocalProcess.md) ·
 [Verified merge and remaining acceptance](changes/196_recordProcessRenderMerge.md) · [Current process ID change note](changes/236_renderCurrentProcessId.md).
 
@@ -365,8 +371,9 @@ leave an earlier approval active when its snapshot still matches.
 when the effective review does not permit rendering. Review input or store errors
 retain their `ProcessReviewError` codes. The same escaping and output budgets
 apply after adding labels. The reviewed API reads the selected local review.
-The caller handles any output file. `render_process_mermaid(view)` remains pure,
-and the `process render` CLI still emits JSON.
+The caller handles any output file. The pure `render_process_mermaid(view)`
+also supplies the direct technical CLI diagram. Reviewed labels use the explicit
+reviewed API described here.
 [Technical renderer evidence](changes/199_renderSuppliedProcessMermaid.md) ·
 [Reviewed label evidence](changes/204_renderReviewedProcessMermaid.md).
 
@@ -399,7 +406,7 @@ repository as its qualified source ID, a content hash and a selected context.
 The same record can supply a valid range or line. Missing binding yields
 `SOURCE_LOCATOR_UNAVAILABLE`. Source freshness is carried from the capture.
 Current checkout inspection and the reviewed report extension are separate.
-The `process render` CLI still emits JSON.
+For Markdown, use this Python API or `process export` with an explicit view.
 
 The embedded diagram uses the technical Mermaid limits above. The 4,000,000
 UTF-8 byte budget includes the entire report. `ProcessMarkdownError` carries

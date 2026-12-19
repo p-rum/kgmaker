@@ -189,6 +189,65 @@ def test_workspace_entry_and_stored_process_use_one_current_canonical_view(tmp_p
                '--expected-fingerprint', view.content_fingerprint) == (0, out, '')
     for selection, expected in explicit:
         assert cli(monkeypatch, capsys, *prefix, *pins, *selection) == (0, expected, '')
+
+    mermaid_format = ('--format', 'mermaid')
+    match_view = ('--expected-fingerprint', view.content_fingerprint)
+    code, diagram, err = cli(monkeypatch, capsys, *prefix, *pins, *entry, *mermaid_format, *match_view)
+    assert (code, err) == (0, '')
+    from test_t035_render_business_process_mermaid import check_records
+
+    check_records(view, diagram)
+    for selection in (by_process, saved):
+        assert cli(monkeypatch, capsys, *prefix, *pins, *selection, *mermaid_format, *match_view) == (0, diagram, '')
+    assert cli(monkeypatch, capsys, *prefix, *pins, *entry, *mermaid_format, '--strict') == (4, diagram, '')
+    command = [sys.executable, '-B', '-m', 'kgmaker', *prefix, *pins, *entry, *mermaid_format]
+    expected_bytes = diagram.encode('utf-8')
+    assert not diagram.isascii()
+    with monkeypatch.context() as child:
+        child.setattr(subprocess, 'Popen', original_popen)
+        for encoding in ('cp1252:strict', 'ascii:strict'):
+            env = dict(os.environ, PYTHONIOENCODING=encoding)
+            result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True, timeout=30, check=False)
+            assert (result.returncode, result.stdout, result.stderr) == (0, expected_bytes, b'')
+        closed, writer = os.pipe()
+        os.close(closed)
+        try:
+            result = subprocess.run(command, cwd=tmp_path, env=env, stdout=writer, stderr=subprocess.PIPE,
+                                    timeout=30, check=False)
+        finally:
+            os.close(writer)
+        assert (result.returncode, result.stderr) == (141, b'')
+    with monkeypatch.context() as limit:
+        limit.setattr(process_cli, '_MAX_OUTPUT_CHARS', 1)
+        assert cli(monkeypatch, capsys, *prefix, *pins, *entry, *mermaid_format) == (0, diagram, '')
+        assert cli(monkeypatch, capsys, *prefix, *pins, *by_process, *mermaid_format) == (0, diagram, '')
+        code, stdout, stderr = cli(monkeypatch, capsys, *prefix, *pins, *entry)
+        assert (code, stdout, json.loads(stderr)['code']) == (2, '', 'OUTPUT_LIMIT')
+    code, help_text, err = cli(monkeypatch, capsys, 'process', 'render', '--help')
+    assert (code, err) == (0, '') and 'emit incomplete output' in help_text
+    for invalid, selection_pins, exit_code, diagnostic in (
+        ((*saved, '--expected-fingerprint', '0' * 64), pins, 3, 'EXPECTED_FINGERPRINT_MISMATCH'),
+        (('--process', identity, '--process-view', 'old.json'), pins, 3, 'PROCESS_VIEW_STALE'),
+        ((*entry, '--scope', 'test'), (), 2, 'TRIGGER_UNAVAILABLE'),
+        (entry, ('--context-selection', 'wrong-sibling-pin.json'), 2, 'INVALID_SELECTOR'),
+    ):
+        code, stdout, stderr = cli(monkeypatch, capsys, *prefix, *selection_pins, *invalid, *mermaid_format)
+        assert (code, stdout, json.loads(stderr)['code']) == (exit_code, '', diagnostic)
+    with monkeypatch.context() as limit:
+        limit.setattr('kgmaker.process_render._MERMAID_MAX_EDGES', 0)
+        code, stdout, stderr = cli(monkeypatch, capsys, *prefix, *pins, *entry, *mermaid_format)
+        assert (code, stdout, json.loads(stderr)['code']) == (2, '', 'PROCESS_MERMAID_LIMIT')
+    assert file_state(tmp_path) == before
+
+    code, exported, err = cli(monkeypatch, capsys, 'process', 'export', '--root', str(tmp_path),
+                              '--snapshot', 'saved.json', '--output', 'exported-process')
+    assert (code, err) == (0, '')
+    artifacts = json.loads(exported)['artifacts']
+    output = tmp_path / 'exported-process'
+    assert (output / artifacts['mermaid']['path']).read_bytes() == diagram.encode('utf-8')
+    assert (output / artifacts['json']['path']).read_bytes() == out.encode('utf-8')
+    before = file_state(tmp_path)
+
     invalid_pins = [cli(monkeypatch, capsys, *prefix, *selection, '--context-selection', 'wrong-sibling-pin.json')
                     for selection in (entry, saved, by_process)]
     assert [(code, len(stdout)) for code, stdout, _ in invalid_pins] == [(2, 0)] * 3

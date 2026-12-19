@@ -1155,6 +1155,7 @@ caller-supplied view using its exact ID and revision.
 kgmaker process render --workspace workspace.json --entry "$ENTRY_ID" --format json > process.json
 kgmaker process render --workspace workspace.json --process "$PROCESS_ID"
 kgmaker process render --workspace workspace.json --process "$PROCESS_ID" --process-view process.json
+kgmaker process render --workspace workspace.json --process "$PROCESS_ID" --format mermaid
 ```
 
 Use the same `--scope` and `--context-selection` for these commands when supplying
@@ -1180,8 +1181,9 @@ Use `kgmaker.process_render.render_process_mermaid(view)` for a Mermaid diagram
 from a supplied `ProcessView`. It keeps the oriented transition occurrences,
 explicit service lanes and technical evidence from that view. It uses the
 Mermaid 11.4.1 default limits of 500 edges and 50,000 UTF-16 code units for the
-flowchart. The `process render` CLI keeps its JSON contract.
-[Python diagram example and limits](docs/process-paths.md#mermaid-for-a-supplied-processview-t035).
+flowchart. `process render --format mermaid` emits that technical diagram from
+the same validated view as the default JSON output.
+[Python diagram example and limits](docs/process-paths.md#mermaid-for-a-supplied-processview-t035) · [Mermaid CLI change note](docs/changes/285_renderCurrentProcessMermaid.md).
 Use `kgmaker.process_render.render_reviewed_process_mermaid(root, view, documents=..., conflicts=...)`
 to add labels from effective local T032 approval for the same supplied view and
 captures. Technical occurrences and evidence records stay the same.

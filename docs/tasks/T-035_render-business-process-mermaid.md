@@ -19,8 +19,10 @@ Revize 2 vymezuje první čistý Python výřez nad dodaným typovaným `Process
 T035-S01 až S03 pokrývají technické popisky, orientované výskyty uzlů a hran,
 explicitní vlastníky, stav pokrytí a vazby na původní důkazy. Dílčí testy
 ověřují AC01 a AC03–AC05 v tomto rozsahu. Mapování se vztahuje k dodanému
-modelu. Napojení na CLI, schválené popisky AC02 a další vysvětlování mají
-samostatný rozsah. [Python API a příklady](../process-paths.md#mermaid-for-a-supplied-processview-t035).
+modelu. Dílčí T034 CLI používá stejný technický renderer. Ověření přímého CLI
+pokrývá technické výskyty a mapování. Schválené popisky a širší vysvětlování
+mají samostatný rozsah. [Python API a příklady](../process-paths.md#mermaid-for-a-supplied-processview-t035) ·
+[Doklad Mermaid CLI](../changes/285_renderCurrentProcessMermaid.md).
 
 ## Podrobný rozsah a implementační kroky
 
