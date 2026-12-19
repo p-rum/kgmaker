@@ -92,6 +92,9 @@ se přidávají do společného inventáře. Při vyřazování výstupu zachove
 a historické otisky v `installation_history.py`, aby ho šlo bezpečně odstranit.
 
 [T053](tasks/53_manageProjectInstallation.md), [změna a provedené kontroly](changes/170_manageProjectInstallation.md).
-Testy používají izolované cíle a wheel mimo checkout; živý reload hostitelů,
-Windows a výpadek procesu nejsou tímto ověřeny. T049 hostitelské profily a
-technické vynucení Git autorizace jsou samostatný rozsah.
+Testy používají izolované cíle a wheel mimo checkout. Distribuční kontrola
+ověřuje také příkaz `upgrade` z wheelu sestaveného z úplného Git archivu
+podle [návodu k sestavení](compiler-inspection.md#instalace-mimo-checkout).
+[Výsledek distribuční kontroly](changes/283_buildWheelFromCurrentSources.md).
+Živý reload hostitelů, Windows a výpadek procesu nejsou tímto ověřeny.
+T049 hostitelské profily a technické vynucení Git autorizace jsou samostatný rozsah.
