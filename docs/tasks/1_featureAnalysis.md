@@ -399,6 +399,11 @@ Bez doloženého schválení používej stav UNAPPROVED/UNKNOWN. Ani kód, ani E
 
 Ponech stávající report `docs/generated/confluence-inconsistencies.md`. Feature report odkáže na související rozpory, ale neodstraní je ani neopraví zdrojové HTML, diagramy či workbooky.
 
+Při ověření T001-FA-20 v kroku T001-S03 sleduj platnost lokálních zdrojů a
+shodu obou pohledů s naposled zachyceným exportem. Změnu exportu ověř
+samostatným `kgmaker docs check`. [CLI scénář](../architecture.md#captured-confluence-views) ·
+[Záznam změny](../changes/270_checkCapturedConfluenceViews.md).
+
 ## 16. Volitelná Confluence synchronizace
 
 Online synchronizace je samostatný adapter a pozdější implementační milník; nesmí blokovat analytické jádro. Samotný offline export neumožňuje tvrdit, že byla implementována synchronizace.

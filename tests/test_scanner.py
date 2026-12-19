@@ -5,14 +5,166 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from kgmaker.cli import check, docs, hook_context, impact, init, main, semantic_apply, semantic_extract, semantic_update, semantic_validate
-from kgmaker.confluence import documentation_check, ingest_export, merge_into_graph, persist_validation_index, render_report, validate_documents
+import pytest
+
+from kgmaker.cli import (
+    check, docs, hook_context, impact, init, main, scan, semantic_apply, semantic_extract,
+    semantic_update, semantic_validate, status,
+)
+from kgmaker.confluence import CONFLUENCE_CACHE_FILE, documentation_check, ingest_export, merge_into_graph, persist_validation_index, render_report, validate_documents
 from kgmaker.scanner import scan_repository
 from kgmaker.semantic import (
     SEMANTIC_FILE, SEMANTIC_PATCH_FILE, SEMANTIC_UPDATE_FILE, SEMANTIC_EXTRACT_MARKDOWN,
     apply_semantic_layer, build_semantic_input, concept_id,
 )
-from kgmaker.store import load_graph, render_context, render_markdown, render_mermaid, save_graph
+from kgmaker.store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, load_graph, render_context, render_markdown, render_mermaid, save_graph
+
+
+@pytest.fixture
+def captured_confluence_target(tmp_path):
+    root, export, report = (tmp_path / name for name in ("target", "export", "report.md"))
+    sources = root / "src"
+    sources.mkdir(parents=True)
+    (sources / "payment.py").write_text("class PaymentService: pass\n", encoding="utf-8")
+    (sources / "gateway.py").write_text("class Gateway: pass\n", encoding="utf-8")
+    structural = scan_repository(root)
+    node_ids = {node.name: node.id for node in structural.nodes}
+    semantic = root / SEMANTIC_FILE
+    semantic.parent.mkdir()
+    semantic.write_text(json.dumps({
+        "schema_version": 2,
+        "files": structural.files,
+        "nodes": [],
+        "edges": [{
+            "source": node_ids["PaymentService"], "target": node_ids["Gateway"],
+            "kind": "references", "source_file": "src/payment.py", "source_line": 1,
+            "evidence": "Known relationship", "confidence": "INFERRED", "confidence_score": 0.85,
+        }],
+    }), encoding="utf-8")
+    export.mkdir()
+    (export / "gateway.html").write_text(
+        "<title>Gateway</title><p>PaymentService calls Settlement.</p>", encoding="utf-8",
+    )
+    (export / "routing.html").write_text(
+        '<title>Routing v1</title><p>PaymentService calls Gateway.</p>'
+        '<a href="gateway.html">Gateway</a>'
+        '<img src="diagram.svg">', encoding="utf-8",
+    )
+    (export / "diagram.svg").write_text("<svg/>", encoding="utf-8")
+    assert scan(root, confluence_dir=str(export), report=str(report)) == 0
+    published = load_graph(root)
+    assert published.files == structural.files
+    assert {node.kind for node in published.nodes if node.id.startswith("confluence")} == {
+        "confluence_document", "confluence_attachment", "confluence_entity",
+    }
+    assert {edge.kind for edge in published.edges if edge.source_file == "routing.html"} == {
+        "references", "contains_attachment", "documented_in", "documented_calls",
+    }
+    assert "documented_calls" in (root / MARKDOWN_FILE).read_text(encoding="utf-8")
+    assert "documented_calls" in (root / MERMAID_FILE).read_text(encoding="utf-8")
+    return root, export, report
+
+
+@pytest.mark.parametrize("command", [status, check], ids=["status", "check"])
+def test_captured_confluence_views_are_current_offline(captured_confluence_target, command):
+    root, export, report = captured_confluence_target
+    page = export / "routing.html"
+    published = tuple(root / name for name in (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE))
+    before = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in published}
+    page.write_text('<title>Routing v2</title><p>PaymentService calls Database.</p>', encoding="utf-8")
+    assert docs(root, "check", str(export), str(report)) == 0
+    index_path = root / CONFLUENCE_CACHE_FILE
+    assert json.loads(index_path.read_text(encoding="utf-8"))["pages"]["routing.html"]["title"] == "Routing v2"
+    assert any(node.name == "Routing v1" for node in load_graph(root).nodes)
+    before.update({path: (path.read_bytes(), path.stat().st_mtime_ns) for path in (index_path, report, page)})
+
+    assert command(root) == 0
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in before} == before
+
+    export.rename(export.with_name("unavailable-export"))
+    assert command(root) == 0
+
+
+@pytest.mark.parametrize("change", ["source", "semantic", "markdown", "mermaid"])
+def test_captured_confluence_checks_detect_local_changes(captured_confluence_target, change, capsys):
+    root, _, _ = captured_confluence_target
+    capsys.readouterr()
+    if change == "source":
+        source = root / "src/payment.py"
+        source.write_text("class PaymentService: pass  # modified\n", encoding="utf-8")
+    elif change == "semantic":
+        (root / SEMANTIC_FILE).unlink()
+    else:
+        path, renderer = (MARKDOWN_FILE, render_markdown) if change == "markdown" else (MERMAID_FILE, render_mermaid)
+        current, _, error = apply_semantic_layer(scan_repository(root), root)
+        assert not error
+        (root / path).write_text(renderer(current), encoding="utf-8")
+
+    assert status(root) == (2 if change in {"source", "semantic"} else 0)
+    status_output = capsys.readouterr().out
+    if change == "source":
+        assert "changed: src/payment.py" in status_output
+    if change == "semantic":
+        assert "0 changed/new, 0 removed files, semantic/graph differences: True" in status_output
+    assert check(root) == 2
+    if change == "mermaid":
+        assert "Graph visualization is missing or stale" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", ["plain", "captured", "missing"])
+@pytest.mark.parametrize("command", [check, status], ids=["check", "status"])
+def test_captured_confluence_readers_load_one_graph(tmp_path, request, monkeypatch, kind, command):
+    if kind == "captured":
+        root, _, _ = request.getfixturevalue("captured_confluence_target")
+    else:
+        root = tmp_path
+        (root / "service.py").write_text("class PaymentService: pass\n", encoding="utf-8")
+        assert scan(root) == 0
+    machine_graph = root / GRAPH_FILE
+    if kind == "missing":
+        machine_graph.unlink()
+
+    reads = []
+    read_text = Path.read_text
+
+    def track_graph_read(path, *args, **kwargs):
+        if path == machine_graph:
+            reads.append(path)
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", track_graph_read)
+    expected = 1 if command is status and kind == "missing" else 0
+    assert command(root) == expected
+    assert reads == [machine_graph]
+
+
+def test_captured_confluence_check_uses_one_published_generation(captured_confluence_target, monkeypatch):
+    root, export, report = captured_confluence_target
+    machine_graph = root / GRAPH_FILE
+    published = machine_graph.read_bytes()
+    (export / "routing.html").write_text(
+        "<title>Routing v2</title><p>Gateway calls PaymentService.</p>", encoding="utf-8",
+    )
+    assert scan(root, generate_docs=False, confluence_dir=str(export), report=str(report)) == 0
+    newer = machine_graph.read_bytes()
+    assert newer != published
+    next_generation = machine_graph.with_name("next-graph.json")
+    machine_graph.replace(next_generation)
+    machine_graph.write_bytes(published)
+    read_text = Path.read_text
+
+    def replace_graph_after_read(path, *args, **kwargs):
+        result = read_text(path, *args, **kwargs)
+        if path == machine_graph and next_generation.exists():
+            next_generation.replace(machine_graph)
+        return result
+
+    # A --no-docs scan can replace the JSON without rewriting the existing views.
+    with monkeypatch.context() as seam:
+        seam.setattr(Path, "read_text", replace_graph_after_read)
+        assert check(root) == 0
+    assert machine_graph.read_bytes() == newer
+    assert check(root) == 2
 
 
 class ScannerTests(unittest.TestCase):

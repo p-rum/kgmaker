@@ -243,6 +243,11 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
 - `build` and `update` currently perform a full scan, like `scan`.
 - `--confluence-dir` adds a local, read-only multi-file Confluence HTML export. The path may be absolute or relative to the repository root; configuration under `documentation.confluence.directory` is used when the flag is absent. No Confluence API, credentials, crawling, or write-back is performed. Code-derived implementation facts take precedence over documentation.
 - `docs check` (or `docs report`) validates the export without requiring a full graph rebuild. It parses HTML structurally, resolves local links, detects Mermaid/Draw.io/XML and image attachments, writes `docs/generated/confluence-inconsistencies.md` by default, and keeps `.kgmaker/confluence-index.json` hashes plus a reverse documentation index for focused revalidation. HTML and diagrams remain unchanged.
+- `status` checks current local source and semantic evidence after a Confluence
+  scan. `check` also compares both generated views with the captured Confluence
+  evidence in the saved graph. Use `docs check` to revalidate the current export.
+  [Captured Confluence views](docs/architecture.md#captured-confluence-views) ·
+  [Change record](docs/changes/270_checkCapturedConfluenceViews.md).
 - `confluence_sync.py` defines the optional write boundary. Its offline fake adapter
   supports explicit page pull, managed-section proposals, exact diffs, approvals
   bound to payload hash/base version, optimistic concurrency and bounded audits.

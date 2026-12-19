@@ -554,6 +554,50 @@ def merge_into_graph(graph: KnowledgeGraph, documents: list[ConfluenceDocument],
     return replace(graph, nodes=nodes, edges=edges)
 
 
+def without_captured_export(graph: KnowledgeGraph) -> KnowledgeGraph:
+    """Compare local sources without the evidence appended by an offline export."""
+    pages = {node.id for node in graph.nodes
+             if node.kind == "confluence_document" and node.id == f"confluence:{node.path}"}
+    if not pages:
+        return graph
+    attachments = {node.id for node in graph.nodes
+                   if node.kind == "confluence_attachment" and node.id == f"confluence-attachment:{node.path}"}
+    entities = {node.id for node in graph.nodes
+                if node.kind == "confluence_entity" and f"confluence:{node.path}" in pages
+                and isinstance(node.name, str) and node.id == f"confluence-entity:{_norm(node.name)}"}
+    exported_nodes = pages | attachments | entities
+
+    def origin(edge: Edge) -> str | None:
+        page = f"confluence:{edge.source_file}"
+        if (page in pages and edge.evidence_kind == "SYNTAX_CANDIDATE"
+                and edge.source_line is None and not edge.context_ids and not edge.evidence_ids):
+            return page
+        return None
+
+    # A documented relationship may connect two ordinary code nodes. The
+    # documented_in edge binds its code subject to the same captured HTML page.
+    subjects = {(edge.source, edge.target) for edge in graph.edges
+                if edge.kind == "documented_in" and edge.source not in exported_nodes
+                and origin(edge) == edge.target}
+
+    def from_export(edge: Edge) -> bool:
+        page = origin(edge)
+        if page is None:
+            return False
+        if edge.kind == "references":
+            return edge.source == page and edge.target in pages
+        if edge.kind == "contains_attachment":
+            return edge.source == page and edge.target in attachments
+        if edge.kind == "documented_in":
+            return edge.target == page and (edge.source, page) in subjects
+        return (edge.kind in ("documented_calls", "documented_connects_to",
+                              "documented_depends_on", "documented_business_rule")
+                and (edge.source, page) in subjects)
+
+    return replace(graph, nodes=[node for node in graph.nodes if node.id not in exported_nodes],
+                   edges=[edge for edge in graph.edges if not from_export(edge)])
+
+
 def report_text(assertions: list[DocumentationAssertion], export_root: Path, revision: str = "working tree") -> str:
     groups: dict[str, list[DocumentationAssertion]] = {}
     for assertion in assertions:
