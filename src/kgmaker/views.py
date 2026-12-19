@@ -5,7 +5,7 @@ contribute to execution centrality, even for heavily reused DTOs and enums.
 """
 from __future__ import annotations
 
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Mapping
@@ -904,24 +904,36 @@ def select_service_contexts(graph: KnowledgeGraph, requests: list[dict], *,
     return result
 
 
+class UnknownCompilerContext(ValueError):
+    """The requested ID does not identify a single compiler context."""
+
+    def __init__(self, message: str, available: tuple[str, ...]):
+        super().__init__(message)
+        self.available = available
+
+
 def select_context(graph: KnowledgeGraph, scope: str, context_id: str | None = None, *,
                    allow_stale: bool = False) -> str | None:
     """Choose one usable compiler context or fail on an ambiguous variant set."""
     all_contexts = [item for item in graph.contexts if item.get("analyzer_version")]
     if context_id is not None:
         selected = [item for item in all_contexts if item.get("id") == context_id]
-        if len(selected) != 1:
-            raise ValueError("Unknown compiler context; available: "
-                             + ", ".join(sorted(item["id"] for item in all_contexts)))
-        if selected[0].get("freshness") == "STALE" and not allow_stale:
-            raise ValueError("STALE_INDEX: " + str(selected[0].get("stale_reason", "context is stale"))
-                             + "; run `" + str(selected[0].get("next_command", "kgmaker inspect")) + "`")
-        if scope != "all" and selected[0].get("scope") != scope:
-            raise ValueError("Compiler context is outside selected scope")
-        return context_id
+        if len(selected) == 1:
+            if selected[0].get("freshness") == "STALE" and not allow_stale:
+                raise ValueError("STALE_INDEX: " + str(selected[0].get("stale_reason", "context is stale"))
+                                 + "; run `" + str(selected[0].get("next_command", "kgmaker inspect")) + "`")
+            if scope != "all" and selected[0].get("scope") != scope:
+                raise ValueError("Compiler context is outside selected scope")
+            return context_id
     active = [item for item in all_contexts
               if item.get("freshness") != "STALE"
               and (scope == "all" or item.get("scope") == scope)]
+    if context_id is not None:
+        identities = sorted(item["id"] for item in all_contexts)
+        counts = Counter(identities)
+        available = tuple(sorted(item["id"] for item in active if counts[item["id"]] == 1))
+        raise UnknownCompilerContext("Unknown compiler context; available: " + ", ".join(identities),
+                                     available)
     if len(active) > 1:
         raise ValueError("Explicit --context required; available: "
                          + ", ".join(sorted(item["id"] for item in active)))

@@ -975,8 +975,8 @@ def test_replayed_schema_and_openapi_citation_invalidate_only_proven_dependents(
     assert _store_bytes(tmp_path) == expected_store
 
 
-def _apply_openapi_inputs(root, analysis_id, *, balance_citations=()):
-    packet = feature.prepare(root, "requirement.md", analysis_id)
+def _apply_openapi_inputs(root, analysis_id, *, balance_citations=(), requirement="requirement.md"):
+    packet = feature.prepare(root, requirement, analysis_id)
     candidate = inventory_candidate(packet)
     prefix = f"analysis:{analysis_id}"
     for name, path in [("balance", "openapi.json"), ("health", "independent.openapi.json")]:
@@ -1008,6 +1008,96 @@ def _apply_openapi_inputs(root, analysis_id, *, balance_citations=()):
     result = feature.apply(root, analysis_id, candidate)
     assert result["valid"], result
     return packet
+
+
+def test_actual_javac_feature_status_guides_explicit_context_recovery(tmp_path, monkeypatch, capsys):
+    import shlex
+
+    _require_javac_worker()
+    api, read, independent = ('app/src/main/java/Api.java', 'app/src/main/java/Reads.java',
+                              'service/src/main/java/Independent.java')
+    source = _write(tmp_path, api, 'class Api { static int value(int x) { return x; } }\n')
+    _write(tmp_path, read, 'class Reads { static int run() { return Api.value(1); } }\n')
+    _write(tmp_path, independent, 'class Independent { static int run() { return 7; } }\n')
+    requirement = '-feature\trequirement`v2`.md'
+    _write(tmp_path, requirement, 'Map a published operation into a display label.\n')
+    _write(tmp_path, 'openapi.json',
+           '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    _write(tmp_path, 'independent.openapi.json',
+           '{"openapi":"3.0.3","paths":{"/health":{"get":{"operationId":"getHealth"}}}}')
+    model = {'source_sets': [
+        {'module': 'app', 'id': 'main', 'scope': 'production', 'files': [api, read]},
+        {'module': 'service', 'id': 'main', 'scope': 'production', 'files': [independent]},
+    ]}
+    initial = inspect_jvm(tmp_path, module='app', project_model=model)
+    independent_capture = inspect_jvm(tmp_path, module='service', project_model=model)
+    assert initial['exit_code'] == independent_capture['exit_code'] == 0
+    chosen, control = initial['context']['id'], independent_capture['context']['id']
+    feature.prepare(tmp_path, requirement, 'contracts', scope='production', context_id=chosen)
+    packet = _apply_openapi_inputs(tmp_path, 'contracts', requirement=requirement)
+    assert packet['graph_selection'] == {'scope': 'production', 'context_id': chosen}
+    assert feature.prepare(tmp_path, requirement, 'contracts') == packet
+    directory = tmp_path / '.kgmaker/analyses/contracts'
+    files = [directory / name for name in ('packet.json', 'analysis.json', 'receipts/1.json')]
+    previous = {path: path.read_bytes() for path in files}
+    source.write_text('class Api { static int value(long x) { return (int)x; } }\n')
+    reinspection = inspect_jvm(tmp_path, module='app', project_model=model)
+    assert reinspection['exit_code'] == 0
+    successor = reinspection['context']['id']
+    graph = store.load_graph(tmp_path)
+    assert {successor, control} <= {context['id'] for context in graph.contexts}
+    assert chosen not in {context['id'] for context in graph.contexts}
+
+    monkeypatch.chdir(tmp_path)
+
+    def cli(*args):
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'feature', *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        output = capsys.readouterr()
+        assert output.err == ''
+        return result.value.code, json.loads(output.out)
+
+    prepare = ('prepare', '--root', '.', f'--requirement={requirement}', '--id', 'contracts')
+    for args in (prepare, (*prepare, '--scope', 'production', '--context', chosen)):
+        code, result = cli(*args)
+        assert code == 2 and 'Unknown compiler context' in result['error']
+    assert {path: path.read_bytes() for path in files} == previous
+
+    status = ('status', '--root', '.', '--analysis', 'contracts')
+    code, stale = cli(*status)
+    assert code == 3 and 'Unknown compiler context' in stale['stale'][0]
+    guidance = stale['next_step']
+    assert guidance.startswith('Choose a current compiler context ID in scope production')
+    assert successor in guidance and control in guidance and chosen not in guidance
+    template = shlex.join(['kgmaker', 'feature', *prepare, '--scope', 'production', '--context', 'CONTEXT_ID'])
+    assert f"``{template}``" in guidance
+    command = shlex.split(guidance.split('``', 2)[1])
+    assert command[:3] == ['kgmaker', 'feature', 'prepare'] and command[-1] == 'CONTEXT_ID'
+
+    stored = tmp_path / GRAPH_FILE
+    saved = stored.read_bytes()
+    stored.unlink()
+    try:
+        code, unavailable = cli(*status)
+        assert code == 3
+        assert unavailable['next_step'].startswith('Publish a compiler context in scope production')
+        assert shlex.split(unavailable['next_step'].split('``', 2)[1]) == command
+    finally:
+        stored.write_bytes(saved)
+    assert {path: path.read_bytes() for path in files} == previous
+
+    command[-1] = successor
+    code, recovery = cli(*command[2:])
+    assert code == recovery['exit_code'] == 0
+    assert command == ['kgmaker', 'feature', *prepare, '--scope', 'production', '--context', successor]
+    revised = feature.load_packet(tmp_path, 'contracts')
+    assert revised['graph_selection'] == {'scope': 'production', 'context_id': successor}
+    assert revised['revision'] == packet['revision'] + 1
+    assert (directory / 'history/packet-1.json').read_bytes() == previous[files[0]]
+    assert all(path.read_bytes() == previous[path] for path in files[1:])
+    assert not read_json(directory / 'candidate-template.json')['evidence']
+    assert feature.prepare(tmp_path, requirement, 'contracts') == revised
 
 
 @pytest.fixture

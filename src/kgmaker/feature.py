@@ -5,6 +5,7 @@ import json
 import hashlib
 import os
 import re
+import shlex
 import stat
 import subprocess
 from collections import defaultdict
@@ -17,6 +18,7 @@ from .analysis_model import (
 )
 from .confluence import has_report_marker, is_generated_report
 from .scanner import EXTENSIONS, MAX_FILE_BYTES, SKIP_DIRS, SENSITIVE_NAMES, scan_repository
+from .views import UnknownCompilerContext
 from .workbooks import MAX_ARCHIVE_BYTES, binary_format, workbook_hash, BINARY_DIAGNOSTICS_VERSION, VERSION as WORKBOOK_VERSION
 from .semantic import apply_semantic_layer
 from .dataflow import CAPABILITIES, extract_dataflow
@@ -420,6 +422,11 @@ def load_packet(root: Path, analysis_id: str) -> dict:
 
 
 def freshness(root: Path, packet: dict) -> list[str]:
+    changes, _ = _assess_freshness(root, packet)
+    return changes
+
+
+def _assess_freshness(root: Path, packet: dict) -> tuple[list[str], UnknownCompilerContext | None]:
     workspace = Path(packet['workspace']['manifest_path']) if packet.get('workspace') else None
     selection = packet.get("graph_selection")
     try:
@@ -431,7 +438,8 @@ def freshness(root: Path, packet: dict) -> list[str]:
             baseline, current_coverage, sources, _ = snapshot(root, workspace=workspace, scope=selection["scope"],
                                                context_id=selection.get("context_id"))
     except ValueError as exc:
-        return ["selected graph context is unavailable: " + str(exc)]
+        unavailable = exc if isinstance(exc, UnknownCompilerContext) else None
+        return ["selected graph context is unavailable: " + str(exc)], unavailable
     changes = []
     if current_coverage.get("artifact_diagnostics", []) != packet.get("coverage", {}).get("artifact_diagnostics", []):
         changes.append("coverage.artifact_diagnostics changed or became stale")
@@ -464,7 +472,7 @@ def freshness(root: Path, packet: dict) -> list[str]:
     requirement = safe_path(root, packet["requirement_path"])
     if not requirement.exists() or file_hash(requirement) != packet["requirement_file_hash"]:
         changes.append("original requirement changed or was removed")
-    return changes
+    return changes, None
 
 
 def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 8000, *,
@@ -560,6 +568,18 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     return packet
 
 
+def _recovery_instruction(command: str) -> str:
+    width = 1 + max((len(run[0]) for run in re.finditer(r"`+", command)), default=0)
+    instruction = "From the analysis root, use that ID as CONTEXT_ID"
+    if "\n" in command or "\r" in command:
+        fence = "`" * max(3, width)
+        return (f"{instruction} in the following command.\n\n{fence}\n{command}\n{fence}\n\n"
+                "Regenerate candidate from the new packet.")
+    delimiter = "`" * width
+    return (f"{instruction} in {delimiter}{command}{delimiter} "
+            "and regenerate candidate from the new packet.")
+
+
 def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
     from .analysis_validation import validate_candidate
     packet = load_packet(root, analysis_id)
@@ -567,7 +587,7 @@ def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
         errors = validate_candidate(root, packet, candidate)
     except (TypeError, KeyError, ValueError, RecursionError) as exc:
         errors = [f"Malformed candidate structure: {exc}"]
-    stale = freshness(root, packet)
+    stale, unavailable = _assess_freshness(root, packet)
     if isinstance(candidate, dict):
         from .availability import observation_staleness
         stale += observation_staleness(candidate)
@@ -575,9 +595,23 @@ def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
             if candidate.get(key) != packet[key]:
                 stale.append(f"candidate.{key} does not match current packet")
     completion = candidate.get("completion", {}) if isinstance(candidate, dict) else {}
+    if unavailable is not None:
+        scope = packet["graph_selection"]["scope"]
+        command = shlex.join([
+            "kgmaker", "feature", "prepare", "--root", ".", f"--requirement={packet['requirement_path']}",
+            "--id", analysis_id, "--scope", scope, "--context", "CONTEXT_ID",
+        ])
+        if unavailable.available:
+            choices = ", ".join(unavailable.available)
+            selection = f"Choose a current compiler context ID in scope {scope} from {choices}."
+        else:
+            selection = f"Publish a compiler context in scope {scope}."
+        next_step = f"{selection} {_recovery_instruction(command)}"
+    else:
+        next_step = f"kgmaker feature prepare --root . --requirement {packet['requirement_path']} --id {analysis_id}; regenerate candidate from the new packet" if stale else None
     return {"valid": not errors and not stale, "diagnostics": errors, "stale": stale,
             "completion": completion, "exit_code": 3 if stale else 2 if errors else 0,
-            "next_step": f"kgmaker feature prepare --root . --requirement {packet['requirement_path']} --id {analysis_id}; regenerate candidate from the new packet" if stale else None}
+            "next_step": next_step}
 
 
 def apply(root: Path, analysis_id: str, candidate: dict) -> dict:

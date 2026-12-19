@@ -271,6 +271,9 @@ kgmaker query --root . --analysis additional-hedge 'available liquidity'
 ```
 
 - `prepare` založí nebo idempotentně připraví revizi a její packet; nevolá model. Bez aktuálního indexu provede potřebný scan nebo oznámí neověřitelný baseline.
+  Pokud uložený compiler ID zmizel, `feature status` a `feature validate`
+  nabídnou postup s výslovným výběrem v původním rozsahu packetu.
+  [Doklad cílené obnovy](../changes/275_guideFeatureContextRecovery.md).
 - `validate` je read-only a vrací diagnostiky.
 - `apply` znovu validuje candidate a atomicky uloží pouze konkrétní analytickou revizi.
 - `report` používá validovaný výstup; stale report označí a neprezentuje jako aktuální.

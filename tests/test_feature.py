@@ -39,6 +39,33 @@ class FeatureTests(unittest.TestCase):
                 main()
         return exit.exception.code, json.loads(output.getvalue())
 
+    def test_context_recovery_markdown_preserves_the_shell_command(self):
+        import shlex
+
+        try:
+            from markdown_it import MarkdownIt
+        except ImportError:
+            if os.environ.get('KGMAKER_REQUIRE_MARKDOWN_PARSER') == '1':
+                self.fail('Prepare tests/requirements-markdown.txt explicitly')
+            self.skipTest('Prepare tests/requirements-markdown.txt explicitly')
+
+        parser = MarkdownIt('commonmark')
+        for requirement in ('feature requirement.md', '-legacy.md', '-feature\trequirement`v2`.md',
+                            '-feature\n\t```requirement.md'):
+            with self.subTest(requirement=requirement):
+                argv = ['kgmaker', 'feature', 'prepare', '--root', '.', f'--requirement={requirement}',
+                        '--id', 'hedge', '--scope', 'production', '--context', 'CONTEXT_ID']
+                command = shlex.join(argv)
+                tokens = parser.parse(feature._recovery_instruction(command))
+                inline = [child.content for token in tokens for child in token.children or []
+                          if child.type == 'code_inline']
+                fenced = [token.content.removesuffix('\n') for token in tokens if token.type == 'fence']
+                if '\n' in requirement:
+                    self.assertEqual((inline, fenced), ([], [command]))
+                else:
+                    self.assertEqual((inline, fenced), ([command], []))
+                self.assertEqual(shlex.split((inline or fenced)[0]), argv)
+
     def evidence(self):
         return {'id': 'analysis:hedge:evidence:balance', 'source_id': 'service.kt', 'kind': 'CODE',
                 'path': 'service.kt', 'sha256': self.packet['source_manifest']['service.kt']['sha256'],
