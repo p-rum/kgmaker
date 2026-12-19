@@ -15,7 +15,7 @@ from kgmaker.process_render import ProcessMermaidError, render_reviewed_process_
 from kgmaker.process_store import prepare_process_review, read_process_reviews
 from kgmaker.workspace import qualified
 from test_t025_build_local_process_path import paths
-from test_t028_cross_async_process_boundary import actual_pipeline
+from test_t028_cross_async_process_boundary import actual_pipeline, capture_native_fanout
 from test_t029_project_process_failures import (
     prepare_native_import_retry_fixture,
     recapture_native_import_retry_fixture,
@@ -37,8 +37,21 @@ def offline_supplied_process_files():
         yield
 
 
+def assert_static_kafka_boundaries(view):
+    for boundary in (*view.steps, *view.transitions):
+        attributes = boundary.attributes
+        if attributes.get('async_role') in ('publish', 'channel', 'subscription') or 'async_transition' in attributes:
+            assert attributes['runtime_execution'] == 'NOT_OBSERVED', 'Kafka execution must remain unobserved'
+            assert attributes['delivery'] == 'NOT_OBSERVED', 'Kafka delivery must remain unobserved'
+            assert attributes['processing_completion'] == 'UNKNOWN', 'Kafka completion must remain unknown'
+
+
 def assert_imported_static_retry_path(view, selected_context):
     subscription, = [node for node in view.steps if node.attributes.get('async_role') == 'subscription']
+    return assert_static_retry_for_subscription(view, selected_context, subscription)
+
+
+def assert_static_retry_for_subscription(view, selected_context, subscription):
     assert subscription.attributes['consumer_group'] == 'group-one'
     assert subscription.attributes['consumer_order'] == 'UNSPECIFIED'
     assert subscription.attributes['branch_semantics'] == 'POTENTIAL_MEMBERSHIP'
@@ -60,8 +73,8 @@ def assert_imported_static_retry_path(view, selected_context):
     assert paths(view.transitions, entry['entry_id'], normal.id)
     assert paths(view.transitions, entry['entry_id'], exceptional.id)
     assert not paths(view.transitions, normal.id, retry.id)
-    assert {(edge.source, edge.target, edge.attributes['failure_transition'])
-            for edge in view.transitions if 'failure_transition' in edge.attributes} == {
+    transitions = [edge for edge in view.transitions if 'failure_transition' in edge.attributes]
+    assert {(edge.source, edge.target, edge.attributes['failure_transition']) for edge in transitions} == {
         (exceptional.id, retry.id, 'RETRY_POTENTIAL'), (retry.id, dlt.id, 'DLT_POTENTIAL'),
     }
     assert retry.attributes['attempts'] == 3 and view.technical_status == 'PARTIAL'
@@ -69,10 +82,17 @@ def assert_imported_static_retry_path(view, selected_context):
     for node in (retry, dlt):
         assert node.attributes['policy_status'] == 'DECLARED'
         assert node.attributes['boundary_reason'] == 'STATIC_POLICY_ONLY'
-        assert node.attributes['execution'] == node.attributes['delivery'] == 'NOT_OBSERVED'
-        assert node.attributes['runtime_availability'] == 'UNKNOWN' and node.resolution_status == 'UNRESOLVED'
-        assert node.attributes['scope'] == 'production' and node.attributes['context_ids'] == [selected_context]
-        assert node.evidence_refs and all(proofs[ref]['scope'] == 'production' for ref in node.evidence_refs)
+        assert node.attributes['runtime_availability'] == node.attributes['processing_completion'] == 'UNKNOWN'
+    for boundary in (retry, dlt, *transitions):
+        assert boundary.attributes['execution'] == 'NOT_OBSERVED', 'failure execution must remain unobserved'
+        assert boundary.attributes['delivery'] == 'NOT_OBSERVED', 'failure delivery must remain unobserved'
+        assert boundary.resolution_status == 'UNRESOLVED'
+        assert boundary.attributes['scope'] == 'production' and boundary.attributes['context_ids'] == [selected_context]
+        assert boundary.evidence_refs
+        for reference in boundary.evidence_refs:
+            proof = proofs[reference]
+            assert proof['scope'] == 'production' and proof['context_ids'] == [selected_context]
+            assert proof['authority'] == 'PROVENANCE_REFERENCE_ONLY' and proof['evidence_kind'] == 'UNKNOWN'
     return retry
 
 
@@ -277,11 +297,7 @@ def test_native_fanout_export_preserves_unordered_consumer_paths(actual_pipeline
     assert not any(paths(transitions, a.id, b.id) or paths(transitions, b.id, a.id)
                    for a in left for b in right), 'Kafka consumer groups must remain unordered'
 
-    for boundary in (*restored.steps, *transitions):
-        if boundary.attributes.get('async_role') in ('publish', 'channel', 'subscription'):
-            assert boundary.attributes['runtime_execution'] == 'NOT_OBSERVED'
-            assert boundary.attributes['delivery'] == 'NOT_OBSERVED'
-            assert boundary.attributes['processing_completion'] == 'UNKNOWN'
+    assert_static_kafka_boundaries(restored)
 
     tables, diagram = inspect_report(exported['markdown'].decode())
     metadata = {row['Snapshot']: row['Captured value'] for row in tables['Snapshot']}
@@ -393,3 +409,155 @@ def assert_supplied_process_explanation(root, snapshot, view, boundary, metadata
             assert unavailable[reference] == locator
         else:
             assert available[reference] == json.loads(locator)
+
+
+def test_native_http_branch_and_kafka_fanout_with_declared_retry(tmp_path, monkeypatch, capsys):
+    from kgmaker.worker_protocol import WorkerError
+    from test_cross_service_contract_mapping import _http_toolchain_error
+    from test_http_client_execution import api_jars
+
+    try:
+        producer_jars = api_jars()
+    except WorkerError as error:
+        _http_toolchain_error(error)
+    java_sources = {
+        'producer': {'Code.java': '''package demo;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.client.RestClient;
+@RestController public class Code {
+ private KafkaTemplate<String,String> template;
+ @PostMapping("/checkout") public void publish(boolean accepted) {
+   if (accepted) { template.send("orders-blue", "payload"); }
+   else { RestClient.create("https://unavailable.example.invalid").post().uri("/orders").retrieve().body(String.class); }
+ }
+}
+'''},
+        'consumer': {'Code.java': '''package demo;
+import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.annotation.RetryableTopic;
+import org.springframework.kafka.annotation.DltHandler;
+public class Code {
+ @RetryableTopic(attempts="3",retryTopicSuffix="-retry",dltTopicSuffix="-dlt")
+ @KafkaListener(id="one",topics={"orders-blue"},groupId="group-one")
+ public void one(String value) { try { if (value.isEmpty()) throw new IllegalStateException(); } finally { cleanup(); } }
+ private void cleanup() {}
+ @DltHandler public void dead(String value) {}
+}
+''', 'Second.java': '''package demo;
+import org.springframework.kafka.annotation.KafkaListener;
+public class Second {
+ @KafkaListener(id="two",topics={"orders-blue"},groupId="group-two")
+ public void two(String value) { if (value == null) throw new IllegalArgumentException(); }
+}
+'''},
+    }
+    source_root = tmp_path / 'sources'
+    source_root.mkdir()
+    coordinator = tmp_path / 'coordinator'
+    coordinator.mkdir()
+    processes, remote, _, graph = capture_native_fanout(
+        source_root, 'k1', java_sources, producer_jars=producer_jars, use_workspace_repo_ids=True,
+    )
+    sources = file_state(source_root)
+    publisher = processes['publish']
+    trigger, = [node for node in publisher.steps if node.kind == 'trigger']
+    assert trigger.attributes['trigger_kind'] == 'HTTP'
+
+    accepted, = [edge for edge in publisher.transitions if edge.relation == 'true']
+    declined, = [edge for edge in publisher.transitions if edge.relation == 'false']
+    assert accepted.source == declined.source and accepted.target != declined.target
+    request, = [node for node in graph.nodes if node.kind == 'http_request_definition'
+                and node.metadata.get('path') == '/orders']
+    assert request.metadata['execution_status'] == 'CONDITIONAL_STATIC_TRIGGER'
+    assert request.metadata['runtime_availability'] == 'UNKNOWN'
+    sites = {request.metadata.get('origin_call_site'), request.metadata.get('terminal_call_site')} - {None}
+    http_call, = [node for node in publisher.steps
+                  if sites & (set(node.original_ids) | set(node.attributes.get('call_site_ids', [])))]
+
+    with offline_supplied_process_files():
+        fanout = project_async_process_boundary(publisher, remote, target_processes=[processes['one'], processes['two']])
+        view = project_process_failures(fanout, graph)
+        assert view.technical_status == 'PARTIAL'
+
+        publish, = [node for node in view.steps if node.attributes.get('async_role') == 'publish']
+        assert paths(view.transitions, accepted.target, publish.id)
+        assert not paths(view.transitions, declined.target, publish.id)
+        assert paths(view.transitions, declined.target, http_call.id)
+        assert not paths(view.transitions, accepted.target, http_call.id)
+
+        subscriptions = [node for node in view.steps if node.attributes.get('async_role') == 'subscription']
+        assert sorted(node.attributes['consumer_group'] for node in subscriptions) == ['group-one', 'group-two'], (
+            'exactly one subscription occurrence is required for each Kafka group'
+        )
+        assert {node.id for node in subscriptions} == {
+            node.id for node in fanout.steps if node.attributes.get('async_role') == 'subscription'
+        }
+        heads = {node.attributes['consumer_group']: node for node in subscriptions}
+        assert_static_kafka_boundaries(view)
+        branches = []
+        for group, source in [('group-one', 'actual:one'), ('group-two', 'actual:two')]:
+            head = heads[group]
+            assert paths(view.transitions, publish.id, head.id)
+            assert head.attributes['consumer_order'] == 'UNSPECIFIED'
+            assert head.attributes['instance_correlation'] == 'UNKNOWN'
+            imported = [node for node in view.steps if node.attributes.get('source_process_id') == source]
+            listener, = [node for node in imported if node.kind == 'trigger']
+            link, = [edge for edge in view.transitions if edge.source == head.id
+                     and edge.attributes.get('async_transition') == 'CONSUMER_POTENTIAL']
+            assert link.target == listener.id
+            branches.append([head, *imported])
+        left, right = branches
+        assert not any(paths(view.transitions, one.id, two.id) or paths(view.transitions, two.id, one.id)
+                       for one in left for two in right)
+        chosen_context, = processes['one'].definition.to_dict()['context_ids']
+        retry = assert_static_retry_for_subscription(view, chosen_context, heads['group-one'])
+        policy, = [node for node in graph.nodes if node.kind == 'kafka_retry_policy']
+        assert policy.id == retry.attributes['policy_id']
+        assert policy.metadata['source_realm']['repo_id'] == 'consumer'
+        assert policy.metadata['status'] == 'DECLARED' and policy.metadata['reasons'] == []
+        dlt, = [node for node in view.steps if node.attributes.get('failure_role') == 'dlt']
+        assert paths(view.transitions, heads['group-one'].id, retry.id)
+        assert paths(view.transitions, retry.id, dlt.id)
+        assert not paths(view.transitions, heads['group-two'].id, retry.id)
+        assert not paths(view.transitions, heads['group-two'].id, dlt.id)
+
+        document = view.to_dict(include_generation_metadata=False)
+        _write_t042_process_snapshot(coordinator / 'combined.json', document)
+        before = file_state(coordinator)
+        raw, out, err = invoke_process_cli(
+            monkeypatch, capsys, 'process', 'export', '--root', str(coordinator),
+            '--snapshot', 'combined.json', '--output', 'export', '--expected-fingerprint', view.content_fingerprint,
+        )
+        assert (raw, err) == (0, '')
+        manifest = json.loads(out)
+        assert manifest['view_fingerprint'] == view.content_fingerprint
+        published = artifacts(coordinator / 'export', manifest)
+        after = file_state(coordinator)
+        assert all(after[name] == value for name, value in before.items())
+
+        explain = ('architecture', 'explain', '--root', str(coordinator), '--process-view',
+                   'export/' + manifest['artifacts']['json']['path'], '--element', retry.id,
+                   '--expected-fingerprint', view.content_fingerprint)
+        raw, out, err = invoke_process_cli(monkeypatch, capsys, *explain)
+        assert (raw, err) == (0, '')
+        assert invoke_process_cli(monkeypatch, capsys, *explain, '--strict') == (4, out, '')
+        report = json.loads(out)
+        assert report['element_id'] == retry.id and report['element']['boundary_reason'] == 'STATIC_POLICY_ONLY'
+        assert report['element']['evidence_refs'] == list(retry.evidence_refs)
+        assert report['view_fingerprint'] == view.content_fingerprint
+        assert report['current_source_status'] == 'NOT_CHECKED'
+        assert file_state(coordinator) == after and file_state(source_root) == sources
+
+    assert json.loads(published['json']) == document
+    tables, diagram = inspect_report(published['markdown'].decode())
+    metadata = {row['Snapshot']: row['Captured value'] for row in tables['Snapshot']}
+    assert json.loads(metadata['Baseline fingerprint']) == report['baseline_fingerprint']
+    assert report['baseline_fingerprint'] == document['definition']['baseline_fingerprint']
+    assert metadata['Content fingerprint'] == view.content_fingerprint
+    assert diagram.encode() == published['mermaid']
+    check_records(view, diagram)
+    assert parse_and_render(diagram, tmp_path) == {
+        'vertices': len(view.steps), 'edges': len(view.transitions), 'lanes': 2,
+    }
