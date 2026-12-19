@@ -458,6 +458,35 @@ změně dříve uložené operace `ALTER COLUMN` spusťte
 Neúplné přehrání, dodaný snapshot nebo implicitní `REFERENCES parent`
 mohou používat původní vazbu na tabulku. [Ověření](changes/191_indexNamedForeignKeyColumns.md).
 
+#### Místní sloupce složeného cizího klíče
+
+Úplný lokální verzovaný replay může doložit místní i odkazované členy
+`FOREIGN KEY(x,y) REFERENCES parent(b,a)`. Pokud deklarace vynechá název
+omezení, použije se jeho identita přidělená replayem pro původní pořadí
+operací. Čtecí report používá celý uložený seznam v pořadí deklarace
+a přesné ID vlastnící tabulky.
+Důvod `foreign_key_uses_local_column` označí k ověření původní cizí klíč
+při změně migrace, která vytvořila jeden nutný místní sloupec. Uvádí ID
+sloupce, cestu a řádek jeho operace a řádek deklarace cizího klíče.
+Odkazovaná strana používá dosavadní `foreign_key_references_column`.
+
+```sh
+kgmaker impact --root ./service --evidence-only --format json \
+  src/main/resources/db/migration/V2__second_local.sql
+```
+
+Tento důvod vyžaduje všechny dříve uložené členy téhož úplného lokálního
+snapshotu, nezměněné místní identity a přesné samostatné operace vytvoření
+ve starších verzovaných migracích. Běžné `scan` důkaz zachytí, čtecí report
+jej použije před další obnovou grafu. Starší, neúplný nebo dodaný snapshot
+má dosavadní důvody podle své uložené evidence. Prostá shoda názvu sloupce
+v jiné tabulce důvod nevytvoří. Místní důvod vyžaduje shodu dřívějšího
+raw otisku operace s otiskem uloženým ve strukturálním grafu. Při neshodě,
+například u původního CRLF záchytu, report místní důvod vynechá i po
+obsahové změně migrace. Když se původní otisky shodují, následná změna
+LF→CRLF může vyvolat `RECHECK` i při shodě normalizovaného textu.
+[Přesné kontroly a hranice](changes/291_indexLocalForeignKeyMembers.md).
+
 Po změně uloženého `CREATE TABLE` předejte cestu původní migrace ještě
 před dalším scanem.
 

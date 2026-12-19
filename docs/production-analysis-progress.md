@@ -1565,6 +1565,17 @@ Soukromá zkouška nad `04b016a15519a38f26ea3a97f9b1cb60f4eb1f74` prošla 88 cí
 Stav W02-AC01 zůstává PARTIAL a W03 má stejnou povinně ověřenou závislost.
 [Záznam, testy a omezení](changes/287_supportIndependentSemanticCitations.md).
 
+## T003-S10-W02 — místní člen složeného cizího klíče
+
+Dílčí čtecí rozsah označí cizí klíč k ověření po změně samostatné dřívější
+migrace, která vytvořila nutný místní sloupec. Důkaz používá úplný lokální
+verzovaný snapshot, přesné vlastnictví a seřazené členy stejného vztahu.
+Na soukromém kandidátu nad `f8819260f227475d8b4a068e61875aa7800cc067` prošlo 24 SQL a kompatibilitních
+kontrol, jedna skutečná Javac kontrola a jedna kontrola závislosti W03 vše
+bez přeskočení. W02 a T047-S03 zůstávají `PARTIAL`, W03 vyžaduje skutečné
+`MERGED/VERIFIED_IN_SCOPE` W02 se selektivním zápisem.
+[Příkazy a důkazy](changes/291_indexLocalForeignKeyMembers.md).
+
 ## T003-S10-W02 — historický důvod JVM po místním zápisu
 
 Dílčí místní zápis grafu ponechá potvrzené změněné a odstraněné zdroje

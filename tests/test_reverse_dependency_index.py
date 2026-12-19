@@ -3701,3 +3701,204 @@ def test_feature_record_fifos_do_not_block_or_publish(tmp_path, record):
     assert {"code": "FEATURE_REVISION_UNAVAILABLE", "analysis_id": "record"} in report["diagnostics"]
     assert _store_bytes(tmp_path) == store
     assert not target.is_file()
+
+
+def _write_local_composite_fk(root, *, explicit_name=True):
+    migration = 'src/main/resources/db/migration/'
+    _write(root, migration + 'V1__core.sql',
+           'CREATE SCHEMA ops;\nCREATE TABLE ops.parents(a INTEGER);\n'
+           'CREATE TABLE ops.children(other INTEGER);\nCREATE TABLE ops.siblings(x INTEGER);\n')
+    first = migration + 'V1_1__first_local.sql'
+    second = migration + 'V2__second_local.sql'
+    foreign = migration + 'V3__referenced_required.sql'
+    declaration = migration + 'V4__relation.sql'
+    sibling = migration + 'V5__sibling.sql'
+    _write(root, first, 'ALTER TABLE ops.children ADD COLUMN x INTEGER;\n')
+    _write(root, second, 'ALTER TABLE ops.children ADD COLUMN y INTEGER;\n')
+    _write(root, foreign, 'ALTER TABLE ops.parents ADD COLUMN b INTEGER;\n'
+           'ALTER TABLE ops.parents ADD CONSTRAINT parents_ab UNIQUE(b,a);\n')
+    name = 'CONSTRAINT child_parent ' if explicit_name else ''
+    _write(root, declaration, f'ALTER TABLE ops.children ADD {name}FOREIGN KEY(x,y) REFERENCES ops.parents(b,a);\n')
+    _write(root, sibling, 'ALTER TABLE ops.siblings ADD COLUMN y INTEGER;\n')
+    return first, second, foreign, declaration, sibling
+
+
+@pytest.mark.parametrize('member', ['first-local', 'second-local', 'local-raw-only', 'referenced', 'sibling'])
+def test_local_composite_fk_members_report_exact_historical_recheck(tmp_path, capsys, monkeypatch, member):
+    from kgmaker.schema_replay import reconstruct
+
+    first, second, foreign, declaration, sibling = _write_local_composite_fk(tmp_path)
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path) == 0
+        assert reconstruct(tmp_path)['status'] == 'COMPLETE'
+        graph = store.load_graph(tmp_path)
+        fk, = [node for node in graph.nodes if node.name == 'ops.children.child_parent']
+        first_column, = [node for node in graph.nodes if node.name == 'ops.children.x']
+        second_column, = [node for node in graph.nodes if node.name == 'ops.children.y']
+        foreign_column, = [node for node in graph.nodes if node.name == 'ops.parents.b']
+        choices = {
+            'first-local': (first, 'ALTER TABLE ops.children ADD COLUMN spare INTEGER;\n',
+                            first_column.id, 'foreign_key_uses_local_column'),
+            'second-local': (second, 'ALTER TABLE ops.children ADD COLUMN spare INTEGER;\n',
+                             second_column.id, 'foreign_key_uses_local_column'),
+            'local-raw-only': (second, 'ALTER TABLE ops.children ADD COLUMN y INTEGER;\r\n',
+                               second_column.id, 'foreign_key_uses_local_column'),
+            'referenced': (foreign, 'ALTER TABLE ops.parents ADD COLUMN spare INTEGER;\n'
+                           'ALTER TABLE ops.parents ADD CONSTRAINT parents_ab UNIQUE(spare,a);\n',
+                           foreign_column.id, 'foreign_key_references_column'),
+            'sibling': (sibling, 'ALTER TABLE ops.siblings ADD COLUMN spare INTEGER;\n', None, None),
+        }
+        path, text, dependency_id, relation = choices[member]
+        source = tmp_path / path
+        source.write_bytes(text.encode())
+        source_before = source.read_bytes(), source.stat().st_mtime_ns
+        outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+        before = {name: ((tmp_path / name).read_bytes(), (tmp_path / name).stat().st_mtime_ns) for name in outputs}
+        capsys.readouterr()
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', 'impact', path, '--evidence-only',
+                                          '--format', 'json', '--root', str(tmp_path)])
+        with patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+            with pytest.raises(SystemExit) as result:
+                main()
+        assert result.value.code == 0
+        report = capsys.readouterr()
+        assert not report.err
+        report = json.loads(report.out)
+        assert [change['path'] for change in report['changed_sources']] == ([] if member == 'local-raw-only' else [path])
+        assert report['coverage'] == 'PARTIAL'
+        assert (source.read_bytes(), source.stat().st_mtime_ns) == source_before
+        assert {name: ((tmp_path / name).read_bytes(), (tmp_path / name).stat().st_mtime_ns)
+                for name in outputs} == before
+        if dependency_id:
+            item, = report['affected']
+            assert (item['kind'], item['id'], item['path'], item['status']) == (
+                'SCHEMA_DEPENDENT', fk.id, declaration, 'RECHECK',
+            )
+            reason, = item['reasons']
+            assert (reason['dependency_path'], reason['dependency_id'], reason['relation'],
+                    reason['source_line'], reason['operation_line']) == (path, dependency_id, relation, 1, 1)
+            operation, = [node for node in graph.nodes if node.kind == 'migration_operation'
+                          and node.path == path and node.line == 1]
+            assert reason['operation_id'] == operation.id
+        else:
+            assert report['affected'] == []
+        assert scan(tmp_path) == 0
+        replayed = store.load_graph(tmp_path)
+        still_complete = member in ('sibling', 'local-raw-only')
+        assert reconstruct(tmp_path)['status'] == ('COMPLETE' if still_complete else 'PARTIAL')
+        assert any(node.id == fk.id for node in replayed.nodes) == still_complete
+
+
+@pytest.mark.parametrize('defect', ['legacy', 'scope', 'line', 'operation', 'owner', 'other-member', 'referenced-member',
+                                    'duplicate-target'])
+def test_local_composite_fk_history_requires_complete_bound_group(tmp_path, defect):
+    from kgmaker.schema_replay import FK_LOCAL_MEMBERS, schema_fk_local_binding
+
+    first, second, foreign, declaration, sibling = _write_local_composite_fk(tmp_path)
+    assert scan(tmp_path) == 0
+    graph, fingerprint = store.load_graph_generation(tmp_path)
+    captured = graph.to_dict()
+    fk, = [node for node in captured['nodes'] if node['name'] == 'ops.children.child_parent']
+    group = fk['metadata'][FK_LOCAL_MEMBERS]
+    local, = [node for node in captured['nodes'] if node['name'] == 'ops.children.y']
+    other_local, = [node for node in captured['nodes'] if node['name'] == 'ops.children.x']
+    other_table, = [node for node in captured['nodes'] if node['name'] == 'ops.siblings']
+    operation, = [node for node in captured['nodes'] if node['kind'] == 'migration_operation' and node['path'] == second]
+    assert [member['column_id'] for member in group['members']] == [other_local['id'], local['id']]
+    assert group['members'][1]['operation_id'] == operation['id']
+    assert next(node['path'] for node in captured['nodes'] if node['id'] == group['declaration_operation_id']) == declaration
+    edges = captured['edges']
+    target, = [edge for edge in edges if edge['source'] == operation['id'] and edge['target'] == local['id']]
+    _write(tmp_path, second, 'ALTER TABLE ops.children ADD COLUMN spare INTEGER;\n')
+    _write(tmp_path, foreign, 'ALTER TABLE ops.parents ADD COLUMN spare INTEGER;\n'
+           'ALTER TABLE ops.parents ADD CONSTRAINT parents_ab UNIQUE(spare,a);\n')
+    store_before = _store_bytes(tmp_path)
+    times_before = {path: (tmp_path / path).stat().st_mtime_ns for path in store_before}
+
+    def reasons():
+        result = dependency_impact(tmp_path, [second, foreign])
+        row, = [item for item in result['affected'] if item['id'] == fk['id']]
+        return {(reason['dependency_path'], reason['relation']) for reason in row['reasons']}
+
+    with (patch('subprocess.Popen', side_effect=AssertionError('implicit process')),
+          patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay'))):
+        assert reasons() == {(second, 'foreign_key_uses_local_column'), (foreign, 'foreign_key_references_column')}
+        if defect == 'legacy':
+            fk['metadata'].pop(FK_LOCAL_MEMBERS)
+        elif defect == 'scope':
+            operation['metadata']['schema_snapshot_fingerprint'] = 'f' * 64
+        elif defect == 'line':
+            operation['line'] = 2
+            target['source_line'] = 2
+            parent, = [edge for edge in edges if edge['kind'] == 'migration_changes' and edge['target'] == operation['id']]
+            parent['source_line'] = 2
+        elif defect == 'operation':
+            other, = [node for node in captured['nodes'] if node['kind'] == 'migration_operation' and node['path'] == sibling]
+            group['members'][1]['operation_id'] = other['id']
+            fk['metadata'][FK_LOCAL_MEMBERS] = schema_fk_local_binding(
+                fk['id'], group['table_id'], group['declaration_operation_id'], group['members'], fk['metadata'])
+        elif defect == 'owner':
+            owner, = [edge for edge in edges if edge['kind'] == 'contains_constraint' and edge['target'] == fk['id']]
+            owner['source'] = other_table['id']
+        elif defect == 'other-member':
+            contained, = [edge for edge in edges if edge['kind'] == 'contains_column' and edge['target'] == other_local['id']]
+            edges.remove(contained)
+        elif defect == 'referenced-member':
+            other_remote, = [node for node in captured['nodes'] if node['name'] == 'ops.parents.a']
+            referenced, = [edge for edge in edges if edge['kind'] == 'foreign_key_references_column'
+                           and edge['source'] == fk['id'] and edge['target'] == other_remote['id']]
+            edges.remove(referenced)
+        else:
+            edges.append(dict(target))
+        modified = KnowledgeGraph.from_dict(captured)
+        with patch('kgmaker.graph_provider.load_graph_generation', return_value=(modified, fingerprint)):
+            assert reasons() == {(foreign, 'foreign_key_references_column')}
+    assert _store_bytes(tmp_path) == store_before
+    assert {path: (tmp_path / path).stat().st_mtime_ns for path in store_before} == times_before
+
+
+def test_local_composite_fk_replay_assigned_identity_keeps_historical_roles(tmp_path, capsys, monkeypatch):
+    from kgmaker.schema_replay import reconstruct
+
+    _, local, referenced, declaration, sibling = _write_local_composite_fk(tmp_path, explicit_name=False)
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert scan(tmp_path) == 0
+        replay = reconstruct(tmp_path)
+        assert replay['status'] == 'COMPLETE'
+        constraint, = [item for item in replay['objects'].values() if item.get('constraint_type') == 'FOREIGN']
+        assert constraint['name'][:2] == ['ops', 'children'] and constraint['name'][-1].startswith('constraint_')
+        graph = store.load_graph(tmp_path)
+        fk, = [node for node in graph.nodes if node.id == constraint['id']]
+        local_column, = [node for node in graph.nodes if node.name == 'ops.children.y']
+        remote_column, = [node for node in graph.nodes if node.name == 'ops.parents.b']
+        _write(tmp_path, local, 'ALTER TABLE ops.children ADD COLUMN y INTEGER DEFAULT 1;\n')
+        _write(tmp_path, referenced, 'ALTER TABLE ops.parents ADD COLUMN b INTEGER DEFAULT 1;\n'
+               'ALTER TABLE ops.parents ADD CONSTRAINT parents_ab UNIQUE(b,a);\n')
+        _write(tmp_path, sibling, 'ALTER TABLE ops.siblings ADD COLUMN y INTEGER DEFAULT 1;\n')
+        before = _store_bytes(tmp_path)
+        times = {path: (tmp_path / path).stat().st_mtime_ns for path in before}
+        capsys.readouterr()
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', 'impact', local, referenced, sibling, '--evidence-only',
+                                          '--format', 'json', '--root', str(tmp_path)])
+        with patch('kgmaker.schema_replay.reconstruct', side_effect=AssertionError('implicit replay')):
+            with pytest.raises(SystemExit) as result:
+                main()
+        assert result.value.code == 0
+        output = capsys.readouterr()
+        assert not output.err
+        report = json.loads(output.out)
+        assert {row['path'] for row in report['changed_sources']} == {local, referenced, sibling}
+        affected, = report['affected']
+        assert (affected['id'], affected['path'], affected['kind'], affected['status']) == (
+            fk.id, declaration, 'SCHEMA_DEPENDENT', 'RECHECK',
+        )
+        assert {(reason['dependency_path'], reason['dependency_id'], reason['relation'])
+                for reason in affected['reasons']} == {
+            (local, local_column.id, 'foreign_key_uses_local_column'),
+            (referenced, remote_column.id, 'foreign_key_references_column'),
+        }
+        assert _store_bytes(tmp_path) == before
+        assert {path: (tmp_path / path).stat().st_mtime_ns for path in before} == times
+        assert scan(tmp_path) == 0
+        replayed, = [node for node in store.load_graph(tmp_path).nodes if node.id == fk.id]
+        assert replayed.name == fk.name

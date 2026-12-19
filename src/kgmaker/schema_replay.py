@@ -18,6 +18,8 @@ from .model import Edge, Node
 
 PARSER_VERSION = 'postgres-ddl-5-index-column-lifecycle'
 FK_COLUMN_RELATION = 'foreign_key_references_column'
+FK_LOCAL_COLUMN_RELATION = 'foreign_key_uses_local_column'
+FK_LOCAL_MEMBERS = 'foreign_key_local_members'
 TABLE_RENAME_TARGETS = 'table_rename_operation_targets'
 SCHEMA_LAST_CHANGE = 'schema_last_change'
 INDEX_OWNER_BINDING = 'index_owner_binding'
@@ -81,6 +83,16 @@ def schema_index_owner_binding(owner_id, index_id, owner_operation_id, index_ope
               'persistence_realm_proof_hash': index_metadata['persistence_realm']['proof_hash'],
               'schema_snapshot_fingerprint': index_metadata['schema_snapshot_fingerprint']}
     record['proof_hash'] = digest(record)
+    return record
+
+
+def schema_fk_local_binding(constraint_id, table_id, declaration_id, members, metadata):
+    """Bind the ordered local members and the named referenced tuple to one replay."""
+    record = {'schema_version': 1, 'constraint_id': constraint_id, 'table_id': table_id,
+              'declaration_operation_id': declaration_id, 'members': members,
+              'persistence_realm_proof_hash': metadata['persistence_realm']['proof_hash'],
+              'schema_snapshot_fingerprint': metadata['schema_snapshot_fingerprint']}
+    record['proof_hash'] = digest({'binding': record, 'references': metadata['foreign_key_targets']})
     return record
 
 
@@ -752,7 +764,11 @@ def _foreign_key_columns(objects: dict, constraint: dict, table: dict) -> tuple:
             or any(not isinstance(name, str) or not name for name in [*local, *remote])
             or len(set(local)) != len(local) or len(set(remote)) != len(remote)):
         return ()
-    names = [(*table['name'], column) for column in remote]
+    return _active_columns(objects, table, remote)
+
+
+def _active_columns(objects, table, columns):
+    names = [(*table['name'], column) for column in columns]
     targets = tuple(objects.get(Replay.key('column', name)) for name in names)
     if any(target is None or target.get('kind') != 'column' or target.get('lifecycle') != 'ACTIVE'
            or target.get('name') != list(name) for target, name in zip(targets, names, strict=True)):
@@ -782,6 +798,8 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False,
     objects = schema['objects']
     snapshot = schema_snapshot_fingerprint(schema)
     named_columns = set()
+    local_columns_by_operation = {}
+    fk_declarations = set()
     declared = (schema['status'] == 'COMPLETE' and schema['config'].get('mode') == 'versioned'
                 and schema.get('reconstruction_mode') == 'CLEAN_INSTALL_DECLARATION'
                 and schema.get('provenance') == 'MIGRATION_DERIVED' and not schema.get('snapshot_provenance'))
@@ -790,9 +808,13 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False,
     active = {item['id']: item for item in objects.values() if item['id'] in rename_targets} if rename_targets else {}
     stream = realm_prefix(schema['config'])
     index_bindings = include_index_owner_bindings and declared
-    if index_bindings:
+    named_fks = include_named_fk_columns and declared
+    if index_bindings or named_fks:
         versioned = {item['path']: item for item in schema['migrations'] if item['kind'] == 'VERSIONED'}
-        creations = {op['id']: op for op in schema['operations'] if op['kind'] == 'CREATE' and op['unresolved'] is None}
+        ddl = {op['id']: op for op in schema['operations']
+               if op['kind'] in {'CREATE', 'ALTER'} and op['unresolved'] is None}
+    if index_bindings:
+        creations = {key: op for key, op in ddl.items() if op['kind'] == 'CREATE'}
     if schema['inventory']:
         first = schema['inventory'][0]
         database_id = 'database:' + stream
@@ -823,11 +845,27 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False,
         columns = ()
         if item['kind'] == 'constraint' and item.get('references'):
             referenced_table = objects.get(Replay.key('table', tuple(item['references'])))
-            if include_named_fk_columns and declared and referenced_table:
+            if named_fks and referenced_table:
                 columns = _foreign_key_columns(objects, item, referenced_table)
                 if columns:
                     metadata['foreign_key_targets'] = {'table_id': referenced_table['id'],
                                                        'column_ids': [column['id'] for column in columns]}
+                if len(columns) > 1 and table and table['lifecycle'] == 'ACTIVE':
+                    local_columns = _active_columns(objects, table, item['columns'])
+                    declaration = _versioned_creation(item, versioned, ddl, stream)
+                    members = [_versioned_creation(column, versioned, ddl, stream) for column in local_columns]
+                    if declaration and local_columns and all(
+                        operation and operation['evidence']['path'] != path
+                        and version(operation['evidence']['version']) < version(evidence['version'])
+                        for operation in members
+                    ):
+                        ordered = [{'column_id': column['id'], 'operation_id': operation['id']}
+                                   for column, operation in zip(local_columns, members, strict=True)]
+                        metadata[FK_LOCAL_MEMBERS] = schema_fk_local_binding(
+                            item['id'], table['id'], declaration['id'], ordered, metadata)
+                        fk_declarations.add(declaration['id'])
+                        for member in ordered:
+                            local_columns_by_operation.setdefault(member['operation_id'], set()).add(member['column_id'])
         nodes.append(Node(item['id'], kind, '.'.join(item['name']), path, evidence['line'],
                           item.get('data_type'), 'MIGRATION_DERIVED; ' + schema['status'], metadata=metadata))
         if table:
@@ -851,9 +889,11 @@ def graph_entities(schema: dict, *, include_named_fk_columns: bool = False,
         if not any(n.id == migration_id for n in nodes):
             nodes.append(Node(migration_id, 'migration', ev['path'], ev['path'], 1, metadata={'persistence_realm': schema_realm(schema)}))
         metadata = {'persistence_realm': schema_realm(schema)}
-        columns = [target for target in op['targets'] if target in named_columns]
-        if columns:
+        local_targets = local_columns_by_operation.get(op['id'], ())
+        columns = [target for target in op['targets'] if target in named_columns or target in local_targets]
+        if columns or op['id'] in fk_declarations:
             metadata['schema_snapshot_fingerprint'] = snapshot
+        if columns:
             metadata['foreign_key_operation_targets'] = {
                 'operation_id': op['id'], 'source_file': ev['path'], 'source_line': ev['line'],
                 'schema_snapshot_fingerprint': snapshot, 'column_ids': columns,

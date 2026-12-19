@@ -112,6 +112,15 @@ tohoto dokladu. Tento důkaz pokrývá dílčí část W02-AC01.
 [Podporovaný rozsah](../stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
 [Záznam ověření](../changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 
+## Historický místní člen složeného cizího klíče
+
+Pro kroky 2 až 4 ověř důvod `RECHECK` při změně dřívější vytvořující
+operace nutného místního sloupce. Vyžaduj úplný lokální verzovaný replay,
+přesnou vlastnící tabulku, obě seřazené strany složeného klíče a skutečné
+cíle operací v témže snapshotu. Název omezení může přidělit replay. Zahrň stejně pojmenovaný sloupec mimo
+vlastnící tabulku, starší graf a zachování čtecích výstupů. Jde o dílčí
+rozsah W02-AC01 a T047-S03. [Doklad](../changes/291_indexLocalForeignKeyMembers.md).
+
 ## Dílčí místní čtení Flyway
 
 Pro kroky 3 a 4 ověř shodu lokálního výběru Flyway při publikaci i živém

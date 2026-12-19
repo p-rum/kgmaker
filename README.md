@@ -1655,6 +1655,14 @@ s diagnostikou hranic. Podporuje lokální repozitář zvolený přes `--root`.
 Kombinace `--evidence-only` s `--workspace` končí chybou použití.
 [Výstup a podporovaný rozsah](docs/stage-content-cache.md#selektivní-dopad-změn).
 
+Úplný lokální replay může doložit také nutné **místní** sloupce
+složeného cizího klíče s výslovnými seznamy sloupců na obou stranách.
+Název omezení může doplnit replay. Po změně dřívější migrace, která
+vytvořila takový sloupec, uvádí stejný čtecí příkaz důvod
+`foreign_key_uses_local_column` s přesnou migrační operací.
+[Rozsah](docs/stage-content-cache.md#místní-sloupce-složeného-cizího-klíče) ·
+[Záznam změny](docs/changes/291_indexLocalForeignKeyMembers.md).
+
 Po kontrole dopadu lze spustit `kgmaker update --root ./service`.
 Lokální `scan`, `build` a `update` při změně zachycených vstupů Flyway
 nebo nečitelné konfiguraci předchozího replaye vrátí kód 3.

@@ -210,6 +210,12 @@ V tomto rozsahu se paket připravuje před běžnou aktualizací grafu. Obecné 
 skupiny a úplná přejímka T047-AC03 zůstávají otevřené.
 [Záznam a testy](../changes/287_supportIndependentSemanticCitations.md).
 
+Další dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
+složeného cizího klíče v úplném lokálním Flyway replayi. Historický dopad
+zachová důvod i při změně doloženého místního člena. Rozsah se týká této
+migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověření.
+[Záznam důkazu](../changes/291_indexLocalForeignKeyMembers.md).
+
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 
 - Větev: `feat/t047-s04-incoming-edge-invalidation`.
