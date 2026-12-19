@@ -266,6 +266,17 @@ and view bytes. Retry the original command after the inputs settle.
 [Publication scope](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
 [Change note](changes/268_guardWorkspaceFinalPublication.md).
 
+After the last checkout's ordinary inventory read, the coordinator
+revalidates metadata observed in all checkouts. On drift it uses the
+existing inventory rules, rereading changed and new candidates in the
+affected checkout. A single additional conditional pass covers changes
+that overlap this read. The final metadata comparison can confirm the
+lexically eligible names in changed directories before a final metadata
+check across all checkouts. A changed input or a need for more reads returns exit 3 and
+preserves the previous graph revision and views.
+[Publication scope](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Change note](changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 For a stable edit that changes evidenced Flyway graph data in a declared
 repository, `status` returns exit 2 without writing the disk cache. Run
 `update` to refresh the affected repository and reuse eligible caches of

@@ -440,6 +440,15 @@ odpovídá studenému běhu. W02-AC01 zůstává `PARTIAL`.
 [Podporovaný rozsah pro AC04](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
 [Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
 
+Pro W02-AC02 a AC03 ověřuje `test_workspace_source_sweep_brackets_checkouts`
+změnu, přidání i odstranění běžného vstupu v `alpha` během finálního
+čtení `beta`. Zahrnuje změnu `alpha` během podmíněného dočtení nového
+vynechaného reportu v `beta`, úspěšný zápis při pozdním přidání vynechaného výstupu,
+nezávislost `beta`, zachování bajtů grafu a pohledů při kódu 3 a shodu
+opětovného zápisu se studeným během. W02-AC01 zůstává `PARTIAL`.
+[Podporovaný rozsah pro AC04](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

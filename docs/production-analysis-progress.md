@@ -1572,6 +1572,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Závěrečná kontrola](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
 [Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
 
+## T003-S10-W02 — kontrola běžných vstupů napříč checkouty
+
+Přípravná oprava nad headem #253 `7c9f0cc3a7597f462e8f80b3d52435f090d11673`
+ověřuje běžné vstupy dříve přečteného checkoutu po poslední kontrole
+inventáře ostatních. Doklad pokrývá změnu, přidání a odstranění vstupu,
+změnu během podmíněného dočtení i zachování výsledku při vynechaných
+změnách. Po ustálení odpovídá opakování studenému běhu.
+W02-AC01 zůstává `PARTIAL`.
+[Podporovaný rozsah](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává

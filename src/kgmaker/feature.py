@@ -5,6 +5,7 @@ import json
 import hashlib
 import os
 import re
+import stat
 import subprocess
 from collections import defaultdict
 from graphlib import CycleError, TopologicalSorter
@@ -12,7 +13,7 @@ from pathlib import Path
 
 from .analysis_model import (
     AnalysisError, SCHEMA_VERSION, analysis_dir, atomic_write, canonical, digest,
-    file_hash, inventory_candidate, read_json, read_regular_bytes, safe_path, write_json,
+    file_hash, inventory_candidate, publication_metadata, read_json, read_regular_bytes, safe_path, write_json,
 )
 from .scanner import EXTENSIONS, MAX_FILE_BYTES, SKIP_DIRS, SENSITIVE_NAMES, scan_repository
 from .workbooks import MAX_ARCHIVE_BYTES, binary_format, workbook_hash, BINARY_DIAGNOSTICS_VERSION, VERSION as WORKBOOK_VERSION
@@ -41,7 +42,123 @@ def _analysis_details(graph) -> dict:
     }
 
 
-def source_inventory(root: Path, *, strict: bool = False) -> tuple[dict, list]:
+def _inventory_directory_name(name: str) -> bool:
+    return name.lower() not in SKIP_DIRS and not name.startswith(".") and not name.endswith(".egg-info")
+
+
+def _inventory_file_name(name: str) -> bool:
+    lowered = name.lower()
+    return (not name.startswith(".") and lowered not in SENSITIVE_NAMES
+            and not any(token in lowered for token in (".pem", ".key", "secret", "credential")))
+
+
+def _generated_inventory_path(relative: str) -> bool:
+    return "/" + GENERATED_PREFIX in "/" + relative
+
+
+def _generated_inventory_directory(relative: Path) -> bool:
+    return _generated_inventory_path(relative.as_posix() + "/")
+
+
+class _SourceInventoryObservation:
+    """Record the entries visited by one strict workspace inventory."""
+
+    def __init__(self, root: Path, previous=None):
+        self.root = root
+        self.directories = {root: publication_metadata(root)}
+        self.files = {}
+        self.previous = previous
+
+    def observe_directories(self, current: Path, directories: list[str]) -> None:
+        for name in directories:
+            path = current / name
+            if not _generated_inventory_directory(path.relative_to(self.root)):
+                self.directories[path] = publication_metadata(path)
+
+    def read(self, path: Path) -> tuple[dict | None, str | None]:
+        observed = publication_metadata(path)
+        if not isinstance(observed, tuple):
+            raise OSError(f'Unavailable source inventory entry: {path.name}')
+        earlier = self.previous.files.get(path) if self.previous is not None else None
+        if earlier is not None and earlier[0] == observed:
+            result = earlier[1]
+        else:
+            result = _read_inventory_file(path, strict=True)
+        self.files[path] = observed, result
+        return result
+
+    def _same_lexical_listing(self, path: Path, previous, current) -> bool:
+        if (not isinstance(previous, tuple) or not isinstance(current, tuple)
+                or previous[:4] != current[:4] or not stat.S_ISDIR(current[2])):
+            return False
+        listing = next(os.walk(path), None)
+        if listing is None:
+            return False
+        _, directories, names = listing
+        relative = path.relative_to(self.root)
+        visible = {name for name in directories if _inventory_directory_name(name)
+                   and not _generated_inventory_directory(relative / name)}
+        visible.update(name for name in names if _inventory_file_name(name)
+                       and not _generated_inventory_path((relative / name).as_posix()))
+        known = {child.name for child in self.directories if child != path and child.parent == path}
+        known.update(child.name for child in self.files if child.parent == path)
+        return visible == known and publication_metadata(path) == current
+
+    def confirm_directory_changes(self) -> bool:
+        for path, observed in self.directories.items():
+            current = publication_metadata(path)
+            if current == observed:
+                continue
+            if not self._same_lexical_listing(path, observed, current):
+                return False
+            self.directories[path] = current
+        return True
+
+    def unchanged(self) -> bool:
+        # Recheck routes before looking at leaves, with parents recorded first.
+        return (all(publication_metadata(path) == observed for path, observed in self.directories.items())
+                and all(publication_metadata(path) == observed for path, (observed, _) in self.files.items()))
+
+    def refresh(self, expected: dict):
+        if self.unchanged():
+            return self
+        # The strict walker applies the same admission policy on drift and
+        # rereads only changed or newly encountered eligible files.
+        current = _SourceInventoryObservation(self.root, self)
+        inventory, _ = source_inventory(self.root, strict=True, _observation=current)
+        if inventory != expected:
+            return None
+        return current
+
+
+def _read_inventory_file(path: Path, *, strict: bool) -> tuple[dict | None, str | None]:
+    if path.is_symlink():
+        return None, "symlink is not a supported source"
+    suffix = path.suffix.lower()
+    size_limit = MAX_ARCHIVE_BYTES if suffix == ".xlsx" else MAX_FILE_BYTES
+    if path.stat().st_size > size_limit:
+        reason = "file exceeds source size limit"
+        if suffix in {".xls", ".xlsx"}:
+            # The parser limit excludes values, not the identity of an
+            # unsupported artifact whose hash remains in coverage.
+            return {"sha256": workbook_hash(path), "kind": "WORKBOOK",
+                    "bytes": path.stat().st_size, "supported": False}, reason
+        return None, reason
+    raw = read_regular_bytes(path, max_bytes=size_limit) if strict else path.read_bytes()
+    if raw.startswith(REPORT_MARKER.encode()):
+        return None, None
+    kind = "CODE" if suffix in {".py", ".java", ".kt", ".kts", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"} else (
+        "SCHEMA" if suffix == ".sql" else "CONTRACT" if suffix == ".json" else
+        "CONFIG" if suffix in {".yml", ".yaml", ".properties"} else
+        "WORKBOOK" if suffix in {".xlsx", ".xls"} else "DOCUMENTATION")
+    return {"sha256": hashlib.sha256(raw).hexdigest(), "kind": kind, "bytes": len(raw),
+            "supported": (suffix in EXTENSIONS or suffix == ".xlsx")
+            and not (suffix in {".xls", ".xlsx"} and binary_format(raw[:8]))}, None
+
+
+def source_inventory(
+    root: Path, *, strict: bool = False, _observation: _SourceInventoryObservation | None = None,
+) -> tuple[dict, list]:
     """Full file manifest, including unsupported artifacts and concrete exclusions."""
     sources, excluded = {}, []
 
@@ -53,38 +170,24 @@ def source_inventory(root: Path, *, strict: bool = False) -> tuple[dict, list]:
     else:
         walker = os.walk(root)
     for current, dirs, names in walker:
-        dirs[:] = sorted(d for d in dirs if d.lower() not in SKIP_DIRS and not d.startswith(".") and not d.endswith(".egg-info"))
+        current = Path(current)
+        dirs[:] = sorted(name for name in dirs if _inventory_directory_name(name))
+        if _observation is not None:
+            _observation.observe_directories(current, dirs)
         for name in sorted(names):
-            path = Path(current) / name
+            path = current / name
             relative = path.relative_to(root).as_posix()
-            if name.startswith(".") or name.lower() in SENSITIVE_NAMES or any(t in name.lower() for t in (".pem", ".key", "secret", "credential")):
+            if not _inventory_file_name(name):
                 excluded.append({"path": relative, "reason": "sensitive or hidden filename"})
                 continue
-            if "/" + GENERATED_PREFIX in "/" + relative:
+            if _generated_inventory_path(relative):
                 continue
-            if path.is_symlink():
-                excluded.append({"path": relative, "reason": "symlink is not a supported source"})
-                continue
-            suffix = path.suffix.lower()
-            size_limit = MAX_ARCHIVE_BYTES if suffix == ".xlsx" else MAX_FILE_BYTES
-            if path.stat().st_size > size_limit:
-                excluded.append({"path": relative, "reason": "file exceeds source size limit"})
-                if suffix in {".xls", ".xlsx"}:
-                    # The parser limit excludes values, not the identity of an
-                    # unsupported artifact whose hash remains in coverage.
-                    sources[relative] = {"sha256": workbook_hash(path), "kind": "WORKBOOK",
-                                         "bytes": path.stat().st_size, "supported": False}
-                continue
-            raw = read_regular_bytes(path, max_bytes=size_limit) if strict else path.read_bytes()
-            if raw.startswith(REPORT_MARKER.encode()):
-                continue
-            kind = "CODE" if suffix in {".py", ".java", ".kt", ".kts", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"} else (
-                "SCHEMA" if suffix == ".sql" else "CONTRACT" if suffix == ".json" else
-                "CONFIG" if suffix in {".yml", ".yaml", ".properties"} else
-                "WORKBOOK" if suffix in {".xlsx", ".xls"} else "DOCUMENTATION")
-            sources[relative] = {"sha256": hashlib.sha256(raw).hexdigest(), "kind": kind, "bytes": len(raw),
-                                 "supported": (suffix in EXTENSIONS or suffix == ".xlsx")
-                                 and not (suffix in {".xls", ".xlsx"} and binary_format(raw[:8]))}
+            entry, reason = (_read_inventory_file(path, strict=strict) if _observation is None
+                             else _observation.read(path))
+            if reason:
+                excluded.append({"path": relative, "reason": reason})
+            if entry is not None:
+                sources[relative] = entry
     return sources, excluded
 
 

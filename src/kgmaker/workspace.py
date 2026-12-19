@@ -756,13 +756,50 @@ def _check_workspace_sources(identity, root, lexical_root, checkout, inventory, 
     _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
     if checkout is None:
         return
+    observation = None
     if phase == 'publication':
-        current_inventory, _ = feature.source_inventory(root, strict=True)
+        observation = feature._SourceInventoryObservation(root)
+        current_inventory, _ = feature.source_inventory(root, strict=True, _observation=observation)
     else:
         current_inventory, _ = feature.source_inventory(root)
     _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
     if current_inventory != inventory:
         raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
+    return observation
+
+
+def _recheck_workspace_source_observations(observations, source_inputs, *, phase):
+    try:
+        # A first conditional read can overlap another checkout's change.
+        # Allow one further selective refresh to confirm its actual inventory.
+        for _ in range(2):
+            refreshed = False
+            for identity, observation in observations.items():
+                root, lexical_root, checkout, expected = source_inputs[identity]
+                _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+                current = observation.refresh(expected)
+                if current is None:
+                    raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
+                observations[identity] = current
+                refreshed |= current is not observation
+            if not refreshed:
+                return
+
+        # Directory changes can preserve lexical admission. Finish any
+        # listings before confirming metadata across all checkouts.
+        for identity, observation in observations.items():
+            root, lexical_root, checkout, _ = source_inputs[identity]
+            _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+            if not observation.confirm_directory_changes():
+                raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
+
+        for identity, observation in observations.items():
+            root, lexical_root, checkout, _ = source_inputs[identity]
+            _require_workspace_checkout(identity, root, lexical_root, checkout, phase=phase)
+            if not observation.unchanged():
+                raise AnalysisError(f'Sources changed during workspace {phase}: {identity}', 3)
+    except OSError as error:
+        raise AnalysisError(f'Unavailable sources during workspace {phase}: {identity}', 3) from error
 
 
 def _workspace_manifest_value(manifest, captured_path, read, *, phase):
@@ -1058,11 +1095,15 @@ def _snapshot_workspace(
         # Observe both content checks in order. Cheap metadata checks close the
         # interval when the source inventory is being read across checkouts.
         check_flyway_publication()
+        observed_sources = {}
         for identity, inputs in source_inputs.items():
             try:
-                _check_workspace_sources(identity, *inputs, phase=phase)
+                observation = _check_workspace_sources(identity, *inputs, phase=phase)
             except OSError as error:
                 raise AnalysisError(f'Unavailable sources during workspace {phase}: {identity}', 3) from error
+            if observation is not None:
+                observed_sources[identity] = observation
+        _recheck_workspace_source_observations(observed_sources, source_inputs, phase=phase)
 
         if _workspace_manifest_value(manifest, manifest_path, publication_metadata, phase=phase) != manifest_state:
             raise AnalysisError(f'Manifest changed during workspace {phase}', 3)
