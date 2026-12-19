@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -52,6 +53,135 @@ class FeatureTests(unittest.TestCase):
                 'verification_scope': 'Only this backend root; other banking systems not supplied.',
                 'next_step': 'Business must define liquidity; inspect runtime data path.', 'owner_role': 'Business analyst',
                 'transformation': None, 'evidence_ids': [], 'source_ids': [], 'dependency_ids': [], 'question_ids': []}
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX symbolic links')
+    def test_local_prepare_ignores_excluded_optional_configuration_when_flyway_is_inactive(self):
+        (self.root / 'src/main').mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as external:
+            sibling = Path(external)
+            config = sibling / 'application.properties'
+            config.write_text('spring.flyway.default-schema=outside\n')
+            (self.root / 'src/main/resources').symlink_to(sibling, target_is_directory=True)
+            code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'excluded')
+            self.assertEqual((code, result['exit_code']), (0, 0), result)
+            packet = feature.load_packet(self.root, 'excluded')
+            self.assertEqual(packet['source_manifest'], self.packet['source_manifest'])
+            self.assertEqual(packet['baseline'], self.packet['baseline'])
+            self.assertNotIn('schemas', packet['coverage'])
+            self.assertEqual(config.read_text(), 'spring.flyway.default-schema=outside\n')
+
+    def _seed_optional_flyway_history(self):
+        from kgmaker import store
+        from kgmaker.cli import scan
+
+        resources = self.root / 'src/main/resources'
+        resources.mkdir(parents=True)
+        (resources / 'application.properties').write_text('spring.flyway.locations=filesystem:target/migrations\n')
+        directory = self.root / 'target/migrations'
+        directory.mkdir(parents=True)
+        (directory / 'V1__seed.sql').write_text('CREATE TABLE public.seed_inventory (id INTEGER);\n')
+        self.assertEqual(scan(self.root), 0)
+        graph = store.load_graph(self.root)
+        self.assertTrue(any(node.name == 'public.seed_inventory' for node in graph.nodes))
+        return resources
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX symbolic links')
+    def test_local_prepare_distinguishes_unavailable_and_removed_prior_flyway_activation(self):
+        from kgmaker import store
+
+        resources = self._seed_optional_flyway_history()
+        prior_revision = store.graph_revision(self.root)
+
+        with tempfile.TemporaryDirectory() as external:
+            moved = Path(external) / 'prior-resources'
+            resources.rename(moved)
+            resources.symlink_to(moved, target_is_directory=True)
+            code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'lost')
+            self.assertEqual((code, result['exit_code']), (2, 2), result)
+            self.assertIn('Unavailable Flyway configuration: src/main/resources/application.properties', result['error'])
+            self.assertFalse((self.root / '.kgmaker/analyses/lost').exists())
+            resources.unlink()
+            code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'removed')
+            self.assertEqual((code, result['exit_code']), (0, 0), result)
+            packet = feature.load_packet(self.root, 'removed')
+            self.assertNotIn('schemas', packet['coverage'])
+        self.assertEqual(store.graph_revision(self.root), prior_revision)
+
+    @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'requires POSIX permission enforcement')
+    def test_local_prepare_refuses_unavailable_config_with_unreadable_saved_graph(self):
+        from kgmaker import store
+
+        resources = self._seed_optional_flyway_history()
+        graph = self.root / store.GRAPH_FILE
+        before = graph.read_bytes()
+        mode = graph.stat().st_mode
+        with tempfile.TemporaryDirectory() as external:
+            moved = Path(external) / 'prior-resources'
+            resources.rename(moved)
+            resources.symlink_to(moved, target_is_directory=True)
+            try:
+                graph.chmod(0)
+                self.assertFalse(os.access(graph, os.R_OK))
+                prior_revision = store.graph_revision(self.root)
+                self.assertIsNotNone(prior_revision)
+                code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'unreadable')
+                self.assertEqual((code, result['exit_code']), (2, 2), result)
+                self.assertIn('Unavailable Flyway configuration: src/main/resources/application.properties', result['error'])
+                self.assertFalse((self.root / '.kgmaker/analyses/unreadable').exists())
+                self.assertEqual(store.graph_revision(self.root), prior_revision)
+            finally:
+                graph.chmod(mode)
+        self.assertEqual(graph.read_bytes(), before)
+
+    @unittest.skipUnless(os.name == 'posix', 'requires POSIX symbolic links')
+    def test_local_prepare_distinguishes_invalid_and_absent_saved_graph_for_unavailable_config(self):
+        from kgmaker import store
+
+        resources = self._seed_optional_flyway_history()
+        graph = self.root / store.GRAPH_FILE
+        with tempfile.TemporaryDirectory() as external:
+            moved = Path(external) / 'prior-resources'
+            resources.rename(moved)
+            resources.symlink_to(moved, target_is_directory=True)
+            unsupported = b'{"schema_version": 99}'
+            graph.write_bytes(unsupported)
+            prior_revision = store.graph_revision(self.root)
+            code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'unsupported')
+            self.assertEqual((code, result['exit_code']), (2, 2), result)
+            self.assertIn('Unavailable Flyway configuration: src/main/resources/application.properties', result['error'])
+            self.assertFalse((self.root / '.kgmaker/analyses/unsupported').exists())
+            self.assertEqual(graph.read_bytes(), unsupported)
+            self.assertEqual(store.graph_revision(self.root), prior_revision)
+
+            graph.unlink()
+            code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'absent')
+            self.assertEqual((code, result['exit_code']), (0, 0), result)
+            self.assertNotIn('schemas', feature.load_packet(self.root, 'absent')['coverage'])
+            self.assertFalse(graph.exists())
+
+    def test_local_feature_snapshot_shares_replay_and_preserves_public_rename_shape(self):
+        from kgmaker.flyway import local_migration_plan
+        from kgmaker.schema_replay import reconstruct
+
+        directory = self.root / 'src/main/resources/db/migration'
+        directory.mkdir(parents=True)
+        (directory / 'V1__base.sql').write_text('CREATE TABLE customer (id INTEGER);\n')
+        (directory / 'V2__constraint.sql').write_text('ALTER TABLE customer ADD CONSTRAINT unique_id UNIQUE(id);\n')
+        (directory / 'V3__rename.sql').write_text('ALTER TABLE customer RENAME TO account;\n')
+        expected = reconstruct(self.root)
+        with patch('kgmaker.flyway.local_migration_plan', wraps=local_migration_plan) as plan, \
+                patch('kgmaker.schema_replay.reconstruct', wraps=reconstruct) as replay:
+            _, coverage, _, nodes = feature.snapshot(self.root)
+        plan.assert_called_once_with(self.root, _unavailable={})
+        replay.assert_called_once()
+        schema, = coverage['schemas']['.']
+        self.assertEqual(schema['operations'], expected['operations'])
+        self.assertEqual(schema['objects'], expected['objects'])
+        self.assertNotIn('checkpoints', schema)
+        proofs = [node.metadata['table_rename_operation_targets'] for node in nodes
+                  if node.metadata and 'table_rename_operation_targets' in node.metadata]
+        renamed = expected['objects']['table:public.account']
+        self.assertEqual([proof['table_id'] for proof in proofs], [renamed['id']])
 
     def test_fa12_prepare_is_idempotent_and_preserves_candidate(self):
         write_json(self.directory / 'candidate.json', self.candidate)

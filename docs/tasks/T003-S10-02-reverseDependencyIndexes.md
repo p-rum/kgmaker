@@ -63,6 +63,20 @@ chybějící umístění. Kontrola zahrnuje relativní cestu k projektu a diagno
 relativní k repozitáři. [Podporovaný rozsah](../stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](../changes/264_guardActiveFlywayInventory.md).
 
+## Dílčí místní čtení Flyway
+
+Pro kroky 3 a 4 ověř shodu lokálního výběru Flyway při publikaci i živém
+čtení. Odmítnutá cesta k volitelné konfiguraci při neaktivním Flyway má
+umožnit čtení strukturálního grafu, pokud uložený graf nedokládá předchozí
+místní replay. Ověř řízenou diagnostiku a zachování uložené generace při
+odmítnuté cestě k volitelné konfiguraci aktivního nebo dříve zachyceného
+Flyway a při odmítnutém nebo nečitelném aktivním migračním adresáři. Ověř také úspěšný
+průchod po skutečném odstranění volitelné konfigurace. Při odmítnuté
+konfiguraci odliš chybějící uložený graf od nečitelné či nepodporované
+generace. Ověř společný zachycený replay pro graf i veřejné pokrytí packetu.
+[Podporovaný rozsah](../stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Záznam změny](../changes/267_alignLocalFlywayReaders.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.

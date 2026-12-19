@@ -396,6 +396,29 @@ a `schema inspect`. W02-AC01 zůstává `PARTIAL`.
 [Podporovaný rozsah pro AC04](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](changes/264_guardActiveFlywayInventory.md).
 
+Pro W02-AC02 a AC03 ověřuje `test_local_flyway_readers_handle_excluded_symlink`
+lokální čtení po publikaci s vynechanou neaktivní konfigurací. Při
+odmítnutém aktivním migračním adresáři nebo cestě k volitelné konfiguraci
+aktivního Flyway ověřuje kód 2 pro `status` a `check`, diagnostiku a zachování
+revize, grafu a pohledů.
+`test_local_prepare_ignores_excluded_optional_configuration_when_flyway_is_inactive`
+ověřuje běžný vznik feature packetu bez důkazu replaye.
+`test_local_feature_snapshot_shares_replay_and_preserves_public_rename_shape`
+ověřuje jeden replay a shodu veřejných operací při zachování vazby
+přejmenování tabulky uvnitř grafu.
+`test_local_prepare_distinguishes_unavailable_and_removed_prior_flyway_activation`
+ověřuje odmítnutí packetu při ztrátě předchozí aktivace z `application.properties`
+a úspěšnou přípravu po skutečném odstranění konfigurace.
+`test_local_prepare_refuses_unavailable_config_with_unreadable_saved_graph`
+a `test_local_prepare_distinguishes_invalid_and_absent_saved_graph_for_unavailable_config`
+ověřují odmítnutí packetu při nečitelném a nepodporovaném uloženém grafu
+a povolení při skutečné absenci generace. Dva případy studeného a teplého replaye
+v `test_flyway_replay_stops_before_unstable_migration_capture` ověřují
+změnu po zachycení plánu bez předčasného přijetí operace.
+W02-AC01 zůstává `PARTIAL`.
+[Příkazy a rozsah pro AC04](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Záznam změny](changes/267_alignLocalFlywayReaders.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

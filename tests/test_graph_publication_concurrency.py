@@ -334,6 +334,72 @@ def local_flyway_cli(tmp_path, monkeypatch, capsys):
     return run_local_graph_cli
 
 
+@pytest.mark.skipif(os.name != 'posix', reason='requires POSIX symbolic links')
+@pytest.mark.parametrize('bad_input', ['inactive-optional', 'active-optional', 'active-location', 'prior-optional'])
+def test_local_flyway_readers_handle_excluded_symlink(tmp_path, local_flyway_cli, bad_input):
+    import json
+
+    root = tmp_path / 'service'
+    (root / 'src/main').mkdir(parents=True)
+    (root / 'service.py').write_text('def greet(name):\n    return name\n')
+    external = tmp_path / 'outside'
+    external.mkdir()
+    optional = external / 'application.properties'
+    optional.write_text('spring.flyway.default-schema=outside\n')
+    active = bad_input != 'inactive-optional'
+    location = root / 'target/local-migrations'
+    resources = root / 'src/main/resources'
+    if active:
+        location.mkdir(parents=True)
+        (location / 'V1__seed.sql').write_text('CREATE TABLE public.seed_inventory (id int);\n')
+        if bad_input == 'prior-optional':
+            resources.mkdir()
+            (resources / 'application.properties').write_text('spring.flyway.locations=filesystem:target/local-migrations\n')
+        else:
+            (root / 'flyway.toml').write_text('[flyway]\nlocations = ["filesystem:target/local-migrations"]\n')
+    assert local_flyway_cli('scan', root=root)[0] == 0
+    graph = store.load_graph(root)
+    assert any(node.name == 'public.seed_inventory' for node in graph.nodes) == active
+    entity, = [node.id for node in graph.nodes if node.name == 'greet']
+    diagnostic = 'Unavailable Flyway configuration: src/main/resources/application.properties'
+    if bad_input == 'active-location':
+        location.rename(location.with_name('saved-migrations'))
+        location.symlink_to(external, target_is_directory=True)
+        diagnostic = "Symlink paths are not supported: 'target/local-migrations'"
+    elif bad_input == 'prior-optional':
+        prior_resources = tmp_path / 'prior-resources'
+        resources.rename(prior_resources)
+        resources.symlink_to(prior_resources, target_is_directory=True)
+    else:
+        resources.symlink_to(external, target_is_directory=True)
+    if not active:
+        assert local_flyway_cli('update', root=root)[0] == 0
+
+    prior_revision = store.graph_revision(root)
+    paths = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    before = {path: ((root / path).read_bytes(), (root / path).stat().st_mtime_ns) for path in paths}
+    reads = [('query', 'greet'), ('status',), ('check',)]
+    for command in reads:
+        code, stdout, stderr = local_flyway_cli(*command, root=root)
+        assert code == (2 if active else 0)
+        if active:
+            assert diagnostic in stderr and not stdout
+        else:
+            assert not stderr
+    code, stdout, stderr = local_flyway_cli('impact', '--entity', entity, '--include-data-flow',
+                                           '--format', 'json', root=root)
+    assert (code, stderr) == (2 if active else 0, '')
+    if active:
+        assert diagnostic in json.loads(stdout)['error']
+    assert local_flyway_cli('impact', 'service.py', root=root)[0] == 0
+    assert local_flyway_cli('impact', '--evidence-only', '--format', 'json', 'service.py', root=root)[0] == 0
+    if active:
+        assert local_flyway_cli('update', root=root)[0] == 3
+    assert store.graph_revision(root) == prior_revision
+    assert {path: ((root / path).read_bytes(), (root / path).stat().st_mtime_ns) for path in paths} == before
+    assert optional.read_text() == 'spring.flyway.default-schema=outside\n'
+
+
 @pytest.mark.parametrize(('late_sources', 'diagnostic'), [
     (0, ''), (1, 'Local sources changed'), (2, 'Local sources unavailable'),
 ])

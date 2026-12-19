@@ -107,12 +107,33 @@ def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = T
     graph, counts, error = apply_semantic_layer(retain_compiler_layer(root, syntax), root, artifact=semantic_artifact)
     if _flyway_projection is not None:
         return _flyway_projection(graph), counts, error
-    from .flyway import configuration, local_replay_enabled
-    from .schema_replay import reconstruct
-    if local_replay_enabled(root, configuration(root)):
-        schema = reconstruct(root, capture_table_renames=True)
-        graph = _attach_local_schema(graph, schema, root, _named_fk_columns=_named_fk_columns)
+    graph, _ = _project_local_flyway(root, graph, _named_fk_columns=_named_fk_columns)
     return graph, counts, error
+
+
+def _project_local_flyway(root: Path, graph, *, _named_fk_columns: bool = True):
+    from .flyway import local_migration_plan
+    from .schema_replay import has_local_replay_inventory, reconstruct
+
+    unavailable = {}
+    plan = local_migration_plan(root, _unavailable=unavailable)
+    if plan is None:
+        if unavailable:
+            from .store import graph_revision, load_graph_generation
+
+            generation = load_graph_generation(root)
+            if generation is None:
+                try:
+                    may_have_prior_replay = graph_revision(root) is not None
+                except (OSError, ValueError):
+                    may_have_prior_replay = True
+            else:
+                may_have_prior_replay = has_local_replay_inventory(generation[0])
+            if may_have_prior_replay:
+                raise AnalysisError('Unavailable Flyway configuration: ' + ', '.join(unavailable))
+        return graph, None
+    schema = reconstruct(root, capture_table_renames=True, _captured_plan=plan)
+    return _attach_local_schema(graph, schema, root, _named_fk_columns=_named_fk_columns), schema
 
 
 def _attach_local_schema(graph, schema, root: Path, *, _named_fk_columns: bool = True):
@@ -201,7 +222,14 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
             _details['workspace'] = metadata
             _details.update(details)
         return baseline, coverage, sources, graph.nodes
-    graph, _, semantic_error = current_graph(root)
+    schema = None
+
+    def project_flyway(graph):
+        nonlocal schema
+        graph, schema = _project_local_flyway(root, graph)
+        return graph
+
+    graph, _, semantic_error = current_graph(root, _flyway_projection=project_flyway)
     # Failed artifacts have no parsed nodes, so node-based graph projections
     # correctly omit them. Preserve their scoped coverage gaps separately.
     artifact_diagnostics = [dict(item) for item in graph.diagnostics
@@ -258,11 +286,10 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
             ]
         except (AnalysisError, AttributeError, KeyError, TypeError, OSError) as exc:
             coverage["limitations"].append("Confluence validation index is invalid or stale; rerun `kgmaker docs check`: " + str(exc))
-    from .flyway import configuration, DEFAULT_LOCATION
-    config = configuration(root)
-    if (root / DEFAULT_LOCATION).is_dir() or any('path' in p for p in config['provenance']):
-        from .schema_replay import reconstruct, schema_mappings, schema_compatibility
-        schema = reconstruct(root); schema.pop('checkpoints', None)
+    if schema is not None:
+        from .schema_replay import _public_operations, schema_mappings, schema_compatibility
+        schema.pop('checkpoints', None)
+        schema['operations'] = _public_operations(schema['operations'])
         _, schema['mapping_diagnostics'] = schema_mappings(root, schema, graph)
         schema['compatibility'] = schema_compatibility(schema, graph)
         coverage['schemas'] = {'.': [schema]}

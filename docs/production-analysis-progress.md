@@ -1525,6 +1525,28 @@ W02-AC01 zůstává `PARTIAL`.
 [Lokální příkazy a rozsah](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](changes/264_guardActiveFlywayInventory.md).
 
+## T003-S10-W02 — místní čtení při nedostupné konfiguraci Flyway
+
+Na `707c236d734e269f5c768389843315f4bdec4963` lokální `status` i `check`
+končily s tracebackem po úspěšném scanu s vynechanou volitelnou konfigurací
+neaktivního Flyway. Příprava používá místní plán a ověřuje, že čtecí
+příkazy v této situaci fungují. Ověřeno je odmítnutí cesty k volitelné
+konfiguraci aktivního nebo dříve zachyceného Flyway a odmítnutý nebo
+nečitelný aktivní migrační adresář. `status` a `check` vracejí kód 2
+a zachovají se bajty i revize uloženého grafu. Nezávislá revize reprodukovala výpadek dříve použité
+aktivace z `application.properties`. Navazující oprava ověřila odmítnutí
+packetů i možnost jejich přípravy při skutečném odstranění konfigurace.
+Při odmítnuté konfiguraci se příprava packetu zastaví také u nečitelného
+nebo nepodporovaného uloženého grafu. Veřejná sonda ověřila, že skutečně
+chybějící generace přípravu ve stejné fixture umožní.
+Při úspěšné lokální přípravě feature packetu se stejný replay promítne
+do grafu i pokrytí. Cílené ověření zahrnuje chování před opravou na
+`707c236d`, širší testy nad `d05f2a59` a veřejné sondy nad sloučeným
+základem `a10e7e3fb53a19ff6f832b05a35f4540ba50a425`.
+W02-AC01 zůstává `PARTIAL`.
+[Lokální příkazy a hranice](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Záznam změny](changes/267_alignLocalFlywayReaders.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává
