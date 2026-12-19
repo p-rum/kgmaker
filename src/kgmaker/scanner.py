@@ -241,7 +241,7 @@ def _should_skip(path: Path, relative: Path) -> bool:
     return path.suffix.lower() not in EXTENSIONS
 
 
-def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path]:
+def _candidate_files(root: Path, project_model: dict | None = None, *, excluded: str | None = None) -> list[Path]:
     candidates: list[Path] = []
     explicit_roots = [r for s in (project_model or {}).get("source_sets", []) for r in s.get("roots", [])]
     for current, directories, filenames in os.walk(root):
@@ -254,6 +254,8 @@ def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path
         for filename in filenames:
             path = current_path / filename
             relative = path.relative_to(root)
+            if excluded is not None and relative.as_posix() == excluded:
+                continue
             in_explicit_root = any(relative.as_posix().startswith(r.rstrip("/") + "/") for r in explicit_roots)
             if not _should_skip(path, relative) or (in_explicit_root and not path.is_symlink()
                     and path.suffix.lower() in EXTENSIONS and path.name.lower() not in SENSITIVE_NAMES
@@ -267,12 +269,10 @@ def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path
 def source_snapshot_hashes(root: Path, *, excluded: str | None = None) -> dict[str, str]:
     """Re-read the scanner's bounded text inputs without parsing another graph."""
     hashes = {}
-    for path in _candidate_files(root):
-        relative = path.relative_to(root).as_posix()
-        if relative != excluded:
-            _, raw_hash = _safe_source(path)
-            if raw_hash is not None:
-                hashes[relative] = raw_hash
+    for path in _candidate_files(root, excluded=excluded):
+        _, raw_hash = _safe_source(path)
+        if raw_hash is not None:
+            hashes[path.relative_to(root).as_posix()] = raw_hash
     return hashes
 
 

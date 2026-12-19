@@ -59,6 +59,13 @@ od kořene k cíli a zastaví odečet u odmítnutého odkazu nebo nedostupné
 části cesty. Nahrazení odmítnuté cesty novým platným umístěním se projeví
 změnou identity. Porovnání rozlišuje pozorovanou absenci a nedostupnost.
 
+Finální T045 na `a07c97568e2e69590c9725b7922eb814d5710832` ověřilo další
+případ. Po prvním zápisu reportu Confluence uvnitř projektu vyčerpal
+závěrečný průchod limit zdrojů ještě před vynecháním reportu. Oprava v
+`src/kgmaker/scanner.py` uplatní výjimku pro zvolený report už při výběru
+souborů před kontrolou jejich počtu. Výchozí strukturální scan nadále
+používá svůj obvyklý výběr a limit.
+
 Explicitní zápis vrací kód 3. Hook hlásí přeskočení na stderr a vrací `{}`
 s kódem 0. Obnova používá stejné příkazy po ustálení zdrojů.
 
@@ -85,6 +92,14 @@ Stabilní zápis uloží aktuálně projektované tabulky a `status` vrátí 0.
 Výchozí i nahrazený závěrečný callback zachovávají kontrolu vlastnictví
 výstupů.
 
+`test_local_source_limit_accounts_for_confluence_report_as_an_output`
+ověřuje první zápis reportu uvnitř repozitáře na hranici limitu. Regrese
+používá dva soubory místo produkčního limitu 20 000 a po zápisu ověřuje
+výchozí limit běžného scanu. Při aktualizaci přidává běžné zdroje po
+skutečné výměně reportu i indexu Confluence. Ověřuje odmítnutí změněného
+inventáře v limitu i odmítnutí překročení limitu se zachováním všech pěti
+výstupů a původní revize grafu.
+
 | Cloud Environment | Raw kód | Výsledek | SHA-256 JUnit |
 | --- | ---: | --- | --- |
 | Testy přidané k výchozímu zdroji bez opravy | 1 | 5 FAIL, 66 nevybráno, 0 SKIP | `782435c3342b4518a22702545d0895c75c93e3fdb2905df183e7f466e308a928` |
@@ -98,6 +113,8 @@ výstupů.
 | Třetí oprava na `11ec5387`, širší výběr pěti modulů | 0 | 291 PASS, 36 SKIP při výchozím prostředí bez JDK 21 | `5e39c0654bfebe33334de17546bf06c8f3cda473dafc5348d04fe810ecc06df0` |
 | Čtvrtá oprava na `0f23a4be`, širší výběr pěti modulů | 0 | 296 PASS, 36 SKIP při výchozím prostředí bez JDK 21 | `31f4e59bfe8be9f396260ff24435644622c29ec630da72da851839c9f368271e` |
 | Čtvrtá oprava na `0f23a4be`, skutečný Javac a frontend TypeScript | 0 | 2 PASS, 179 nevybráno, 0 SKIP | `279ef9f680d2366faf2f081e7880bf5c9d0f88ad2b57bd83bca2c971e56ec659` |
+| Případy limitu zdrojů s reportem na `a07c9756` | 1 | 2 FAIL, 1 PASS, 86 nevybráno, 0 SKIP | `5c5b3a9f2c3b38701bc161b404723f03ef30c0c78766db1b086af49e196d8427` |
+| Opravený limit reportu a cílené kontroly publikace | 0 | 41 PASS, 48 nevybráno, 0 SKIP | `9f14ff307447451b953b03d89abeab02f4907700063654c101106c8c8cdbd281` |
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 /workspace/kgmaker-venv313/bin/python -B -m pytest \

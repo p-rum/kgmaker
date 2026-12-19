@@ -371,6 +371,9 @@ Samostatná testovací fixture používá explicitní umístění mimo struktur�
 Další regrese zachovávají dostupnou část scanu se stabilním nepřístupným
 adresářem, odmítají ztrátu dříve zachyceného zdroje a rozlišují změnu
 odmítnuté symbolické cesty od změny souboru za ní.
+Zkouška na hranici limitu zdrojů ověřuje první zápis reportu Confluence.
+Pozdní přidání zdrojů v limitu i nad něj zachová předchozí graf, report,
+index Confluence a odvozené pohledy.
 W02-AC01 zůstává `PARTIAL`.
 [Regresní test](../tests/test_graph_publication_concurrency.py) ·
 [Rozsah a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·

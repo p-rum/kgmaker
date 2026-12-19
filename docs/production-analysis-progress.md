@@ -1503,7 +1503,11 @@ přes obě kontroly obsahu. Cílená sada měla 24 průchodů bez přeskočení
 s raw kódem 0. Navazující oprava zachovává dosavadní výběr zdrojů při
 stabilním odmítnutí přístupu a ověřuje identitu cest Flyway bez
 následování odmítnutých odkazů. Navazující cílená sada zaznamenala
-29 průchodů bez přeskočení s raw kódem 0. W02 a W02-AC01 zůstávají
+29 průchodů bez přeskočení s raw kódem 0. Finální kontrola T045 odhalila
+odmítnutí prvního reportu Confluence na hranici limitu zdrojů. Oprava
+přesune vynechání zvoleného reportu před počítání souborů při závěrečném
+odečtu. Cílená sada zaznamenala 41 průchodů bez přeskočení s raw kódem 0.
+W02 a W02-AC01 zůstávají
 `PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 [Lokální kontrola a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Výsledky místní publikace](changes/263_guardLocalSourcePublication.md).

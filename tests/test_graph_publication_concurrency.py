@@ -334,6 +334,63 @@ def local_flyway_cli(tmp_path, monkeypatch, capsys):
     return run_local_graph_cli
 
 
+@pytest.mark.parametrize(('late_sources', 'diagnostic'), [
+    (0, ''), (1, 'Local sources changed'), (2, 'Local sources unavailable'),
+])
+def test_local_source_limit_accounts_for_confluence_report_as_an_output(
+        tmp_path, monkeypatch, local_flyway_cli, late_sources, diagnostic):
+    from kgmaker import cli, scanner
+
+    export = tmp_path / 'export'
+    export.mkdir()
+    page = export / 'Routing.html'
+    page.write_text('<h1>Routing</h1><p>PaymentService calls OldGateway.</p>')
+    (tmp_path / 'payment.py').write_text('class PaymentService: pass\n')
+    report = tmp_path / 'report.md'
+    options = ('--confluence-dir', 'export', '--confluence-report', report.name)
+    # A previous report participates in the ordinary initial scan of an update.
+    limit = 3 if late_sources else 2
+    monkeypatch.setattr(scanner, 'MAX_GRAPH_FILES', limit)
+    assert not report.exists()
+    code, _, stderr = local_flyway_cli('scan', *options)
+    assert (code, stderr) == (0, '')
+    assert 'OldGateway' in report.read_text()
+    assert set(store.load_graph(tmp_path).files) == {'payment.py', 'export/Routing.html'}
+    if not late_sources:
+        # Only the final check skips the report. An ordinary scan still counts it.
+        with pytest.raises(ValueError, match='safe limit of 2 source files'):
+            scanner.scan_repository(tmp_path)
+        return
+
+    cache = tmp_path / cli.CONFLUENCE_CACHE_FILE
+    graph = tmp_path / store.GRAPH_FILE
+    outputs = (graph, tmp_path / store.MARKDOWN_FILE, tmp_path / store.MERMAID_FILE, report, cache)
+    saved = {path: path.read_bytes() for path in outputs}
+    revision = store.graph_revision(tmp_path)
+    page.write_text('<h1>Routing</h1><p>PaymentService calls NewGateway.</p>')
+    real_replace = store.os.replace
+    edited = False
+
+    def replace_before_late_edit(candidate, destination):
+        nonlocal edited
+        real_replace(candidate, destination)
+        if destination == cache and not edited:
+            assert report.read_bytes() != saved[report] and cache.read_bytes() != saved[cache]
+            assert graph.read_bytes() == saved[graph]
+            for index in range(late_sources):
+                (tmp_path / f'added{index}.py').write_text('def added(): pass\n')
+            edited = True
+
+    with monkeypatch.context() as publication:
+        publication.setattr(store.os, 'replace', replace_before_late_edit)
+        code, stdout, stderr = local_flyway_cli('update', *options)
+    assert edited and (code, stdout) == (3, '')
+    assert diagnostic in stderr
+    assert store.graph_revision(tmp_path) == revision
+    assert {path: path.read_bytes() for path in outputs} == saved
+    assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+
+
 @pytest.mark.parametrize(('command', 'edit'), [
     ('update', 'replace'), ('update', 'add'), ('update', 'delete'),
     ('update', 'line-endings'), ('hook-context', 'replace'),

@@ -1609,7 +1609,8 @@ implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
 
 Lokální `scan`, `build` a `update` ověří těsně před výměnou grafu také
 bajty a seznam textových zdrojů strukturálního scanu. Po čtení zdrojů znovu
-porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Při zjištěné
+porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Zvolený
+Confluence report posuzují v závěrečné kontrole mezi výstupy. Při zjištěné
 změně vrátí kód 3 a zachovají předchozí generaci. Po ustálení zdrojů zopakujte
 `kgmaker update --root ./service`. Hook při stejné změně vrátí `{}`
 s kódem 0. [Rozsah kontroly](docs/stage-content-cache.md#lokální-zápis-grafu) ·

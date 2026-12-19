@@ -178,7 +178,8 @@ Aktuální ověřený scope opravy a zbývající práce jsou v [change135](chan
 Před výměnou `graph.json` lokální `scan`, `build` a `update` jednou znovu
 načtou textové zdroje, které vybírá strukturální scanner. Porovnají jejich
 cesty a původní bajtové otisky, včetně změn LF a CRLF. Výsledný Confluence
-report se posuzuje jako součást zapisovaných výstupů. Před závěrečným
+report se posuzuje jako součást zapisovaných výstupů. Závěrečný odečet jej
+vynechá i z počtu zdrojů posuzovaného vůči limitu scanneru. Před závěrečným
 ověřením Flyway zaznamenají metadata konfiguračních cest, výchozího
 umístění, aktivních migračních adresářů a zachycených migračních souborů.
 Ověří obsah Flyway, znovu načtou textové zdroje a porovnají metadata
