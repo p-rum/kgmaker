@@ -49,6 +49,7 @@ from .semantic import (
     build_semantic_update,
     build_semantic_input,
     validate_semantic_data,
+    verify_semantic_support_sources,
 )
 from .store import (
     GRAPH_FILE,
@@ -694,8 +695,11 @@ def semantic_apply(root: Path) -> int:
         patch = json.loads((root / SEMANTIC_PATCH_FILE).read_text(encoding="utf-8"))
         graph = scan_repository(root)
         with _publication_lock(root):
-            candidate = apply_semantic_patch(patch, update, graph, root)
-            atomic_write(root / SEMANTIC_FILE, json.dumps(candidate, indent=2, ensure_ascii=False) + "\n")
+            source_witnesses: dict[str, str | None] = {}
+            candidate = apply_semantic_patch(patch, update, graph, root, source_witnesses=source_witnesses)
+            atomic_write(root / SEMANTIC_FILE, json.dumps(candidate, indent=2, ensure_ascii=False) + "\n",
+                         before_replace=(lambda: verify_semantic_support_sources(root, source_witnesses, update))
+                         if source_witnesses else None)
     except GraphPublicationConflict as error:
         print(f"Semantic patch was not applied: {error}", file=sys.stderr)
         return error.code

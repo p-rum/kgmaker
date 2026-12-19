@@ -202,6 +202,14 @@ Každý krok má samostatnou větev a PR. Uvedené nové názvy modulů/testů j
 - **T047-R03 / T047-AC03:** Dvě nezávislé podpory → odstranění jedné zachová vztah; odstranění poslední jej odvolá. AND skupina po ztrátě jednoho členu neplatí. Sdílený kontrakt s druhým zdrojem přežije. Opakované apply nevytvoří duplicity.
 - Ověření: `tests/test_evidence_support.py`, vadné evidence refs, support cycle/unknown producer, duplicate receipt a semantic packet mismatch.
 
+Dílčí lokální ověření pokrývá singleton OR alternativy sémantického artefaktu
+v3 přes veřejné CLI pod vlastníkem [T003-S10-W02](T003-S10-02-reverseDependencyIndexes.md#dílčí-odvolání-sémantické-podpory).
+Po ztrátě kterékoliv podpory drží hranu druhá platná citace. Ověření zahrnuje
+opakování patche a konflikt po novějším zániku či zápisu téže relace.
+V tomto rozsahu se paket připravuje před běžnou aktualizací grafu. Obecné AND
+skupiny a úplná přejímka T047-AC03 zůstávají otevřené.
+[Záznam a testy](../changes/287_supportIndependentSemanticCitations.md).
+
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 
 - Větev: `feat/t047-s04-incoming-edge-invalidation`.

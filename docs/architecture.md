@@ -96,6 +96,61 @@ path separate from inputs configured for other roles, such as the export itself.
 
 The baseline scanner/domain modules are source-pattern parsers, not SQL engines or complete YAML parsers. Separate optional JVM/TypeScript workers use real compiler APIs; they do not replace the default scanner workflow. Dynamic URLs, indirect topic names, custom annotations, complex OpenAPI documents, and generated schemas may be missed. The `kgmaker` Copilot custom agent can explain behavior from source and keep semantic notes in `.kgmaker/NOTES.md`.
 
+## Independent semantic citations
+
+A schema-v3 `.kgmaker/semantic.json` relationship may have a `supports` array.
+Each citation names a distinct indexed repository file and supplies `source_file`,
+`source_line`, `evidence` and `sha256` for the exact source bytes. The relationship's
+legacy citation fields match the first alternative. The alternatives share the
+relationship kind, confidence and score. A duplicate logical row remains invalid.
+The graph projects one logical edge with one `SYNTAX_CANDIDATE` evidence record per
+current citation. The remaining records retain their IDs when an alternative is
+removed. With no current alternatives the edge disappears.
+
+For an edited target repository, prepare the packet before running the ordinary
+refresh. After the reviewed agent writes `.kgmaker/semantic-patch.json`, apply it and
+validate the saved semantic artifact.
+
+```sh
+kgmaker semantic update --root ./service --base HEAD
+kgmaker semantic apply --root ./service
+kgmaker semantic validate --root ./service
+kgmaker update --root ./service
+kgmaker status --root ./service
+```
+
+The local `semantic_edge_state` inside the update packet binds each logical key to
+its prior row digest and ordered support count. It is included in `update_id`.
+The existing raw-source capture binds the bytes of each applicable citation.
+`semantic apply` checks the prior state only for affected or requested typed
+relationships and can repeat an already accepted exact patch. A new alternative
+may extend an otherwise unchanged edge without changing its prior citations.
+A stale patch cannot overwrite a newer row or restore an explicitly removed edge.
+Legacy single-citation artifacts and compatible old single-citation packets are
+still readable. Regenerate an old packet before using it to change typed supports.
+
+After writing its temporary file, `semantic apply` rechecks typed citation
+inputs under the existing publication lock. An indexed source must match the
+captured bytes. If a previously cited path has no indexed file, the local
+`semantic_source_omissions` map binds its observed state in `update_id`. The
+path can be missing, a directory in place of the old file, or a regular file
+excluded by the scanner. This capture also covers paths absent from the Git diff.
+The directory check reads only the entry's metadata. Apply refuses if the
+captured state changes, for example if a missing
+path reappears, a directory becomes a file, or an excluded file becomes indexable.
+On refusal it exits 2 and preserves the semantic artifact and graph views. Older
+packets can still identify unindexed edited files through their changed-file rows.
+Prepare a new packet to capture a replacement directory. When no typed citations
+are involved, apply keeps the existing behavior.
+
+For a deleted file, an ordinary refresh first can discard the source baseline
+needed to prepare that deletion packet. The live view can still project surviving
+citations, but durable revocation in this workflow requires preparation first.
+This covers local independent singleton alternatives. Composite AND groups and
+aggregate selective invalidation remain open.
+[T047-S03 specification](tasks/47_addReliableIncrementalContext.md#t047-s03--odvolání-podpory-a-zachování-sdílených-entit) ·
+[Change record](changes/287_supportIndependentSemanticCitations.md).
+
 ## Target-project Agent Skills (T050)
 
 `skills.py` owns the explicit map of skill entrypoints and their reference

@@ -243,6 +243,15 @@ def _should_skip(path: Path, relative: Path) -> bool:
     return path.suffix.lower() not in EXTENSIONS
 
 
+def _source_directory(name: str, explicit: bool = False) -> bool:
+    return ((name.lower() not in SKIP_DIRS and not name.startswith(".")) or explicit) and not name.endswith(".egg-info")
+
+
+def is_default_source_path(path: Path, relative: Path) -> bool:
+    """Whether the default scanner would consider a path before source reads."""
+    return all(_source_directory(part) for part in relative.parts[:-1]) and not _should_skip(path, relative)
+
+
 @dataclass
 class _SourceSelection:
     previous: _SourceSelection | None = None
@@ -274,7 +283,7 @@ def _candidate_files(root: Path, project_model: dict | None = None, *, excluded:
         def selected_directory(name):
             relative = (current_path / name).relative_to(root).as_posix()
             explicit = any(r == relative or r.startswith(relative + "/") for r in explicit_roots)
-            return ((name.lower() not in SKIP_DIRS and not name.startswith(".")) or explicit) and not name.endswith(".egg-info")
+            return _source_directory(name, explicit)
         directories[:] = sorted(name for name in directories if selected_directory(name))
         if _selection is not None:
             # Record admitted directories before os.walk enumerates their entries.
