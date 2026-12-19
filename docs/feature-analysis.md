@@ -136,6 +136,10 @@ kgmaker feature status --root . --analysis additional-hedge
 kgmaker feature prepare --root . --requirement=requirements/new-hedge.md --id additional-hedge --scope production --context CONTEXT_ID
 ```
 
+Markdown displays the whole command as a single code span, or as a code block
+for a multiline path. Use the command from the decoded JSON `next_step` value
+when the path contains a carriage return, which Markdown normalizes.
+
 Preparation archives the old packet and writes a new candidate template.
 The previously applied revision and receipt stay available for historical
 reporting. Regenerate and validate the candidate against the new packet.

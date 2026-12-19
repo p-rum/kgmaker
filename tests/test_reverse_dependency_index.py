@@ -1019,7 +1019,7 @@ def test_actual_javac_feature_status_guides_explicit_context_recovery(tmp_path, 
     source = _write(tmp_path, api, 'class Api { static int value(int x) { return x; } }\n')
     _write(tmp_path, read, 'class Reads { static int run() { return Api.value(1); } }\n')
     _write(tmp_path, independent, 'class Independent { static int run() { return 7; } }\n')
-    requirement = '-feature\trequirement.md'
+    requirement = '-feature\trequirement`v2`.md'
     _write(tmp_path, requirement, 'Map a published operation into a display label.\n')
     _write(tmp_path, 'openapi.json',
            '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
@@ -1070,7 +1070,9 @@ def test_actual_javac_feature_status_guides_explicit_context_recovery(tmp_path, 
     guidance = stale['next_step']
     assert guidance.startswith('Choose a current compiler context ID in scope production')
     assert successor in guidance and control in guidance and chosen not in guidance
-    command = shlex.split(guidance.split('`')[1])
+    template = shlex.join(['kgmaker', 'feature', *prepare, '--scope', 'production', '--context', 'CONTEXT_ID'])
+    assert f"``{template}``" in guidance
+    command = shlex.split(guidance.split('``', 2)[1])
     assert command[:3] == ['kgmaker', 'feature', 'prepare'] and command[-1] == 'CONTEXT_ID'
 
     stored = tmp_path / GRAPH_FILE
@@ -1080,7 +1082,7 @@ def test_actual_javac_feature_status_guides_explicit_context_recovery(tmp_path, 
         code, unavailable = cli(*status)
         assert code == 3
         assert unavailable['next_step'].startswith('Publish a compiler context in scope production')
-        assert shlex.split(unavailable['next_step'].split('`')[1]) == command
+        assert shlex.split(unavailable['next_step'].split('``', 2)[1]) == command
     finally:
         stored.write_bytes(saved)
     assert {path: path.read_bytes() for path in files} == previous

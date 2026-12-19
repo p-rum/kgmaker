@@ -568,6 +568,18 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     return packet
 
 
+def _recovery_instruction(command: str) -> str:
+    width = 1 + max((len(run[0]) for run in re.finditer(r"`+", command)), default=0)
+    instruction = "From the analysis root, use that ID as CONTEXT_ID"
+    if "\n" in command or "\r" in command:
+        fence = "`" * max(3, width)
+        return (f"{instruction} in the following command.\n\n{fence}\n{command}\n{fence}\n\n"
+                "Regenerate candidate from the new packet.")
+    delimiter = "`" * width
+    return (f"{instruction} in {delimiter}{command}{delimiter} "
+            "and regenerate candidate from the new packet.")
+
+
 def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
     from .analysis_validation import validate_candidate
     packet = load_packet(root, analysis_id)
@@ -594,8 +606,7 @@ def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
             selection = f"Choose a current compiler context ID in scope {scope} from {choices}."
         else:
             selection = f"Publish a compiler context in scope {scope}."
-        next_step = (f"{selection} From the analysis root, use that ID as CONTEXT_ID in `{command}` "
-                     "and regenerate candidate from the new packet.")
+        next_step = f"{selection} {_recovery_instruction(command)}"
     else:
         next_step = f"kgmaker feature prepare --root . --requirement {packet['requirement_path']} --id {analysis_id}; regenerate candidate from the new packet" if stale else None
     return {"valid": not errors and not stale, "diagnostics": errors, "stale": stale,
