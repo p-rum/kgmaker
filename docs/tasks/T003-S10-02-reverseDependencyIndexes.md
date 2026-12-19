@@ -94,6 +94,16 @@ přístupu ověř novou generaci a běžný výběr migračních souborů.
 [Popis kontraktu](../stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
 [Záznam změny](../changes/269_diagnoseUnreadableFlywayFile.md).
 
+Pro kroky 3 a 4 ověř změnu běžného inventáře dříve přečteného checkoutu
+během čtení pozdějšího checkoutu. Kód 3 musí zachovat předchozí revizi
+grafu a bajty pohledů. Přidání vynechaného reportu mohou stávající
+pravidla inventáře přijmout. Ověř opakovanou změnu dřívějšího checkoutu
+během podmíněné kontroly takového reportu, přidání skrytého či
+generovaného výstupu v závěrečném výčtu a shodu stabilního opakování se
+studeným během.
+[Podporovaný rozsah](../stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](../changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.

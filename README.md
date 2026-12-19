@@ -1676,6 +1676,12 @@ proběhnout i v novém podadresáři.
 [Příkazy a rozsah](docs/stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
 [Záznam ověření](docs/changes/268_guardWorkspaceFinalPublication.md).
 
+Při finálním zápisu workspace ověří také běžné vstupy dříve přečtených
+checkoutů, zatímco dokončuje čtení ostatních. Při zjištěné změně vrátí
+kód 3 a zachová poslední publikovanou revizi i pohledy.
+[Rozsah](docs/stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](docs/changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny

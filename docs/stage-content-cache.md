@@ -279,6 +279,18 @@ Po obnovení přístupu zopakujte `kgmaker update --root ./service`.
 [Inspekce schématu a příkazy workspace](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
 [Záznam změny](changes/269_diagnoseUnreadableFlywayFile.md).
 
+Při více checkoutech se po společné kontrole obsahu znovu porovnají
+metadata běžných adresářů a možných souborových vstupů. Při změně metadat
+KGMAKER zopakuje výběr v dotčeném checkoutu a znovu přečte změněné či nové
+kandidáty podle stávajících pravidel inventáře. Pokud změna nastane i
+během tohoto čtení, povolí ještě jedno podmíněné ověření. Závěrečný
+výčet při změně metadat adresáře ověří známé názvy bez čtení bajtů.
+Skryté vstupy a vnořené generované adresáře může výčet vynechat. Teprve
+po všech těchto výčtech přijde společné porovnání metadat checkoutů.
+Vynechané soubory mohou přibýt během zápisu, pokud lze shodný inventář
+doložit. Při zjištěné změně nebo potřebě dalšího čtení vrátí kód 3.
+[Záznam ověření](changes/271_guardWorkspaceCheckoutSourceSweep.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte
