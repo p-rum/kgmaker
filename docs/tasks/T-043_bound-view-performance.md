@@ -23,6 +23,11 @@ Limity výkonu a velikosti. Výstupem tohoto úkolu je jediný otestovatelný ko
 4. **T043-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
 5. **T043-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
 
+Dílčí S02 a S04 ověřují limit 256 vazeb návratové hodnoty v samostatné příloze
+`data-flow` a souhrn vynechaných ID ve všech třech formátech. Dokončení S02
+dále zahrnuje strukturální mezery a souhrnný bajtový rozpočet.
+[Záznam ověření](../changes/289_boundDataFlowReturnBindings.md).
+
 ## Vstupy, výstupy a invariants
 
 Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.

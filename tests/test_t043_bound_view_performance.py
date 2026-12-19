@@ -286,8 +286,6 @@ def test_t043_http_annex_overflow_is_not_node_truncation():
     report = flow.build_report(relation_http_graph(257), 'entry', view='data-flow')
     assert len(report['nodes']) == 258 and report['truncated'] is False
     assert {gap['code'] for gap in report['coverage']['gaps']} == {'RELATIONSHIP_ONLY', 'FLOW_HTTP_ANNEX_LIMIT'}
-    report['return_consumer_bindings'] = [{'id': f'binding:{i}'} for i in range(257)]
-    assert flow.finalize(report)['return_consumer_bindings'] == report['return_consumer_bindings']
 
 
 @pytest.mark.parametrize('format_name', ['json', 'mermaid', 'markdown'])
@@ -300,6 +298,64 @@ def test_t043_http_annex_cannot_hide_invalid_omitted_rows(tmp_path, format_name,
     output = tmp_path / 'flow'
     previous = flow.publish(report, format_name, output).encode()
     report['http']['requests'].append(invalid_row)
+    before = json.dumps(report, sort_keys=True)
+    with pytest.raises(error, match=message):
+        flow.publish(report, format_name, output)
+    assert output.read_bytes() == previous and list(tmp_path.iterdir()) == [output]
+    assert json.dumps(report, sort_keys=True) == before
+
+
+def return_binding(index):
+    return {'id': f'binding:{999-index:04d}', 'source': f'source:{index:04d}', 'target': f'target:{index:04d}',
+            'consumer_kind': 'ASSIGNMENT', 'kind': 'SYMBOL_RESOLVED',
+            'runtime_execution': 'NOT_OBSERVED', 'availability': 'UNKNOWN'}
+
+
+def test_t043_bounds_return_annex_in_all_data_flow_formats():
+    report = flow.build_report(relation_http_graph(257), 'entry', view='data-flow')
+    bindings = [return_binding(index) for index in range(258)]
+    report['return_consumer_bindings'] = bindings[:256]
+    assert flow.finalize(report) == report
+
+    report['return_consumer_bindings'] = bindings
+    before = digest(report)
+    bounded = flow.finalize(report)
+    assert bounded['return_consumer_bindings'] == bindings[:256]
+    assert bounded['cfg'] == report['cfg'] and not bounded['truncated']
+    assert bounded['http'] == report['http']
+    assert bounded['scope'] == 'production' and bounded['status'] == 'PARTIAL'
+    assert bounded['execution'] == 'NOT_OBSERVED' and bounded['availability'] == 'UNKNOWN'
+    gap, = [item for item in bounded['coverage']['gaps'] if item['code'] == 'FLOW_RETURN_ANNEX_LIMIT']
+    assert gap['max_bindings'] == 256 and gap['omitted_bindings'] == 2
+    assert gap['omitted_binding_ids_sha256'] == sha256(b'["binding:0743","binding:0742"]').hexdigest()
+    assert {item['code'] for item in bounded['coverage']['gaps']} == {
+        'RELATIONSHIP_ONLY', 'FLOW_HTTP_ANNEX_LIMIT', 'FLOW_RETURN_ANNEX_LIMIT',
+    }
+    assert flow.finalize(bounded) == bounded
+    for format_name in ('json', 'mermaid', 'markdown'):
+        text = flow.render(report, format_name)
+        assert 'binding:0743' not in text and 'binding:0742' not in text
+        if format_name == 'json':
+            decoded = json.loads(text)
+        else:
+            meta, = [line for line in text.splitlines() if line.startswith('  %% flow-meta ')]
+            decoded = json.loads(meta.removeprefix('  %% flow-meta '))
+        assert decoded['return_consumer_bindings'] == bindings[:256]
+        assert gap in decoded['coverage']['gaps']
+    assert digest(report) == before
+
+
+@pytest.mark.parametrize('format_name', ['json', 'mermaid', 'markdown'])
+@pytest.mark.parametrize(('invalid', 'error', 'message'), [
+    ('invalid binding', AnalysisError, 'Invalid flow return-consumer binding'),
+    ({'id': 'binding:last', 'value': float('nan')}, ValueError, 'Out of range float values'),
+])
+def test_t043_return_annex_cannot_hide_invalid_omitted_rows(tmp_path, format_name, invalid, error, message):
+    report = flow.build_report(relation_http_graph(0), 'entry', view='data-flow')
+    report['return_consumer_bindings'] = [return_binding(index) for index in range(256)]
+    output = tmp_path / 'flow'
+    previous = flow.publish(report, format_name, output).encode()
+    report['return_consumer_bindings'].append(invalid)
     before = json.dumps(report, sort_keys=True)
     with pytest.raises(error, match=message):
         flow.publish(report, format_name, output)
