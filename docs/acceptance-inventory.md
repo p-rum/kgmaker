@@ -2651,9 +2651,26 @@ se šablonami. Prošel i offline životní cyklus instalovaného wheelu.
 
 ## T045 revize 3 — review smysluplnosti a konzistence
 
-Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.
+T045-S04 a T045-AC05 mají stav dodání `MERGED` a ověření `PARTIAL`.
+Profil a instalační šablona byly sloučeny do `main` v [#240](https://github.com/p-rum/kgmaker/pull/240)
+jako `67540f7a4f2e8ec7e1bd214b514db4cea59442ee`. Na této revizi prošlo v Cloud
+Environment 87 testů instalace, aktualizace a správy instrukcí bez přeskočení.
+Parsování 101 profilů TOML potvrdilo jedinečný profil `code_review`. Veřejné
+`init` a `upgrade` v oddělených cílových projektech ověřily shodu instalovaného
+reviewera s Python šablonou. Opakovaná aktualizace zachovala bajty a metadata.
+Aktualizace místně upraveného reviewera skončila očekávaným kódem 2 a zachovala
+uživatelskou úpravu. Samostatná sada živých scénářů T045-AC05 měla při
+ověření merge stav `NOT_RUN`. Pokus o
+`codex debug prompt-input` skončil kódem 1 při zápisu do prostředí pouze pro
+čtení, ještě před voláním modelu. [Zadání](tasks/45_addCodeReviewAgent.md) ·
+[Záznam při předání revize](changes/255_requirePragmaticReview.md) ·
+[Aktualizace stavu](changes/265_reconcileReviewSkillEvidence.md).
 
 ## T060 — adaptive analysis skills
+
+Dodání revize 2 je `MERGED` jako `c83c1b533d2e29c5d9ce4f646e36b971757900af`.
+Celkové ověření zůstává `PARTIAL`. [Aktualizace stavu](changes/265_reconcileReviewSkillEvidence.md).
+
 | ID | Ověření | Důkaz |
 |---|---|---|
 | T060-AC01 | VERIFIED_IN_SCOPE | 19 instalovaných skillů, shoda deseti přenosných kopií se šablonami, upgrade bez přepsání lokálně upravených skillů, čistý wheel mimo checkout. [Kontroly](changes/256_addAdaptiveAnalysisSkills.md). |

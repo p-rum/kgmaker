@@ -2228,15 +2228,26 @@ až se v zadáních sjednotí zápis závislostí.
 
 ## T045 revize 3 — review smysluplnosti a konzistence
 
-Profil a instalační šablona rozšiřují povinné instrukce review. T045-S04 / AC05: ověření praktického chování reviewerů a instalační regrese NOT_RUN; dodání na feature větvi, nikoli ověřená produkční schopnost.
+T045-S04 a T045-AC05 mají stav dodání `MERGED` a ověření `PARTIAL`.
+[#240](https://github.com/p-rum/kgmaker/pull/240) je v `main` jako
+`67540f7a4f2e8ec7e1bd214b514db4cea59442ee`. Na tomto merge prošlo v Cloud
+Environment 87 instalačních a souvisejících testů bez přeskočení, parsování
+101 profilů TOML a ověření `init` a `upgrade` v oddělených cílových projektech.
+Samostatná sada živých scénářů T045-AC05 měla při ověření merge stav `NOT_RUN`.
+[Podrobnosti ověření](acceptance-inventory.md#t045-revize-3--review-smysluplnosti-a-konzistence) ·
+[Aktualizace stavu](changes/265_reconcileReviewSkillEvidence.md).
 
 ## T060 — adaptive analysis skills
 
-Stav při předání revize 2 byl `PR_OPEN` s ověřením `PARTIAL`. Aktuální stav
-dodání vede [#241](https://github.com/p-rum/kgmaker/pull/241). T060-AC01 a AC02
-pokrývá cílená lokální sada pro skilly, upgrade,
-lokální handoff a CLI z instalovaného wheelu mimo checkout. T060-AC03 má místní
-pilot v Codexu s ručním načtením skillů a `NOT_RUN` v Atlassian Rovo. Použité
-části instalace T050, upgrade T053 a technického
-handoffu T058 jsou sloučené, ověření jejich živého hostitele zůstává částečné.
-[Zadání](tasks/60_addAdaptiveAnalysisSkills.md) · [Přesné kontroly](changes/256_addAdaptiveAnalysisSkills.md).
+T060 revize 2 má stav dodání `MERGED` a ověření `PARTIAL`.
+[#241](https://github.com/p-rum/kgmaker/pull/241) je v `main` jako
+`c83c1b533d2e29c5d9ce4f646e36b971757900af`. Na schválené revizi
+`4a681b8ae6f8d8be2d7f16d637add8e4e7da2fdc` prošlo 276 cílených testů bez
+přeskočení. Ověření T060-AC01 a AC02 pokrývá skilly, upgrade, lokální handoff
+a CLI z instalovaného wheelu mimo checkout. T060-AC03 zůstává `PARTIAL`.
+Místní pilot s ručním načtením skillů v Codexu ověřil pět CLI výřezů.
+Živý Atlassian Rovo a automatické objevení skillů mají stav `NOT_RUN`.
+Použité části instalace T050, upgrade T053 a technického handoffu T058 jsou
+sloučené. Ověření jejich živého hostitele zůstává částečné.
+[Zadání](tasks/60_addAdaptiveAnalysisSkills.md) · [Přesné kontroly](changes/256_addAdaptiveAnalysisSkills.md) ·
+[Aktualizace stavu](changes/265_reconcileReviewSkillEvidence.md).
