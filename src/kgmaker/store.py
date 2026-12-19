@@ -135,22 +135,24 @@ def _publication_lock(root: Path):
 
 
 def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
-               before_replace=None, before_graph_replace=None,
+               before_replace=None, before_graph_replace=None, before_final_replace=None,
                expected_revision=_ANY_REVISION, side_outputs: tuple[tuple[Path, str], ...] = ()) -> tuple[Path, Path]:
     """Publish a validated graph/cache generation, rejecting stale writers.
 
     Side outputs supply prepared text. Relative paths stay within the repository;
     absolute paths allow caller-selected destinations outside it.
-    An optional final graph check runs once before the last ordinary guard.
+    The optional graph check runs once before the ordinary guard at the final
+    destination. Pass before_final_replace to replace that last ordinary guard.
     """
     root = Path(root)
     with _publication_lock(root):
         if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
             raise GraphPublicationConflict("Graph generation changed before publication")
-        return _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, side_outputs)
+        return _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace,
+                           side_outputs)
 
 
-def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, side_outputs):
+def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace, side_outputs):
     # Graph JSON is the sole authoritative commit and is replaced last.
     graph_path = root / GRAPH_FILE
     markdown_path = root / MARKDOWN_FILE
@@ -180,10 +182,14 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
     created = []
 
     def guard(destination=None):
-        if destination == GRAPH_FILE and before_graph_replace is not None:
-            before_graph_replace()
-        if before_replace is not None:
-            before_replace()
+        check = before_replace
+        if destination == GRAPH_FILE:
+            if before_graph_replace is not None:
+                before_graph_replace()
+            if before_final_replace is not None:
+                check = before_final_replace
+        if check is not None:
+            check()
         for output, path, _ in targets:
             expected = replaced.get(path, originals[path])
             if target_for(output) != path or _file_state(path) != expected:

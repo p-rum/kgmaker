@@ -30,7 +30,7 @@ from .confluence import (
     validate_documents,
     validation_index_text,
 )
-from .scanner import scan_repository
+from .scanner import EXTENSIONS, scan_repository, source_snapshot_hashes
 from .memory import CaptureError, build_capture_episode, parse_validations, recall
 from .model import KnowledgeGraph
 from .semantic import (
@@ -297,6 +297,7 @@ def init(root: Path, force: bool = False) -> int:
 
 def _local_graph_for_publication(root: Path, previous, publisher: str):
     from .feature import current_graph
+    from .flyway import observe_local_migration_inputs
     from .inspection import (
         _attach_local_flyway,
         _capture_local_flyway_inputs,
@@ -309,11 +310,40 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
     result = current_graph(
         root, _flyway_projection=lambda candidate: _attach_local_flyway(candidate, root, flyway_plan, publisher),
     )
+    graph = result[0]
+    raw_hashes = graph.raw_file_hashes or {}
+    source_hashes = {path: raw_hashes.get(path, normalized) for path, normalized in graph.files.items()
+                     if Path(path).suffix.lower() in EXTENSIONS}
 
     def check_flyway_inputs():
         _check_local_flyway_inputs(root, flyway_inputs, publisher)
 
-    return result, check_flyway_inputs
+    def check_source_inputs(excluded: str | None = None):
+        expected = source_hashes if excluded is None else {
+            path: checksum for path, checksum in source_hashes.items() if path != excluded
+        }
+        try:
+            current = source_snapshot_hashes(root, excluded=excluded)
+        except (OSError, ValueError) as error:
+            raise GraphPublicationConflict(f'Local sources unavailable before {publisher} publication') from error
+        if current != expected:
+            raise GraphPublicationConflict(f'Local sources changed before {publisher} publication')
+
+    def check_publication_inputs(excluded: str | None = None):
+        try:
+            flyway_unchanged = observe_local_migration_inputs(root, flyway_plan)
+        except (OSError, ValueError) as error:
+            raise GraphPublicationConflict(f'Local Flyway inputs unavailable before {publisher} publication') from error
+        check_flyway_inputs()
+        check_source_inputs(excluded)
+        try:
+            unchanged = flyway_unchanged()
+        except OSError as error:
+            raise GraphPublicationConflict(f'Local Flyway inputs unavailable before {publisher} publication') from error
+        if not unchanged:
+            raise GraphPublicationConflict(f'Local Flyway inputs changed before {publisher} publication')
+
+    return result, check_flyway_inputs, check_publication_inputs
 
 
 def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
@@ -321,22 +351,27 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
 
     previous = graph_revision(root)
     try:
-        (graph, semantic_counts, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'scan')
+        captured, check_flyway_inputs, check_publication_inputs = _local_graph_for_publication(root, previous, 'scan')
+        graph, semantic_counts, semantic_error = captured
     except WorkerError as error:
         print(str(error), file=sys.stderr)
         return error.code
     export_root = resolve_confluence_dir(root, confluence_dir)
     side_outputs = ()
+    report_source = None
     if export_root is not None:
         report_path = Path(report or DEFAULT_REPORT_FILE)
         if not report_path.is_absolute():
             report_path = root / report_path
         reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, CONFLUENCE_CACHE_FILE)
         report_target = report_path.resolve()
+        resolved_root = root.resolve()
         if any(report_target.is_relative_to(path) or path.is_relative_to(report_target)
-               for path in ((root / value).resolve() for value in reserved)):
+               for path in ((resolved_root / value).resolve() for value in reserved)):
             print("Confluence report path overlaps KGMAKER graph state", file=sys.stderr)
             return 2
+        if report_target.is_relative_to(resolved_root):
+            report_source = report_target.relative_to(resolved_root).as_posix()
         documents, attachments, cache = ingest_export(export_root, root, persist_cache=False)
         assertions = validate_documents(documents, graph)
         graph = merge_into_graph(graph, documents, attachments, assertions)
@@ -346,7 +381,9 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
 
     try:
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
-                                               before_replace=check_flyway_inputs, expected_revision=previous,
+                                               before_replace=check_flyway_inputs,
+                                               before_final_replace=lambda: check_publication_inputs(report_source),
+                                               expected_revision=previous,
                                                side_outputs=side_outputs)
     except (GraphPublicationConflict, WorkerError) as error:
         print(str(error), file=sys.stderr)
@@ -920,10 +957,12 @@ def hook_context(root: Path, token_budget: int | None = None) -> int:
         if token_budget is not None and (isinstance(token_budget, bool) or not isinstance(token_budget, int) or token_budget < 1):
             raise ValueError("token budget must be a positive integer")
         previous = graph_revision(root)
-        (graph, _, semantic_error), check_flyway_inputs = _local_graph_for_publication(root, previous, 'hook-context')
+        captured, check_flyway_inputs, check_publication_inputs = _local_graph_for_publication(root, previous, 'hook-context')
+        graph, _, semantic_error = captured
         if semantic_error:
             print(f"kgmaker omitted stale semantic entries: {semantic_error}", file=sys.stderr)
-        save_graph(graph, root, before_replace=check_flyway_inputs, expected_revision=previous)
+        save_graph(graph, root, before_replace=check_flyway_inputs, before_final_replace=check_publication_inputs,
+                   expected_revision=previous)
         context_limit = max(80, token_budget * CHARS_PER_TOKEN_ESTIMATE) if token_budget else 8_000
         context = render_bootstrap(graph, limit=context_limit)
         sys.stdout.write(json.dumps({"additionalContext": context}, ensure_ascii=False) + "\n")

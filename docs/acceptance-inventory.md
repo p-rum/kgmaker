@@ -350,6 +350,24 @@ zdrojového souboru rourou a změnu cíle nebo souboru manifestu během čtení.
 W02-AC01 zůstává `PARTIAL` a podmínka pro W03 platí.
 [Konkrétní ověření](changes/254_guardWorkspaceSourcePublication.md).
 
+Dílčí lokální oprava W02-AC01 a AC03 kontroluje pozdní úpravu, přidání,
+odstranění i změnu LF na CRLF u textových zdrojů po skutečné výměně Mermaid.
+`update` vrací kód 3 a `hook-context` vrací `{}` s kódem 0. Oba zachovají
+předchozí revizi a bajty všech tří výstupů. Stabilní opakování se shoduje
+se studeným scanem a zachová nezávislý zdroj. Dva další případy ověřují
+změnu po závěrečné kontrole aktivního Flyway replaye a zachování jeho
+platné projekce při opakování. Sedm případů při závěrečném čtení textových
+zdrojů ověřuje také odmítnutí úpravy, výměny či odstranění migrace, přidání
+migrace ve vnořeném adresáři, nové konfigurace a výchozí aktivace Flyway.
+Samostatná testovací fixture používá explicitní umístění mimo strukturální scan.
+Další regrese zachovávají dostupnou část scanu se stabilním nepřístupným
+adresářem, odmítají ztrátu dříve zachyceného zdroje a rozlišují změnu
+odmítnuté symbolické cesty od změny souboru za ní.
+W02-AC01 zůstává `PARTIAL`.
+[Regresní test](../tests/test_graph_publication_concurrency.py) ·
+[Rozsah a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
+[Záznam ověření](changes/263_guardLocalSourcePublication.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

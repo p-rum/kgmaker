@@ -1,6 +1,7 @@
 """Regression cases for overlapping publishers of the same graph store."""
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+import os
 from threading import Event
 
 import pytest
@@ -46,7 +47,9 @@ def test_competing_publisher_cannot_cross_the_first_graph_commit(tmp_path):
     assert (tmp_path / store.MERMAID_FILE).read_text() == store.render_mermaid(newer)
 
 
-def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks(tmp_path, monkeypatch, newer_graph):
+@pytest.mark.parametrize('override_final_guard', [False, True])
+def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks(
+        tmp_path, monkeypatch, newer_graph, override_final_guard):
     from pathlib import Path
 
     previous, newer = newer_graph
@@ -59,14 +62,24 @@ def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks
     def repeated_prepublication_guard():
         calls.append("existing")
 
-    def edit_output_in_final_guard():
-        calls.append("final")
+    def edit_output():
         graph_path.write_bytes(b"External graph update during the final callback\n")
+
+    def before_graph_guard():
+        calls.append("final")
+        if not override_final_guard:
+            edit_output()
+
+    def overridden_guard():
+        calls.append("override")
+        edit_output()
 
     with pytest.raises(ValueError, match="Graph output changed during publication"):
         store.save_graph(newer, root, generate_docs=False, before_replace=repeated_prepublication_guard,
-                         before_graph_replace=edit_output_in_final_guard)
-    assert calls == ["existing", "final", "existing"]
+                         before_graph_replace=before_graph_guard,
+                         before_final_replace=overridden_guard if override_final_guard else None)
+    expected_order = ["existing", "final", "override" if override_final_guard else "existing"]
+    assert calls == expected_order
     assert graph_path.read_bytes() == b"External graph update during the final callback\n"
     assert not (root / store.PUBLICATION_LOCK).exists() and not list(root.rglob(".kgmaker-*"))
 
@@ -306,19 +319,356 @@ def local_flyway_cli(tmp_path, monkeypatch, capsys):
     import sys
     from kgmaker.cli import main
 
-    def refuse_local_scan_flyway_process(*args, **kwargs):
-        pytest.fail('Local schema replay must not start a process')
+    def refuse_local_graph_process(*args, **kwargs):
+        pytest.fail('Local graph publication must not start a process')
 
-    monkeypatch.setattr('subprocess.Popen', refuse_local_scan_flyway_process)
+    monkeypatch.setattr('subprocess.Popen', refuse_local_graph_process)
 
-    def run_local_scan_flyway_cli(command, *args):
-        monkeypatch.setattr(sys, 'argv', ['kgmaker', command, '--root', str(tmp_path), *args])
+    def run_local_graph_cli(command, *args, root=tmp_path):
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', command, '--root', str(root), *args])
         with pytest.raises(SystemExit) as result:
             main()
         output = capsys.readouterr()
         return result.value.code, output.out, output.err
 
-    return run_local_scan_flyway_cli
+    return run_local_graph_cli
+
+
+@pytest.mark.parametrize(('command', 'edit'), [
+    ('update', 'replace'), ('update', 'add'), ('update', 'delete'),
+    ('update', 'line-endings'), ('hook-context', 'replace'),
+    ('update', 'during-final-flyway'), ('hook-context', 'during-final-flyway'),
+])
+def test_local_source_publication_preserves_previous_generation(
+        tmp_path, monkeypatch, local_flyway_cli, command, edit):
+    import json
+    import shutil
+
+    from kgmaker import inspection
+
+    root = tmp_path / 'warm'
+    root.mkdir()
+    source = root / 'source.py'
+    independent = root / 'independent.py'
+    new_source = root / 'added.py'
+    source.write_bytes(b'def initial(): pass\n')
+    independent.write_bytes(b'def control(): pass\n')
+    during_flyway = edit == 'during-final-flyway'
+    if during_flyway:
+        migration = root / 'src/main/resources/db/migration/V1__publication.sql'
+        migration.parent.mkdir(parents=True)
+        migration.write_bytes(b'CREATE TABLE publication (id INTEGER PRIMARY KEY);\n')
+    assert local_flyway_cli('scan', root=root)[0] == 0
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    previous_bytes = {path: (root / path).read_bytes() for path in outputs}
+    previous_revision = store.graph_revision(root)
+    previous = store.load_graph(root)
+    if during_flyway:
+        assert any(node.kind == 'db_table' and node.name == 'public.publication' for node in previous.nodes)
+    source.write_bytes(b'def captured(): pass\n')
+
+    real_replace = store.os.replace
+    real_check_flyway = inspection._check_local_flyway_inputs
+    markdown_replaced = False
+    edited = []
+
+    def edit_ordinary_source():
+        assert (root / store.PUBLICATION_LOCK).is_file()
+        assert source.read_bytes() == b'def captured(): pass\n'
+        if edit == 'add':
+            new_source.write_bytes(b'def added(): pass\n')
+        elif edit == 'delete':
+            source.unlink()
+        elif edit == 'line-endings':
+            source.write_bytes(b'def captured(): pass\r\n')
+        else:
+            source.write_bytes(b'def latest(): pass\n')
+        edited.append(True)
+
+    def replace_before_late_edit(candidate, destination):
+        nonlocal markdown_replaced
+        real_replace(candidate, destination)
+        if destination == root / store.MARKDOWN_FILE:
+            markdown_replaced = True
+        if not during_flyway and destination == root / store.MERMAID_FILE and not edited:
+            edit_ordinary_source()
+
+    def check_flyway_before_late_edit(project_root, inputs, publisher):
+        real_check_flyway(project_root, inputs, publisher)
+        if markdown_replaced and not edited:
+            assert project_root == root and inputs[0]['valid']
+            assert (root / store.GRAPH_FILE).read_bytes() == previous_bytes[store.GRAPH_FILE]
+            edit_ordinary_source()
+
+    with monkeypatch.context() as publication:
+        publication.setattr(store.os, 'replace', replace_before_late_edit)
+        if during_flyway:
+            publication.setattr(inspection, '_check_local_flyway_inputs', check_flyway_before_late_edit)
+        code, stdout, stderr = local_flyway_cli(command, root=root)
+    assert edited
+    if command == 'hook-context':
+        assert (code, json.loads(stdout)) == (0, {})
+        assert stderr.startswith('kgmaker hook skipped:')
+    else:
+        assert (code, stdout) == (3, '')
+    assert 'Local source' in stderr
+    assert store.graph_revision(root) == previous_revision
+    assert {path: (root / path).read_bytes() for path in outputs} == previous_bytes
+    assert not (root / store.PUBLICATION_LOCK).exists()
+
+    cold = tmp_path / 'cold'
+    cold.mkdir()
+    for path in root.glob('*.py'):
+        (cold / path.name).write_bytes(path.read_bytes())
+    if during_flyway:
+        shutil.copytree(root / 'src', cold / 'src')
+    retry_code, retry_stdout, retry_stderr = local_flyway_cli(command, root=root)
+    assert (retry_code, retry_stderr) == (0, '')
+    if command == 'hook-context':
+        assert json.loads(retry_stdout)['additionalContext']
+    assert local_flyway_cli('scan', root=cold)[0] == 0
+    current = store.load_graph(root)
+    cold_graph = store.load_graph(cold)
+    if during_flyway:
+        assert any(node.kind == 'db_table' and node.name == 'public.publication' for node in current.nodes)
+    assert current.files['independent.py'] == previous.files['independent.py']
+    assert [node for node in current.nodes if node.path == 'independent.py'] == [
+        node for node in previous.nodes if node.path == 'independent.py'
+    ]
+    assert replace(current, generated_at=cold_graph.generated_at).to_dict() == cold_graph.to_dict()
+
+
+@pytest.mark.skipif(os.name != 'posix' or os.geteuid() == 0, reason='requires POSIX permission enforcement')
+@pytest.mark.parametrize(('relative', 'late'), [
+    ('unrelated', False), ('src/main/resources', False), ('captured', True),
+])
+def test_local_source_publication_preserves_unreadable_directory_policy(
+        tmp_path, monkeypatch, local_flyway_cli, relative, late):
+    source = tmp_path / 'source.py'
+    source.write_text('def initial() -> None: pass\n')
+    hidden = tmp_path / relative
+    hidden.mkdir(parents=True)
+    hidden_source = hidden / 'hidden.py'
+    hidden_source.write_text('def hidden() -> None: pass\n')
+
+    def deny_directory_access():
+        hidden.chmod(0)
+        assert not os.access(hidden, os.X_OK)
+
+    try:
+        if not late:
+            deny_directory_access()
+            code, _, stderr = local_flyway_cli('scan')
+            if relative == 'src/main/resources':
+                assert code == 3 and 'Local Flyway inputs unavailable' in stderr
+                assert store.graph_revision(tmp_path) is None
+            else:
+                assert (code, stderr) == (0, '')
+                assert set(store.load_graph(tmp_path).files) == {'source.py'}
+            return
+
+        assert local_flyway_cli('scan')[0] == 0
+        assert hidden_source.relative_to(tmp_path).as_posix() in store.load_graph(tmp_path).files
+        outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+        saved = {path: (tmp_path / path).read_bytes() for path in outputs}
+        revision = store.graph_revision(tmp_path)
+        source.write_text('def captured() -> None: pass\n')
+        real_replace = store.os.replace
+
+        def replace_then_deny(candidate, destination):
+            real_replace(candidate, destination)
+            if destination == tmp_path / store.MERMAID_FILE and os.access(hidden, os.X_OK):
+                deny_directory_access()
+
+        with monkeypatch.context() as publication:
+            publication.setattr(store.os, 'replace', replace_then_deny)
+            code, stdout, stderr = local_flyway_cli('update')
+        assert (code, stdout) == (3, '')
+        assert stderr.startswith('Local sources ')
+        assert store.graph_revision(tmp_path) == revision
+        assert {path: (tmp_path / path).read_bytes() for path in outputs} == saved
+        assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+    finally:
+        hidden.chmod(0o700)
+    assert local_flyway_cli('update')[0] == 0
+
+
+@pytest.mark.skipif(os.name != 'posix', reason='requires an ordinary POSIX directory symlink')
+@pytest.mark.parametrize('replace_route', [False, True])
+def test_local_source_recheck_observes_rejected_flyway_route_without_following_it(
+        tmp_path, monkeypatch, local_flyway_cli, replace_route):
+    from kgmaker import cli
+
+    root = tmp_path / 'project'
+    resources = root / 'src' / 'main' / 'resources'
+    resources.parent.mkdir(parents=True)
+    sibling = tmp_path / 'sibling'
+    sibling.mkdir()
+    outside_config = sibling / 'application.properties'
+    outside_config.write_text('spring.flyway.default-schema=other\n')
+    resources.symlink_to(sibling, target_is_directory=True)
+    migration_directory = root / 'target' / 'local-migrations'
+    migration_directory.mkdir(parents=True)
+    (migration_directory / 'V1__publication.sql').write_text('CREATE TABLE latest (id INTEGER PRIMARY KEY);\n')
+    source = root / 'source.py'
+    source.write_text('def initial(): pass\n')
+    assert local_flyway_cli('scan', root=root)[0] == 0
+    revision = store.graph_revision(root)
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    saved = {path: (root / path).read_bytes() for path in outputs}
+    real_source_snapshot = cli.source_snapshot_hashes
+
+    def recheck_and_edit(*args, **kwargs):
+        snapshot = real_source_snapshot(*args, **kwargs)
+        if replace_route:
+            resources.unlink()
+            resources.mkdir()
+            (resources / 'application.properties').write_text(
+                'spring.flyway.locations=filesystem:target/local-migrations\n')
+        else:
+            outside_config.write_text('spring.flyway.default-schema=changed\n')
+        return snapshot
+
+    source.write_text('def captured(): pass\n')
+    with monkeypatch.context() as publication:
+        publication.setattr(cli, 'source_snapshot_hashes', recheck_and_edit)
+        code, stdout, stderr = local_flyway_cli('update', root=root)
+    if replace_route:
+        assert (code, stdout) == (3, '')
+        assert 'Flyway inputs changed' in stderr
+        assert store.graph_revision(root) == revision
+        assert {path: (root / path).read_bytes() for path in outputs} == saved
+        assert local_flyway_cli('update', root=root)[0] == 0
+        assert any(node.name == 'public.latest' for node in store.load_graph(root).nodes if node.kind == 'db_table')
+        assert local_flyway_cli('status', root=root)[0] == 0
+    else:
+        assert (code, stderr) == (0, '')
+        assert store.graph_revision(root) != revision
+        assert resources.is_symlink()
+        assert outside_config.read_text() == 'spring.flyway.default-schema=changed\n'
+        assert not any(node.kind == 'db_table' for node in store.load_graph(root).nodes)
+        assert local_flyway_cli('update', root=root)[0] == 0
+    assert not (root / store.PUBLICATION_LOCK).exists()
+
+
+@pytest.mark.parametrize(('command', 'edit'), [
+    ('update', 'migration-content'), ('hook-context', 'migration-content'),
+    ('update', 'migration-replacement'), ('update', 'migration-removal'),
+    ('update', 'nested-migration'), ('hook-context', 'new-config'),
+    ('update', 'default-activation'),
+])
+def test_local_source_recheck_rejects_late_flyway_input_changes(
+        tmp_path, monkeypatch, local_flyway_cli, command, edit):
+    import json
+
+    from kgmaker import cli, inspection, scanner
+
+    def migration_sql(name):
+        return f'CREATE TABLE {name} (id INTEGER PRIMARY KEY);\n'.encode()
+
+    migration_directory = tmp_path / 'target' / 'local-migrations'
+    nested = migration_directory / 'nested'
+    nested.mkdir(parents=True)
+    migration = migration_directory / 'V1__publication.sql'
+    new_migration = nested / 'V2__publication.sql'
+    config = tmp_path / 'flyway.toml'
+    active = edit != 'default-activation'
+    if active:
+        config.write_text('[flyway]\nlocations = ["filesystem:target/local-migrations"]\n')
+        migration.write_bytes(migration_sql('initial'))
+    source = tmp_path / 'source.py'
+    source.write_text('def initial(): pass\n')
+
+    def tables():
+        graph = store.load_graph(tmp_path)
+        assert migration.relative_to(tmp_path).as_posix() not in graph.files
+        return {node.name for node in graph.nodes if node.kind == 'db_table'}
+
+    assert local_flyway_cli('scan')[0] == 0
+    assert tables() == ({'public.initial'} if active else set())
+    outputs = (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)
+    for path in (store.MARKDOWN_FILE, store.MERMAID_FILE):
+        view = tmp_path / path
+        view.write_bytes(view.read_bytes() + b'\nPrevious view bytes\n')
+    previous_bytes = {path: (tmp_path / path).read_bytes() for path in outputs}
+    previous_revision = store.graph_revision(tmp_path)
+    if active:
+        migration.write_bytes(migration_sql('captured'))
+    source.write_text('def captured(): pass\n')
+
+    real_check_flyway = inspection._check_local_flyway_inputs
+    real_source_snapshot = cli.source_snapshot_hashes
+    real_read_source = scanner._safe_source
+    rechecking_sources = False
+    final_checks = []
+    changed = False
+
+    def check_flyway_and_record_boundary(root, inputs, publisher, **kwargs):
+        checked = real_check_flyway(root, inputs, publisher, **kwargs)
+        if (tmp_path / store.MARKDOWN_FILE).read_bytes() != previous_bytes[store.MARKDOWN_FILE]:
+            final_checks.append(True)
+        return checked
+
+    def resnapshot_sources(*args, **kwargs):
+        nonlocal rechecking_sources
+        rechecking_sources = True
+        try:
+            return real_source_snapshot(*args, **kwargs)
+        finally:
+            rechecking_sources = False
+
+    def read_source_then_edit_flyway(path):
+        nonlocal changed
+        result = real_read_source(path)
+        if not rechecking_sources or path != source or changed:
+            return result
+        assert final_checks == [True]
+        assert (tmp_path / store.MERMAID_FILE).read_bytes() != previous_bytes[store.MERMAID_FILE]
+        assert (tmp_path / store.GRAPH_FILE).read_bytes() == previous_bytes[store.GRAPH_FILE]
+        if edit == 'migration-content':
+            migration.write_bytes(migration_sql('latest'))
+        elif edit == 'migration-replacement':
+            replacement = migration_directory / 'replacement'
+            replacement.write_bytes(migration_sql('latest'))
+            replacement.replace(migration)
+        elif edit == 'migration-removal':
+            migration.unlink()
+        elif edit == 'nested-migration':
+            new_migration.write_bytes(migration_sql('latest'))
+        elif edit == 'new-config':
+            (tmp_path / 'flyway.conf').write_text('flyway.sqlMigrationPrefix=X\n')
+        else:
+            default_migration = tmp_path / 'src/main/resources/db/migration/V1__publication.sql'
+            default_migration.parent.mkdir(parents=True)
+            default_migration.write_bytes(migration_sql('latest'))
+        changed = True
+        return result
+
+    with monkeypatch.context() as publication:
+        publication.setattr(inspection, '_check_local_flyway_inputs', check_flyway_and_record_boundary)
+        publication.setattr(cli, 'source_snapshot_hashes', resnapshot_sources)
+        publication.setattr(scanner, '_safe_source', read_source_then_edit_flyway)
+        code, stdout, stderr = local_flyway_cli(command)
+
+    assert changed and final_checks == [True]
+    if command == 'hook-context':
+        assert (code, json.loads(stdout)) == (0, {})
+        assert stderr.startswith('kgmaker hook skipped:')
+    else:
+        assert (code, stdout) == (3, '')
+    assert 'Flyway inputs changed' in stderr
+    assert store.graph_revision(tmp_path) == previous_revision
+    assert {path: (tmp_path / path).read_bytes() for path in outputs} == previous_bytes
+    assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+
+    assert local_flyway_cli('update')[0] == 0
+    expected_tables = {'public.latest'}
+    if edit == 'nested-migration':
+        expected_tables.add('public.captured')
+    elif edit in {'migration-removal', 'new-config'}:
+        expected_tables.clear()
+    assert tables() == expected_tables
+    assert local_flyway_cli('status')[0] == 0
 
 
 def _write_flyway_owners(root, folder):

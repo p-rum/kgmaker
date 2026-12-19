@@ -19,7 +19,7 @@ from .domain import connect_persistence, extract_domain, extract_openapi, merge_
 from .model import Edge, KnowledgeGraph, Node
 from .dataflow import extract_dataflow
 from .classification import Classifier
-from .analysis_model import AnalysisError, digest
+from .analysis_model import AnalysisError, digest, read_regular_bytes
 
 SCHEMA_VERSION = 2
 EXTENSIONS = {
@@ -88,10 +88,7 @@ def _safe_source(path: Path) -> tuple[str | None, str | None]:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             return None, None
-        with path.open('rb') as stream:
-            raw = stream.read(MAX_FILE_BYTES + 1)
-        if len(raw) > MAX_FILE_BYTES:
-            return None, None
+        raw = read_regular_bytes(path, max_bytes=MAX_FILE_BYTES)
         text = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
         return text, hashlib.sha256(raw).hexdigest()
     except (OSError, UnicodeError):
@@ -265,6 +262,18 @@ def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path
                 if len(candidates) > MAX_GRAPH_FILES:
                     raise ValueError(f"Repository exceeds the safe limit of {MAX_GRAPH_FILES:,} source files")
     return sorted(candidates, key=lambda p: p.relative_to(root).as_posix())
+
+
+def source_snapshot_hashes(root: Path, *, excluded: str | None = None) -> dict[str, str]:
+    """Re-read the scanner's bounded text inputs without parsing another graph."""
+    hashes = {}
+    for path in _candidate_files(root):
+        relative = path.relative_to(root).as_posix()
+        if relative != excluded:
+            _, raw_hash = _safe_source(path)
+            if raw_hash is not None:
+                hashes[relative] = raw_hash
+    return hashes
 
 
 def scan_repository(root: Path, *, project_model: dict | None = None, strict: bool = False) -> KnowledgeGraph:

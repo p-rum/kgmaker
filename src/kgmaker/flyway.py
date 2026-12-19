@@ -6,17 +6,23 @@ Source SHA-256 is NOT a Flyway checksum. Nothing here executes migrations.
 from __future__ import annotations
 
 from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
+from collections.abc import Callable
 from hashlib import sha256
+import os
+from pathlib import Path
 import re
+import stat
 import tomllib
 from xml.etree import ElementTree
-from pathlib import Path
 
 from .analysis_model import AnalysisError, digest, read_regular_bytes, safe_path
 
 PARSER_VERSION = 'flyway-offline-1'
 DEFAULT_LOCATION = 'src/main/resources/db/migration'
 _DEDICATED_CONFIGS = {'flyway.conf', 'flyway.toml'}
+_CONFIGURATION_PATHS = ('flyway.conf', 'flyway.toml', 'src/main/resources/application.properties',
+                        'src/main/resources/application.yml', 'src/main/resources/application.yaml',
+                        'pom.xml', 'build.gradle', 'build.gradle.kts')
 _ConfigIssues = dict[str, tuple[str, str | None]]
 DEFAULTS = {'database_id': 'default', 'stream_id': 'main', 'dialect': 'postgresql',
             'locations': [DEFAULT_LOCATION], 'target': 'latest', 'default_schema': 'public',
@@ -115,13 +121,11 @@ def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _C
         raise AnalysisError('Flyway configuration must be an object')
     config = {**DEFAULTS, 'provenance': [], 'diagnostics': []}
     profile = overrides.get('profile')
-    paths = ['flyway.conf', 'flyway.toml', 'src/main/resources/application.properties',
-             'src/main/resources/application.yml', 'src/main/resources/application.yaml',
-             'pom.xml', 'build.gradle', 'build.gradle.kts']
+    paths = _CONFIGURATION_PATHS
     if profile:
         if not re.fullmatch(r'[\w-]+', profile):
             raise AnalysisError('Invalid configuration profile')
-        paths += [f'src/main/resources/application-{profile}.{s}' for s in ('properties', 'yml', 'yaml')]
+        paths += tuple(f'src/main/resources/application-{profile}.{s}' for s in ('properties', 'yml', 'yaml'))
     aliases = {'locations': 'locations', 'defaultSchema': 'default_schema', 'default-schema': 'default_schema',
                'schemas': 'schemas', 'target': 'target', 'sqlMigrationPrefix': 'prefix',
                'sql-migration-prefix': 'prefix', 'sqlMigrationSeparator': 'separator',
@@ -225,14 +229,87 @@ def local_migration_plan(root: Path, *, _unavailable: _ConfigIssues | None = Non
     return _migration_plan(root, config)
 
 
+def _migration_location(location: str) -> str:
+    if location.startswith('classpath:'):
+        return 'src/main/resources/' + location[len('classpath:'):].lstrip('/')
+    if location.startswith('filesystem:'):
+        return location[len('filesystem:'):]
+    return location
+
+
+def _publication_metadata(path: Path, *, identity_only: bool = False) -> tuple | int | None:
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError, PermissionError) as error:
+        return error.errno
+    identity = (info.st_dev, info.st_ino, info.st_mode, getattr(info, 'st_reparse_tag', 0))
+    if identity_only:
+        return identity
+    return identity + (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def observe_local_migration_inputs(root: Path, plan: dict | None) -> Callable[[], bool]:
+    """Return a metadata-only recheck to bracket the last local publication reads."""
+    root = root.resolve()
+    metadata = {}
+    ancestors = {}
+
+    def is_supported_directory(path: Path, observed: tuple | int | None) -> bool:
+        if not isinstance(observed, tuple) or not stat.S_ISDIR(observed[2]):
+            return False
+        if observed[3] and path != root:
+            try:
+                safe_path(root, path.relative_to(root).as_posix())
+            except AnalysisError:
+                return False
+        return True
+
+    def observe(path: Path) -> bool:
+        # A declined route may remain stable for an inactive local plan. Observe
+        # its entry without looking through it at files the planner rejects.
+        for parent in reversed(path.parents):
+            if not parent.is_relative_to(root):
+                continue
+            if parent not in ancestors:
+                ancestors[parent] = _publication_metadata(parent, identity_only=True)
+            if not is_supported_directory(parent, ancestors[parent]):
+                return False
+        if path not in metadata:
+            metadata[path] = _publication_metadata(path)
+        return is_supported_directory(path, metadata[path])
+
+    for path in (*_CONFIGURATION_PATHS, DEFAULT_LOCATION):
+        observe(root / path)
+    if plan is not None:
+        for item in plan['inventory']:
+            observe(root / item['path'])
+        for configured in plan['config']['locations']:
+            location = _migration_location(configured)
+            if ':' in location:
+                continue
+            directory = safe_path(root, location)
+            if not observe(root / location) or not observe(directory):
+                continue
+            for current, directories, _ in os.walk(directory):
+                # Top-down traversal observes each known directory before its entries are listed.
+                directories[:] = [name for name in directories if observe(Path(current) / name)]
+
+    # Check ancestors top-down before reading leaves. A changed route then
+    # stops the recheck before it can read metadata outside the accepted root.
+    observations = {**ancestors, **metadata}
+
+    def unchanged() -> bool:
+        return all(_publication_metadata(path, identity_only=path not in metadata) == observed
+                   for path, observed in observations.items())
+
+    return unchanged
+
+
 def _migration_plan(root: Path, config: dict) -> dict:
     diagnostics = list(config['diagnostics'])
     inventory, seen = [], set()
     for location in config['locations']:
-        if location.startswith('classpath:'):
-            location = 'src/main/resources/' + location[len('classpath:'):].lstrip('/')
-        elif location.startswith('filesystem:'):
-            location = location[len('filesystem:'):]
+        location = _migration_location(location)
         if ':' in location:
             diagnostics.append('Remote/JAR location is not covered: ' + location)
             continue

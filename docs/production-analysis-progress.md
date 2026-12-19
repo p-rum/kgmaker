@@ -1490,6 +1490,24 @@ při jeho čtení. Rozsah a výsledky jednotlivých revizí uvádí
 [záznam změny](changes/254_guardWorkspaceSourcePublication.md). W02 zůstává
 `MERGED/PARTIAL` a W03 vyžaduje `VERIFIED_IN_SCOPE`.
 
+Dílčí lokální oprava nad `c83c1b533d2e29c5d9ce4f646e36b971757900af`
+ověřuje běžné textové zdroje při závěrečné výměně grafu. Pět regresí na
+výchozím zdroji reprodukovalo zápis neaktuální generace s raw kódem sady 1.
+První oprava měla 13 cílených průchodů bez přeskočení. Nezávislá kontrola
+zachytila další okno při závěrečném ověření Flyway. Obě dodatečné regrese
+na první opravě selhaly s raw kódem sady 1. Po úpravě pořadí prošlo 17
+cílených kontrol souběhu bez přeskočení s raw kódem 0. Na druhé opravě
+potvrdilo sedm dalších regresí neaktuální Flyway replay po změně během
+odečtu textových souborů. Třetí oprava porovnává změnová metadata Flyway
+přes obě kontroly obsahu. Cílená sada měla 24 průchodů bez přeskočení
+s raw kódem 0. Navazující oprava zachovává dosavadní výběr zdrojů při
+stabilním odmítnutí přístupu a ověřuje identitu cest Flyway bez
+následování odmítnutých odkazů. Navazující cílená sada zaznamenala
+29 průchodů bez přeskočení s raw kódem 0. W02 a W02-AC01 zůstávají
+`PARTIAL` a W03 vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+[Lokální kontrola a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
+[Výsledky místní publikace](changes/263_guardLocalSourcePublication.md).
+
 ## T003-S10-W02 — čtecí dopad po smazání původní migrace tabulky
 
 Přípravná oprava nad `6700a655571e6a79c005f92b6f219be647468ee1` přidává
