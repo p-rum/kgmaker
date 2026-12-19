@@ -804,7 +804,7 @@ def _prepare_local_flyway_plan(root: Path, inputs, revision, publisher: str, *, 
     raise WorkerError(f'Unavailable local Flyway configuration prevents replacing the previous {publisher} graph', 'STALE')
 
 
-def _attach_local_flyway(graph, root, plan, publisher: str):
+def _attach_local_flyway(graph, root, plan, publisher: str, *, previous_graph=None):
     if plan is None:
         return graph
 
@@ -817,7 +817,11 @@ def _attach_local_flyway(graph, root, plan, publisher: str):
         # input mismatch stops replay before it records the remaining prefix.
         if plan['valid'] and len(schema['checkpoints']) != len(plan['migrations']):
             raise AnalysisError('Migration content changed during replay')
-        return _attach_local_schema(graph, schema, root)
+        graph = _attach_local_schema(graph, schema, root)
+        if previous_graph is not None:
+            from .graph_provider import retain_local_flyway_owner_rechecks
+            graph = retain_local_flyway_owner_rechecks(graph, previous_graph, schema)
+        return graph
     except (AnalysisError, OSError, UnicodeError) as error:
         raise WorkerError(f'Local Flyway inputs changed or became unavailable during {publisher} replay', 'STALE') from error
 

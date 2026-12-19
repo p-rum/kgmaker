@@ -410,6 +410,27 @@ zůstane evidovaná. W02-AC01 zůstává `PARTIAL`.
 [Historické důvody volání](stage-content-cache.md#historické-důvody-volání-jvm) ·
 [Záznam ověření](changes/279_preserveHistoricalJvmCallerRechecks.md).
 
+Dílčí W02-AC01 až AC04 pokrývá
+`test_local_publication_preserves_historical_flyway_owner_recheck`.
+Ověřuje historický důvod samostatného omezení po bajtové změně existující
+verzované migrace, která stále vytváří jeho tabulku. Test pokrývá
+nezávislou tabulku, všechny tři lokální aliasy zápisu, původní řádky,
+opakovaný a studený běh a zachování předchozí generace při pozdní změně.
+`test_local_flyway_owner_rechecks_require_observed_complete_stable_plan` a
+`test_local_flyway_rebuild_ignores_unqualified_historical_owners` ověřují
+vynechání důvodu při změně rozsahu a úspěšný zápis se starším čitelným
+grafem nebo novou migrací vytvoření tabulky.
+`test_local_flyway_recheck_requires_same_current_constraint_declaration`
+ověřuje přesun vytvoření omezení po změně `search_path`, přestože
+původní migrace má stále stejné bajty.
+`test_local_flyway_recheck_uses_captured_owner_bytes_for_successive_crlf_edits`
+ověřuje skutečné předchozí raw bajty i studený případ bez dokladu.
+`test_local_flyway_recheck_after_owner_statement_moves` ověřuje další
+úpravy po posunu pořadí `CREATE TABLE` včetně samotné změny konců řádků.
+W02-AC01 zůstává `PARTIAL`.
+[Diagnostika a příklad](stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
+[Záznam ověření](changes/282_preserveHistoricalFlywayOwnerRechecks.md).
+
 Pro W02-AC02 a AC03 ověřuje `test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior`
 pořadí migrací a původní diagnostiku pro prázdné, chybějící a neadresářové
 umístění. `test_migration_inventory_skips_directory_symlinks_and_rejects_file_symlinks`

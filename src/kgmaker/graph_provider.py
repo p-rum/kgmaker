@@ -841,6 +841,10 @@ def _compiler_dependency_index(graph, files, nodes, proofs, *, context_ids=None)
 
 def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     """Derive positive relationships from one already-published generation."""
+    return _stored_dependency_index(graph)
+
+
+def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_capture=None):
     from .analysis_model import AnalysisError, digest
     from .flyway import version
     from .schema_replay import (FK_COLUMN_RELATION, INDEX_OWNER_BINDING, SCHEMA_LAST_CHANGE, TABLE_RENAME_TARGETS,
@@ -851,8 +855,12 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
         return defaultdict(list)
     files = _dependency_files(graph)
     nodes = {node.id: node for node in graph.nodes}
-    proofs = {item["id"]: item for item in graph.evidence}
-    index = _compiler_dependency_index(graph, files, nodes, proofs)
+    audit_flyway_owner = flyway_owner_matches is not None
+    if not audit_flyway_owner:
+        proofs = {item["id"]: item for item in graph.evidence}
+        index = _compiler_dependency_index(graph, files, nodes, proofs)
+    else:
+        index = defaultdict(list)
     add = partial(_index_dependency, index, files)
 
     def realm(node):
@@ -889,6 +897,8 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
     parent_edges = defaultdict(int)
     target_edges = defaultdict(int)
     for edge in graph.edges:
+        if audit_flyway_owner and edge.kind != 'operation_targets':
+            continue
         target = nodes[edge.target]
         if edge.kind == 'contains_index' and target.kind == 'db_index':
             index_owners[target.id] += 1
@@ -904,14 +914,15 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                     and migration.path == operation.path and edge.source_line == operation.line
                     and schema_relation(edge, migration, operation)):
                 migration_parents[operation.id].append(migration)
-        if edge.kind != 'operation_targets' or target.kind not in {'db_table', 'db_column', 'db_constraint', 'db_index'}:
+        if edge.kind != 'operation_targets' or target.kind not in ('db_table', 'db_column', 'db_constraint', 'db_index'):
             continue
-        if target.kind in {'db_table', 'db_index'}:
+        if target.kind in ('db_table', 'db_index'):
             target_edges[edge.source, target.id] += 1
         operations = migration_operations[target.id]
         operation = nodes[edge.source]
         stream = realm(operation)
         if (operation.kind == "migration_operation" and operation.summary is None
+                and (not audit_flyway_owner or isinstance(operation.path, str))
                 and stream and stream == realm(target) and operation.path in files
                 and edge.source_file == operation.path and edge.source_line == operation.line
                 and type(edge.source_line) is int and edge.source_line > 0
@@ -919,7 +930,7 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             operations.append(operation)
 
     @cache
-    def creation_operation(node_id, command, scope):
+    def creation_operation(node_id, command, scope, capture=None):
         node = nodes[node_id]
         pair, config, horizon, _ = scope
         creation = node.metadata.get('schema_identity')
@@ -934,8 +945,12 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                 or creation.get('kind') != kind or 'incarnation' not in creation
                 or (creation.get('database_id'), creation.get('stream_id')) != pair
                 or not _reference_ids(name) or len(name) != len(node.metadata['schema_object'])
-                or not isinstance(path, str) or path not in files or origin.get('sha256') != files[path]
+                or not isinstance(path, str) or path not in files
                 or type(line) is not int or line < 1 or type(statement) is not int or statement < 1):
+            return None
+        raw = origin.get('sha256')
+        needs_capture = raw != files[path]
+        if needs_capture and (capture is None or raw != capture[0]):
             return None
         prefix = realm_prefix({'database_id': pair[0], 'stream_id': pair[1]})
         identity = 'schema:' + prefix + ':' + Replay.key(kind, tuple(name))
@@ -957,6 +972,8 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
             if (operation.path != path or persisted.get('config_fingerprint') != config
                     or persisted.get('target') != horizon):
                 continue
+            if audit_flyway_owner and not isinstance(operation.id, str):
+                return None
             ordinal = operation.id[len(operation_prefix):]
             if not operation.id.startswith(operation_prefix) or not re.fullmatch(r'[1-9][0-9]*', ordinal):
                 return None
@@ -966,7 +983,8 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
         # A later operation on the same object can share the original SQL line.
         _, ordinal, operation = min(prior, key=lambda item: item[:2])
         if (ordinal != str(statement) or operation.name != command
-                or type(operation.line) is not int or operation.line != line):
+                or type(operation.line) is not int or operation.line != line
+                or (needs_capture and operation.id != capture[1])):
             return None
         return operation
 
@@ -1052,6 +1070,8 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
         return True
 
     for edge in graph.edges:
+        if audit_flyway_owner and edge.kind != 'contains_constraint':
+            continue
         if edge.kind in {"declares_call", "declares_reference", "resolves_to"} and edge.evidence_kind == "SYMBOL_RESOLVED":
             continue
         source, target = nodes[edge.source], nodes[edge.target]
@@ -1121,14 +1141,20 @@ def _reverse_dependency_index(graph: KnowledgeGraph) -> dict[str, list[dict]]:
                     or constraint.name != '.'.join(constraint_name)):
                 continue
             declaration = creation_operation(constraint.id, 'ALTER', scope)
-            operation = creation_operation(table.id, 'CREATE', scope)
+            capture = flyway_owner_capture(table, constraint, scope[3]) if flyway_owner_capture is not None else None
+            operation = creation_operation(table.id, 'CREATE', scope, capture)
             if declaration is None or operation is None or operation.path == declaration.path:
+                continue
+            if audit_flyway_owner and not flyway_owner_matches(table, constraint, operation, declaration):
                 continue
             if (declaration.path, declaration.line) == (constraint.path, constraint.line):
                 raw_sha256 = table.metadata['schema_identity']['origin']['sha256']
                 add(operation.path, constraint.path, constraint.id, 'SCHEMA_DEPENDENT', relation=edge.kind,
                     source_line=edge.source_line, evidence_kind='MIGRATION_DERIVED', dependency_id=table.id,
-                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256)
+                    operation_id=operation.id, operation_line=operation.line, target_raw_sha256=raw_sha256,
+                    before_sha256=raw_sha256)
+            if audit_flyway_owner:
+                continue
             if ((table.path, table.line) != (constraint.path, constraint.line)
                     or not verified_record(table.metadata['persistence_realm'])
                     or not verified_record(constraint.metadata['persistence_realm'])):
@@ -1231,6 +1257,105 @@ def _affected_dependency_records(affected):
         record["reasons"] = [value for _, value in sorted(record["reasons"].items())]
         values.append(record)
     return values
+
+
+def _captured_flyway_owners(diagnostic):
+    """Recover corroborating raw hashes and operation IDs from the previous owner notes."""
+    affected = diagnostic.get('affected')
+    if not isinstance(affected, list):
+        return {}
+    captures = defaultdict(set)
+    for row in affected:
+        if (not isinstance(row, dict) or row.get('kind') != 'SCHEMA_DEPENDENT' or row.get('status') != 'RECHECK'
+                or not isinstance(row.get('reasons'), list)):
+            continue
+        for reason in row['reasons']:
+            if (not isinstance(reason, dict) or reason.get('relation') != 'contains_constraint'
+                    or reason.get('evidence_kind') != 'MIGRATION_DERIVED'):
+                continue
+            key = (reason.get('dependency_id'), row.get('id'), reason.get('dependency_path'), row.get('path'))
+            before, after = reason.get('before_sha256'), reason.get('after_sha256')
+            operation_id = reason.get('after_operation_id', reason.get('operation_id'))
+            if (_reference_ids((*key, operation_id))
+                    and all(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{64}', value) for value in (before, after))
+                    and before != after):
+                captures[key].add((after, operation_id))
+    return {key: next(iter(values)) for key, values in captures.items() if len(values) == 1}
+
+
+def retain_local_flyway_owner_rechecks(graph, previous, schema):
+    """Attach historical constraint reasons to a complete local replay publication."""
+    from dataclasses import replace
+    from .schema_replay import _local_replay_realm, _versioned_creation, realm_prefix, schema_realm
+
+    if (schema['status'] != 'COMPLETE' or schema['config']['mode'] != 'versioned'
+            or schema.get('snapshot_provenance') or _local_replay_realm(previous) != schema_realm(schema)):
+        return graph
+    objects = {item['id']: item for item in schema['objects'].values() if item['kind'] in {'table', 'constraint'}}
+    table_id = next((identity for identity, item in objects.items() if item['kind'] == 'table'), None)
+    if table_id is None:
+        return graph
+    # The fresh projection already attached the same snapshot to every replayed table.
+    snapshot = next((node.metadata['schema_snapshot_fingerprint'] for node in graph.nodes if node.id == table_id), None)
+    if snapshot is None:
+        return graph
+    code = 'HISTORICAL_FLYWAY_OWNER_RECHECK'
+    history = [item for item in previous.diagnostics if isinstance(item, dict) and item.get('code') == code]
+    saved = history[0] if len(history) == 1 else {}
+    if saved.get('schema_snapshot_fingerprint') == snapshot:
+        return replace(graph, diagnostics=[*graph.diagnostics, saved])
+
+    versioned = {item['path']: item for item in schema['migrations'] if item['kind'] == 'VERSIONED' and item['sql']}
+    hashes = {path: item['sha256'] for path, item in versioned.items()}
+    captured = _captured_flyway_owners(saved)
+    changed = {path for path, checksum in hashes.items() if path in previous.files and previous.files[path] != checksum}
+    changed.update(path for (_, _, path, _), (raw, _) in captured.items() if path in hashes and raw != hashes[path])
+    if not changed:
+        return graph
+
+    bindings = {(edge.source, edge.target) for edge in graph.edges if edge.kind == 'contains_constraint'}
+    creations = {op['id']: op for op in schema['operations']
+                 if op['kind'] in {'CREATE', 'ALTER'} and op['unresolved'] is None}
+    stream = realm_prefix(schema['config'])
+
+    @cache
+    def current_creation(identity, kind):
+        operation = _versioned_creation(objects[identity], versioned, creations, stream) if identity in objects else None
+        return operation if operation is not None and operation['kind'] == kind else None
+
+    def previous_capture(table, constraint, previous_snapshot):
+        if saved.get('schema_snapshot_fingerprint') != previous_snapshot:
+            return None
+        key = (table.id, constraint.id, table.path, constraint.path)
+        return captured.get(key) if _reference_ids(key) else None
+
+    def matches_current_creations(table, constraint, operation, declaration):
+        if ((table.path, table.line) != (operation.path, operation.line) or operation.path not in changed
+                or hashes[operation.path] == table.metadata['schema_identity']['origin']['sha256']
+                or hashes.get(declaration.path) != previous.files[declaration.path]
+                or (table.id, constraint.id) not in bindings):
+            return False
+        owner = current_creation(table.id, 'CREATE')
+        declared = current_creation(constraint.id, 'ALTER')
+        return (owner is not None and owner['evidence']['path'] == operation.path and declared is not None
+                and declared['id'] == declaration.id and declared['evidence']['path'] == declaration.path
+                and declared['evidence']['line'] == declaration.line)
+
+    index = _stored_dependency_index(previous, flyway_owner_matches=matches_current_creations,
+                                     flyway_owner_capture=previous_capture if captured else None)
+    affected = {}
+    for path in changed:
+        for item in index.get(path, ()):
+            reason = item['reason']
+            # The owner match already verified this CREATE in the active replay.
+            owner = current_creation(reason['dependency_id'], 'CREATE')
+            _record_affected_dependency(affected, item['kind'], item['path'], item['id'], 'RECHECK',
+                                        {**reason, 'after_operation_id': owner['id'], 'after_sha256': hashes[path]})
+    if not affected:
+        return graph
+    diagnostic = {'code': code, 'schema_snapshot_fingerprint': snapshot,
+                  'affected': _affected_dependency_records(affected)}
+    return replace(graph, diagnostics=[*graph.diagnostics, diagnostic])
 
 
 def _historical_jvm_caller_rechecks(graph: KnowledgeGraph, drifts: dict[str, _JvmSourceDrift]) -> dict:

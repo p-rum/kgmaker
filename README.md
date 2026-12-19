@@ -280,6 +280,14 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   callers that need rechecking in the previous compiler context.
   [Caller audit](docs/stage-content-cache.md#historické-důvody-volání-jvm) ·
   [Change record](docs/changes/279_preserveHistoricalJvmCallerRechecks.md).
+
+- Local `scan`, `update` and `build` can record a historical `RECHECK` for
+  a separately declared Flyway constraint after a byte change in the
+  versioned migration that still creates its table. The same
+  unchanged declaration must still create that constraint in the
+  complete local replay.
+  [Stored diagnostic and scope](docs/stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
+  [Change record](docs/changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 - `docs` regenerates `.kgmaker/GRAPH.md` and `.kgmaker/GRAPH.mmd` from the local machine index. The diagram groups code declarations by file and shows imports plus detected database, Kafka, API, frontend, and semantic relationships. Heuristic call edges are left out to keep the architecture view readable.
 - `impact FILE` lists transitive dependents through imports and name-based calls. Imports are exact path matches; `calls` are candidates and may be wrong when names collide.
 - `semantic prepare` writes a local inventory of stable graph IDs and per-file hashes, without copying source contents. The `kgmaker-extract` Copilot agent uses it for the first `.kgmaker/semantic.json` extraction.
