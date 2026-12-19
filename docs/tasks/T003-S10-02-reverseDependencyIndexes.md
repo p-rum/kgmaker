@@ -63,6 +63,14 @@ chybějící umístění. Kontrola zahrnuje relativní cestu k projektu a diagno
 relativní k repozitáři. [Podporovaný rozsah](../stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](../changes/264_guardActiveFlywayInventory.md).
 
+Dílčí ověření místního zápisu zachovává v diagnostice s ID starého JVM
+kontextu potvrzené změněné a odstraněné cesty. Při současné změně JAR a
+zdroje tyto cesty dokládají zdrojovou část. Samotná změna JAR a nedostupný
+vstup bez potvrzené absence zachovávají dosavadní diagnostiku. Tento doklad
+pokrývá jen část W02-AC01.
+[Podporovaný rozsah](../stage-content-cache.md#historická-změna-jvm-zdrojů) ·
+[Záznam ověření](../changes/276_preserveHistoricalJvmSourceDrift.md).
+
 ## Dílčí místní čtení Flyway
 
 Pro kroky 3 a 4 ověř shodu lokálního výběru Flyway při publikaci i živém

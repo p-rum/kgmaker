@@ -208,6 +208,21 @@ Kontrola se vztahuje na UTF-8 zdroje v rozsahu a velikostním limitu
 strukturálního scanu. [Zápis workspace](#selektivní-dopad-změn) má vlastní
 kontrolu inventáře. [Ověření lokálního zápisu](changes/263_guardLocalSourcePublication.md).
 
+### Historická změna JVM zdrojů
+
+Po lokálním `kgmaker scan --root ./service` a `kgmaker update --root ./service`
+uchová `.kgmaker/graph.json` v diagnostice `STALE_COMPILER_CONTEXT` původní
+`context_id`. Pokud offline validace doložila změnu bajtů vybraných zdrojů
+nebo jejich skutečné odstranění, obsahuje `historical_jvm_source_drift`
+seřazené relativní cesty `changed_paths` a `deleted_paths`. Pole zachycují
+potvrzenou zdrojovou část důvodu. Při současné změně JAR a zdroje dokládají
+jen zdroj. Samotná změna JAR či konfigurace, nedostupný vstup bez doložené
+absence a dříve uložený obecný důvod mají dosavadní diagnostiku. Aktivní
+symboly, volání a jejich doklady zůstávají pouze u platných kontextů.
+Zápis používá stávající offline ověření vstupů a nevyžaduje nový běh
+compileru. [Doklad a omezení](acceptance-inventory.md#t003-s10-w02--reverse-dependency-indexy) ·
+[Záznam změny](changes/276_preserveHistoricalJvmSourceDrift.md).
+
 ### Nedostupný migrační adresář Flyway
 
 Chyba při výčtu aktivního lokálního adresáře Flyway nebo jeho podadresáře

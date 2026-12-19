@@ -272,6 +272,10 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   runs a compiler, build, test, package manager, or application. Workspace status
   exposes `source_graph_current`, `compiler_contexts_current`, and bounded
   `stale_compiler_contexts` independently for repo-qualified realms.
+  Local `scan` and `update` retain confirmed changed or deleted JVM source
+  paths in the stale diagnostic for the previous compiler context.
+  [Stored diagnostic and scope](docs/stage-content-cache.md#historická-změna-jvm-zdrojů) ·
+  [Change record](docs/changes/276_preserveHistoricalJvmSourceDrift.md).
 - `docs` regenerates `.kgmaker/GRAPH.md` and `.kgmaker/GRAPH.mmd` from the local machine index. The diagram groups code declarations by file and shows imports plus detected database, Kafka, API, frontend, and semantic relationships. Heuristic call edges are left out to keep the architecture view readable.
 - `impact FILE` lists transitive dependents through imports and name-based calls. Imports are exact path matches; `calls` are candidates and may be wrong when names collide.
 - `semantic prepare` writes a local inventory of stable graph IDs and per-file hashes, without copying source contents. The `kgmaker-extract` Copilot agent uses it for the first `.kgmaker/semantic.json` extraction.

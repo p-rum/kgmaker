@@ -1525,6 +1525,17 @@ W02-AC01 zůstává `PARTIAL`.
 [Lokální příkazy a rozsah](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Záznam ověření](changes/264_guardActiveFlywayInventory.md).
 
+## T003-S10-W02 — historický důvod JVM po místním zápisu
+
+Dílčí místní zápis grafu ponechá potvrzené změněné a odstraněné zdroje
+v diagnostice s ID starého JVM kontextu. Pokrytí zahrnuje skutečný Javac,
+oddělený platný kontext, nové hodnoty Flyway a OpenAPI a zachování předchozí
+generace při pozdní změně. Při současné změně JAR a zdroje záznam popíše
+potvrzenou zdrojovou část. Samotná změna JAR a nedostupný vstup zachovají
+obecnou diagnostiku. W02-AC01 zůstává `PARTIAL`.
+[Příkazy a hranice](stage-content-cache.md#historická-změna-jvm-zdrojů) ·
+[Záznam ověření](changes/276_preserveHistoricalJvmSourceDrift.md).
+
 ## T003-S10-W02 — místní čtení při nedostupné konfiguraci Flyway
 
 Na `707c236d734e269f5c768389843315f4bdec4963` lokální `status` i `check`
