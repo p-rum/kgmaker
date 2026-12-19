@@ -80,6 +80,9 @@ skončil kódem 0 a odstranil dříve přehrané schéma z nové generace.
 Na třetí revizi skončí příprava kódem 2 také tehdy, když uložený graf
 existuje pod nepodporovanou verzí nebo ho systém odmítne otevřít.
 Při skutečně chybějícím uloženém grafu se packet připraví s kódem 0.
+Nezávislá sonda na čerstvém cíli s vynechanou volitelnou konfigurací
+ověřila `status` s kódem 1 bez čitelného grafu a `check` s kódem 2 bez
+vygenerovaných pohledů. Po `scan` vrátily oba příkazy kód 0.
 
 Samostatná sonda pokryla neaktivní konfiguraci bez dřívějšího replaye,
 aktivní odmítnutou konfiguraci, aktivní odmítnuté umístění a aktivní

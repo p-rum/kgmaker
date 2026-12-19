@@ -1619,7 +1619,9 @@ nedokládá dřívější replay. Pokud uložený graf existuje a jeho obsah
 nelze ověřit, příprava feature packetu se zastaví.
 Při odmítnuté cestě k volitelné konfiguraci aktivního nebo dříve doloženého
 Flyway, případně při odmítnutém či nečitelném aktivním migračním adresáři,
-`status` a `check` vypíší důvod a vrátí kód 2.
+`check` a `status` s čitelným uloženým grafem vypíší důvod a vrátí kód 2.
+`status` i lokální `query` při chybějícím či nečitelném uloženém grafu
+vracejí kód 1.
 [Rozsah místního čtení](docs/stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](docs/changes/267_alignLocalFlywayReaders.md).
 

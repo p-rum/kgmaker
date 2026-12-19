@@ -79,7 +79,9 @@ and stable partial replay remain supported.
 [Change note](changes/241_guardLocalFlywayScanPublication.md).
 
 The live graph for local `status`, `check`, `query`, entity impact and
-`feature prepare` uses the ordinary local Flyway capture. It can omit an
+`feature prepare` uses the ordinary local Flyway capture. Local `status` and
+`query` first require a readable saved graph and return exit 1 if it is
+missing or unreadable. A passing `check` requires the rendered views. It can omit an
 unavailable optional configuration when no local Flyway replay is active
 and the saved graph is absent or readable without evidence of an earlier
 local replay. If an existing saved graph cannot be read or verified while the

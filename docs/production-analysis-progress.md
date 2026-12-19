@@ -1532,8 +1532,10 @@ končily s tracebackem po úspěšném scanu s vynechanou volitelnou konfigurac�
 neaktivního Flyway. Příprava používá místní plán a ověřuje, že čtecí
 příkazy v této situaci fungují. Ověřeno je odmítnutí cesty k volitelné
 konfiguraci aktivního nebo dříve zachyceného Flyway a odmítnutý nebo
-nečitelný aktivní migrační adresář. `status` a `check` vracejí kód 2
-a zachovají se bajty i revize uloženého grafu. Nezávislá revize reprodukovala výpadek dříve použité
+nečitelný aktivní migrační adresář. Po úspěšném scanu vracejí `status`
+a `check` při odmítnutém Flyway vstupu kód 2 a zachovají bajty i revizi
+uloženého grafu. Před vytvořením grafu vrací `status` kód 1.
+Nezávislá revize reprodukovala výpadek dříve použité
 aktivace z `application.properties`. Navazující oprava ověřila odmítnutí
 packetů i možnost jejich přípravy při skutečném odstranění konfigurace.
 Při odmítnuté konfiguraci se příprava packetu zastaví také u nečitelného
