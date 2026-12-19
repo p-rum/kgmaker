@@ -231,6 +231,12 @@ odděluje tento historický výsledek od aktuálních kontrol šablon a omezení
 hostitelské discovery. [T045 pro #98](https://github.com/p-rum/kgmaker/pull/98#issuecomment-6892872266) ·
 [Příručka](agent-skills.md) · [Kanonické kroky a ověření](changes/186_reconcileInstallationCompletionInventory.md).
 
+Dílčí oprava `kgmaker-context` dokládá orientaci podle místního `query`,
+výběr přesného ID z uloženého grafu a použití `impact --entity` v témže
+rozsahu. Workspace používá ID z odpovědi `query --workspace`. T050-S02
+zůstává `PARTIAL` a živé discovery má stav `NOT_RUN`.
+[Postup](agent-skills.md#id-entity-pro-impact) · [Záznam](changes/281_guideContextSkillEntityLookup.md).
+
 ## Integrační ověření T048-S02 / T046 — 2026-11-12
 
 S01–S06 jsou sloučené; S06 zachovává historii a integrovalo main

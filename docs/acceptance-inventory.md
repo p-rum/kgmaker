@@ -704,6 +704,11 @@ Dílčí T050-AC01/02/04/05 ve sloučeném [#243](https://github.com/p-rum/kgmak
 ověřují načtení upravených šablon mimo checkout a zachování vlastních pravidel.
 Živé chování hostitelů zůstává NOT_RUN. [Doklad](changes/258_repairTargetAgentQuality.md).
 
+Dílčí kontrola T050-AC04/05 ověřuje místní `query`, přesné ID entity
+z uloženého grafu a `impact --entity` se stejným rozsahem. Workspace
+ověření používá ID z JSON odpovědi. T050-S02 zůstává `PARTIAL` a živí
+hostitelé mají `NOT_RUN`. [Postup](agent-skills.md#id-entity-pro-impact) · [Záznam](changes/281_guideContextSkillEntityLookup.md).
+
 ## Aktuální audit dodání — 2026-11-14
 
 T048-S01 / T048-AC01: [119 atomických řádků](production-analysis-progress.md)
