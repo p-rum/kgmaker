@@ -303,3 +303,93 @@ def test_native_fanout_export_preserves_unordered_consumer_paths(actual_pipeline
     assert parse_and_render(diagram, tmp_path) == {
         'vertices': len(restored.steps), 'edges': len(restored.transitions), 'lanes': 2,
     }
+
+    snapshot = report_dir / manifest['artifacts']['json']['path']
+    boundary = next(node for node in subscriptions if node.attributes['consumer_group'] == 'group-one')
+    assert_supplied_process_explanation(tmp_path, snapshot, restored, boundary, metadata, tables, diagram,
+                                        monkeypatch, capsys)
+
+
+def assert_supplied_process_explanation(root, snapshot, view, boundary, metadata, tables, diagram, monkeypatch, capsys):
+    before = file_state(root)
+    observed = []
+    real_open = os.open
+
+    def open_snapshot(path, flags, *args, **kwargs):
+        assert path == snapshot and flags & os.O_ACCMODE == os.O_RDONLY
+        observed.append(path)
+        return real_open(path, flags, *args, **kwargs)
+
+    def explain(identity, *extra, fingerprint=None):
+        return invoke_process_cli(
+            monkeypatch, capsys, 'architecture', 'explain', '--root', str(root),
+            '--process-view', str(snapshot.relative_to(root)), '--element', identity,
+            '--scope', 'production', '--expected-fingerprint', fingerprint or view.content_fingerprint, *extra,
+        )
+
+    with offline_supplied_process_files(), patch('kgmaker.architecture_cli.os.open', side_effect=open_snapshot):
+        raw, out, err = explain(boundary.id)
+        assert (raw, err) == (0, '')
+        report = json.loads(out)
+        assert explain(boundary.id, '--strict') == (4, out, '')
+        edge, = [edge for edge in view.transitions if edge.source == boundary.id
+                 and edge.attributes.get('async_transition') == 'CONSUMER_POTENTIAL']
+        raw, out, err = explain(edge.id)
+        assert (raw, err) == (0, '')
+        linked = json.loads(out)
+        assert linked['element_id'] == edge.id and linked['element']['relation'] == 'async'
+        assert (linked['element']['source'], linked['element']['target']) == (edge.source, edge.target)
+        raw, out, err = explain(edge.target)
+        assert (raw, err) == (0, '')
+        listener = json.loads(out)
+        assert listener['element_id'] == edge.target and listener['element']['kind'] == 'trigger'
+        assert listener['current_source_status'] == 'NOT_CHECKED'
+        locator, = listener['source_locators']
+        assert locator['path'] == '@consumer/src/main/java/demo/Code.java' and locator['line'] == 4
+        raw, out, err = explain('missing-process-occurrence')
+        assert (raw, err) == (0, '')
+        missing = json.loads(out)
+        assert missing['status'] == 'UNKNOWN_ELEMENT' and missing['element'] is None
+        assert missing['view_fingerprint'] == view.content_fingerprint and missing['provenance'] == []
+        assert explain('missing-process-occurrence', '--strict') == (4, out, '')
+        raw, out, err = explain(boundary.id, fingerprint=view.technical_fingerprint)
+        assert raw == 3 and not out and json.loads(err)['code'] == 'EXPECTED_FINGERPRINT_MISMATCH'
+    assert observed == [snapshot] * 7 and file_state(root) == before
+
+    assert report['status'] == 'EXPLAINED' and report['element_id'] == boundary.id
+    assert report['view_id'] == json.loads(metadata['Process ID']) and report['revision'] == int(metadata['Revision'])
+    assert report['view_fingerprint'] == metadata['Content fingerprint']
+    assert report['baseline_fingerprint'] == json.loads(metadata['Baseline fingerprint'])
+    assert report['selected_context_ids'] == json.loads(metadata['Selected context IDs'])
+    assert report['coverage_status'] == 'PARTIAL' and report['scope'] == 'production'
+    assert report['current_source_status'] == 'NOT_CHECKED' and report['source_status_authority'] == 'NOT_SUPPLIED'
+    occurrence = report['element']
+    assert occurrence['kind'] == boundary.kind and occurrence['original_ids'] == list(boundary.original_ids)
+    assert occurrence['resolution_status'] == 'UNRESOLVED' and occurrence['freshness'] == boundary.freshness
+    assert occurrence['boundary_reason'] == boundary.attributes['boundary_reason']
+    assert occurrence['context_ids'] == boundary.attributes['context_ids']
+    node, = [row['node'] for row in records(diagram, 'node') if row['node']['id'] == boundary.id]
+    for key in ('evidence_refs', 'supporting_refs', 'contradicting_refs', 'unknown_refs'):
+        assert occurrence[key] == node[key]
+    markdown_proofs = {json.loads(row['Evidence ID']): row for row in tables['Evidence ID']}
+    present = [row['reference_id'] for row in report['provenance']]
+    assert present == [reference for reference in markdown_proofs if reference in occurrence['evidence_refs']]
+    assert sorted(present) == occurrence['evidence_refs']
+    reference = locator['reference_id']
+    assert json.loads(markdown_proofs[reference]['Captured locator']) == {
+        key: value for key, value in locator.items() if key != 'reference_id'
+    }
+    available = {row['reference_id']: {key: value for key, value in row.items() if key != 'reference_id'}
+                 for row in report['source_locators']}
+    unavailable = {row['reference_id']: row['reason'] for row in report['unavailable_references']}
+    for row in report['provenance']:
+        reference = row['reference_id']
+        captured = markdown_proofs[reference]
+        assert (row['evidence_kind'], row['polarity'], row['freshness']) == (
+            captured['Kind'], captured['Polarity'], captured['Freshness'],
+        )
+        locator = captured['Captured locator']
+        if locator == 'SOURCE_LOCATOR_UNAVAILABLE':
+            assert unavailable[reference] == locator
+        else:
+            assert available[reference] == json.loads(locator)

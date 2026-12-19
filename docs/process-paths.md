@@ -340,7 +340,7 @@ IDs and the technical view fields including scope and provenance. The
 stable diagram identifiers to supplied occurrences and owners. Mermaid 11.4.1
 exposes edges in emitted order, so each edge record also carries a zero-based
 `index`. Resolve original IDs and evidence references against the same supplied
-view. This mapping has no additional `architecture explain` endpoint.
+view with [supplied process explanation](#explain-a-supplied-process-occurrence-t042).
 
 The renderer validates the input and uses the shared bounded renderer limits
 (100,000 items, nesting depth 40, 1,000,000 aggregate characters and 16,384 per
@@ -456,6 +456,19 @@ coverage and unresolved boundaries. The JSON includes annotations supplied in
 the input. Markdown and Mermaid use the technical renderer. This export reads
 the explicit snapshot and writes the artifact set. Architectural view export
 is a remaining part of T038. [Task specification](tasks/T-038_publish-view-artifacts-atomically.md).
+
+## Explain a supplied process occurrence (T042)
+
+```bash
+kgmaker architecture explain --root "$PWD" --process-view process.json --element ELEMENT_ID
+```
+
+Use the canonical JSON from the export and the exact step or transition ID.
+The JSON explanation retains both original fingerprints, selected contexts,
+coverage and the occurrence's captured references. It reports available
+captured source locators, with current source status `NOT_CHECKED`.
+[CLI arguments and exit codes](architecture-json-cli.md#explain-a-supplied-process-occurrence-t042) ·
+[Process explanation evidence](changes/290_explainSuppliedProcessView.md).
 
 ## Compare supplied process views (T039)
 

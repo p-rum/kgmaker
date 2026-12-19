@@ -120,8 +120,11 @@ context ID when variants are ambiguous and reports SOURCE_ONLY and deployment
 limits. `project_service_inventory` provides a read-only service-only topology
 projection using that selection and explicit ownership. The CLI exposes `architecture interfaces`, `architecture topology` and
 `architecture explain` over explicit captured inputs. Interfaces also support
-`--format markdown`, and topology supports `--format mermaid`; explain remains
-JSON-only. See [the CLI contract](docs/architecture-json-cli.md),
+`--format markdown`, and topology supports `--format mermaid`. Explain uses
+JSON. `architecture explain --process-view process.json --element ELEMENT_ID`
+shows the captured provenance of a technical occurrence in a supplied
+ProcessView. [Process explanation evidence](docs/changes/290_explainSuppliedProcessView.md).
+See [the CLI contract](docs/architecture-json-cli.md),
 [interface Markdown](docs/interface-markdown.md) and
 [topology Mermaid](docs/service-topology.md#mermaid-rendering-t021). Evidence ranking now exposes `execution-2`/`impact-2` with witness paths, localized
 penalties and `graph rank --format markdown`; see [ranking scope](docs/evidence-ranking.md)

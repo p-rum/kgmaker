@@ -11,6 +11,7 @@ import unicodedata
 from .analysis_model import canonical, safe_path
 from .architecture_model import ViewDocument
 from .model import KnowledgeGraph
+from .process_model import ProcessView
 from .remote_mapping import _bounded, _graph, _workspace, digest
 from .remote_interfaces import _ref as _base_ref
 from .service_topology import aggregate_service_topology
@@ -19,6 +20,7 @@ from .workspace import split_id, qualified
 from .process_triggers import _canonical_symbol
 
 VERSION = 'view-explanation-1'
+PROCESS_EXPLANATION_VERSION = 'process-view-explanation-1'
 STATUS_VERSION = 'view-source-status-1'
 _MAX_REFS = 10000
 _MAX_REPORT_CHARS = 4_000_000
@@ -134,6 +136,27 @@ def _range(value):
     if ('start' in value)!=('end' in value):return None,'RANGE_UNAVAILABLE'
     if 'start' in value and value['start']>value['end']:return None,'RANGE_UNAVAILABLE'
     return {k:value[k] for k in keys if k in value},'CAPTURED_RANGE'
+
+
+def _captured_process_locator(proof):
+    source = proof.get('source_id')
+    checksum = proof.get('content_hash')
+    if (not isinstance(source, str) or not isinstance(checksum, str)
+            or not _HASH.fullmatch(checksum) or not proof['context_ids']):
+        return 'SOURCE_LOCATOR_UNAVAILABLE'
+    path = proof.get('source_file')
+    try:
+        repository, _ = split_id(source)
+        _path(path, repository)
+    except ValueError:
+        return 'SOURCE_LOCATOR_UNAVAILABLE'
+    locator = {'path': path, 'content_hash': checksum}
+    span, _ = _range(proof.get('source_range'))
+    if span is not None:
+        locator['range'] = span
+    elif type(proof.get('source_line')) is int and proof['source_line'] > 0:
+        locator['line'] = proof['source_line']
+    return locator
 
 
 def _graph_index(graph,captured):
@@ -270,6 +293,68 @@ def explain_view_element(view,element_id,*,captured,graph=None,filtering=None,so
     try:return _explain(view,element_id,captured,graph,filtering,source_status)
     except ViewExplanationError:raise
     except (ValueError,TypeError,KeyError,AttributeError,RecursionError,OverflowError):_fail('EXPLAIN_INVALID_INPUT')
+
+
+def explain_process_element(view: ProcessView, element_id):
+    """Explain an exact technical occurrence using only submitted snapshot evidence."""
+    if type(view) is not ProcessView:
+        _fail('EXPLAIN_INVALID_INPUT')
+    element_id = _ref(element_id)
+    document = view.to_dict(include_generation_metadata=False)
+    definition = document['definition']
+    technical = document['technical_view']
+    element = next((row for row in technical['nodes'] if row['id'] == element_id), None)
+    if element is None:
+        element = next((row for row in technical['edges'] if row['id'] == element_id), None)
+    report = {
+        'schema_version': 1, 'rules_version': PROCESS_EXPLANATION_VERSION,
+        'status': 'EXPLAINED' if element is not None else 'UNKNOWN_ELEMENT',
+        'view_id': _ref(document['process_id']), 'revision': document['revision'],
+        'element_id': element_id, 'view_fingerprint': digest(document),
+        'baseline_fingerprint': _ref(definition['baseline_fingerprint']),
+        'scope': definition['scope'], 'selected_context_ids': list(_refs(definition['context_ids'])),
+        'coverage_status': document['technical_status'], 'truncated': technical['coverage'].get('truncated') is True,
+        'current_source_status': 'NOT_CHECKED', 'source_status_authority': 'NOT_SUPPLIED',
+        'element': None, 'provenance': [], 'source_locators': [], 'unavailable_references': [],
+    }
+    if element is None:
+        return _finish(report)
+
+    attributes = element['attributes']
+    occurrence = {key: list(_refs(element[key])) for key in (
+        'original_ids', 'evidence_refs', 'evidence_kinds', 'supporting_refs', 'contradicting_refs', 'unknown_refs',
+    )}
+    occurrence.update(resolution_status=element['resolution_status'], freshness=element['freshness'],
+                      context_ids=list(_refs(attributes['context_ids'])), truncated=attributes.get('truncated') is True)
+    if 'kind' in element:
+        occurrence['kind'] = element['kind']
+    else:
+        occurrence.update(relation=element['relation'], source=_ref(element['source']), target=_ref(element['target']))
+    reason = attributes.get('boundary_reason')
+    if isinstance(reason, str) and reason:
+        occurrence['boundary_reason'] = _ref(reason)
+    report['element'] = occurrence
+
+    referenced = set(occurrence['evidence_refs'])
+    if len(referenced) > _MAX_REFS:
+        _fail('EXPLAIN_REFERENCE_LIMIT')
+    for proof in technical['provenance']:
+        if proof['id'] not in referenced:
+            continue
+        reference = _ref(proof['id'])
+        report['provenance'].append({
+            'reference_id': reference, 'scope': proof['scope'],
+            'context_ids': list(_refs(proof['context_ids'])),
+            'evidence_kind': proof.get('evidence_kind', 'UNKNOWN'),
+            'polarity': proof.get('polarity', 'UNKNOWN'), 'freshness': proof.get('freshness', 'UNKNOWN'),
+            'original_payload_hash': digest(proof),
+        })
+        locator = _captured_process_locator(proof)
+        if isinstance(locator, dict):
+            report['source_locators'].append({'reference_id': reference, **locator})
+        else:
+            report['unavailable_references'].append({'reference_id': reference, 'reason': locator})
+    return _finish(report)
 
 
 def _explain(view,element_id,captured,graph,filtering,source_status):

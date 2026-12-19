@@ -101,7 +101,7 @@ AC01 proto připouští tento existující envelope vedle ViewDocument/ExplainDo
 --filter-contexts používají původní T017semantics. Žádné CLI nové agregace či
 reconnect hrany; omitted sibling se nestává unikátníRESOLVED.
 
-Explain vyžaduje --snapshot FILE + --capture-snapshot FILE + --element ID.
+Topologický explain vyžaduje --snapshot FILE + --capture-snapshot FILE + --element ID.
 Snapshot je původníT016ViewDoc nebo celýT017envelope. Reuse T018canonicalrederive;
 optional --graph-snapshot FILE musí být původní boundPUBLICgraph. Chybějícígraph
 zůstává locatorUNAVAILABLE, žádný privateLATEST/newerrepair. --source-status FILE
@@ -110,7 +110,17 @@ T018 s --workspace a --graph-snapshot. Paths se neberou odcallerflags, reference
 se odvodí z původního reportu. DefaultNOT_CHECKED, nikdyCURRENT. --check-source
 neznamená novýsnapshot anileruntime/context freshnessupgrade.
 
---scope a --context-selection FILE v snapshotmódu pouze ASSERTují zachycenývýběr,
+Procesní větev přijímá `--process-view FILE --element ID` pro kanonický
+exportovaný `ProcessView`. Ověřuje požadovaný otisk celého procesního
+snapshotu a vrací zachycenou evidenci výskytu se stavem zdroje `NOT_CHECKED`.
+Argumenty `--snapshot`, `--capture-snapshot`, `--graph-snapshot`,
+`--source-status`, `--check-source`, `--workspace` a
+`--context-selection` jsou v této větvi neplatné. `--scope` ověřuje
+scope dodaného pohledu. V režimu `--strict` vrátí příkaz kód 4 při
+zkrácení pohledu nebo vybraného výskytu a ve výstupu zachová oba
+příznaky. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+
+--scope a --context-selection FILE u topologického a interface snapshotu pouze ASSERTují zachycenývýběr,
 nevybírají jinýkontext ani nerewriteují doc. Scope default capture-local production,
 snapshot bezassertion zachová ownscope. Selectionfile má přesně {schema_version:1,
 contexts:[{service_id,repo_id,module,context_id}]}; duplicate tuple/unknownfield/type
