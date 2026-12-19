@@ -66,6 +66,75 @@ def test_public_explain_uses_original_handoff_without_current_source_observation
     assert report['view_fingerprint']==view.content_fingerprint
 
 
+@pytest.mark.parametrize('flags', [
+    ('--snapshot', 'unread.json'), ('--capture-snapshot', 'unread.json'),
+    ('--graph-snapshot', 'unread.json'), ('--source-status', 'unread.json'),
+    ('--check-source',), ('--workspace', 'unread.json'), ('--context-selection', 'unread.json'),
+])
+def test_supplied_process_explanation_rejects_other_input_modes_before_open(tmp_path, flags):
+    result = run_cli('explain', '--root', tmp_path, '--process-view', 'unread.json', '--element', 'step', *flags)
+    assert result.returncode == 2 and result.stdout == ''
+    assert json.loads(result.stderr)['code'] == 'INVALID_ARGUMENTS'
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_supplied_process_explanation_validates_shape_and_preserves_topology_preflight(tmp_path):
+    malformed = write(tmp_path / 'malformed.json', {'kind': 'process'})
+    before = malformed.read_bytes(), malformed.stat().st_mtime_ns
+    result = run_cli('explain', '--root', tmp_path, '--process-view', malformed.name, '--element', 'step')
+    assert result.returncode == 2 and result.stdout == ''
+    assert json.loads(result.stderr)['code'] == 'INVALID_INPUT'
+    missing_capture = run_cli('explain', '--root', tmp_path, '--snapshot', malformed.name, '--element', 'step')
+    assert (missing_capture.returncode, missing_capture.stdout) == (2, '')
+    assert json.loads(missing_capture.stderr)['code'] == 'INVALID_ARGUMENTS'
+    assert (malformed.read_bytes(), malformed.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize(('truncated_id', 'view_truncated', 'strict_exit'), [
+    (None, False, 0), ('done', False, 0), ('request', False, 4), (None, True, 4),
+])
+def test_supplied_process_explanation_strict_respects_selected_occurrence_and_view(
+    tmp_path, truncated_id, view_truncated, strict_exit,
+):
+    from kgmaker.process_model import ProcessView
+    from kgmaker.workspace import qualified
+    from test_t035_render_business_process_mermaid import FIXTURE
+
+    document = json.loads(FIXTURE.read_bytes())
+    proof, = [row for row in document['technical_view']['provenance'] if row['id'] == 'ev:request']
+    proof.update(source_id=qualified('orders', 'origin:request'), source_file='@orders/src/Checkout.java',
+                 content_hash='eeb13c7edaba6d3b179930d4130b1d6d24390fd1a3b6db6f9f8aac576e5b9a62', source_line=1)
+    for step in document['technical_view']['nodes']:
+        step['attributes']['truncated'] = step['id'] == truncated_id
+    document['technical_view']['coverage']['truncated'] = view_truncated
+    view = ProcessView.from_dict(document)
+    snapshot = tmp_path / 'process.json'
+    snapshot.write_text(view.to_json(), encoding='utf-8')
+    before = snapshot.read_bytes(), snapshot.stat().st_mtime_ns
+    args = ('explain', '--root', tmp_path, '--process-view', snapshot.name, '--element', 'request',
+            '--expected-fingerprint', view.content_fingerprint)
+    plain = run_cli(*args)
+    result = run_cli(*args, '--strict')
+    assert (plain.returncode, result.returncode, result.stdout, result.stderr) == (
+        0, strict_exit, plain.stdout, '',
+    )
+    assert plain.stderr == ''
+    report = json.loads(result.stdout)
+    assert report['coverage_status'] == 'COMPLETE_WITHIN_SELECTED_SCOPE'
+    assert report['truncated'] is view_truncated
+    assert report['element']['truncated'] is (truncated_id == 'request')
+    assert report['element']['evidence_refs'] == ['ev:request']
+    assert [row['reference_id'] for row in report['provenance']] == ['ev:request']
+    assert report['source_locators'] == [{
+        'reference_id': 'ev:request', 'path': '@orders/src/Checkout.java', 'line': 1,
+        'content_hash': 'eeb13c7edaba6d3b179930d4130b1d6d24390fd1a3b6db6f9f8aac576e5b9a62',
+    }]
+    assert report['view_fingerprint'] == view.content_fingerprint
+    assert report['current_source_status'] == 'NOT_CHECKED'
+    assert (snapshot.read_bytes(), snapshot.stat().st_mtime_ns) == before
+    assert list(tmp_path.iterdir()) == [snapshot]
+
+
 @pytest.mark.parametrize('args',[
     ['--format','password=PRIVATE_SENTINEL'],
     ['--unknown-PRIVATE_SENTINEL'],

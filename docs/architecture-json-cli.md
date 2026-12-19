@@ -41,8 +41,9 @@ Interfaces input is a versioned transport bundle with exactly `schema_version: 1
 manifest), `graph` (original public graph), and `captured` (W07 handoff). The output
 is the exact requested canonical catalog ViewDocument, preserving IDs and evidence.
 Topology input is the T016 capture handoff; output preserves the complete T017
-`document` plus `filtering` envelope, including omissions/frontier. Explain accepts
-the original T016 view or that full envelope and preserves the original T018 handoff.
+`document` plus `filtering` envelope, including omissions/frontier. Explain with
+`--snapshot` accepts the original T016 view or that full envelope and preserves
+the original T018 handoff.
 Optional `--graph-snapshot` supplies the exact original graph, never a newer repair.
 
 `--context-selection` reads `{schema_version:1, contexts:[{service_id,repo_id,module,
@@ -91,6 +92,34 @@ with `--strict`, 2 invalid input/original index, 3 typed baseline/capture confli
 `--cancel-file` checks an explicit cancellation marker before/after computation.
 Inputs/output are bounded; unsafe output fails without partial stdout or ID rewriting.
 Legacy `graph view`, `flow render`, and global version behavior remain available.
+
+## Explain a supplied process occurrence (T042)
+
+```sh
+kgmaker architecture explain --root /repo --process-view reports/process/generation-ID/view.json --element ELEMENT_ID
+```
+
+Use the canonical JSON artifact named by `artifacts.json.path` in a
+`process export` manifest. Relative inputs resolve against `--root`. Select a
+technical step or transition by its exact ID from the JSON, Markdown or Mermaid
+metadata. The report retains the supplied process identity and revision, full
+`view_fingerprint`, `baseline_fingerprint`, scope, contexts, coverage and
+captured evidence partitions. Captured locators list a logical path, hash and
+available range or line. The report has `current_source_status: NOT_CHECKED`.
+
+`--process-view` is exclusive with `--snapshot`. The process mode rejects
+`--capture-snapshot`, `--graph-snapshot`, `--source-status`, `--check-source`,
+`--workspace` and `--context-selection` with `INVALID_ARGUMENTS` and exit 2.
+`--scope` asserts the captured scope. `--expected-fingerprint` asserts the
+full ProcessView fingerprint used by the export manifest. A mismatch gives
+exit 3. `--cancel-file` and the existing input and output limits apply.
+An absent occurrence returns JSON with `UNKNOWN_ELEMENT` and exit 0.
+`--strict` returns the JSON with exit 4 when coverage or the explanation is
+incomplete. The top-level `truncated` reflects the snapshot coverage, and
+`element.truncated` reflects the selected occurrence. Either true flag triggers
+exit 4 in strict mode. The command reads the explicit snapshot and writes JSON
+to stdout.
+[Process evidence](changes/290_explainSuppliedProcessView.md).
 
 ## Compare supplied process views (T039)
 

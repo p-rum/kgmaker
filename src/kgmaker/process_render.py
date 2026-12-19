@@ -10,8 +10,7 @@ from .architecture_render import _MAX_OUTPUT_BYTES, _mermaid_json, _mermaid_text
 from .architecture_render_common import InterfaceMarkdownError, _bounded
 from .process_model import ProcessView, validate_process_view
 from .process_store import read_process_reviews
-from .view_explanation import _path as _source_path, _range as _source_range
-from .workspace import split_id
+from .view_explanation import _captured_process_locator
 
 
 _MERMAID_MAX_EDGES = 500
@@ -169,27 +168,6 @@ def render_process_artifacts(view: ProcessView) -> tuple[str, dict[str, str]]:
     }
 
 
-def _captured_locator(proof):
-    source = proof.get('source_id')
-    checksum = proof.get('content_hash')
-    if (not isinstance(source, str) or not isinstance(checksum, str)
-            or not re.fullmatch('[0-9a-f]{64}', checksum) or not proof['context_ids']):
-        return 'SOURCE_LOCATOR_UNAVAILABLE'
-    path = proof.get('source_file')
-    try:
-        repository, _ = split_id(source)
-        _source_path(path, repository)
-    except ValueError:
-        return 'SOURCE_LOCATOR_UNAVAILABLE'
-    locator = {'path': path, 'content_hash': checksum}
-    span, _ = _source_range(proof.get('source_range'))
-    if span is not None:
-        locator['range'] = span
-    elif type(proof.get('source_line')) is int and proof['source_line'] > 0:
-        locator['line'] = proof['source_line']
-    return locator
-
-
 def _identity_text(value):
     # A visible JSON spelling also distinguishes spaces from literal escapes.
     if value is not None:
@@ -267,6 +245,6 @@ def _markdown(document, diagram):
     refs = {ref for item in (*technical['nodes'], *technical['edges']) for ref in item['evidence_refs']}
     table(('Evidence ID', 'Kind', 'Freshness', 'Polarity', 'Contexts', 'Source ID', 'Captured locator'),
           ((_identity_text(proof['id']), proof['evidence_kind'], proof['freshness'], proof['polarity'],
-            _identity_text(proof['context_ids']), _identity_text(proof.get('source_id')), _captured_locator(proof))
+            _identity_text(proof['context_ids']), _identity_text(proof.get('source_id')), _captured_process_locator(proof))
            for proof in technical['provenance'] if proof['id'] in refs))
     return '\n'.join(lines) + '\n'

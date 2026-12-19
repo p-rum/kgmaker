@@ -17,7 +17,7 @@ report = explain_view_element(view, element_id, captured=topology_capture,
                               graph=original_public_graph, source_status=status)
 ```
 
-Pure explanation rederives the original T016 topology from its trusted common
+Topology explanation rederives the original T016 topology from its trusted common
 capture. A T017 filtered view must match a full filter-envelope rederivation using
 its original criteria. Exact view and element IDs apply only to that supplied
 snapshot; an unknown element returns UNKNOWN_ELEMENT. No newer graph/private
@@ -79,3 +79,17 @@ credential syntax; existing typed field name:descriptor IDs remain IDs and gain
 no source authority from that lexical check. Exact-ID lookup tables are ephemeral
 within the supplied graph; unsupported reference contracts remain unavailable.
 Preparatory source checkpoint:262purePASS/0SKIP,10actualcasesDESELECTED.
+
+## Supplied process snapshots
+
+`explain_process_element(view, element_id)` takes a validated `ProcessView`
+and an exact technical step or transition ID. It returns the supplied
+revision, scope, contexts, full view fingerprint, baseline fingerprint
+and captured evidence. A missing occurrence returns `UNKNOWN_ELEMENT`
+bound to the same snapshot. Captured locators use the same path, hash
+and range or line as the technical Markdown. Current source status is
+`NOT_CHECKED`. The process mode uses only the supplied view. The report
+keeps separate truncation flags for the supplied coverage and the selected
+occurrence. CLI strict handling checks both flags.
+[Public CLI](architecture-json-cli.md#explain-a-supplied-process-occurrence-t042) ·
+[Scoped verification](changes/290_explainSuppliedProcessView.md).

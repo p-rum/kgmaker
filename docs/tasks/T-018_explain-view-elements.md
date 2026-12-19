@@ -63,6 +63,15 @@ Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flo
 6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
 
 
+## Dílčí vysvětlení dodaného procesního pohledu
+
+`explain_process_element(view, element_id)` dohledá přesný krok nebo přechod
+v dodaném typovaném `ProcessView`. Zachová jeho identitu, revizi, otisky,
+scope, kontexty, pokrytí a zachycené doklady výskytu. Lokátor pochází ze
+stejných zachycených dat jako Markdown. Aktuální zdrojový stav je
+`NOT_CHECKED`. Topologická větev revize 2 má vlastní kontrakt původní
+derivace a volitelného zdrojového ověření. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+
 ## Revize 2 — explicitní snapshot explanation a confined source status
 
 Root schválil `/workspace/t018-architecture-brief.md` a zvolil implementaci

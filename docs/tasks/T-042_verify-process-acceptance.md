@@ -27,7 +27,9 @@ Sloučený [#231](https://github.com/p-rum/kgmaker/pull/231) pokrývá dílčí
 nativní přejímku jedné skupiny s retry/DLT. Samostatný test procesního exportu
 ověřuje oba odběry Kafka ze skutečného zachycení T028, jejich vazbu na vlastní
 trigger, samostatné cesty a společný podklad tří formátů. [Záznam ověření](../changes/288_verifyNativeKafkaFanoutExport.md).
-Celá S01 fixture a vysvětlení stejného procesního pohledu mají samostatný rozsah.
+Dílčí přejímka vysvětlení čte stejný exportovaný `ProcessView` a dohledá
+v něm konkrétní technický krok nebo přechod. [Doklad vysvětlení](../changes/290_explainSuppliedProcessView.md).
+Celá S01 fixture a ověření všech jejích hranic mají samostatný rozsah.
 
 ## Vstupy, výstupy a invariants
 

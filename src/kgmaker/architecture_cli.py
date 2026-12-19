@@ -12,7 +12,7 @@ from .analysis_model import AnalysisError, canonical, safe_path
 from .architecture_model import ViewDocument
 from .model import KnowledgeGraph
 from .remote_mapping import _bounded, _selection, _workspace, resolve_remote_mappings
-from .view_explanation import _ref
+from .view_explanation import PROCESS_EXPLANATION_VERSION, VERSION as VIEW_EXPLANATION_VERSION, _ref
 from .view_store import ViewExportError
 from .inspection import sanitize
 
@@ -63,8 +63,10 @@ def _configure(parser):
             child.add_argument('--view-cache',type=Path,help='explicitly reuse/publish a derived view cache artifact')
             _configure_topology_filters(child)
         else:
-            child.add_argument('--snapshot',type=Path,required=True)
-            child.add_argument('--capture-snapshot',type=Path,required=True)
+            inputs = child.add_mutually_exclusive_group(required=True)
+            inputs.add_argument('--snapshot', type=Path, help='original T016 topology or T017 filtered snapshot')
+            inputs.add_argument('--process-view', type=Path, help='supplied canonical ProcessView JSON')
+            child.add_argument('--capture-snapshot', type=Path, help='required original T016 capture for --snapshot')
             child.add_argument('--element',required=True)
             child.add_argument('--graph-snapshot',type=Path)
             source=child.add_mutually_exclusive_group()
@@ -300,7 +302,26 @@ def _export(args):
                                      render_topology_artifacts, max_input_bytes=_MAX_INPUT_BYTES)
 
 
+def _validate_explanation_inputs(args):
+    if args.process_view is None:
+        if args.capture_snapshot is None:
+            _fail('INVALID_ARGUMENTS')
+    elif args.check_source or any(value is not None for value in (
+        args.capture_snapshot, args.graph_snapshot, args.source_status, args.workspace, args.context_selection,
+    )):
+        _fail('INVALID_ARGUMENTS')
+
+
 def _explain(args,selected):
+    if args.process_view is not None:
+        from .process_model import ProcessView
+        from .view_explanation import explain_process_element
+
+        view = ProcessView.from_dict(_read(args, args.process_view))
+        _assert_selection(args, view.definition.scope, None, None)
+        result = explain_process_element(view, args.element)
+        return result, result['view_fingerprint']
+
     from .view_explanation import explain_view_element,capture_explanation_source_status
     from .workspace import load_workspace
     _ref(args.element)
@@ -345,9 +366,12 @@ def _diff(args):
 def _incomplete(value):
     if 'document' in value:
         return value['document']['coverage']['status']!='COMPLETE_WITHIN_SELECTED_SCOPE' or value['filtering']['truncated']
-    if value.get('rules_version')=='view-explanation-1':
+    version = value.get('rules_version')
+    if version in {VIEW_EXPLANATION_VERSION, PROCESS_EXPLANATION_VERSION}:
+        selected_truncated = (version == PROCESS_EXPLANATION_VERSION and value['element'] is not None
+                              and value['element']['truncated'])
         return (value['coverage_status']!='COMPLETE_WITHIN_SELECTED_SCOPE' or value['status']!='EXPLAINED'
-            or bool(value['unavailable_references']) or value['truncated']
+            or bool(value['unavailable_references']) or value['truncated'] or selected_truncated
             or value['current_source_status'] not in {'NOT_CHECKED','CONTENT_MATCH'})
     return value['coverage']['status']!='COMPLETE_WITHIN_SELECTED_SCOPE'
 
@@ -375,6 +399,8 @@ def _diagnostic(code,exit_code):
 def run(argv):
     try:
         args=_configure(SafeParser(prog='kgmaker architecture')).parse_args(argv)
+        if args.architecture_command == 'explain':
+            _validate_explanation_inputs(args)
         args.root=args.root.resolve()
         if not args.root.is_dir():_fail('INVALID_ROOT')
         if args.architecture_command == 'diff':

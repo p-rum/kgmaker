@@ -95,7 +95,8 @@ Společné čtení: `--root` nebo `--workspace`, `--scope production`, `--contex
 ```text
 kgmaker architecture interfaces --workspace workspace.json --context-selection contexts.json --format json
 kgmaker architecture topology --workspace workspace.json --focus order-service --max-hops 2 --max-nodes 100 --format mermaid
-kgmaker architecture explain --snapshot view.json --element ELEMENT_ID --format json
+kgmaker architecture explain --snapshot view.json --capture-snapshot topology-inputs.json --element ELEMENT_ID --format json
+kgmaker architecture explain --process-view process.json --element ELEMENT_ID --format json
 kgmaker process list --workspace workspace.json --format json
 kgmaker process render --entry ENTRY_ID --workspace workspace.json --context-selection contexts.json --format json
 kgmaker process render --process PROCESS_ID --workspace workspace.json --context-selection contexts.json --format json
@@ -125,6 +126,9 @@ ukládá jednotlivé návrhy s vlastním číslem revize. Předchůdce prvního 
 je 0. Výslovné rozhodnutí používá samostatný T032 head.
 
 Exit codes: 0 validní výsledek (i přiznaný PARTIAL bez strict), 2 invalid input/unsupported schema, 3 stale baseline/revision konflikt, 4 neúplné pokrytí při strict. stdout pouze požadovaný dokument; žádný progress text v JSON. Read/list/render/explain/diff/validate jsou read-only. Prepare/apply/review/export zapisují pouze explicitní artefakty, nikdy aplikaci/graf. Cache je opt-in a její poškození je cache miss, ne evidence.
+
+Procesní explain používá přesný dodaný pohled a jeho zachycené doklady.
+Stav aktuálního zdroje je `NOT_CHECKED`. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
 
 ## 5. Vazby na T003 bez duplikace
 
