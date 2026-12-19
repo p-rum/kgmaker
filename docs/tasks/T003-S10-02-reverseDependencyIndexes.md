@@ -55,6 +55,13 @@ zdrojů. W02-AC01 zůstává `PARTIAL`.
 [Rozsah a příkazy](../stage-content-cache.md#lokální-zápis-grafu) ·
 [Záznam změny](../changes/263_guardLocalSourcePublication.md).
 
+Pro kroky 3 a 4 ověř změnu běžného OpenAPI souboru během čtení dalšího
+zdroje v závěrečném odečtu, vznik nového podporovaného souboru a změnu
+dříve nepodporovaného či označeného výstupu na běžný zdroj. Kód 3
+zachová revizi grafu i bajty pohledů.
+Vynechaný výstup zápisu nebrání. Po ustálení vstupů ověř opakování.
+[Záznam ověření](../changes/284_guardLateOrdinarySourceSelection.md).
+
 Pro kroky 3 a 4 ověř odmítnutí aktivního migračního adresáře Flyway při
 selhání výčtu v kořeni umístění i jeho podadresáři. `update` vrátí kód 3,
 `hook-context` přeskočí obnovu a oba zachovají předchozí generaci. Po obnovení

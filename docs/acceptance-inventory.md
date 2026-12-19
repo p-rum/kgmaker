@@ -388,6 +388,13 @@ W02-AC01 zůstává `PARTIAL`.
 [Rozsah a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Záznam ověření](changes/263_guardLocalSourcePublication.md).
 
+Dílčí W02-AC01 ověřuje pozdní úpravu obsahu a konce řádků OpenAPI během
+čtení dalšího zdroje i vznik nového podporovaného souboru. Zkouška
+zahrnuje růst množiny zdrojů po odstranění značky reportu nebo po
+úpravě dříve nepodporovaného souboru. Zápis zachová předchozí
+revizi a pohledy a ověření dokládá úspěšné
+opakování. Vynechaný výstup zápis neblokuje. [Záznam](changes/284_guardLateOrdinarySourceSelection.md).
+
 Dílčí W02-AC01 a AC03 pro místní zápis zachovávají v diagnostice starého
 JVM kontextu potvrzené změněné a odstraněné cesty. Test
 `test_actual_javac_offline_update_retains_historical_source_drift` používá

@@ -330,10 +330,14 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
         }
         try:
             current = source_snapshot_hashes(root, excluded=excluded)
+        except AnalysisError:
+            # The final Flyway witness may explain a late source-set change.
+            return False
         except (OSError, ValueError) as error:
             raise GraphPublicationConflict(f'Local sources unavailable before {publisher} publication') from error
         if current != expected:
             raise GraphPublicationConflict(f'Local sources changed before {publisher} publication')
+        return True
 
     def check_publication_inputs(excluded: str | None = None):
         try:
@@ -341,13 +345,15 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
         except (OSError, ValueError) as error:
             raise GraphPublicationConflict(f'Local Flyway inputs unavailable before {publisher} publication') from error
         check_flyway_inputs()
-        check_source_inputs(excluded)
+        sources_unchanged = check_source_inputs(excluded)
         try:
             unchanged = flyway_unchanged()
         except OSError as error:
             raise GraphPublicationConflict(f'Local Flyway inputs unavailable before {publisher} publication') from error
         if not unchanged:
             raise GraphPublicationConflict(f'Local Flyway inputs changed before {publisher} publication')
+        if not sources_unchanged:
+            raise GraphPublicationConflict(f'Local sources changed before {publisher} publication')
 
     return result, check_flyway_inputs, check_publication_inputs
 

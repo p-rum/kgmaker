@@ -184,7 +184,14 @@ Aktuální ověřený scope opravy a zbývající práce jsou v [change135](chan
 
 Před výměnou `graph.json` lokální `scan`, `build` a `update` jednou znovu
 načtou textové zdroje, které vybírá strukturální scanner. Porovnají jejich
-cesty a původní bajtové otisky, včetně změn LF a CRLF. Výsledný Confluence
+cesty a původní bajtové otisky, včetně změn LF a CRLF. Po načtení všech běžných
+zdrojů zkontrolují metadata právě načtených souborů a identitu jejich cest.
+Při doložené změně výběr jednou zopakují a u nezměněných cest použijí
+původní výsledek kontroly značky reportu. Zápis odmítne změnu už
+načteného zdroje, nový podporovaný soubor i původně vynechaný
+soubor, který se stal podporovaným.
+[Kontrola běžných zdrojů](changes/284_guardLateOrdinarySourceSelection.md).
+Výsledný Confluence
 report se posuzuje jako součást zapisovaných výstupů. Závěrečný odečet jej
 vynechá i z počtu zdrojů posuzovaného vůči limitu scanneru. Před závěrečným
 ověřením Flyway zaznamenají metadata konfiguračních cest, výchozího

@@ -563,6 +563,117 @@ def test_local_source_publication_preserves_previous_generation(
     assert replace(current, generated_at=cold_graph.generated_at).to_dict() == cold_graph.to_dict()
 
 
+@pytest.mark.parametrize('late_change', [
+    'content', 'line-ending', 'selected-appearance', 'ignored-output', 'generated-report', 'oversize', 'non-utf8',
+    'becomes-readable', 'shrinks-to-readable', 'report-loses-marker', 'report-retains-marker', 'remains-undecodable',
+])
+def test_local_update_checks_openapi_after_later_source_read(tmp_path, monkeypatch, local_flyway_cli, late_change):
+    from hashlib import sha256
+    import json
+
+    from kgmaker import cli, confluence, scanner
+
+    contract = tmp_path / 'src/main/resources/openapi.json'
+    contract.parent.mkdir(parents=True)
+    independent = tmp_path / 'zz_independent.py'
+    unrelated = b'def independent(): return 17\n'
+    independent.write_bytes(unrelated)
+    fresh = contract.parent / 'fresh_module.py'
+    generated = contract.parent / 'new-report.md'
+    unsupported = {'oversize': b' ' * (scanner.MAX_FILE_BYTES + 1), 'non-utf8': b'\xff'}
+    report = confluence.REPORT_MARKER + '\n# Generated report.\n'
+    seeded_unsupported = {'becomes-readable': 'non-utf8', 'shrinks-to-readable': 'oversize',
+                          'remains-undecodable': 'non-utf8'}
+    if late_change in seeded_unsupported:
+        fresh.write_bytes(unsupported[seeded_unsupported[late_change]])
+    if late_change in {'report-loses-marker', 'report-retains-marker'}:
+        generated.write_text(report)
+    initial_paths = ([fresh] if late_change in seeded_unsupported else []) + [contract, independent]
+
+    def openapi(route):
+        value = {'openapi': '3.0.3', 'paths': {f'/{route}': {'get': {'operationId': route}}}}
+        return (json.dumps(value) + '\n').encode()
+
+    contract.write_bytes(openapi('initial'))
+    assert local_flyway_cli('scan')[0] == 0
+    graph_path = tmp_path / store.GRAPH_FILE
+    diagram = tmp_path / store.MERMAID_FILE
+    artifacts = (graph_path, tmp_path / store.MARKDOWN_FILE, diagram)
+    previous_bytes = {path: path.read_bytes() for path in artifacts}
+    previous_revision = store.graph_revision(tmp_path)
+    previous_diagram_inode = diagram.stat().st_ino
+    middle = openapi('captured')
+    contract.write_bytes(middle)
+    final = {'content': openapi('latest'), 'line-ending': middle.replace(b'\n', b'\r\n')}.get(late_change, middle)
+    read_source = scanner._safe_source
+    source_hashes = scanner.source_snapshot_hashes
+    final_reads = []
+
+    def read_before_ordinary_edit(path):
+        result = read_source(path)
+        final_reads.append(path)
+        if path == independent:
+            assert final_reads == initial_paths
+            assert diagram.stat().st_ino != previous_diagram_inode
+            assert (tmp_path / store.PUBLICATION_LOCK).is_file()
+            if late_change == 'ignored-output':
+                ignored = tmp_path / '.ignored'
+                ignored.mkdir()
+                (ignored / 'output.py').write_text('Ignored output.\n')
+            elif late_change == 'generated-report':
+                generated.write_text(report)
+            elif late_change in {'selected-appearance', 'becomes-readable', 'shrinks-to-readable'}:
+                fresh.write_text('def fresh(): return 42\n')
+            elif late_change == 'report-loses-marker':
+                generated.write_text('# Maintained project notes.\n')
+            elif late_change == 'report-retains-marker':
+                generated.write_text(report + 'Updated body.\n')
+            elif late_change == 'remains-undecodable':
+                fresh.write_bytes(b'\xfe\xfe')
+            elif late_change in unsupported:
+                fresh.write_bytes(unsupported[late_change])
+            else:
+                contract.write_bytes(final)
+        return result
+
+    def observe_final_read(*args, **kwargs):
+        with monkeypatch.context() as recheck:
+            recheck.setattr(scanner, '_safe_source', read_before_ordinary_edit)
+            return source_hashes(*args, **kwargs)
+
+    with monkeypatch.context() as publication:
+        publication.setattr(cli, 'source_snapshot_hashes', observe_final_read)
+        code, stdout, stderr = local_flyway_cli('update')
+    assert contract.read_bytes() == final and independent.read_bytes() == unrelated
+    assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+    accepted_outputs = {'ignored-output', 'generated-report', 'report-retains-marker',
+                        'remains-undecodable', *unsupported}
+    if late_change in accepted_outputs:
+        assert (code, stderr) == (0, '')
+    else:
+        assert (code, stdout, stderr) == (3, '', 'Local sources changed before scan publication\n')
+        assert store.graph_revision(tmp_path) == previous_revision
+        assert {path: path.read_bytes() for path in artifacts} == previous_bytes
+        assert local_flyway_cli('update')[0] == 0
+    assert local_flyway_cli('status')[0] == 0
+    graph = store.load_graph(tmp_path)
+    path = contract.relative_to(tmp_path).as_posix()
+    registration, = (record for node in graph.nodes if node.kind == 'api_endpoint'
+                     for record in node.metadata['http_registrations'] if record['source_path'] == path)
+    assert registration['source_sha256'] == sha256(final).hexdigest()
+    assert graph.files[path] == sha256(final.replace(b'\r\n', b'\n')).hexdigest()
+    assert graph.files[independent.name] == sha256(unrelated).hexdigest()
+    expected_read = []
+    readable_fresh = {'selected-appearance', 'becomes-readable', 'shrinks-to-readable'}
+    if late_change in readable_fresh | {'remains-undecodable', *unsupported}:
+        expected_read = [fresh]
+    elif late_change == 'report-loses-marker':
+        expected_read = [generated]
+    assert final_reads == [*initial_paths, *expected_read]
+    assert (fresh.relative_to(tmp_path).as_posix() in graph.files) == (late_change in readable_fresh)
+    assert (generated.relative_to(tmp_path).as_posix() in graph.files) == (late_change == 'report-loses-marker')
+
+
 @pytest.mark.skipif(os.name != 'posix' or os.geteuid() == 0, reason='requires POSIX permission enforcement')
 def test_local_flyway_unreadable_migration_file_preserves_generation(tmp_path, local_flyway_cli):
     import json

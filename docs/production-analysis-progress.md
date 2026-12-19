@@ -1533,6 +1533,13 @@ W02 a W02-AC01 zůstávají
 [Lokální kontrola a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Výsledky místní publikace](changes/263_guardLocalSourcePublication.md).
 
+Dílčí korekce lokálního zápisu odmítá změnu dříve načteného OpenAPI souboru
+během čtení dalšího zdroje i vznik nového podporovaného souboru. Ověření
+zahrnuje obsah, CRLF, vznik podporovaného souboru, ztrátu značky reportu,
+přechod z nadlimitního či nedekódovatelného obsahu a opakování po
+ustálení. W02-AC01 zůstává
+`PARTIAL`. [Záznam](changes/284_guardLateOrdinarySourceSelection.md).
+
 Dílčí příprava W02 nad `a07c97568e2e69590c9725b7922eb814d5710832` ověřila
 chybu výčtu aktivního lokálního migračního adresáře Flyway při skutečné
 ztrátě přístupu. Čtyři původní zápisové případy a případ relativního kořene
