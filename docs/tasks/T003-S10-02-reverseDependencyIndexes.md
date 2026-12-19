@@ -55,6 +55,14 @@ zdrojů. W02-AC01 zůstává `PARTIAL`.
 [Rozsah a příkazy](../stage-content-cache.md#lokální-zápis-grafu) ·
 [Záznam změny](../changes/263_guardLocalSourcePublication.md).
 
+Pro kroky 3 a 4 ověř odmítnutí aktivního migračního adresáře Flyway při
+selhání výčtu v kořeni umístění i jeho podadresáři. `update` vrátí kód 3,
+`hook-context` přeskočí obnovu a oba zachovají předchozí generaci. Po obnovení
+přístupu ověř novou generaci, čitelný prázdný vstup a původní diagnostiku pro
+chybějící umístění. Kontrola zahrnuje relativní cestu k projektu a diagnostiku
+relativní k repozitáři. [Podporovaný rozsah](../stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Záznam ověření](../changes/264_guardActiveFlywayInventory.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.

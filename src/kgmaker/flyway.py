@@ -305,7 +305,18 @@ def observe_local_migration_inputs(root: Path, plan: dict | None) -> Callable[[]
     return unchanged
 
 
+def _migration_files(root: Path, directory: Path) -> list[Path]:
+    def unavailable(error: OSError) -> None:
+        failed = Path(error.filename) if error.filename is not None else directory
+        raise AnalysisError('Unavailable Flyway migration location: ' + failed.relative_to(root).as_posix(), 3) from error
+
+    return sorted(Path(current) / name
+                  for current, _, names in os.walk(directory, followlinks=False, onerror=unavailable)
+                  for name in names)
+
+
 def _migration_plan(root: Path, config: dict) -> dict:
+    root = root.resolve()
     diagnostics = list(config['diagnostics'])
     inventory, seen = [], set()
     for location in config['locations']:
@@ -317,7 +328,7 @@ def _migration_plan(root: Path, config: dict) -> dict:
         if not directory.is_dir():
             diagnostics.append('Missing migration location: ' + location)
             continue
-        for path in sorted(directory.rglob('*')):
+        for path in _migration_files(root, directory):
             if not path.is_file():
                 continue
             relative = path.relative_to(root).as_posix()

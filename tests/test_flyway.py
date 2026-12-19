@@ -1,7 +1,9 @@
 import copy
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from kgmaker.analysis_model import AnalysisError
 from kgmaker.flyway import migration_plan, version
 from kgmaker.schema_replay import reconstruct, schema_diff, statements, _CHECKPOINTS
 
@@ -17,6 +19,66 @@ class FlywayTests(unittest.TestCase):
 
     def write(self, name, text):
         (self.dir / name).write_text(text)
+
+    def test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior(self):
+        home = self.root / 'migrations'
+        (home / 'z').mkdir(parents=True)
+        (home / 'a').mkdir()
+        (home / 'z/V2__second.sql').write_text('CREATE TABLE second (id int);\n')
+        (home / 'a/V1__first.sql').write_text('CREATE TABLE first (id int);\n')
+        (home / 'readme.txt').write_text('An unrelated file.\n')
+        (self.root / 'empty-migrations').mkdir()
+        (self.root / 'not-a-directory').write_text('Not a directory.\n')
+        complete = migration_plan(self.root, {'locations': ['migrations', 'empty-migrations']})
+        missing = migration_plan(self.root, {'locations': ['migrations', 'missing', 'not-a-directory']})
+        expected = ['migrations/a/V1__first.sql', 'migrations/z/V2__second.sql']
+        self.assertEqual([item['path'] for item in complete['inventory']], expected)
+        self.assertEqual([item['path'] for item in complete['migrations']], expected)
+        self.assertEqual(complete['diagnostics'], [])
+        self.assertEqual(missing['inventory'], complete['inventory'])
+        self.assertTrue(missing['valid'])
+        self.assertEqual(missing['diagnostics'], ['Missing migration location: missing',
+                                                   'Missing migration location: not-a-directory'])
+
+    @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'requires POSIX permission enforcement')
+    def test_migration_location_reports_unavailable_directory_from_relative_root(self):
+        nested = self.root / 'migrations/nested'
+        nested.mkdir(parents=True)
+        (nested / 'V1__seed.sql').write_text('CREATE TABLE seed (id int);\n')
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.root)
+        overrides = {'locations': ['migrations']}
+
+        try:
+            nested.chmod(0)
+            self.assertFalse(os.access(nested, os.R_OK | os.X_OK))
+            with self.assertRaisesRegex(
+                    AnalysisError, '^Unavailable Flyway migration location: migrations/nested$') as error:
+                migration_plan(Path('.'), overrides)
+            self.assertEqual(error.exception.code, 3)
+        finally:
+            nested.chmod(0o700)
+
+        plan = migration_plan(Path('.'), overrides)
+        self.assertEqual(plan, migration_plan(self.root, overrides))
+        self.assertEqual([item['path'] for item in plan['migrations']], ['migrations/nested/V1__seed.sql'])
+
+    @unittest.skipUnless(os.name == 'posix', 'requires ordinary POSIX symbolic links')
+    def test_migration_inventory_skips_directory_symlinks_and_rejects_file_symlinks(self):
+        with tempfile.TemporaryDirectory() as external:
+            sibling = Path(external)
+            (sibling / 'V90__external.sql').write_text('CREATE TABLE external (id int);\n')
+            outside_text = sibling / 'outside.txt'
+            outside_text.write_text('Resource outside the repository.\n')
+            migrations = self.root / 'location'
+            migrations.mkdir()
+            (migrations / 'V1__local.sql').write_text('CREATE TABLE local (id int);\n')
+            (migrations / 'linked-directory').symlink_to(sibling, target_is_directory=True)
+            plan = migration_plan(self.root, {'locations': ['location']})
+            self.assertEqual([entry['path'] for entry in plan['inventory']], ['location/V1__local.sql'])
+            (migrations / 'linked-text.txt').symlink_to(outside_text)
+            with self.assertRaisesRegex(AnalysisError, 'Symlink paths are not supported'):
+                migration_plan(self.root, {'locations': ['location']})
 
     def test_fa36_37_order_lifecycle_and_constraints(self):
         state = reconstruct(self.root)

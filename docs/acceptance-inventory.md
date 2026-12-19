@@ -379,6 +379,19 @@ W02-AC01 zůstává `PARTIAL`.
 [Rozsah a příkazy](stage-content-cache.md#lokální-zápis-grafu) ·
 [Záznam ověření](changes/263_guardLocalSourcePublication.md).
 
+Pro W02-AC02 a AC03 ověřuje `test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior`
+pořadí migrací a původní diagnostiku pro prázdné, chybějící a neadresářové
+umístění. `test_migration_inventory_skips_directory_symlinks_and_rejects_file_symlinks`
+ověřuje přeskočení odkazu na adresář a odmítnutí odkazu na soubor.
+`test_migration_location_reports_unavailable_directory_from_relative_root`
+ověřuje kód 3 s relativní cestou a po obnovení přístupu shodný plán s absolutním
+kořenem. `test_local_flyway_unreadable_migration_directory_preserves_generation`
+ověřuje nezměněné bajty a revizi pro `update` a `hook-context` na dvou úrovních
+adresáře i úspěšné opakování. Veřejná sonda pokrývá obě varianty workspace
+a `schema inspect`. W02-AC01 zůstává `PARTIAL`.
+[Podporovaný rozsah pro AC04](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Záznam ověření](changes/264_guardActiveFlywayInventory.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

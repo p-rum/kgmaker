@@ -1607,6 +1607,12 @@ implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
 Čitelná změna výběru je povolená. Po ustálení vstupů příkaz zopakujte.
 [Rozsah a důkazy](docs/changes/241_guardLocalFlywayScanPublication.md).
 
+Je-li zvolený migrační adresář Flyway nebo jeho podadresář nedostupný
+pro výčet, `update` vrátí kód 3 a zachová poslední platnou generaci.
+Hook ve stejném případě vrátí `{}` s kódem 0 a vypíše důvod na stderr.
+[Příkazy a diagnostika](docs/stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Záznam ověření](docs/changes/264_guardActiveFlywayInventory.md).
+
 Lokální `scan`, `build` a `update` ověří těsně před výměnou grafu také
 bajty a seznam textových zdrojů strukturálního scanu. Po čtení zdrojů znovu
 porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Zvolený
