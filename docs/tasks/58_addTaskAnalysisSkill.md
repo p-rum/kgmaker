@@ -3,7 +3,12 @@ Revision: 1
 Datum: 2026-12-04
 Stav: SPECIFICATION
 Baseline: 68f66118503e1e5acfb2d70dc031752b4e0bb36d
-Depends on: T050, T051, T053.
+- Závislosti: T046-S01, T046-S02, T046-S03, T046-S04, T046-S05, T046-S06, T050-S01, T050-S02, T051-S01, T051-S02, T051-S03, T053-S01, T053-S02, T053-S03, T053-S04.
+
+Předpoklady vycházejí z [T050](50_addTargetProjectSkills.md), [T051](51_connectProjectWorkflows.md) a [T053](53_manageProjectInstallation.md).
+Seznam zahrnuje kroky těchto zadání a celou dodávku T046, kterou vyžaduje T051.
+[Doložení závislostí pro T052](../production-analysis-progress.md#závislosti-skillů-t057-až-t059).
+[Záznam změny](../changes/280_declareTargetSkillCompletionDependencies.md).
 
 ## Rozsah
 T058-R01: instalovaný host-neutral skill pro převod zadání do zdrojově podložené analýzy s původním požadavkem, variantami, výhodami/nevýhodami, doporučením, evidencí všech otázek a odpovědí a blocking discovery úkoly při neznámé odpovědi.

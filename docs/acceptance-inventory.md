@@ -2761,6 +2761,11 @@ se šablonami. Prošel i offline životní cyklus instalovaného wheelu.
 | T058-AC02 | VERIFIED_IN_SCOPE | Na merge #218 prošel `test_upgrade_adds_task_analysis_skill_and_references` pro 3 souborů a `test_conflict_is_global_force_is_explicit[upgrade]` pro ochranu místních úprav. |
 | T058-AC03 | NOT_RUN | živý hostitel: varianty, evidence odpovědí, blokující discovery, balíčky |
 
+[Dodací předpoklady T057 až T059](production-analysis-progress.md#závislosti-skillů-t057-až-t059) určují připravenost
+na ověřování v plánovači. Pro T057-AC03, T058-AC03 a T059-AC03 zůstává
+živý hostitelský scénář samostatnou kontrolou se stavem `NOT_RUN`.
+[Záznam změny](changes/280_declareTargetSkillCompletionDependencies.md).
+
 ## T045 revize 3 — review smysluplnosti a konzistence
 
 T045-S04 a T045-AC05 mají stav dodání `MERGED` a ověření `PARTIAL`.

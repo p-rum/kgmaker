@@ -368,6 +368,9 @@ On an isolated project or fixture with a tracked task inventory,
 current task inventory and emits dependency, verification and dispatch candidates as JSON.
 A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
 for example before dispatching work that depends on selective invalidation writes.
+The [skill prerequisites for T057–T059](docs/production-analysis-progress.md#závislosti-skillů-t057-až-t059)
+identify the atomic delivery steps required before verification.
+[Change record](docs/changes/280_declareTargetSkillCompletionDependencies.md).
 Use `completion handoff` with the persisted task ID to preview or apply one step
 in the existing workflow.
 If HEAD or source content changes while the task is in implementation, the

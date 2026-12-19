@@ -46,6 +46,10 @@ T052 ze [stavové matice](../production-analysis-progress.md) a z uvedených
 zadání. T046 uvádí přímé předpoklady v samostatných oddílech jednotlivých kroků.
 [Záznam změny](../changes/277_declareT046CompletionDependencies.md).
 
+T057 až T059 uvádějí úplné seznamy svých přímých dodacích předpokladů.
+[Doložení závislostí pro T052](../production-analysis-progress.md#závislosti-skillů-t057-až-t059).
+[Záznam změny](../changes/280_declareTargetSkillCompletionDependencies.md).
+
 T046 je již registrováno v `main`: kroky S01–S06 byly sloučeny v PR #41, #42,
 #43, #44, #45 a #40.
 T047 číslo T046 nerecykluje a execution evidence navazuje na obsahové

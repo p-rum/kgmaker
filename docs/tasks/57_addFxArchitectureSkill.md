@@ -3,7 +3,12 @@ Revision: 1
 Datum: 2026-12-04
 Stav: SPECIFICATION
 Baseline: 68f66118503e1e5acfb2d70dc031752b4e0bb36d
-Depends on: T050, T053.
+- Závislosti: T046-S01, T046-S02, T046-S03, T046-S04, T050-S01, T050-S02, T053-S01, T053-S02, T053-S03, T053-S04.
+
+Předpoklady vycházejí z [T050](50_addTargetProjectSkills.md) a [T053](53_manageProjectInstallation.md).
+Seznam zahrnuje kroky obou zadání a předpoklady testgenu T046, které vyžaduje
+T050. [Doložení závislostí pro T052](../production-analysis-progress.md#závislosti-skillů-t057-až-t059).
+[Záznam změny](../changes/280_declareTargetSkillCompletionDependencies.md).
 
 ## Rozsah
 T057-R01: instalovaný host-neutral skill pro zdrojově podložený audit RTDS, discovery a návrh jednoho FX lístku; reference obsahují prioritu hostů a portů, failback, kvalitu dat, multi-pod, pricing, API a rozšiřitelnost.
