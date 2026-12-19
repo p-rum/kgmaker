@@ -92,6 +92,9 @@ Legacy rozpoznání má explicitní seznam otisků. Windows upgrade a uninstall,
 mají vlastní stav a ověření.
 [Kontrakty a příklady](project-installation.md) ·
 [Záznam kroků](changes/170_manageProjectInstallation.md) · [Záznam sloučení a ověření](changes/174_reconcileMergedDelivery.md).
+Wheel z [úplného Git archivu](compiler-inspection.md#instalace-mimo-checkout)
+obsahuje aktuální Python balíček a příkaz `upgrade`.
+[Ověření úplného archivu](changes/283_buildWheelFromCurrentSources.md).
 
 Instalované instrukce pro Copilot a Junie používají přidělené ID úkolu
 s anglickým názvem za pomlčkou. Ověřeno při čistém init i při upgradu projektů

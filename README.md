@@ -505,6 +505,9 @@ for the supported layout and build steps. Inspection resolves `--worker-home`
 first, then `KGMAKER_WORKERS_HOME`, then installed resources (or the source
 checkout when running directly with `PYTHONPATH=src`). An unavailable explicit
 selection fails with `TOOLCHAIN_UNAVAILABLE` and leaves the last graph intact.
+Build release wheels from a fresh source copy, such as a full Git archive,
+so setuptools packages the current Python sources from `src/kgmaker`.
+[Wheel build verification](docs/changes/283_buildWheelFromCurrentSources.md).
 
 Build exporter resources additionally carry a versioned `build/exporters.json`
 descriptor and Apache license. Explicit `project build-plan` / `build-run`
