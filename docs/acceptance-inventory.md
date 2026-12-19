@@ -662,13 +662,13 @@ Baseline `6790b0e0a930089924c61c3f8a6b3aef1d44121c`; dodání MERGED
 | T051-AC02 | VERIFIED_IN_SCOPE | Legacy ID/regrese, v3 immutable snapshot, konfigurace smazána bez změny tasku a role packet. Kontrola čerstvosti ověřuje skutečné XLSX a XLS přes SHA-256 bez parsování a zápisu. [Důkaz](changes/167_useCanonicalPacketSourceSnapshot.md). |
 | T051-AC03 | VERIFIED_IN_SCOPE | Persistence gates, required label/command, skipped/unknown/failed, stale binding, retry, review major; lokálně deklarované artefakty |
 | T051-AC04 | PARTIAL | Init parity/preservation a CLI handoffs PASS; wheel mimo checkout PASS; živý hostitel NOT_RUN |
-| T051-AC05 | PARTIAL | 103 testů PASS a dokumentace po krocích; GH CI a review publikovaného HEAD NOT_RUN |
+| T051-AC05 | PARTIAL | Historických 103 testů PASS a dokumentace po krocích. [T045 schválil přesný publikovaný head #99](https://github.com/p-rum/kgmaker/pull/99#issuecomment-6893012506) v komentáři. Formální GitHub schválení nebylo dostupné. Běhy GitHub Test #99 nemají ověřené výsledky testů. |
 
 T051-AC02–AC05 ve sloučeném [#243](https://github.com/p-rum/kgmaker/pull/243)
 zahrnují původní požadavek s referencí plánu v místním packetu, CLI dokončení
 bez Git historie i s necommitnutou změnou, aktivní approval policy a paritu
 distribuovaných instrukcí v cílové instalaci.
-[Doklad revize](changes/258_repairTargetAgentQuality.md).
+[Doklad revize](changes/258_repairTargetAgentQuality.md) · [Kanonické kroky T051](production-analysis-progress.md#atomické-položky) · [záznam T051](changes/278_recordCanonicalT051Steps.md).
 
 
 ## T050 — cílové Agent Skills, 2026-11-15

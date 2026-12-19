@@ -189,7 +189,8 @@ T003/T004 i verification scope níže zůstávají částečné.
 
 Baseline `6790b0e0a930089924c61c3f8a6b3aef1d44121c`,
 [zadání](tasks/51_connectProjectWorkflows.md), [change118](changes/118_connectProjectWorkflows.md),
-[uživatelský průchod](project-workflows.md). [PR #99](https://github.com/p-rum/kgmaker/pull/99) je MERGED do main jako `6eb755ec1d4e777abe8d34dea7bee9477c90692f`; závislost #98 je MERGED. Historická lokální evidence zůstává níže, aktuální integrace viz change119.
+[uživatelský průchod](project-workflows.md). [PR #99](https://github.com/p-rum/kgmaker/pull/99) je MERGED do main jako `6eb755ec1d4e777abe8d34dea7bee9477c90692f`; závislost #98 je MERGED. Historická lokální evidence zůstává níže, aktuální dodání pro T052 vedou [atomické řádky](#atomické-položky).
+[Záznam kanonických kroků](changes/278_recordCanonicalT051Steps.md).
 
 | Krok | Dodání | Ověření | Důkaz a omezení |
 |---|---|---|---|
@@ -250,10 +251,12 @@ zahrnuje výchozí merge #226 `8720a8e71488532a419352c158a8555735131692`.
 Řádky níže jsou jediným aktuálním delivery inventářem. Následující historické
 checkpointy zachovávají původní výsledky a nepředstavují čekající merge již
 sloučených funkcí. SPECIFICATION je stav zadání a zůstává oddělený od dodání.
-T052 zde eviduje i kroky T050 a T053–T056. Podklady pro T055-S03 mají vlastní
+T052 zde eviduje také kroky T050, T051 a T053–T056. Podklady pro T055-S03 mají vlastní
 řádky T050-S01, T053-S01 a T053-S02.
 [Záznam T054–T056](changes/183_reconcileExcelCompletionInventory.md) ·
 [Záznam T050 a T053](changes/186_reconcileInstallationCompletionInventory.md).
+
+Následující součet zachovává historický přehled z revize `8720a8e7`. Aktuální plán čte atomické řádky níže.
 
 | Skupina | MERGED | PLANNED | IN_PROGRESS | PR_OPEN | Celkem |
 |---|---:|---:|---:|---:|---:|
@@ -265,8 +268,8 @@ T052 zde eviduje i kroky T050 a T053–T056. Podklady pro T055-S03 mají vlastn�
 | T054–T056 kroky | 10 | 0 | 0 | 0 | 10 |
 | Celkem (včetně sdílených kontraktů T047) | 106 | 28 | 1 | 0 | 135 |
 
-T003/T004 mají podle níže uvedených atomických řádků 19 položek v `PLANNED` a jednu v `IN_PROGRESS`.
-W09 a S09-W05 jsou `MERGED`. Součet vyjadřuje evidovaný stav dodání.
+V tomto historickém součtu mají T003/T004 19 položek v `PLANNED` a jednu v `IN_PROGRESS`.
+W09 a S09-W05 jsou `MERGED`.
 T047 není dalších 13 nezávislých
 implementací; sloupec omezení určuje upstream vlastníky. `PARTIAL` znamená nalezený
 kód/testy a historicky doložený subset; celý dnešní rozsah nebyl znovu spuštěn.
@@ -410,6 +413,9 @@ JSON renderování a katalog. Příprava a validace z dodaných souborů má cí
 | [T047-S13](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | `f115aa4a1c37683f3be9e4607111d51d9c1301c1` | Implementace/test kontraktu nenalezen; viz zadání. | — | Upstream owner: T047-S13 + T003-S11; sdílené části se nepočítají znovu. Splnit explicitní Depends on a původní AC; nevytvářet paralelní infrastrukturu. |
 | [T050-S01](tasks/50_addTargetProjectSkills.md) | MERGED | VERIFIED_IN_SCOPE | `31a69bcf5b72c5f1f3be4ed699cc6b5672bcdcde` | [Šablony](../src/kgmaker/skills.py), [testy](../tests/test_skills.py), [Change117](changes/117_addTargetProjectSkills.md) | [#98](https://github.com/p-rum/kgmaker/pull/98) | Pět skillů a tři reference s instalací, paritou a ochranou souborů. Historický wheel a aktuální cílové fixture. Živá discovery NOT_RUN. |
 | [T050-S02](tasks/50_addTargetProjectSkills.md) | MERGED | PARTIAL | `31a69bcf5b72c5f1f3be4ed699cc6b5672bcdcde` | [Testy](../tests/test_skills.py), [historický T045](https://github.com/p-rum/kgmaker/pull/98#issuecomment-6892872266), [aktuální ověření](changes/186_reconcileInstallationCompletionInventory.md) | [#98](https://github.com/p-rum/kgmaker/pull/98) | Přesný historický head má pět formátových validací a 21 skutečných lokálních CLI volání. Úplné opakování příkladů s aktuálními šablonami, nový wheel a živý hostitel mají NOT_RUN. |
+| [T051-S01](tasks/51_connectProjectWorkflows.md) | MERGED | VERIFIED_IN_SCOPE | `6eb755ec1d4e777abe8d34dea7bee9477c90692f` | [Profily](../src/kgmaker/workflow_profiles.py), [testy](../tests/test_workflow_profiles.py) | [#99](https://github.com/p-rum/kgmaker/pull/99) | T051-AC01 v místním rozsahu. Striktní profily, builtins a read-only CLI s nulovou mutací při chybě. [Change118](changes/118_connectProjectWorkflows.md). |
+| [T051-S02](tasks/51_connectProjectWorkflows.md) | MERGED | VERIFIED_IN_SCOPE | #99 `6eb755ec1d4e777abe8d34dea7bee9477c90692f`, #151 `b04d064a6147436adc751f5fffa4a219b8f8c16e`, #243 `fa6679ead13d16f0ac26219717372b2468c210bc` | [Runtime](../src/kgmaker/workflow.py), [role packet](../src/kgmaker/context.py), [testy](../tests/test_workflow_profiles.py) | [#99](https://github.com/p-rum/kgmaker/pull/99), [#151](https://github.com/p-rum/kgmaker/pull/151), [#243](https://github.com/p-rum/kgmaker/pull/243) | T051-AC02/03 v místním rozsahu. V3 snapshot, v1/v2 kompatibilita, stale test/review, bajtové otisky sešitů a lokální průchod se schvalovacími bránami. Artefakty jsou `LOCAL_DECLARED`. [Change167](changes/167_useCanonicalPacketSourceSnapshot.md) · [Change258](changes/258_repairTargetAgentQuality.md). |
+| [T051-S03](tasks/51_connectProjectWorkflows.md) | MERGED | PARTIAL | #99 `6eb755ec1d4e777abe8d34dea7bee9477c90692f`, #243 `fa6679ead13d16f0ac26219717372b2468c210bc` | [Instrukce](../src/kgmaker/delivery_instructions.py), [návod](project-workflows.md), [instalační testy](../tests/test_init.py) | [#99](https://github.com/p-rum/kgmaker/pull/99), [#243](https://github.com/p-rum/kgmaker/pull/243) | T051-AC04/05 mají místní důkazy CLI, parity a instalace. Historický wheel smoke prošel. Nové ověření živých hostitelů a jejich oprávnění zůstává NOT_RUN. [Change118](changes/118_connectProjectWorkflows.md) · [Change258](changes/258_repairTargetAgentQuality.md). |
 | [T053-S01](tasks/53_manageProjectInstallation.md) | MERGED | VERIFIED_IN_SCOPE | `1e782a119e5ae54d22bfc8d7c22c565ed651815a` | [Instalátor](../src/kgmaker/installation.py), [testy](../tests/test_installation.py), [Change170](changes/170_manageProjectInstallation.md) | [#154](https://github.com/p-rum/kgmaker/pull/154) | Společný katalog včetně skillů T050, manifest vlastnictví, opakovaný init a převzetí známých legacy ignore pravidel. |
 | [T053-S02](tasks/53_manageProjectInstallation.md) | MERGED | VERIFIED_IN_SCOPE | `1e782a119e5ae54d22bfc8d7c22c565ed651815a` | [Instalátor](../src/kgmaker/installation.py), [testy](../tests/test_installation.py), [Change170](changes/170_manageProjectInstallation.md) | [#154](https://github.com/p-rum/kgmaker/pull/154) | Upgrade instalovaných šablon, chybějící a vysloužilé cesty, ochrana cizích souborů a historie v doloženém místním rozsahu. |
 | [T053-S03](tasks/53_manageProjectInstallation.md) | MERGED | VERIFIED_IN_SCOPE | `1e782a119e5ae54d22bfc8d7c22c565ed651815a` | [Instalátor](../src/kgmaker/installation.py), [testy](../tests/test_installation.py), [Change170](changes/170_manageProjectInstallation.md) | [#154](https://github.com/p-rum/kgmaker/pull/154) | Idempotentní odstranění vlastněné integrace a dat s ochranou cizích souborů, ignore bajtů a externích cílů symlinků. |

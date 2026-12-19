@@ -31,6 +31,29 @@ Konfigurace neuděluje oprávnění. Artefakty jsou lokální deklarovaná evide
 | T051-R04 / T051-S03 | Instructions/templates, spravované kopie, příklady a uživatelský průchod novým i existujícím projektem | T051-AC04: init parity a ochrana úprav; CLI příklady ověřené v lokálních fixtures |
 | T051-R05 / T051-S03 | Stavová matice, acceptance a change note po krocích | T051-AC05: relevantní regrese a skutečné limity, oddělené dodání a ověření |
 
+### T051-S01 — Konfigurovatelné profily
+
+- Závislosti: pouze baseline.
+
+Kontrakt profilu a jeho read-only CLI používají stávající primitives projektu.
+
+### T051-S02 — Snapshot, kontext a předání rolí
+
+- Závislosti: T051-S01, T046-S01 a T046-S05.
+
+Runtime v3 vybírá a ukládá profil S01. Při ukládání a předávání úlohy používá
+trace journal a obsahové vazby [T046-S01](../changes/56_addDeliveryReferences.md)
+i stávající schvalovací brány [T046-S05](../changes/60_enforceOptionalLocalApprovals.md).
+
+### T051-S03 — Instrukce, příručka a distribuce
+
+- Závislosti: T051-S02, T046-S06 a T050-S01.
+
+Cílové instrukce popisují runtime a předání S02. Rozšiřují sdílený blok
+[T046-S06](../changes/61_integrateDeliveryWorkflow.md) a instalovaný katalog
+skillů [T050-S01](../changes/117_addTargetProjectSkills.md).
+[Záznam kroků T051](../changes/278_recordCanonicalT051Steps.md).
+
 ## Ověření a migrace
 
 Použít pytest nad novými profile tests a existujícími workflow, delivery, init,
