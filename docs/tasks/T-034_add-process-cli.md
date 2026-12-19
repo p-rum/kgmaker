@@ -22,7 +22,9 @@ s přesným `--process` a dodaným `--process-view`. U dodaného pohledu příka
 ověřuje celý kanonický obsah proti stejnému provideru. Navazující výřez T034-S03
 bere přímo i deterministické `process_id` aktuální revize 1 z katalogu pro stejný
 scope a piny. Dohledání revize ve store má samostatný rozsah.
-[Katalog](../process-paths.md#read-only-process-list-t034) a souborové příkazy [`prepare` a `validate`](../process-paths.md#prepare-and-validate-supplied-process-files-t034), [`apply`](../process-paths.md#apply-supplied-process-files-t034) a [`review`](../process-paths.md#review-supplied-process-files-t034) jsou dostupné v popsaném rozsahu. Širší ověření T034-AC02 a další formáty příkazu `process render` zůstávají otevřené.
+[Katalog](../process-paths.md#read-only-process-list-t034) a souborové příkazy [`prepare` a `validate`](../process-paths.md#prepare-and-validate-supplied-process-files-t034), [`apply`](../process-paths.md#apply-supplied-process-files-t034) a [`review`](../process-paths.md#review-supplied-process-files-t034) jsou dostupné v popsaném rozsahu. Širší ověření T034-AC02 a přímý výstup Markdown zůstávají otevřené.
+`process render --format mermaid` vykreslí technický diagram T035 ze stejného
+ověřeného pohledu jako JSON. [Doklad Mermaid CLI](../changes/285_renderCurrentProcessMermaid.md).
 [Kontrakt výřezu](../process-paths.md#read-only-process-render-t034) ·
 [Důkaz a omezení](../changes/193_renderLocalProcess.md) · [Navazující výřez aktuálního ID](../changes/236_renderCurrentProcessId.md).
 

@@ -29,15 +29,15 @@ def _configure(parser):
     listing = actions.add_parser('list', help='list current local process candidates as JSON', allow_abbrev=False)
     _configure_workspace(listing)
     listing.add_argument('--format', choices=('json',), default='json')
-    render = actions.add_parser('render', help='render one current local ProcessView as JSON', allow_abbrev=False)
+    render = actions.add_parser('render', help='render one current local technical ProcessView', allow_abbrev=False)
     _configure_workspace(render)
     selection = render.add_mutually_exclusive_group(required=True)
     selection.add_argument('--entry', help='exact T024 trigger ID for a new local view')
     selection.add_argument('--process', help='exact current process ID or ID in a supplied view')
     render.add_argument('--process-view', type=Path, help='canonical ProcessView JSON for a supplied ID and revision')
-    render.add_argument('--format', choices=('json',), default='json')
+    render.add_argument('--format', choices=('json', 'mermaid'), default='json')
     render.add_argument('--expected-fingerprint', help='exact canonical ProcessView SHA-256')
-    render.add_argument('--strict', action='store_true', help='emit incomplete JSON with exit status 4')
+    render.add_argument('--strict', action='store_true', help='emit incomplete output with exit status 4')
     prepare = actions.add_parser('prepare', help='prepare a labeling packet from an explicit ProcessView',
                                  allow_abbrev=False)
     validate = actions.add_parser('validate', help='validate proposed annotations against explicit files',
@@ -173,14 +173,24 @@ def _render(args):
             _fail('PROCESS_VIEW_STALE', 3)
         _fail(code)
 
-    payload = _output_payload(view.to_dict(include_generation_metadata=False))
-    if stored is not None and stored.to_json(include_generation_metadata=False) + '\n' != payload:
-        _fail('PROCESS_VIEW_STALE', 3)
+    if args.format == 'json' or stored is not None:
+        payload = _output_payload(view.to_dict(include_generation_metadata=False))
+        if stored is not None and stored.to_json(include_generation_metadata=False) + '\n' != payload:
+            _fail('PROCESS_VIEW_STALE', 3)
     if args.expected_fingerprint is not None and args.expected_fingerprint != view.content_fingerprint:
         _fail('EXPECTED_FINGERPRINT_MISMATCH', 3)
 
-    sys.stdout.write(payload)
-    sys.stdout.flush()
+    if args.format == 'mermaid':
+        from .process_render import ProcessMermaidError, render_process_mermaid
+
+        try:
+            payload = render_process_mermaid(view)
+        except ProcessMermaidError as error:
+            _fail(error.code)
+        _write_utf8_stdout(payload, 'OUTPUT_UNAVAILABLE')
+    else:
+        sys.stdout.write(payload)
+        sys.stdout.flush()
     return 4 if args.strict and view.technical_status != 'COMPLETE_WITHIN_SELECTED_SCOPE' else 0
 
 
@@ -220,9 +230,8 @@ def _validate(args):
     return _write_report(report)
 
 
-def _write_mutation_receipt(receipt, unknown_code):
-    # Emit canonical UTF-8 even on a text stream set to ASCII.
-    payload = canonical(receipt) + '\n'
+def _write_utf8_stdout(payload, failure_code):
+    """Write UTF-8 on native stdout and support text-only streams."""
     output = getattr(sys.stdout, 'buffer', None)
     if output is not None:
         # Use native stdout without a buffer that Python could try to flush again at exit.
@@ -231,11 +240,11 @@ def _write_mutation_receipt(receipt, unknown_code):
     else:
         output = sys.stdout
     if output is None:
-        _fail(unknown_code, 1)
+        _fail(failure_code, 1)
     while payload:
         written = output.write(payload)
         if not written:
-            _fail(unknown_code, 1)
+            _fail(failure_code, 1)
         payload = payload[written:]
     output.flush()
 
@@ -255,7 +264,7 @@ def _persist_annotations(args, persist, unknown_code, **preconditions):
             expected_payload_hash=args.payload_hash, expected_baseline_hash=args.expected_baseline_hash,
             **preconditions,
         )
-        _write_mutation_receipt(receipt, unknown_code)
+        _write_utf8_stdout(canonical(receipt) + '\n', unknown_code)
     except ProcessReviewError as error:
         code = error.diagnostic['code']
         if code in {'CAS_CONFLICT', 'OPERATION_CONFLICT', 'REVIEW_TOKEN_MISMATCH', 'PROPOSAL_TOKEN_MISMATCH'}:

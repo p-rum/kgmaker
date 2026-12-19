@@ -2015,6 +2015,11 @@ See [proof](validation/t033-descendant-proof.json). GHCIoptional/unverified.
 ## T034 — lokální technický JSON render
 
 Rozsah zahrnuje [čtecí katalog současných lokálních kandidátů](process-paths.md#read-only-process-list-t034) a [přípravu a validaci z explicitních souborů](process-paths.md#prepare-and-validate-supplied-process-files-t034).
+Dílčí T034-AC01 a AC03–AC06 pokrývají přímý technický Mermaid nad stejným
+`ProcessView` pro spouštěč, aktuální ID a výslovný pohled. Sonda ověřila přesné
+piny, ekvivalentní diagram a chyby bez zápisu, skutečný parser také uzly a
+hrany diagramu. Vyhledání historických revizí má samostatný rozsah.
+[Doklad Mermaid CLI](changes/285_renderCurrentProcessMermaid.md).
 
 | Kritérium | Ověření | Důkaz |
 |---|---|---|
