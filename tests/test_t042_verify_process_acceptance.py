@@ -1,4 +1,4 @@
-"""One real imported Kafka path through explicit offline process review and export."""
+"""Native Kafka process paths through explicit offline review and export."""
 from contextlib import contextmanager
 from hashlib import sha256
 import json
@@ -9,11 +9,13 @@ import pytest
 
 from kgmaker import process_cli
 from kgmaker.analysis_model import write_json as _write_t042_process_snapshot
-from kgmaker.business_process import project_process_failures
+from kgmaker.business_process import project_async_process_boundary, project_process_failures
+from kgmaker.process_model import ProcessView
 from kgmaker.process_render import ProcessMermaidError, render_reviewed_process_mermaid
 from kgmaker.process_store import prepare_process_review, read_process_reviews
 from kgmaker.workspace import qualified
 from test_t025_build_local_process_path import paths
+from test_t028_cross_async_process_boundary import actual_pipeline
 from test_t029_project_process_failures import (
     prepare_native_import_retry_fixture,
     recapture_native_import_retry_fixture,
@@ -223,3 +225,81 @@ def test_native_imported_retry_review_export_and_recapture(tmp_path, monkeypatch
         assert render_reviewed_process_mermaid(root, baseline) == reviewed
         assert file_state(root) == after_capture
     assert file_state(native_root) == current_source
+
+
+@pytest.mark.parametrize('actual_pipeline', ['k1'], indirect=True)
+def test_native_fanout_export_preserves_unordered_consumer_paths(actual_pipeline, tmp_path, monkeypatch, capsys):
+    processes, remote, _ = actual_pipeline
+    with offline_supplied_process_files():
+        fanout = project_async_process_boundary(processes['publish'], remote,
+                                                target_processes=[processes['one'], processes['two']])
+        snapshot = tmp_path / 'fanout.json'
+        document = fanout.to_dict(include_generation_metadata=False)
+        _write_t042_process_snapshot(snapshot, document)
+        before = file_state(tmp_path)
+        raw, out, err = invoke_process_cli(
+            monkeypatch, capsys, 'process', 'export', '--root', str(tmp_path),
+            '--snapshot', snapshot.name, '--output', 'reports/process',
+            '--expected-fingerprint', fanout.content_fingerprint,
+        )
+        assert (raw, err) == (0, '')
+    after = file_state(tmp_path)
+    assert all(after[path] == state for path, state in before.items())
+
+    report_dir = tmp_path / 'reports/process'
+    manifest = json.loads(out)
+    assert json.loads((report_dir / 'manifest.json').read_bytes()) == manifest
+    assert manifest['view_fingerprint'] == fanout.content_fingerprint
+    exported = artifacts(report_dir, manifest)
+    restored = ProcessView.from_dict(json.loads(exported['json']))
+    assert restored.to_dict(include_generation_metadata=False) == document
+    assert restored.technical_view.scope == 'production' and restored.technical_status == 'PARTIAL'
+
+    subscriptions = [node for node in restored.steps if node.attributes.get('async_role') == 'subscription']
+    assert sorted(node.attributes['consumer_group'] for node in subscriptions) == ['group-one', 'group-two']
+    start, = document['entry_ids']
+    branches = []
+    transitions = restored.transitions
+    for group, process_id in (('group-one', 'actual:one'), ('group-two', 'actual:two')):
+        head, = [node for node in subscriptions if node.attributes['consumer_group'] == group]
+        imported = [node for node in restored.steps if node.attributes.get('source_process_id') == process_id]
+        trigger, = [node for node in imported if node.kind == 'trigger']
+        assert trigger.attributes['trigger_kind'] == 'KAFKA'
+        assert paths(transitions, start, head.id)
+        consumer_targets = [edge.target for edge in transitions
+                            if edge.source == head.id and edge.relation == 'async'
+                            and edge.attributes.get('async_transition') == 'CONSUMER_POTENTIAL']
+        assert consumer_targets == [trigger.id], f'{group} must link to its own consumer trigger'
+        assert any(paths(transitions, trigger.id, node.id) for node in imported if node.kind == 'exit')
+        branches.append([head, *imported])
+
+    left, right = branches
+    assert not any(paths(transitions, a.id, b.id) or paths(transitions, b.id, a.id)
+                   for a in left for b in right), 'Kafka consumer groups must remain unordered'
+
+    for boundary in (*restored.steps, *transitions):
+        if boundary.attributes.get('async_role') in ('publish', 'channel', 'subscription'):
+            assert boundary.attributes['runtime_execution'] == 'NOT_OBSERVED'
+            assert boundary.attributes['delivery'] == 'NOT_OBSERVED'
+            assert boundary.attributes['processing_completion'] == 'UNKNOWN'
+
+    tables, diagram = inspect_report(exported['markdown'].decode())
+    metadata = {row['Snapshot']: row['Captured value'] for row in tables['Snapshot']}
+    assert json.loads(metadata['Baseline fingerprint']) == document['definition']['baseline_fingerprint']
+    assert metadata['Content fingerprint'] == fanout.content_fingerprint and metadata['Data availability'] == 'UNKNOWN'
+    assert json.loads(metadata['Scope']) == 'production'
+    assert json.loads(metadata['Selected context IDs']) == document['definition']['context_ids']
+    assert metadata['Technical coverage'] == 'PARTIAL' and metadata['Runtime execution'] == 'NOT_CHECKED'
+    rows = {json.loads(row['Step ID']): row for row in tables['Step ID']}
+    for node in subscriptions:
+        assert node.attributes['consumer_order'] == 'UNSPECIFIED'
+        assert node.attributes['instance_correlation'] == 'UNKNOWN'
+        assert rows[node.id]['Resolution'] == node.resolution_status == 'UNRESOLVED'
+        assert node.evidence_refs
+        assert json.loads(rows[node.id]['Evidence refs']) == list(node.evidence_refs)
+
+    assert diagram.encode() == exported['mermaid']
+    check_records(restored, diagram)
+    assert parse_and_render(diagram, tmp_path) == {
+        'vertices': len(restored.steps), 'edges': len(restored.transitions), 'lanes': 2,
+    }
