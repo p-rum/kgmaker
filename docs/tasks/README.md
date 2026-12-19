@@ -153,7 +153,7 @@ vytvořené PR k review a po schválení současného HEAD je může mergeovat.
 | T003-S07-W01 | [T003-S07-01-argumentParameterFlow.md](T003-S07-01-argumentParameterFlow.md) | argument parameter flow | SPECIFICATION |
 | T003-S07-W02 | [T003-S07-02-returnConsumerFlow.md](T003-S07-02-returnConsumerFlow.md) | return consumer flow | SPECIFICATION |
 | T003-S07-W03 | [T003-S07-03-fieldAndMappingFlow.md](T003-S07-03-fieldAndMappingFlow.md) | field and mapping flow | SPECIFICATION |
-| T003-S07-W04 | [T003-S07-04-kafkaBindingIdentity.md](T003-S07-04-kafkaBindingIdentity.md) | kafka binding identity; revize2 canonical code/group proofs | SPECIFICATION |
+| T003-S07-W04 | [T003-S07-04-kafkaBindingIdentity.md](T003-S07-04-kafkaBindingIdentity.md) | kafka binding identity; revize2 canonical code/group proofs; přímé závislosti T003-S05-W03 a T003-S07-W01, fixture T024 pro ověření | SPECIFICATION |
 | T003-S07-W05 | [T003-S07-05-kafkaRetryDlt.md](T003-S07-05-kafkaRetryDlt.md) | kafka retry dlt | SPECIFICATION |
 | T003-S07-W06 | [T003-S07-06-httpClientExecution.md](T003-S07-06-httpClientExecution.md) | http client execution | SPECIFICATION |
 | T003-S07-W07 | [T003-S07-07-crossServiceContractMapping.md](T003-S07-07-crossServiceContractMapping.md) | revision2: explicit service/contract/release mapping; planned T013/T012 stack | SPECIFICATION |
@@ -175,7 +175,7 @@ vytvořené PR k review a po schválení současného HEAD je může mergeovat.
 | T003-S10-W04 | [T003-S10-04-filesystemMutationEquivalence.md](T003-S10-04-filesystemMutationEquivalence.md) | filesystem mutation equivalence | SPECIFICATION |
 | T003-S10-W05 | [T003-S10-05-selectiveFeatureRevise.md](T003-S10-05-selectiveFeatureRevise.md) | selective feature revise | SPECIFICATION |
 | T003-S10-W06 | [T003-S10-06-cacheCorruptionConcurrency.md](T003-S10-06-cacheCorruptionConcurrency.md) | cache corruption concurrency | SPECIFICATION |
-| T003-S11-W01 | [T003-S11-01-workerCleanInstall.md](T003-S11-01-workerCleanInstall.md) | worker clean install | SPECIFICATION |
+| T003-S11-W01 | [T003-S11-01-workerCleanInstall.md](T003-S11-01-workerCleanInstall.md) | worker clean install; baseline distribuce, předpoklady úplné release T003-S11 jsou v zadání | SPECIFICATION |
 | T003-S11-W02 | [T003-S11-02-buildExporterPackaging.md](T003-S11-02-buildExporterPackaging.md) | build exporter packaging | SPECIFICATION |
 | T003-S11-W03 | [T003-S11-03-windowsNoAdminInstall.md](T003-S11-03-windowsNoAdminInstall.md) | windows no admin install | SPECIFICATION |
 | T003-S11-W04 | [T003-S11-04-mandatoryWorkerCi.md](T003-S11-04-mandatoryWorkerCi.md) | mandatory worker ci | SPECIFICATION |
