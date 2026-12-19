@@ -19,7 +19,7 @@ from .domain import connect_persistence, extract_domain, extract_openapi, merge_
 from .model import Edge, KnowledgeGraph, Node
 from .dataflow import extract_dataflow
 from .classification import Classifier
-from .analysis_model import AnalysisError, digest
+from .analysis_model import AnalysisError, digest, read_regular_bytes
 
 SCHEMA_VERSION = 2
 EXTENSIONS = {
@@ -88,10 +88,7 @@ def _safe_source(path: Path) -> tuple[str | None, str | None]:
     try:
         if path.stat().st_size > MAX_FILE_BYTES:
             return None, None
-        with path.open('rb') as stream:
-            raw = stream.read(MAX_FILE_BYTES + 1)
-        if len(raw) > MAX_FILE_BYTES:
-            return None, None
+        raw = read_regular_bytes(path, max_bytes=MAX_FILE_BYTES)
         text = raw.decode('utf-8').replace('\r\n', '\n').replace('\r', '\n')
         return text, hashlib.sha256(raw).hexdigest()
     except (OSError, UnicodeError):
@@ -244,7 +241,7 @@ def _should_skip(path: Path, relative: Path) -> bool:
     return path.suffix.lower() not in EXTENSIONS
 
 
-def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path]:
+def _candidate_files(root: Path, project_model: dict | None = None, *, excluded: str | None = None) -> list[Path]:
     candidates: list[Path] = []
     explicit_roots = [r for s in (project_model or {}).get("source_sets", []) for r in s.get("roots", [])]
     for current, directories, filenames in os.walk(root):
@@ -257,6 +254,8 @@ def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path
         for filename in filenames:
             path = current_path / filename
             relative = path.relative_to(root)
+            if excluded is not None and relative.as_posix() == excluded:
+                continue
             in_explicit_root = any(relative.as_posix().startswith(r.rstrip("/") + "/") for r in explicit_roots)
             if not _should_skip(path, relative) or (in_explicit_root and not path.is_symlink()
                     and path.suffix.lower() in EXTENSIONS and path.name.lower() not in SENSITIVE_NAMES
@@ -265,6 +264,16 @@ def _candidate_files(root: Path, project_model: dict | None = None) -> list[Path
                 if len(candidates) > MAX_GRAPH_FILES:
                     raise ValueError(f"Repository exceeds the safe limit of {MAX_GRAPH_FILES:,} source files")
     return sorted(candidates, key=lambda p: p.relative_to(root).as_posix())
+
+
+def source_snapshot_hashes(root: Path, *, excluded: str | None = None) -> dict[str, str]:
+    """Re-read the scanner's bounded text inputs without parsing another graph."""
+    hashes = {}
+    for path in _candidate_files(root, excluded=excluded):
+        _, raw_hash = _safe_source(path)
+        if raw_hash is not None:
+            hashes[path.relative_to(root).as_posix()] = raw_hash
+    return hashes
 
 
 def scan_repository(root: Path, *, project_model: dict | None = None, strict: bool = False) -> KnowledgeGraph:

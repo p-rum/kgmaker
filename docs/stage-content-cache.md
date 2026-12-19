@@ -173,6 +173,34 @@ zůstává PARTIAL; cache není inkrementální build compileru ani production l
 
 Aktuální ověřený scope opravy a zbývající práce jsou v [change135](changes/135_bindCachedCompilerEvidence.md).
 
+### Lokální zápis grafu
+
+Před výměnou `graph.json` lokální `scan`, `build` a `update` jednou znovu
+načtou textové zdroje, které vybírá strukturální scanner. Porovnají jejich
+cesty a původní bajtové otisky, včetně změn LF a CRLF. Výsledný Confluence
+report se posuzuje jako součást zapisovaných výstupů. Závěrečný odečet jej
+vynechá i z počtu zdrojů posuzovaného vůči limitu scanneru. Před závěrečným
+ověřením Flyway zaznamenají metadata konfiguračních cest, výchozího
+umístění, aktivních migračních adresářů a zachycených migračních souborů.
+Ověří obsah Flyway, znovu načtou textové zdroje a porovnají metadata
+Flyway před kontrolou vlastnictví výstupů. Tím lze zaznamenat také
+úpravu, výměnu, odstranění a přidání migrace mimo strukturální scan
+během čtení zdrojů. Úplné otisky zůstávají součástí ověření.
+Závěrečný odečet zachovává výběr strukturálního scanneru u nepřístupných
+adresářů. Pokud se dříve zachycený soubor stane nečitelným, porovnání
+zápis zastaví. Kontrola metadat Flyway sleduje identitu odmítnuté cesty
+bez čtení metadat za odmítnutým symbolickým odkazem.
+Zámek koordinuje zapisovače grafu. Jiné procesy mohou měnit vstupy
+i po jejich posledním odečtu.
+Při zjištěné změně příkaz vrátí kód 3 a obnoví bajty dříve vyměněných pohledů.
+Po stabilizaci zdrojů zopakujte `kgmaker update --root ./service`.
+`kgmaker hook-context --root ./service` obnovu ve stejném případě přeskočí
+a vrátí `{}` s kódem 0 a diagnostikou na stderr.
+
+Kontrola se vztahuje na UTF-8 zdroje v rozsahu a velikostním limitu
+strukturálního scanu. [Zápis workspace](#selektivní-dopad-změn) má vlastní
+kontrolu inventáře. [Ověření lokálního zápisu](changes/263_guardLocalSourcePublication.md).
+
 ## Selektivní dopad změn
 
 Uložte výchozí graf pomocí `kgmaker scan` nebo explicitní inspekce, proveďte
@@ -299,6 +327,8 @@ migrační plán. Čtecí `impact` graf neupravuje.
 Stejnou kontrolu před zápisem používá `kgmaker hook-context --root ./service`.
 Při přeskočené obnově zachová poslední platnou generaci, vrátí `{}`
 s kódem 0 a vypíše důvod na stderr. [Doklad a omezení](changes/245_guardFlywayHookPublication.md).
+
+[Lokální zápis grafu](#lokální-zápis-grafu) ověřuje i běžné textové zdroje.
 
 Pro explicitní manifest workspace použijte `status --workspace` a
 `update --workspace`. Cache jednotlivého repozitáře zahrnuje otisk

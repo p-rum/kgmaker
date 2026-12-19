@@ -23,7 +23,7 @@ Indexovat callers, schema/contract evidence a feature conclusions pro selektivn�
 
 ## Implementační kroky
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
+1. Před kódem ověř současný kontrakt ve zdroji a testech v oddělených cílových projektech podle AGENTS.md. Zapiš přesnou podporovanou matici a failing acceptance.
 2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
 3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
 4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: změna signatury, schema a contractu s nezávislým modulem.
@@ -43,8 +43,20 @@ Indexovat callers, schema/contract evidence a feature conclusions pro selektivn�
 - **T003-S10-W02-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
 - **T003-S10-W02-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
 
+## Dílčí lokální zápis grafu
+
+Před závěrečnou výměnou `graph.json` lokální `scan`, `build`, `update` a
+`hook-context` ověřují běžné textové vstupy a Flyway plán. Kontrola
+porovná metadata před oběma čteními i po nich. Pokud sledovaný vstup
+během jedné z kontrol prokazatelně změní stav, zapisovač zachová předchozí
+generaci. Testy v `tests/test_graph_publication_concurrency.py` zahrnují
+změnu po ověření Flyway i změnu migrace nebo konfigurace během čtení
+zdrojů. W02-AC01 zůstává `PARTIAL`.
+[Rozsah a příkazy](../stage-content-cache.md#lokální-zápis-grafu) ·
+[Záznam změny](../changes/263_guardLocalSourcePublication.md).
+
 ## Větev, PR a Definition of Done
 
 - Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s10-02-reverse-dependency-indexes`; do stejné větve nepřidávej jiný work package.
 - Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S10`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly v oddělených cílových projektech podle AGENTS.md, aktualizované docs a zdokumentované zbývající hranice.
