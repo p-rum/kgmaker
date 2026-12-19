@@ -6,7 +6,9 @@
 - Datum: 2026-10-16
 - Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
 - Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Závislosti: existující verzovaný JVM/TypeScript worker protocol a již podporované worker artefakty v baseline; průřezové požadavky `T003-R01–R10`. Úplná release acceptance T003-S11 nadále vyžaduje T003-S04-W05 a T003-S08-W03.
+- Závislosti: pouze baseline.
+- Baseline zahrnuje existující verzovaný JVM/TypeScript worker protocol a již podporované worker artefakty. Platí průřezové požadavky `T003-R01–R10`.
+- Úplná release acceptance T003-S11 nadále vyžaduje T003-S04-W05 a T003-S08-W03.
 - Nadřazená acceptance: `T003-AC11`.
 
 ## Cíl

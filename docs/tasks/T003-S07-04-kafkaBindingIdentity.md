@@ -6,7 +6,8 @@
 - Datum: 2026-11-03
 - Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
 - Baseline revize2: merged PR51/main `ef3ab4050289aafd557caa5414c594698da006ea`. Původní draft stack0797 byl před kódem aktualizován na tento merged parent. Revize1 dodává pouze deklarované config bindingy; její původní důkazy zůstávají oddělené. PR51 je merged; tato revize má samostatný PR a vlastní acceptance.
-- Závislosti: T003-S05-W03; revize1 PR51; merged T003-S07-W01 argument proof a T024 pinned Spring Kafka3.3.2 API fixture; průřezové požadavky `T003-R01–R10`.
+- Závislosti: T003-S05-W03 a T003-S07-W01. Platí průřezové požadavky `T003-R01–R10`.
+- Revize 2 navazuje na PR51 z revize 1, sloučený argument proof z T003-S07-W01 a sdílenou fixture T024 s připnutým Spring Kafka 3.3.2.
 - Nadřazená acceptance: `T003-AC07`.
 
 ## Cíl

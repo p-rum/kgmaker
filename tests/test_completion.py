@@ -64,7 +64,10 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
     shutil.copy2(root / INVENTORY, tmp_path / INVENTORY)
     result = plan(tmp_path, jobs=4)
     assert len(result["items"]) >= 119
+    assert result["items"]["T003-S07-W04"]["dependencies"] == ("T003-S05-W03", "T003-S07-W01")
     assert "T003-S09-W05" in result["items"]["T003-S10-W01"]["dependencies"]
+    assert result["items"]["T003-S11-W01"]["dependencies"] == ()
+    assert result["items"]["T003-S11-W04"]["dependencies"] == ("T003-S11-W01", "T003-S11-W02")
     assert result["items"]["T047-S01"]["dependencies"] == ()
     assert "T003-S10-W03" in result["items"]["T047-S04"]["dependencies"]
     assert "T003-S10-W02" in result["items"]["T003-S10-W04"]["dependencies"]
