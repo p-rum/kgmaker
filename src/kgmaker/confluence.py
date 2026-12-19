@@ -16,11 +16,14 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from .analysis_model import AnalysisError, atomic_write, read_json
+from .analysis_model import AnalysisError, atomic_write, read_json, read_regular_prefix
 from .model import Edge, KnowledgeGraph, Node
 
 CONFLUENCE_CACHE_FILE = Path(".kgmaker/confluence-index.json")
 DEFAULT_REPORT_FILE = Path("docs/generated/confluence-inconsistencies.md")
+REPORT_MARKER = "<!-- kgmaker-confluence-report:v1 -->"
+_REPORT_MARKER_BYTES = REPORT_MARKER.encode("utf-8")
+_REPORT_MARKER_LINES = (_REPORT_MARKER_BYTES + b"\n", _REPORT_MARKER_BYTES + b"\r\n")
 ATTACHMENT_EXTENSIONS = {".drawio", ".xml", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".json", ".yaml", ".yml", ".pdf", ".txt"}
 IMAGE_EXTENSIONS = {".svg", ".png", ".jpg", ".jpeg", ".webp"}
 DIAGRAM_EXTENSIONS = {".drawio", ".xml", ".svg"}
@@ -29,6 +32,18 @@ MERMAID_START = re.compile(r"^\s*(?:flowchart|graph|sequenceDiagram|classDiagram
 ARROW = re.compile(r"(?:^|\s)([\w][\w .:/-]*?)\s*(?:--+>|-+>|==+>|-+>>|-->>|->>)\s*(?:\|[^|]*\|\s*)?([\w][\w .:/-]*?)(?:\s*[:;]|\s*$)")
 PROSE_CALL = re.compile(r"\b([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\s+(calls?|invokes?|connects to|depends on)\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\b", re.I)
 APPROVALS_FILE = "kgmaker-approved-requirements.json"
+
+
+def has_report_marker(raw: bytes) -> bool:
+    """Match the exact generated-report first line, including its line ending."""
+    return raw.startswith(_REPORT_MARKER_LINES)
+
+
+def is_generated_report(path: Path) -> bool:
+    try:
+        return has_report_marker(read_regular_prefix(path, len(_REPORT_MARKER_BYTES) + 2))
+    except OSError:
+        return False
 
 
 def _norm(value: str) -> str:
@@ -598,13 +613,16 @@ def without_captured_export(graph: KnowledgeGraph) -> KnowledgeGraph:
                    edges=[edge for edge in graph.edges if not from_export(edge)])
 
 
-def report_text(assertions: list[DocumentationAssertion], export_root: Path, revision: str = "working tree") -> str:
+def report_text(assertions: list[DocumentationAssertion], export_root: Path | None, revision: str = "working tree") -> str:
+    lines = [REPORT_MARKER, "# Confluence inconsistencies", ""]
+    if export_root is None:
+        return "\n".join([*lines, "No Confluence export configured.", ""])
+    lines.extend([f"Generated from code revision: {revision}", f"Confluence source: {export_root}", ""])
     groups: dict[str, list[DocumentationAssertion]] = {}
     for assertion in assertions:
         if assertion.status in {"VERIFIED_BY_CODE"}:
             continue
         groups.setdefault(assertion.category, []).append(assertion)
-    lines = ["# Confluence inconsistencies", "", f"Generated from code revision: {revision}", f"Confluence source: {export_root}", ""]
     if not groups:
         lines.append("No documentation inconsistencies or unresolved assertions detected.")
     for category, items in sorted(groups.items()):
@@ -630,7 +648,7 @@ def report_text(assertions: list[DocumentationAssertion], export_root: Path, rev
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_report(assertions: list[DocumentationAssertion], report_path: Path, export_root: Path, revision: str = "working tree") -> str:
+def render_report(assertions: list[DocumentationAssertion], report_path: Path, export_root: Path | None, revision: str = "working tree") -> str:
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(report_text(assertions, export_root, revision), encoding="utf-8")
     return report_path.as_posix()
@@ -693,8 +711,7 @@ def documentation_check(root: Path, confluence_dir: str | None = None, report: s
     if not report_path.is_absolute():
         report_path = root / report_path
     if export_root is None:
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        report_path.write_text("# Confluence inconsistencies\n\nNo Confluence export configured.\n", encoding="utf-8")
+        render_report([], report_path, export_root)
         return 0, 0, 0, report_path
     if graph is None:
         graph = KnowledgeGraph(1, str(root), "", [], [], {})

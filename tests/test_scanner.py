@@ -21,6 +21,121 @@ from kgmaker.store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, load_graph, r
 
 
 @pytest.fixture
+def local_cli(monkeypatch):
+    def run(args):
+        monkeypatch.setattr("sys.argv", ["kgmaker", *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        return result.value.code
+    return run
+
+
+@pytest.mark.parametrize("report_path", [None, "review/routing.rst", "review/routing.xlsx", "review/routing.txt"])
+def test_confluence_in_root_report_is_not_source_evidence(tmp_path, report_path, local_cli):
+    from kgmaker.confluence import DEFAULT_REPORT_FILE
+    from kgmaker.feature import source_inventory
+    from kgmaker.scanner import source_snapshot_hashes
+
+    root = tmp_path / "service"
+    root.mkdir()
+    maintained = root / "docs/generated/retained.md"
+    maintained.parent.mkdir(parents=True)
+    maintained.write_text("# Maintained notes\n", encoding="utf-8")
+    (root / "service.py").write_text("class PaymentService: pass\nclass Gateway: pass\n", encoding="utf-8")
+    export = tmp_path / "export"
+    export.mkdir()
+    (export / "routing.html").write_text("<h1>Routing</h1><p>PaymentService calls Gateway.</p>", encoding="utf-8")
+    if report_path is None:
+        config = root / ".kgmaker/config.json"
+        config.parent.mkdir()
+        config.write_text(json.dumps({"documentation": {"confluence": {"directory": str(export)}}}), encoding="utf-8")
+        args = ()
+    else:
+        args = ("--confluence-dir", str(export), "--confluence-report", report_path)
+    report = root / (report_path or DEFAULT_REPORT_FILE)
+    expected = {"docs/generated/retained.md", "service.py"}
+    assert local_cli(["scan", "--root", str(root), *args]) == 0
+    assert local_cli(["status", "--root", str(root)]) == local_cli(["check", "--root", str(root)]) == 0
+    assert report.read_text(encoding="utf-8").splitlines()[0] == "<!-- kgmaker-confluence-report:v1 -->"
+    assert set(source_snapshot_hashes(root)) == expected
+    assert set(source_inventory(root)[0]) == set(source_inventory(root, strict=True)[0]) == expected
+    published = tuple(root / name for name in (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE))
+    previous = {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in published}
+    assert local_cli(["docs", "check", "--root", str(root), *args]) == 0
+    assert {path: (path.read_bytes(), path.stat().st_mtime_ns) for path in published} == previous
+    assert local_cli(["update", "--root", str(root), *args]) == 0
+    warm = load_graph(root)
+    assert set(warm.files) == expected
+    assert any(edge.kind == "documented_calls" for edge in warm.edges)
+    for path in (*published, root / CONFLUENCE_CACHE_FILE):
+        path.unlink()
+    assert local_cli(["scan", "--root", str(root), *args]) == 0
+    cold = load_graph(root)
+    assert cold.files == warm.files and cold.nodes == warm.nodes and cold.edges == warm.edges
+    assert local_cli(["status", "--root", str(root)]) == local_cli(["check", "--root", str(root)]) == 0
+
+
+def test_confluence_placeholder_and_exact_marker_are_distinguished_from_project_notes(tmp_path, monkeypatch, local_cli):
+    from kgmaker import feature
+    from kgmaker.confluence import DEFAULT_REPORT_FILE
+    from kgmaker.scanner import source_snapshot_hashes
+
+    marker = "<!-- kgmaker-confluence-report:v1 -->"
+    ordinary = tmp_path / DEFAULT_REPORT_FILE
+    ordinary.parent.mkdir(parents=True)
+    ordinary.write_text("# Confluence inconsistencies\n\nNo Confluence export configured.\n", encoding="utf-8")
+    misplaced = tmp_path / "maintained.md"
+    misplaced.write_text(f"# Maintained\n{marker}\n", encoding="utf-8")
+    imprecise = tmp_path / "review.md"
+    imprecise.write_text(f"{marker} annotation\n", encoding="utf-8")
+    preserved = {path.relative_to(tmp_path).as_posix() for path in (ordinary, misplaced, imprecise)}
+    assert set(scan_repository(tmp_path).files) == set(feature.source_inventory(tmp_path)[0]) == preserved
+    placeholder = "docs/generated/no-export.md"
+    assert local_cli(["scan", "--root", str(tmp_path)]) == 0
+    assert local_cli(["docs", "check", "--root", str(tmp_path), "--confluence-report", placeholder]) == 0
+    report = tmp_path / placeholder
+    assert local_cli(["status", "--root", str(tmp_path)]) == local_cli(["check", "--root", str(tmp_path)]) == 0
+    assert report.read_text(encoding="utf-8").startswith(f"{marker}\n")
+    assert "No Confluence export configured." in report.read_text(encoding="utf-8")
+    assert not (tmp_path / CONFLUENCE_CACHE_FILE).exists()
+    report.write_bytes(f"{marker}\r\n".encode() + b"x" * 512)
+    monkeypatch.setattr(feature, "MAX_FILE_BYTES", 256)
+    assert set(source_snapshot_hashes(tmp_path)) == preserved
+    assert set(feature.source_inventory(tmp_path, strict=True)[0]) == preserved
+    assert all(item["path"] != placeholder for item in feature.source_inventory(tmp_path, strict=True)[1])
+
+
+def test_workspace_inventory_stays_current_after_a_checkout_report(tmp_path, local_cli):
+    from kgmaker.confluence import DEFAULT_REPORT_FILE
+    from kgmaker.workspace import source_key
+
+    alpha, beta, coordinator = (tmp_path / name for name in ("alpha", "beta", "coordinator"))
+    for checkout in (alpha, beta):
+        checkout.mkdir()
+        (checkout / "service.py").write_text("def ping(): pass\n", encoding="utf-8")
+    coordinator.mkdir()
+    manifest = tmp_path / "workspace.json"
+    manifest.write_text(json.dumps({
+        "schema_version": 1,
+        "workspace_id": "report-ownership",
+        "repositories": [{"id": checkout.name, "role": "backend", "path": checkout.name}
+                         for checkout in (alpha, beta)],
+    }), encoding="utf-8")
+    workspace = ["--workspace", str(manifest), "--root", str(coordinator)]
+    assert local_cli(["scan", *workspace]) == 0
+    before = load_graph(coordinator).files
+    assert local_cli(["docs", "check", "--root", str(alpha)]) == 0
+    assert (alpha / DEFAULT_REPORT_FILE).is_file()
+    assert local_cli(["status", *workspace]) == 0
+    assert local_cli(["update", *workspace]) == 0
+    assert load_graph(coordinator).files == before
+    (alpha / "ordinary.md").write_text("# Maintained notes\n", encoding="utf-8")
+    assert local_cli(["status", *workspace]) == 2
+    assert local_cli(["update", *workspace]) == 0
+    assert set(load_graph(coordinator).files) - set(before) == {source_key("alpha", "ordinary.md")}
+
+
+@pytest.fixture
 def captured_confluence_target(tmp_path):
     root, export, report = (tmp_path / name for name in ("target", "export", "report.md"))
     sources = root / "src"

@@ -20,6 +20,7 @@ from .model import Edge, KnowledgeGraph, Node
 from .dataflow import extract_dataflow
 from .classification import Classifier
 from .analysis_model import AnalysisError, digest, read_regular_bytes
+from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
 EXTENSIONS = {
@@ -260,6 +261,8 @@ def _candidate_files(root: Path, project_model: dict | None = None, *, excluded:
             if not _should_skip(path, relative) or (in_explicit_root and not path.is_symlink()
                     and path.suffix.lower() in EXTENSIONS and path.name.lower() not in SENSITIVE_NAMES
                     and not any(token in path.name.lower() for token in (".pem", ".key", "secret", "credential"))):
+                if is_generated_report(path):
+                    continue
                 candidates.append(path)
                 if len(candidates) > MAX_GRAPH_FILES:
                     raise ValueError(f"Repository exceeds the safe limit of {MAX_GRAPH_FILES:,} source files")

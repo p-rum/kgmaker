@@ -16,6 +16,7 @@ from xml.etree import ElementTree as ET
 
 from .analysis_model import AnalysisError, digest, file_hash
 from .classification import Classifier
+from .confluence import is_generated_report
 from .model import Edge, KnowledgeGraph, Node
 
 VERSION = "xlsx-offline-3"
@@ -389,7 +390,7 @@ def workbook_paths(root: Path) -> list[Path]:
                         and not any(part.startswith(".") or part.lower() in {
                             "node_modules", "target", "build", "dist", "out", "coverage"
                         } for part in p.relative_to(root).parts[:-1])
-                        and p.suffix.lower() in {".xlsx", ".xls"})
+                        and p.suffix.lower() in {".xlsx", ".xls"} and not is_generated_report(p))
 
 
 def attach_workbooks(root: Path, graph: KnowledgeGraph) -> KnowledgeGraph:

@@ -414,7 +414,6 @@ def test_local_source_limit_accounts_for_confluence_report_as_an_output(
     (tmp_path / 'payment.py').write_text('class PaymentService: pass\n')
     report = tmp_path / 'report.md'
     options = ('--confluence-dir', 'export', '--confluence-report', report.name)
-    # A previous report participates in the ordinary initial scan of an update.
     limit = 3 if late_sources else 2
     monkeypatch.setattr(scanner, 'MAX_GRAPH_FILES', limit)
     assert not report.exists()
@@ -423,9 +422,12 @@ def test_local_source_limit_accounts_for_confluence_report_as_an_output(
     assert 'OldGateway' in report.read_text()
     assert set(store.load_graph(tmp_path).files) == {'payment.py', 'export/Routing.html'}
     if not late_sources:
-        # Only the final check skips the report. An ordinary scan still counts it.
-        with pytest.raises(ValueError, match='safe limit of 2 source files'):
-            scanner.scan_repository(tmp_path)
+        assert scanner.scan_repository(tmp_path).files == store.load_graph(tmp_path).files
+        assert set(scanner.source_snapshot_hashes(tmp_path)) == {'payment.py', 'export/Routing.html'}
+        (tmp_path / 'real-source.md').write_text('# Maintained project notes\n')
+        for capture in (scanner.scan_repository, scanner.source_snapshot_hashes):
+            with pytest.raises(ValueError, match='safe limit of 2 source files'):
+                capture(tmp_path)
         return
 
     cache = tmp_path / cli.CONFLUENCE_CACHE_FILE

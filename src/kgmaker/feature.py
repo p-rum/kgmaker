@@ -15,6 +15,7 @@ from .analysis_model import (
     AnalysisError, SCHEMA_VERSION, analysis_dir, atomic_write, canonical, digest,
     file_hash, inventory_candidate, publication_metadata, read_json, read_regular_bytes, safe_path, write_json,
 )
+from .confluence import has_report_marker, is_generated_report
 from .scanner import EXTENSIONS, MAX_FILE_BYTES, SKIP_DIRS, SENSITIVE_NAMES, scan_repository
 from .workbooks import MAX_ARCHIVE_BYTES, binary_format, workbook_hash, BINARY_DIAGNOSTICS_VERSION, VERSION as WORKBOOK_VERSION
 from .semantic import apply_semantic_layer
@@ -137,6 +138,8 @@ def _read_inventory_file(path: Path, *, strict: bool) -> tuple[dict | None, str 
     suffix = path.suffix.lower()
     size_limit = MAX_ARCHIVE_BYTES if suffix == ".xlsx" else MAX_FILE_BYTES
     if path.stat().st_size > size_limit:
+        if is_generated_report(path):
+            return None, None
         reason = "file exceeds source size limit"
         if suffix in {".xls", ".xlsx"}:
             # The parser limit excludes values, not the identity of an
@@ -145,7 +148,7 @@ def _read_inventory_file(path: Path, *, strict: bool) -> tuple[dict | None, str 
                     "bytes": path.stat().st_size, "supported": False}, reason
         return None, reason
     raw = read_regular_bytes(path, max_bytes=size_limit) if strict else path.read_bytes()
-    if raw.startswith(REPORT_MARKER.encode()):
+    if raw.startswith(REPORT_MARKER.encode()) or has_report_marker(raw):
         return None, None
     kind = "CODE" if suffix in {".py", ".java", ".kt", ".kts", ".ts", ".tsx", ".js", ".jsx", ".go", ".rs"} else (
         "SCHEMA" if suffix == ".sql" else "CONTRACT" if suffix == ".json" else
