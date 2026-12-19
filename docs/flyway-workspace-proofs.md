@@ -37,6 +37,16 @@ or non-directory location produces `Missing migration location`.
 [Local publication diagnostics](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
 [Change note](changes/264_guardActiveFlywayInventory.md).
 
+If permissions prevent reading a selected migration file during inventory,
+`schema inspect` returns exit 3 with the repository-relative file path.
+Workspace `status` and `update` report the same diagnostic when Flyway
+inventory encounters the permission error, for example under
+`target/migrations` outside structural source inventory. A read failure in
+workspace structural source inventory returns exit 1. Both failures
+preserve the prior graph and disk cache.
+[Local reader and publication behavior](stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Change record](changes/269_diagnoseUnreadableFlywayFile.md).
+
 Versions use numeric dotted/underscore ordering with trailing-zero equivalence.
 Equivalent duplicates within one migration kind/stream invalidate the plan.
 Numeric gaps alone are not diagnosed as missing history. Repeatables follow

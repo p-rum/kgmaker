@@ -20,6 +20,28 @@ class FlywayTests(unittest.TestCase):
     def write(self, name, text):
         (self.dir / name).write_text(text)
 
+    @unittest.skipUnless(os.name == 'posix' and os.geteuid() != 0, 'requires POSIX permission enforcement')
+    def test_unreadable_migration_file_reports_relative_path_and_restores_inventory(self):
+        migration = self.dir / 'V1__initial.sql'
+        text = self.dir / 'readme.txt'
+        text.write_text('Unrelated text file.\n')
+        prior = migration_plan(self.root)
+        try:
+            text.chmod(0)
+            self.assertEqual(migration_plan(self.root), prior)
+            migration.chmod(0)
+            self.assertFalse(os.access(migration, os.R_OK))
+            with self.assertRaises(AnalysisError) as error:
+                migration_plan(self.root)
+            self.assertEqual(str(error.exception),
+                             'Unavailable Flyway migration file: src/main/resources/db/migration/V1__initial.sql')
+            self.assertEqual(error.exception.code, 3)
+            self.assertIsInstance(error.exception.__cause__, PermissionError)
+        finally:
+            migration.chmod(0o600)
+            text.chmod(0o600)
+        self.assertEqual(migration_plan(self.root), prior)
+
     def test_migration_location_inventory_preserves_missing_empty_and_non_directory_behavior(self):
         home = self.root / 'migrations'
         (home / 'z').mkdir(parents=True)

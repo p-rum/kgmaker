@@ -1625,6 +1625,13 @@ vracejí kód 1.
 [Rozsah místního čtení](docs/stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](docs/changes/267_alignLocalFlywayReaders.md).
 
+Pokud se vybraný SQL soubor Flyway kvůli přístupovým právům nedá přečíst
+při sestavení inventáře, `schema inspect` vrátí kód 3 s relativní cestou.
+Kód 2 s touto diagnostikou vrací místní `check` a při čitelném uloženém
+grafu také `status`.
+[Podporovaný rozsah](docs/stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Záznam změny](docs/changes/269_diagnoseUnreadableFlywayFile.md).
+
 Lokální `scan`, `build` a `update` ověří těsně před výměnou grafu také
 bajty a seznam textových zdrojů strukturálního scanu. Po čtení zdrojů znovu
 porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Zvolený
