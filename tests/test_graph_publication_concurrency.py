@@ -1378,6 +1378,232 @@ def test_workspace_flyway_late_publication_preserves_previous_graph(tmp_path, mo
     assert _explicit_flyway_workspace_cli("status", warm, manifest)[0] == 0
 
 
+@pytest.mark.parametrize('changed', [
+    'ordinary-source', 'active-migration', 'manifest', 'checkout', 'ignored-flyway-file',
+    'ignored-flyway-directory', 'nested-migration', 'placeholder-replacement', 'symlink-target-restored',
+    'directory-symlink-target-file', 'directory-symlink-target-absent', 'dangling-symlink-target-directory',
+    'symlink-target-transient-file', 'ignored-symlink-replaced',
+])
+def test_workspace_final_publication_brackets_flyway_and_sources(tmp_path, monkeypatch, capsys, changed):
+    import json
+    import shutil
+    from hashlib import sha256
+
+    from kgmaker import flyway, workspace, workspace_cli
+    from kgmaker.cli import build_parser
+    from test_workspace import _explicit_flyway_workspace_cli as run_workspace
+
+    monkeypatch.setattr(workspace, '_REPO_CACHE', {})
+    alpha, beta = tmp_path / 'alpha', tmp_path / 'beta'
+    warm, cold = tmp_path / 'warm', tmp_path / 'cold'
+    alpha.mkdir()
+    beta.mkdir()
+    alpha_source, beta_source = alpha / 'service.py', beta / 'service.py'
+    alpha_initial = b'def initial():\n    return 1\n'
+    alpha_captured = b'def captured():\n    return 2\n'
+    alpha_latest = b'def latest():\n    return 3\n'
+    beta_code = b'def independent():\n    return 4\n'
+    alpha_source.write_bytes(alpha_initial)
+    beta_source.write_bytes(beta_code)
+    migration = alpha / 'target/migrations/V1__schema.sql'
+    migration.parent.mkdir(parents=True)
+    initial_sql = b'CREATE TABLE initial_account (id bigint PRIMARY KEY);\n'
+    latest_sql = b'CREATE TABLE latest_account (id bigint PRIMARY KEY);\n'
+    migration.write_bytes(initial_sql)
+    nested = migration.parent / 'nested'
+    nested.mkdir()
+    added_migration = nested / 'V2__extra.sql'
+    staged_migration = alpha / 'target/staged.sql'
+    ignored_alias = nested / 'developer-note.txt'
+    staged_note = alpha / 'target/staged.txt'
+    if changed == 'ignored-symlink-replaced':
+        try:
+            ignored_alias.symlink_to(nested / 'missing.txt')
+        except OSError as error:
+            pytest.skip(f'Symlinks are unavailable: {error}')
+        staged_note.write_text('ordinary release note\n')
+    outside_target = tmp_path / 'outside-schema.sql'
+    directory_link = changed in {'directory-symlink-target-file', 'directory-symlink-target-absent'}
+    if directory_link:
+        outside_target.mkdir()
+    if directory_link or changed in {'placeholder-replacement', 'symlink-target-restored',
+                                     'dangling-symlink-target-directory', 'symlink-target-transient-file'}:
+        target = nested / 'missing.sql' if changed == 'placeholder-replacement' else outside_target
+        try:
+            added_migration.symlink_to(target, target_is_directory=directory_link or changed == 'dangling-symlink-target-directory')
+        except OSError as error:
+            pytest.skip(f'Symlinks are unavailable: {error}')
+        if changed == 'placeholder-replacement':
+            staged_migration.write_bytes(latest_sql)
+    alternative = alpha / 'target/alternate' / migration.name
+    alternative.parent.mkdir()
+    alternative.write_bytes(latest_sql)
+    manifest = tmp_path / 'workspace.json'
+    declaration = {'schema_version': 1, 'workspace_id': 'workspace-final-publication', 'repositories': [
+        {'id': 'alpha', 'role': 'backend', 'path': 'alpha', 'flyway': {'locations': ['filesystem:target/migrations']}},
+        {'id': 'beta', 'role': 'backend', 'path': 'beta'},
+    ]}
+    manifest.write_text(json.dumps(declaration))
+    assert run_workspace('scan', warm, manifest)[0] == 0
+    prior_graph = store.load_graph(warm)
+    alpha_key, beta_key = (workspace.source_key(repo, 'service.py') for repo in ('alpha', 'beta'))
+    assert prior_graph.files[alpha_key] == sha256(alpha_initial).hexdigest()
+    assert prior_graph.files[beta_key] == sha256(beta_code).hexdigest()
+    assert any(node.kind == 'db_table' and node.name == 'public.initial_account' for node in prior_graph.nodes)
+    outputs = [warm / relative for relative in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    before = {path: path.read_bytes() for path in outputs}
+    view_inodes = {path: path.stat().st_ino for path in outputs[1:]}
+    previous = store.graph_revision(warm)
+    alpha_source.write_bytes(alpha_captured)
+    events = []
+    source_checks, flyway_checks = [], []
+    original_flyway = workspace._check_workspace_flyway_inputs
+    original_observer = flyway.observe_local_migration_inputs
+    original_sources = workspace._check_workspace_sources
+
+    def final_window():
+        return all(path.stat().st_ino != inode for path, inode in view_inodes.items())
+
+    def edit_input():
+        assert not events
+        assert (warm / store.PUBLICATION_LOCK).is_file() and store.graph_revision(warm) == previous
+        assert outputs[0].read_bytes() == before[outputs[0]]
+        if changed == 'ordinary-source':
+            alpha_source.write_bytes(alpha_latest)
+        elif changed == 'active-migration':
+            migration.write_bytes(latest_sql)
+        elif changed in {'ignored-flyway-file', 'ignored-flyway-directory'}:
+            overrides = declaration['repositories'][0]['flyway']
+            before_plan = flyway.migration_plan(alpha, overrides)
+            parent = migration.parent
+            if changed == 'ignored-flyway-directory':
+                parent = parent / 'notes'
+                parent.mkdir()
+            (parent / 'developer-note.txt').write_text('ordinary release note\n')
+            assert flyway.migration_plan(alpha, overrides) == before_plan
+        elif changed == 'ignored-symlink-replaced':
+            overrides = declaration['repositories'][0]['flyway']
+            before_plan = flyway.migration_plan(alpha, overrides)
+            staged_note.replace(ignored_alias)
+            assert not ignored_alias.is_symlink() and flyway.migration_plan(alpha, overrides) == before_plan
+        elif changed == 'nested-migration':
+            added_migration.write_bytes(latest_sql)
+        elif changed == 'placeholder-replacement':
+            staged_migration.replace(added_migration)
+        elif changed in {'directory-symlink-target-file', 'directory-symlink-target-absent'}:
+            outside_target.rename(tmp_path / 'old-target')
+            if changed == 'directory-symlink-target-file':
+                outside_target.write_bytes(latest_sql)
+            assert added_migration.is_symlink()
+        elif changed in {'symlink-target-restored', 'symlink-target-transient-file'}:
+            outside_target.write_bytes(latest_sql)
+            assert added_migration.is_symlink()
+        elif changed == 'dangling-symlink-target-directory':
+            outside_target.mkdir()
+        elif changed == 'manifest':
+            declaration['repositories'][0]['flyway']['locations'] = ['filesystem:target/alternate']
+            manifest.write_text(json.dumps(declaration))
+        else:
+            replaced = tmp_path / 'retired-alpha'
+            alpha.rename(replaced)
+            shutil.copytree(replaced, alpha)
+            alpha_source.write_bytes(alpha_latest)
+        events.append(changed)
+
+    def observe_flyway(root, *args, **kwargs):
+        if changed != 'symlink-target-transient-file' or root != alpha or not final_window():
+            return original_observer(root, *args, **kwargs)
+        # The link briefly points to a file during observation, then goes
+        # dormant for the strong Flyway read before the ordinary check.
+        outside_target.write_bytes(latest_sql)
+        try:
+            return original_observer(root, *args, **kwargs)
+        finally:
+            outside_target.unlink()
+
+    def check_flyway(identity, *inputs, phase):
+        if phase == 'publication' and final_window():
+            flyway_checks.append(identity)
+            if identity == 'alpha' and changed in {'ordinary-source', 'manifest', 'checkout'}:
+                assert inputs[2] is not None  # Active explicit realm.
+                edit_input()
+        return original_flyway(identity, *inputs, phase=phase)
+
+    def check_sources(identity, *inputs, phase):
+        result = original_sources(identity, *inputs, phase=phase)
+        if phase == 'publication' and final_window():
+            source_checks.append(identity)
+            if identity == 'alpha' and changed not in {'ordinary-source', 'manifest', 'checkout'}:
+                edit_input()
+        return result
+
+    args = build_parser().parse_args(['update', '--root', str(warm), '--workspace', str(manifest)])
+    with monkeypatch.context() as publication:
+        publication.setattr(flyway, 'observe_local_migration_inputs', observe_flyway)
+        publication.setattr(workspace, '_check_workspace_flyway_inputs', check_flyway)
+        publication.setattr(workspace, '_check_workspace_sources', check_sources)
+        result = workspace_cli.workspace_command(args)
+    output = capsys.readouterr()
+    assert events == [changed]
+    assert not output.err
+    assert len(source_checks) == len(set(source_checks)) and len(flyway_checks) == len(set(flyway_checks))
+    if changed in {'ignored-flyway-file', 'ignored-flyway-directory', 'ignored-symlink-replaced',
+                   'directory-symlink-target-absent', 'dangling-symlink-target-directory'}:
+        assert result == 0, (result, output.out)
+        assert store.graph_revision(warm) != previous
+        assert run_workspace('status', warm, manifest)[0] == 0
+        assert not (warm / store.PUBLICATION_LOCK).exists()
+        graph = store.load_graph(warm)
+        assert graph.files[alpha_key] == sha256(alpha_captured).hexdigest()
+        assert graph.files[beta_key] == prior_graph.files[beta_key]
+        code, isolated = run_workspace('scan', cold, manifest)
+        assert code == 0 and json.loads(output.out)['baseline'] == isolated['baseline']
+        return
+    assert result == 3, (result, output.out)
+    expected_diagnostics = {
+        'ordinary-source': {'Sources changed during workspace publication: alpha'},
+        'active-migration': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                             'Flyway inputs changed during workspace publication: alpha'},
+        'nested-migration': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                             'Flyway inputs changed during workspace publication: alpha'},
+        'placeholder-replacement': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                                    'Flyway inputs changed during workspace publication: alpha'},
+        'symlink-target-restored': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                                    'Flyway inputs changed during workspace publication: alpha'},
+        'symlink-target-transient-file': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                                          'Flyway inputs changed during workspace publication: alpha'},
+        'directory-symlink-target-file': {'Explicit Flyway inputs changed during workspace publication: alpha',
+                                          'Flyway inputs changed during workspace publication: alpha'},
+        'manifest': {'Manifest changed during workspace publication'},
+        'checkout': {'Checkout changed during workspace publication: alpha'},
+    }
+    response = json.loads(output.out)
+    assert response['exit_code'] == 3 and response['error'] in expected_diagnostics[changed]
+    assert {path: path.read_bytes() for path in outputs} == before
+    assert store.graph_revision(warm) == previous
+    assert not (warm / store.PUBLICATION_LOCK).exists()
+    assert not list(warm.rglob('.kgmaker-*'))
+    assert beta_source.read_bytes() == beta_code and store.load_graph(warm).files[beta_key] == prior_graph.files[beta_key]
+
+    if changed in {'symlink-target-restored', 'directory-symlink-target-file', 'symlink-target-transient-file'}:
+        # The planner refuses the now resolved link; remove the link to restore valid input.
+        status_code, _ = run_workspace('status', warm, manifest)
+        assert status_code == 2
+        added_migration.unlink()
+    code, retried = run_workspace('update', warm, manifest)
+    cold_code, isolated = run_workspace('scan', cold, manifest)
+    assert (code, cold_code) == (0, 0) and retried['baseline'] == isolated['baseline']
+    assert store.graph_revision(warm) != previous
+    graph = store.load_graph(warm)
+    assert graph.files[alpha_key] == sha256(alpha_source.read_bytes()).hexdigest()
+    assert graph.files[beta_key] == prior_graph.files[beta_key]
+    tables = {'public.latest_account'} if changed in {'active-migration', 'manifest'} else {'public.initial_account'}
+    if changed in {'nested-migration', 'placeholder-replacement'}:
+        tables.add('public.latest_account')
+    assert {node.name for node in graph.nodes if node.kind == 'db_table'} == tables
+    assert run_workspace('status', warm, manifest)[0] == 0
+
+
 @pytest.mark.parametrize("edit_at", ["before-save", "after-mermaid"])
 def test_workspace_source_drift_before_graph_replace_preserves_generation(tmp_path, monkeypatch, capsys, edit_at):
     import json

@@ -1658,6 +1658,12 @@ Zjištěná změna nebo chyba závěrečného čtení vrátí kód 3 a zachová 
 platný graf. Po stabilizaci zdrojů zopakujte `update --workspace`.
 [Ověření běžných zdrojů při zápisu](docs/changes/254_guardWorkspaceSourcePublication.md).
 
+Závěrečná kontrola workspace zachytí změnu Flyway při čtení zdrojů nebo
+změnu zdrojů při čtení Flyway. Přírůstek souborů mimo migrační plán může
+proběhnout i v novém podadresáři.
+[Příkazy a rozsah](docs/stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](docs/changes/268_guardWorkspaceFinalPublication.md).
+
 Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
 jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
 U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny

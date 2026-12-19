@@ -246,6 +246,16 @@ renders the federated graph; Confluence checks remain per-repository. Feature
 commands retain the workspace binding of their packet and reject a different
 manifest supplied later. Plain query never includes proposal nodes.
 
+Before replacing the authoritative graph, a workspace write checks Flyway
+contents and then the checkout source inventories. It rechecks metadata
+observed for the manifest, checkout routes and selected Flyway inputs.
+When a migration directory changes, it checks the entries that the active
+plans may use. An ordinary file outside those plans can be added in an
+existing or a new nested directory during the write. An observed input change returns exit 3 and preserves the prior graph revision
+and view bytes. Retry the original command after the inputs settle.
+[Publication scope](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Change note](changes/268_guardWorkspaceFinalPublication.md).
+
 For a stable edit that changes evidenced Flyway graph data in a declared
 repository, `status` returns exit 2 without writing the disk cache. Run
 `update` to refresh the affected repository and reuse eligible caches of

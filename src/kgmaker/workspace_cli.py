@@ -83,7 +83,7 @@ def workspace_command(args):
         publishes = command in {'scan', 'build', 'update', 'docs'}
         previous = graph_revision(root) if publishes else None
         if publishes:
-            snapshot, check_flyway_publication, check_source_publication = _snapshot_workspace(
+            snapshot, check_flyway_publication, check_final_publication = _snapshot_workspace(
                 args.workspace, cache_root=root, persist_cache=command in {'scan', 'build', 'update'},
             )
         else:
@@ -93,7 +93,7 @@ def workspace_command(args):
             if command == 'docs' and (args.confluence_dir or args.action):
                 raise AnalysisError('Workspace docs renders federated graph only; Confluence checks are per-repo')
             save_graph(graph, root, generate_docs=not getattr(args, 'no_docs', False),
-                       before_replace=check_flyway_publication, before_graph_replace=check_source_publication,
+                       before_replace=check_flyway_publication, before_final_replace=check_final_publication,
                        expected_revision=previous)
             result = {'baseline': baseline, 'coverage': coverage, 'output_root': str(args.root.resolve())}
         elif command == 'status':

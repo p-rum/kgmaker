@@ -49,6 +49,18 @@ def file_hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def publication_metadata(path: Path, *, identity_only: bool = False) -> tuple | int | None:
+    """Observe an entry without following its final path component or reading contents."""
+    try:
+        info = path.lstat()
+    except (FileNotFoundError, NotADirectoryError, PermissionError) as error:
+        return error.errno
+    identity = (info.st_dev, info.st_ino, info.st_mode, getattr(info, 'st_reparse_tag', 0))
+    if identity_only:
+        return identity
+    return identity + (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def safe_path(root: Path, value: str) -> Path:
     """Require a relative path contained in root, including existing symlink targets."""
     if not isinstance(value, str) or not value or "\\" in value or ":" in value:

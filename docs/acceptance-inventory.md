@@ -419,6 +419,16 @@ W02-AC01 zůstává `PARTIAL`.
 [Příkazy a rozsah pro AC04](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
 [Záznam změny](changes/267_alignLocalFlywayReaders.md).
 
+Pro W02-AC02 a AC03 ověřuje `test_workspace_final_publication_brackets_flyway_and_sources`
+změnu repozitáře `alpha` při závěrečném čtení Flyway, opačné pořadí změny
+migrace, změnu manifestu a výměnu checkoutu. Přidání odpovídající migrace
+ve vnořeném adresáři, nahrazení neplatného odkazu platnou migrací a
+zpřístupnění souboru za nepodporovaným odkazem se odmítne. Běžný soubor mimo plán může přibýt i v novém adresáři. Kód 3
+zachová revizi i bajty publikovaných výstupů, nezávislý `beta` zůstane shodný a opakovaný zápis
+odpovídá studenému běhu. W02-AC01 zůstává `PARTIAL`.
+[Podporovaný rozsah pro AC04](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Záznam ověření](changes/268_guardWorkspaceFinalPublication.md).
+
 `test_explicit_composite_fk_columns_join_historical_migration_operations`
 ověřuje uložené sloupce složeného cizího klíče, přesné cesty operací,
 zachování uloženého grafu čtecím reportem a nový offline scan. Doplňkové

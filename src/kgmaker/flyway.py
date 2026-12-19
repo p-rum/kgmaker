@@ -6,7 +6,7 @@ Source SHA-256 is NOT a Flyway checksum. Nothing here executes migrations.
 from __future__ import annotations
 
 from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ import stat
 import tomllib
 from xml.etree import ElementTree
 
-from .analysis_model import AnalysisError, digest, read_regular_bytes, safe_path
+from .analysis_model import AnalysisError, digest, publication_metadata, read_regular_bytes, safe_path
 
 PARSER_VERSION = 'flyway-offline-1'
 DEFAULT_LOCATION = 'src/main/resources/db/migration'
@@ -115,17 +115,22 @@ def _configuration_probe(raw: bytes) -> str:
     return raw.decode('utf-8-sig', errors='replace')
 
 
+def _configuration_paths(profile: str | None) -> tuple[str, ...]:
+    paths = _CONFIGURATION_PATHS
+    if profile:
+        if not re.fullmatch(r'[\w-]+', profile):
+            raise AnalysisError('Invalid configuration profile')
+        paths += tuple(f'src/main/resources/application-{profile}.{s}' for s in ('properties', 'yml', 'yaml'))
+    return paths
+
+
 def configuration(root: Path, overrides: dict | None = None, *, _unavailable: _ConfigIssues | None = None, _track_invalid_toml_table: bool = False) -> dict:
     overrides = overrides or {}
     if not isinstance(overrides, dict):
         raise AnalysisError('Flyway configuration must be an object')
     config = {**DEFAULTS, 'provenance': [], 'diagnostics': []}
     profile = overrides.get('profile')
-    paths = _CONFIGURATION_PATHS
-    if profile:
-        if not re.fullmatch(r'[\w-]+', profile):
-            raise AnalysisError('Invalid configuration profile')
-        paths += tuple(f'src/main/resources/application-{profile}.{s}' for s in ('properties', 'yml', 'yaml'))
+    paths = _configuration_paths(profile)
     aliases = {'locations': 'locations', 'defaultSchema': 'default_schema', 'default-schema': 'default_schema',
                'schemas': 'schemas', 'target': 'target', 'sqlMigrationPrefix': 'prefix',
                'sql-migration-prefix': 'prefix', 'sqlMigrationSeparator': 'separator',
@@ -237,19 +242,14 @@ def _migration_location(location: str) -> str:
     return location
 
 
-def _publication_metadata(path: Path, *, identity_only: bool = False) -> tuple | int | None:
-    try:
-        info = path.lstat()
-    except (FileNotFoundError, NotADirectoryError, PermissionError) as error:
-        return error.errno
-    identity = (info.st_dev, info.st_ino, info.st_mode, getattr(info, 'st_reparse_tag', 0))
-    if identity_only:
-        return identity
-    return identity + (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+def _migration_file_types(name: str, suffixes: Iterable[str]) -> tuple[bool, bool]:
+    return any(name.endswith(suffix) for suffix in suffixes), Path(name).suffix in {'.java', '.kt'}
 
 
-def observe_local_migration_inputs(root: Path, plan: dict | None) -> Callable[[], bool]:
-    """Return a metadata-only recheck to bracket the last local publication reads."""
+def observe_local_migration_inputs(
+    root: Path, plan: dict | None, *, explicit_plans: tuple[dict, ...] = (),
+) -> Callable[[], bool]:
+    """Return a metadata-only recheck over local and explicit migration plans."""
     root = root.resolve()
     metadata = {}
     ancestors = {}
@@ -271,48 +271,140 @@ def observe_local_migration_inputs(root: Path, plan: dict | None) -> Callable[[]
             if not parent.is_relative_to(root):
                 continue
             if parent not in ancestors:
-                ancestors[parent] = _publication_metadata(parent, identity_only=True)
+                ancestors[parent] = publication_metadata(parent, identity_only=True)
             if not is_supported_directory(parent, ancestors[parent]):
                 return False
         if path not in metadata:
-            metadata[path] = _publication_metadata(path)
+            metadata[path] = publication_metadata(path)
         return is_supported_directory(path, metadata[path])
 
     for path in (*_CONFIGURATION_PATHS, DEFAULT_LOCATION):
         observe(root / path)
-    if plan is not None:
-        for item in plan['inventory']:
-            observe(root / item['path'])
-        for configured in plan['config']['locations']:
+    plans = explicit_plans if plan is None else (plan, *explicit_plans)
+    locations: dict[Path, set[str]] = {}
+    captured_inventory = set()
+    for captured in plans:
+        config = captured['config']
+        if config.get('profile'):
+            for path in _configuration_paths(config['profile']):
+                observe(root / path)
+        snapshot = captured.get('snapshot_provenance')
+        if snapshot is not None:
+            observe(root / snapshot['path'])
+        for item in captured['inventory']:
+            entry = root / item['path']
+            captured_inventory.add(entry)
+            observe(entry)
+        for configured in config['locations']:
             location = _migration_location(configured)
             if ':' in location:
                 continue
             directory = safe_path(root, location)
-            if not observe(root / location) or not observe(directory):
-                continue
-            for current, directories, _ in os.walk(directory):
-                # Top-down traversal observes each known directory before its entries are listed.
-                directories[:] = [name for name in directories if observe(Path(current) / name)]
+            if observe(root / location) and observe(directory):
+                locations.setdefault(directory, set()).update(config['suffixes'])
+
+    namespace = {}
+    observed_links: set[Path] = set()
+    for directory in sorted(locations, key=lambda path: len(path.parts)):
+        if directory not in namespace:
+            for _ in _walk_migration_directory(root, directory, directory_state=namespace, observed_links=observed_links):
+                pass
 
     # Check ancestors top-down before reading leaves. A changed route then
     # stops the recheck before it can read metadata outside the accepted root.
     observations = {**ancestors, **metadata}
 
+    def observed_entries_unchanged() -> bool:
+        for path, observed in observations.items():
+            current = publication_metadata(path, identity_only=path not in metadata)
+            if current == observed:
+                continue
+            if (not isinstance(current, tuple) or not isinstance(observed, tuple)
+                    or current[:4] != observed[:4] or not is_supported_directory(path, observed)):
+                return False
+        return True
+
     def unchanged() -> bool:
-        return all(_publication_metadata(path, identity_only=path not in metadata) == observed
-                   for path, observed in observations.items())
+        if not observed_entries_unchanged():
+            return False
+        changed = []
+        changed_routes = []
+        for path, observed in namespace.items():
+            if any(path.is_relative_to(parent) for parent in changed_routes):
+                continue
+            current = publication_metadata(path)
+            if current != observed:
+                changed.append(path)
+                if (not isinstance(current, tuple) or not isinstance(observed, tuple)
+                        or current[:4] != observed[:4]):
+                    changed_routes.append(path)
+
+        for link in observed_links:
+            if any(link.is_relative_to(parent) for parent in changed_routes):
+                continue
+            if link.is_symlink() and link.is_file():
+                return False
+
+        for directory, suffixes in locations.items():
+            if not any(path.is_relative_to(directory) for path in changed):
+                continue
+            # The planner decides which new files are real migration inputs.
+            # Only changed locations are walked again, without reading contents.
+            state = {}
+            try:
+                current_members = {path for path, _ in _migration_inventory_paths(root, directory, directory_state=state)
+                                   if any(_migration_file_types(path.name, suffixes))}
+            except AnalysisError:
+                return False
+            expected_members = {path for path in captured_inventory if path.is_relative_to(directory)
+                                and any(_migration_file_types(path.name, suffixes))}
+            if current_members != expected_members:
+                return False
+            for path, observed in state.items():
+                if publication_metadata(path) != observed:
+                    return False
+        return not changed or observed_entries_unchanged()
 
     return unchanged
 
 
-def _migration_files(root: Path, directory: Path) -> list[Path]:
+def _walk_migration_directory(
+    root: Path, directory: Path, *, directory_state=None, observed_links: set[Path] | None = None,
+):
     def unavailable(error: OSError) -> None:
         failed = Path(error.filename) if error.filename is not None else directory
         raise AnalysisError('Unavailable Flyway migration location: ' + failed.relative_to(root).as_posix(), 3) from error
 
-    return sorted(Path(current) / name
-                  for current, _, names in os.walk(directory, followlinks=False, onerror=unavailable)
-                  for name in names)
+    if directory_state is not None:
+        directory_state[directory] = publication_metadata(directory)
+    for current, directories, names in os.walk(directory, followlinks=False, onerror=unavailable):
+        current = Path(current)
+        if directory_state is not None:
+            for name in directories:
+                child = current / name
+                observed = publication_metadata(child)
+                directory_state[child] = observed
+                # A directory link is ignored unless its target becomes a file.
+                if observed_links is not None and isinstance(observed, tuple) and stat.S_ISLNK(observed[2]):
+                    observed_links.add(child)
+        if observed_links is not None:
+            # Record lexical links; the final check uses the planner's file-type test.
+            for name in names:
+                path = current / name
+                if path.is_symlink():
+                    observed_links.add(path)
+        yield current, names
+
+
+def _migration_inventory_paths(root: Path, directory: Path, *, directory_state=None):
+    paths = sorted(current / name
+                   for current, names in _walk_migration_directory(root, directory, directory_state=directory_state)
+                   for name in names)
+    for path in paths:
+        if path.is_file():
+            relative = path.relative_to(root).as_posix()
+            safe_path(root, relative)
+            yield path, relative
 
 
 def _migration_plan(root: Path, config: dict) -> dict:
@@ -328,11 +420,7 @@ def _migration_plan(root: Path, config: dict) -> dict:
         if not directory.is_dir():
             diagnostics.append('Missing migration location: ' + location)
             continue
-        for path in _migration_files(root, directory):
-            if not path.is_file():
-                continue
-            relative = path.relative_to(root).as_posix()
-            safe_path(root, relative)
+        for path, relative in _migration_inventory_paths(root, directory):
             if relative in seen:
                 continue
             seen.add(relative)
@@ -347,8 +435,8 @@ def _migration_plan(root: Path, config: dict) -> dict:
                 kind, description = 'REPEATABLE', name.split(config['separator'], 1)[1]
             if re.match(r'(?:before|after)[A-Z]', name):
                 kind = 'CALLBACK'
-            sql = any(name.endswith(s) for s in config['suffixes'])
-            if path.suffix in {'.java', '.kt'}:
+            sql, programmatic = _migration_file_types(name, config['suffixes'])
+            if programmatic:
                 kind = 'PROGRAMMATIC'
             elif not sql:
                 continue
