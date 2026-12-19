@@ -1570,6 +1570,9 @@ canonical prefix that fits `--max-nodes`. Control-flow and process reports retai
 up to 256 source diagnostic rows per list and disclose omitted counts as
 `FLOW_DIAGNOSTIC_LIMIT`. Integrations and data-flow retain up to 256 HTTP request
 rows and report the omitted count and an ID digest in `FLOW_HTTP_ANNEX_LIMIT`.
+The `data-flow` return-consumer annex retains up to 256 bindings and records the
+omitted count and ID digest in `FLOW_RETURN_ANNEX_LIMIT`.
+[Return-consumer report evidence](docs/changes/289_boundDataFlowReturnBindings.md).
 `--output .kgmaker/flows/process.md` publishes atomically after rechecking
 the loaded index and source snapshot; rendering
 never launches workers. See [flow formats, limits and compatibility](docs/unified-flow-views.md)

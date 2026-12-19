@@ -23,6 +23,12 @@ End-to-end acceptance business procesů. Výstupem tohoto úkolu je jediný otes
 4. **T042-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
 5. **T042-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
 
+Sloučený [#231](https://github.com/p-rum/kgmaker/pull/231) pokrývá dílčí
+nativní přejímku jedné skupiny s retry/DLT. Samostatný test procesního exportu
+ověřuje oba odběry Kafka ze skutečného zachycení T028, jejich vazbu na vlastní
+trigger, samostatné cesty a společný podklad tří formátů. [Záznam ověření](../changes/288_verifyNativeKafkaFanoutExport.md).
+Celá S01 fixture a vysvětlení stejného procesního pohledu mají samostatný rozsah.
+
 ## Vstupy, výstupy a invariants
 
 Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.

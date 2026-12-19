@@ -29,6 +29,22 @@ evidence. This limit applies independently of `--max-nodes` and `truncated`.
 Malformed omitted rows still fail before publication.
 [Scope and verification](changes/219_boundFlowHttpAnnex.md)
 
+`data-flow` retains up to 256 rows in `return_consumer_bindings`, in the
+producer's existing order by source ID, target ID and consumer kind within the
+selected scope and context. If rows are omitted, `FLOW_RETURN_ANNEX_LIMIT` in
+`coverage.gaps` records `max_bindings`, `omitted_bindings` and
+`omitted_binding_ids_sha256`. The digest covers the omitted binding IDs in a
+canonical UTF-8 JSON array in that order. JSON, Mermaid and Markdown carry the
+same summary. Retained rows keep their original compiler proof and static
+availability. Invalid omitted rows fail before file publication. This is a
+count limit for the annex. The node/depth flag `truncated` keeps its own meaning.
+
+```sh
+kgmaker flow render --root project --entry METHOD_ID --context CONTEXT_ID --view data-flow --max-nodes 1 --format json
+```
+
+[Scoped verification](changes/289_boundDataFlowReturnBindings.md).
+
 `ordering.display_order` is deterministic adjacency traversal for presentation.
 `CFG_PARTIAL_ORDER` means edges retain their syntax: branch alternatives are not
 consecutive actions, loop-back edges remain cycles, and async boundaries do not

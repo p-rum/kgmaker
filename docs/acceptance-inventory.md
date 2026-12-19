@@ -2472,22 +2472,30 @@ scénář pro jednu importovanou skupinu Kafka se skutečným Javacem 21/K1.
 První běh měl 5 PASS a 1 FAIL, raw exit 1. Test nesprávně četl chybějící pole
 `context_ids` na koncovém bodu T014. Po použití kontextu z doloženého
 `code_ref.context_id` a jeho převodu na identitu workspace prošlo 6 testů
-bez přeskočení, raw exit 0. Jde o výsledky izolované přípravy. [Test T042](../tests/test_t042_verify_process_acceptance.py) · [Přesné běhy a stav dodání](changes/246_verifyImportedRetryProcessAcceptance.md).
+bez přeskočení, raw exit 0. Jde o výsledky izolované přípravy. Samotný test
+jedné skupiny byl sloučen v [#231](https://github.com/p-rum/kgmaker/pull/231)
+na `9fa4f0efe542fb8977a630e4736558e9eeb0fc11`.
+[Test T042](../tests/test_t042_verify_process_acceptance.py) · [Přípravný doklad #231](changes/246_verifyImportedRetryProcessAcceptance.md).
+
+Dílčí export ze skutečného Javacu ověřuje, že JSON zachová správné vazby
+odběrů a nezávislost obou větví. Markdown zachová produkční scope, kontexty
+a zdrojové doklady. Mermaid zpracoval připnutý parser i renderer SVG.
+[Záznam ověření](changes/288_verifyNativeKafkaFanoutExport.md).
 
 | Kritérium | Přípravný doklad | Zbývající rozsah |
 |---|---|---|
-| T042-AC01, AC05 | Jedna importovaná skupina konzumenta. Statická cesta z výjimečného výstupu k retry a DLT, žádná cesta z normálního výstupu k retry. Výsledek zachovává kontext, zdrojové doklady a hodnoty `NOT_OBSERVED` a `UNKNOWN`. | Úplná S01 kombinace, Kafka fan-out, běžící broker a živé prostředí či model T040. |
+| T042-AC01, AC05 | #231 ověřuje jednu skupinu a cestu z výjimečného výstupu k retry a DLT bez cesty z normálního výstupu k retry. Nativní export dvou skupin zachovává každý odběr dosažitelný ze společného vstupu, správnou vazbu na jeho trigger a nezávislost skupin. Uzly a hrany Kafka nesou `NOT_OBSERVED` pro běh i doručení a `UNKNOWN` pro dokončení. Zdrojové doklady zůstávají dohledatelné. | Úplná S01 kombinace, běžící broker a živé prostředí či model T040. |
 | T042-AC02, AC04 | Po změně zdroje a novém zachycení se starý návrh a schválení odmítnou proti novému podkladu. Původní explicitní podklad, export a historie zůstávají čitelné. Neplatný návrh ani neplatný export nepřepisují uložené soubory. | Výsledky jednotlivých kandidátů se dokládají na jejich přesných revizích. |
-| T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad a shodnou technickou strukturu. Skutečný parser a renderer ověřily i samostatné Mermaid zobrazení s místně schváleným popiskem. | Vysvětlení nad stejným `ProcessView` má stav `NOT_RUN`. |
+| T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad. Nový výřez ověřuje doklady obou nativních skupin v Markdownu a skutečný Mermaid parser a SVG. #231 ověřil i samostatné Mermaid zobrazení se schváleným popiskem. | Vysvětlení nad stejným `ProcessView` má stav `NOT_RUN` a vyžaduje podporovaný procesní explain kontrakt. |
 | T042-AC06 | Izolovaná nativní sada a přesné počáteční selhání jsou doložené. | Úplná sada, publikace a přejímka mají vlastní doklady přesné revize. |
 
 ## T043 — limity velikosti a výkonu pohledů
 
 | Kritérium | Ověření | Důkaz a rozsah |
 |---|---|---|
-| T043-AC01, T043-AC02 | PARTIAL | Regrese ověřují nejdelší přípustný prefix CFG, sdílené hranice a počet návštěv hran při dvojnásobném větvení. Topologie 100 služeb a 10 000 vazeb má doložený uzlový a skokový limit. Proces zachovává přesnou hranici hloubky. CFG a proces ponechávají prvních 256 zdrojových diagnostik na seznam a zveřejňují počty vynechaných řádků. `integrations` a `data-flow` ponechávají nejvýše 256 HTTP řádků v kanonickém pořadí a hlásí počet a otisk vynechaných ID. Souhrnný bajtový rozpočet, širší mezery a omezení vazeb návratové hodnoty zůstávají otevřené. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md). |
+| T043-AC01, T043-AC02 | PARTIAL | Regrese ověřují nejdelší přípustný prefix CFG, sdílené hranice a počet návštěv hran při dvojnásobném větvení. Topologie 100 služeb a 10 000 vazeb má doložený uzlový a skokový limit. Proces zachovává přesnou hranici hloubky. CFG a proces ponechávají prvních 256 zdrojových diagnostik na seznam a zveřejňují počty vynechaných řádků. `integrations` a `data-flow` ponechávají nejvýše 256 HTTP řádků v kanonickém pořadí a hlásí počet a otisk vynechaných ID. `data-flow` má samostatný limit 256 vazeb návratové hodnoty s počtem a otiskem vynechaných ID. Souhrnný bajtový rozpočet, širší strukturální mezery a per-call vazby reportu `process` mají vlastní rozsah. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). |
 | T043-AC03 | VERIFIED_IN_SCOPE | Stejný syntetický vstup a shodné výstupy na stejném Cloud runneru. Cold, warm a maximum alokací Pythonu prošly relativní hranicí 25 %. [Měření a postup](changes/189_reduceBoundedCfgTraversal.md). |
-| T043-AC04, T043-AC05 | PARTIAL | Regrese ověřují neměnnost vstupu, shodu výstupu, původní ID, rozlišení kontextu a zobrazené výstupní hranice. Nadlimitní diagnostika zachovává důvody `UNKNOWN`, strukturální mezery a předchozí soubor při chybě. Ve zkoumaných reportech zůstává `NOT_OBSERVED`. Regrese HTTP přílohy ověřují zachování původních řádků, scope i stavu pokrytí. Neplatný vynechaný řádek neovlivní vstup ani poslední platný soubor. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md). |
+| T043-AC04, T043-AC05 | PARTIAL | Regrese ověřují neměnnost vstupu, shodu výstupu, původní ID, rozlišení kontextu a zobrazené výstupní hranice. Nadlimitní diagnostika zachovává důvody `UNKNOWN`, strukturální mezery a předchozí soubor při chybě. Ve zkoumaných reportech zůstává `NOT_OBSERVED`. Regrese HTTP a návratové přílohy ověřují zachování původních řádků, scope i stavu pokrytí. Neplatný vynechaný řádek neovlivní vstup ani poslední platný soubor. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). |
 | T043-AC06 | PARTIAL | [PR #173](https://github.com/p-rum/kgmaker/pull/173) je sloučené na `8290606eace7d7c94497cca143fa8e70c0042d38`. Nezávislá kontrola schváleného headu má 26 PASS / 0 SKIP, cílená sada na sloučeném stromu 33 PASS / 0 SKIP. [Implementace](changes/189_reduceBoundedCfgTraversal.md) · [Přesné doklady sloučení](changes/192_recordLocalProcessContextMerge.md#t043--sloučené-omezení-toku-a-diagnostiky). [#203](https://github.com/p-rum/kgmaker/pull/203) je sloučeno jako `ec7e9a9c6ad8d8a0405fb54b73a5eeb44ec7a8cb`. Nativní sada na schváleném headu `fc14eb1` má 141 PASS / 0 SKIP a obě skutečná SVG, raw exit 0. Přímé ověření merge: 141 PASS / 0 SKIP a dvě skutečná SVG s bajty shodnými se schváleným headem, raw exit 0. [Doklad sloučení #203](changes/223_recordMergedEvidence.md). [Výsledky a zbývající ověření](changes/219_boundFlowHttpAnnex.md). |
 
 ## T028 — Potential asynchronous process paths

@@ -17,6 +17,7 @@ VERSION = 'flow-view-1'
 _SOURCE_DIAGNOSTIC_LIMIT = 256
 _DIAGNOSTIC_LIMIT_CODE = 'FLOW_DIAGNOSTIC_LIMIT'
 _HTTP_ANNEX_LIMIT = 256
+_RETURN_ANNEX_LIMIT = 256
 _UNKNOWN_GAP_CODES = {'EXECUTION_AUTHORITY_UNKNOWN', 'STALE_EVIDENCE', 'EVIDENCE_FRESHNESS_UNKNOWN'}
 
 
@@ -77,6 +78,21 @@ def _bound_source_diagnostics(report):
     return result
 
 
+def _omitted_annex_ids(rows, limit, invalid_row_message):
+    # Both producers already order their rows. Hash the omitted JSON array
+    # without retaining another collection of omitted IDs or row details.
+    omitted_ids = sha256(b'[')
+    for index, row in enumerate(islice(rows, limit, None)):
+        if not isinstance(row, dict) or not isinstance(row.get('id'), str) or not row['id']:
+            raise AnalysisError(invalid_row_message)
+        canonical(row).encode('utf-8')  # Omission must not hide invalid output data.
+        if index:
+            omitted_ids.update(b',')
+        omitted_ids.update(canonical(row['id']).encode('utf-8'))
+    omitted_ids.update(b']')
+    return omitted_ids.hexdigest()
+
+
 def _bound_http_annex(report):
     if report.get('view') not in {'integrations', 'data-flow'}:
         return report
@@ -85,22 +101,28 @@ def _bound_http_annex(report):
     if not isinstance(requests, (list, tuple)) or len(requests) <= _HTTP_ANNEX_LIMIT:
         return report
 
-    # The inventory already orders request IDs. Hash its omitted JSON array
-    # without retaining another collection of omitted IDs or request details.
-    omitted_ids = sha256(b'[')
-    for index, request in enumerate(islice(requests, _HTTP_ANNEX_LIMIT, None)):
-        if not isinstance(request, dict) or not isinstance(request.get('id'), str) or not request['id']:
-            raise AnalysisError('Invalid flow HTTP request')
-        canonical(request).encode('utf-8')  # Omission must not hide invalid output data.
-        if index:
-            omitted_ids.update(b',')
-        omitted_ids.update(canonical(request['id']).encode('utf-8'))
-    omitted_ids.update(b']')
+    fingerprint = _omitted_annex_ids(requests, _HTTP_ANNEX_LIMIT, 'Invalid flow HTTP request')
     gap = {'code': 'FLOW_HTTP_ANNEX_LIMIT', 'reason': 'Some HTTP request details exceeded the report limit.',
            'max_requests': _HTTP_ANNEX_LIMIT, 'omitted_requests': len(requests) - _HTTP_ANNEX_LIMIT,
-           'omitted_request_ids_sha256': omitted_ids.hexdigest()}
+           'omitted_request_ids_sha256': fingerprint}
     coverage = report.get('coverage', {})
     return {**report, 'http': {**http, 'requests': requests[:_HTTP_ANNEX_LIMIT]},
+            'coverage': {**coverage, 'gaps': [*coverage.get('gaps', ()), gap]}}
+
+
+def _bound_return_annex(report):
+    if report.get('view') != 'data-flow':
+        return report
+    bindings = report.get('return_consumer_bindings')
+    if not isinstance(bindings, (list, tuple)) or len(bindings) <= _RETURN_ANNEX_LIMIT:
+        return report
+
+    fingerprint = _omitted_annex_ids(bindings, _RETURN_ANNEX_LIMIT, 'Invalid flow return-consumer binding')
+    gap = {'code': 'FLOW_RETURN_ANNEX_LIMIT', 'reason': 'Some return-consumer binding details exceeded the report limit.',
+           'max_bindings': _RETURN_ANNEX_LIMIT, 'omitted_bindings': len(bindings) - _RETURN_ANNEX_LIMIT,
+           'omitted_binding_ids_sha256': fingerprint}
+    coverage = report.get('coverage', {})
+    return {**report, 'return_consumer_bindings': bindings[:_RETURN_ANNEX_LIMIT],
             'coverage': {**coverage, 'gaps': [*coverage.get('gaps', ()), gap]}}
 
 
@@ -148,7 +170,8 @@ def ordered_cfg(cfg):
 
 
 def finalize(report, graph=None):
-    result = copy.deepcopy(_bound_http_annex(_bound_source_diagnostics(report)))
+    report = _bound_http_annex(_bound_source_diagnostics(report))
+    result = copy.deepcopy(_bound_return_annex(report))
     cfg, order, unreachable = ordered_cfg(result['cfg'])
     result['cfg'] = cfg
     result['flow_model_version'] = VERSION
