@@ -240,8 +240,9 @@ dokládá odmítnutí opožděného patche se zachováním uloženého artefaktu
 Na soukromé přípravě nad `04b016a15519a38f26ea3a97f9b1cb60f4eb1f74` prošlo
 88 cílených testů bez přeskočení s kódem 0. Následná příprava nad
 `198c6715f91a46316bf21ad2b7b244730370fed7` ověřila 105 cílených testů
-bez přeskočení s kódem 0. Změna bajtů nebo druhu dříve citované cesty
-vrátí kód 2 bez výměny artefaktu či pohledů. Pokud cestu stabilně zaujal
+bez přeskočení s kódem 0. Změna bajtů indexované citace nebo zachyceného
+druhu dříve citované cesty mimo index vrátí kód 2 bez výměny artefaktu
+či pohledů. Pokud cestu stabilně zaujal
 adresář nebo neindexovatelný soubor, lze původní citaci odvolat i bez
 řádku v rozdílu Gitu. Druhá platná citace si zachová identitu. Složené AND skupiny a
 souhrnná selektivní invalidace mají vlastní ověření. W03 stále vyžaduje
