@@ -63,70 +63,57 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize 2 — čistý veřejný kontrakt a bezpečné rozpočty
+## Revision 2 — pure packet preparation and budgets
 
-`prepare_process_label_packet(process, *, documents=(), conflicts=(),
-token_budget=8000, char_budget=32000)` vrací pouze `{packet, candidate_template}`.
-Vstup je existující ProcessView nebo jeho JSON document; nic se nenačítá ani
-neukládá. ProcessView je ověřen až po kontrole cyklů, hloubky, počtu položek a
-celkové velikosti, před kopií/JSON. Invalidní vstup vrací řízenou výjimku bez
-obsahu vstupu. Native/compiler, feature.prepare, apply a CLI jsou mimo T030.
+`prepare_process_label_packet(process, *, documents=(), conflicts=(), token_budget=8000, char_budget=32000)`
+returns only packet and candidate_template. Accept a ProcessView or its JSON.
+Check cycles, depth, counts and size before copying, encoding or validating the
+model. Reject invalid input without echoing its contents. No I/O, native compiler,
+feature preparation, application or CLI behavior belongs to T030.
 
-Mandatory envelope zachovává process/revision, definici/technical/content
-fingerprints, původní baseline, přesný scope/context selection, úplné sorted
-allowed target IDs (process + kroky + transitions) a source/evidence refs,
-entry/exit/outcomes, minimální typed topology a původní evidence/status/coverage.
-Content hash se váže na skutečný canonical ProcessView bez generation timestamp,
-nikoli jen supplied baseline. Ordered collapse expansion se neřadí a neexportuje;
-je součástí původního content fingerprintu. Existující význam/approval se nepřebírá.
+Preserve process and revision, definition, technical and content fingerprints,
+original baseline, scope, selection, sorted process, step and transition targets,
+source and evidence references, entry, exit, outcomes, minimal typed topology,
+status and coverage. Hash the canonical ProcessView excluding generation time.
+Preserve ordered collapse expansions in that fingerprint without sorting or
+exporting them. Never inherit approval or meaning.
 
-Žádné raw labels, descriptions, conditions, source/config/annotation/proof prose
-ani dokumentový text se neexportují. Omitted records nesou existující bezpečné
-ref, pevný důvod a hash původního obsahu; cizí klíče/prose nejsou chybové zprávy.
-Required identity/context selection zachovává bounded Unicode IDs i mezery a
-punctuation ve skutečných source-path/code IDs. Odmítá řídicí/formatovací znaky,
-rozpoznatelné credential či URI payloady a credential config keys ve selection. Nevyhovující mandatory ID se odmítne, nikdy nepřejmenuje.
-Tato syntax není autentizace neprůhledného producentova ID; systém neklasifikuje
-libovolný alfanumerický token jako secret. Prose/payload se proto neexportuje vůbec.
+Omit raw labels, descriptions, conditions, source, configuration, annotation,
+proof and document text. Record omissions by safe reference, fixed reason and
+original content hash. Preserve bounded Unicode IDs, spaces and punctuation.
+Reject required IDs with controls, formatting characters, recognizable credentials,
+URI payloads or credential keys in selection. Never rename unsafe IDs. Syntax
+cannot establish producer identity or detect all secrets in opaque tokens.
 
-Explicit captured document má `ref`, `format` (HTML/MARKDOWN/TEXT/STRUCTURED),
-`content_hash` (SHA256), `scope`, `context_ids`, `selection_provenance` (bezpečné
-ref struktury) a optional `content`. Dodaný content musí mít přesný hash; bez
-content je hash výslovně SUPPLIED_NOT_REVERIFIED. Žádný discovery/Confluence I/O.
-Document refs/hash/scope/context bindings jsou mandatory; safe format/provenance
-summary je optional a vstupuje v deterministickém pořadí celý nebo se vynechá.
-Conflicts jsou pouze explicitní `{document_ref,target_id,source_refs,status}`,
-status CONFLICT/UNKNOWN; refs musí patřit témuž výběru. Zůstávají review items,
-nikoli NLP/technical authority. Bez těchto tvrzení comparison=NOT_EVALUATED.
+Support service-to-context lists, explicit selection rows and inventory objects
+containing services with scope, status and contexts. Preserve identity and order.
+Hash the full selection separately. Replace coverage and diagnostics prose with
+binding hashes and omissions. Reject unknown shapes.
 
-Estimator je `ceil(UTF8_bytes(canonical({packet,candidate_template}))/4)` a
-char cost počet Unicode znaků stejné finální serializace. Zahrnuje schema,
-fixed-size packet hash, candidate template, omissions i samotné cost fields;
-číselné délky se dopočítají konečným stabilním fixed pointem. Výslovné započítané
-status_padding drží stejnou serializovanou šířku false/null i true/reason, takže
-samotný overflow flag nemůže oscilovat na přesné hranici. Mandatory a actual
-cost jsou odlišné. Bool/non-int/out-of-range budget je chyba. Soft overflow
-mandatory identity/coverage je explicitní a nic z identity nezmizí. Optional doc
-summaries jsou celé přijaty nebo mají úplný BUDGET omission. Hard input/packet
-limit se nepřekračuje ani kvůli mandatory datům: řízená chyba, žádný artefakt.
+Captured documents require ref, format (HTML, MARKDOWN, TEXT or STRUCTURED),
+SHA-256 content_hash, scope, context_ids and selection_provenance. Verify optional
+content against the hash. Otherwise mark SUPPLIED_NOT_REVERIFIED. Provenance
+requires capture_id and source_ref with optional matching context_ids. Require
+a known technical or captured document reference. No discovery or Confluence I/O.
+Keep document reference, hash, scope and contexts mandatory. Optional format and
+provenance summaries are deterministic and atomic. Accept only explicit conflicts
+with document_ref, target_id, source_refs and status CONFLICT or UNKNOWN in the
+same selection. Preserve them for review without inferring meaning. Without
+claims comparison is NOT_EVALUATED.
 
-Candidate template má prázdné annotations, packet hash a allowed schema odvozené
-z process_model.ANNOTATION_FIELDS; proposed fields jsou pouze existující target,
-label/description/source_refs/grouping_proposal, fixed PROPOSED, žádný technický
-edge, condition, availability, nový outcome ani approval authority. Template není
-aplikovaný ProcessView ani implementace validátoru T031. Pozitivní/negativní
-matice zahrne collapsed input, pořadí/timestamp, hash změny, maličký i exact
-budget, UTF8, cykly/shared/depth/huge input, secret sentinels, mixed scope,
-unsupported/truncated input a zero-I/O/immutability/error cases.
+Estimate tokens as the ceiling of canonical UTF-8 bytes divided by four. Count
+Unicode characters separately. Include packet, template, schema, fixed hash,
+omissions, padding and cost fields. Iterate numeric widths to a stable fixed
+point. Count status_padding so overflow flags cannot oscillate. Distinguish
+mandatory and actual cost. Reject booleans, nonintegers and out-of-range budgets.
+Report mandatory soft overflow without losing identity or coverage. Include whole
+optional summaries or BUDGET omissions. Hard limits always fail without output.
 
-
-Context selection podporuje existující service→context ID list, explicitní
-service-selection row a inventory `{services:{service:{scope,status,contexts}}}`.
-Identity fields a pořadí zůstávají, kompletní původní selection má vlastní hash;
-coverage/diagnostics payload v selection se nahradí binding hashem a omission
-záznamem, nikoli raw prose. Neznámý selection shape je řízená chyba.
-Document selection_provenance má pouze povinné capture_id/source_ref a optional
-context_ids; source_ref patří známému technickému ref nebo tomuto captured doc,
-context_ids odpovídají doc výběru. Unknown note/config fields se neexportují.
-Original compiler evidence refs se zachovají odděleně od annotation source-ref
-allowlistu podle ProcessView; samotná existence odkazu není nový annotation target.
+Start with empty annotations, packet hash and schema derived from
+process_model.ANNOTATION_FIELDS. Allow existing targets, label, description,
+source_refs, grouping_proposal and fixed PROPOSED status only. Keep compiler
+references separate from allowed citation sources. No new edges, conditions,
+outcomes, availability or approvals. T031 validates separately. Test collapse,
+ordering, timestamps, drift, tiny and exact budgets, Unicode, cycles, shared
+inputs, depth, size, sensitive sentinels, mixed scopes, unsupported and truncated
+inputs, no I/O, immutability and safe errors.

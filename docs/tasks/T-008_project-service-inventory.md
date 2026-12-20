@@ -62,32 +62,30 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 5. Commit and push this branch. Open one PR for T008 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
-## Revize 2 — workspace-derived declaration není service source (T008-S06–S08)
+## Revision 2 — separate derived declarations from service sources (T008-S06–S08)
 
-Výslovný stack baseline `8afabe7c5056b9ec45e04f1f8fcf3470d18f4c98`; současná
-revize je SPECIFICATION. Skutečný mixed Kafka snapshot obsahuje cross-repo
-contract soubor v derived context.source_files a dosavadní source ownership walk
-končí foreign-qualified-path chybou. T007 strict foreign-source pravidlo zůstává.
+Specification baseline `8afabe7c5056b9ec45e04f1f8fcf3470d18f4c98`. A mixed Kafka
+snapshot included a cross-repository contract in a derived context's source_files.
+The ownership walk rejected this path. Preserve T007's strict foreign-source rule.
 
-- **T008-S06:** Před ownership použít společnou T006/T008 role klasifikaci
-  opřenou o přesný existující producer-owned derived kontrakt, nikoli prefix
-  či samotný SOURCE_ONLY. Původní source/compiler kontexty se nemění.
-- **T008-S07:** Kanonické derived declarations zůstanou v plném graphu/proofs
-  pro další katalogy, ale nejsou owned service source ani compiler kandidáti.
-  Unknown/malformed explicitní claim má lokalizovanou diagnostiku, ne fallback.
-  Klasifikace nevyžaduje private compiler replay; validity role je oddělená od
-  current freshness historických nevybraných captured inputs.
-- **T008-S08:** Zachovat source coverage a obyčejný legacy SOURCE_ONLY,
-  repo-qualified ownership/scope/hash kontroly, explicitní pin pravidla a nulovou
-  mutaci full graphu, workspace a posledního validního artefaktu při chybě.
-- **T008-AC07:** Veřejný full mixed/config-only Kafka snapshot projde inventory
-  bez foreign-path chyby a bez promotion derived inputů na source/compiler proof.
-- **T008-AC08:** Legacy SOURCE_ONLY a production/test roots zachovají dosavadní
-  PARTIAL/UNKNOWN i stabilní service IDs; skutečný foreign source zůstane odmítnut.
-- **T008-AC09:** Prefix/mode-only, neznámá verze/role, malformed identity, manifest
-  binding, repo/module/scope, captured hash/path a foreign selector mají konkrétní
-  fail-closed výsledek bez mutace vstupů, cache nebo store.
+- **T008-S06:** Apply shared T006/T008 classification before ownership. Require the
+  actual producer contract. Prefix and SOURCE_ONLY alone are insufficient.
+  Preserve original source and compiler contexts.
+- **T008-S07:** Retain canonical derived declarations in the full graph and proofs
+  for downstream catalogs. Exclude them from service sources and compiler candidates.
+  Diagnose malformed or unknown claims without fallback. Separate role validity
+  from freshness of older unselected inputs without private compiler replay.
+- **T008-S08:** Preserve source coverage, legacy SOURCE_ONLY, repository-qualified
+  ownership, scope, hashes and explicit pins. Failures leave the graph, workspace
+  and previous valid artifact intact.
+- **T008-AC07:** Public mixed and configuration-only Kafka snapshots pass inventory
+  without foreign-path errors or promoting derived inputs to compiler proof.
+- **T008-AC08:** Preserve PARTIAL/UNKNOWN and stable service IDs across legacy,
+  production and test inputs. Reject actual foreign sources.
+- **T008-AC09:** Fail closed on prefix-only or mode-only claims, unknown roles and
+  versions, malformed identities, manifest bindings, repository, module, scope,
+  captured hashes, paths or foreign selectors. Preserve inputs, cache and store.
 
-Regrese zahrnuje T006/T008 a katalogy T010/T011/T015/T016 nad původním full
-graphem; bounded actual captured mixed snapshot je oddělen od hand-built fixture
-a config-only testů. Žádný nový compiler build, parser ani availability promotion.
+Exercise T006/T008 and T010/T011/T015/T016 over the full original graph. Keep real
+mixed captures separate from synthetic and configuration-only fixtures. No new
+compiler build, parser or availability promotion.

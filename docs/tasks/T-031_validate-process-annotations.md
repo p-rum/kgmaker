@@ -63,59 +63,49 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize 2 — explicitní T030 stack a řízené validační reporty
+## Revision 2 — annotation validation reports
 
-Baseline tohoto samostatného stacku je T030 `070e709` nad main `deb3691`.
-T030 source je schválen pro validaci, required full zatím nepřebírá tvrzení PASS.
-API se připojí na konec stejného process_semantics.py; původní T030 functions,
-imports/constants a všech47testů zůstane byte/AST exact. Žádný nový worker/build.
+The original baseline was T030 `070e709` on main `deb3691`. Source approval
+alone did not establish full validation. Extend process_semantics.py while
+preserving T030 functions, imports, constants and all 47 tests. No new worker.
 
-`validate_process_annotations(process, packet, candidate, *, documents=(),
-conflicts=()) -> report` je čistá funkce bez I/O/provider/Git/model/apply/store.
-Normální invalidní data (včetně cyklu/oversize/unsafeID, malformed process/docs,
-stale/forgedpacket, unknownfield nebo špatného návrhu) vrací report
-`valid=False, validation_status=REJECTED, annotations=[]` s pevnými nonsecret
-code diagnostics; nevyhazují input-bearing exception. Neočekávané programové
-chyby mimo podporovanou validaci se nemaskují jako business výsledek.
-Valid proposal má `valid=True, validation_status=VALID`, ale semantic review
-zůstává PENDING/CONFLICT a každá normalizovaná anotace pouze PROPOSED. Žádný
-report není approval, změněný ProcessView ani publikovaný návrh.
+`validate_process_annotations(process, packet, candidate, *, documents=(), conflicts=())`
+is pure. No provider, Git, model, apply or store calls. For expected invalid
+inputs return valid=false, validation_status=REJECTED, empty annotations and
+fixed nonsecret codes. Include cycles, oversize, unsafe IDs, malformed process
+or documents, stale or forged packets, unknown fields and invalid proposals.
+Do not mask unexpected programming failures. Valid results use valid=true,
+VALID, normalized PROPOSED annotations and PENDING or CONFLICT review.
+Validation neither approves nor changes or publishes a view.
 
-Před kopií/JSON se použijí existující per-occurrence/depth/text/JSON bounds nad
-všemi explicitními vstupy. Rebuild úplného očekávaného T030 packetu z aktuálního
-process/docs/conflicts používá ověřené původní packet budgets; musí souhlasit
-celý canonical packet, version/rule/hash/schema/allowed IDs/coverage/input binding.
-Samotný caller self-hash nestačí. Připouští se pouze packet schema1 a T030rule1;
-žádná tichá migrace. Dodané current inputs nejsou fyzicky fresh/autentizované
-proti útočníkovi, který může nahradit všechny vstupy; jde o content consistency.
+Check occurrence, depth, text and JSON bounds before copying. Rebuild the full
+T030 packet using current inputs and validated original budgets. Match canonical
+content, version, rule, hash, schema, allowed IDs, coverage and input binding.
+Accept only packet schema 1 and T030 rule 1. This establishes consistency, not
+physical freshness or authenticity of entirely replaced inputs.
 
-Candidate top-level má přesně template keys schema_version(int1),packet_hash,
-annotations(list). Max256anotací; unique nonempty safe IDs nesmějí kolidovat
-s technical/process targets. Records smějí pouze rederived annotation_schema
-fields a fixed PROPOSED. Label max512Unicode znaků, description max4096,
-neprázdné; známé credential/URI/control payloady se odmítnou bez echo. Description
-smí běžný newline/tab, nikoli jiné controls. Arbitrary unlabeled secret nelze
-univerzálně rozpoznat; semantic prose není technická ani approval authority.
+Require exactly integer schema_version 1, packet_hash and an annotations list
+with at most 256 records. IDs must be unique, nonempty, safe and disjoint from
+technical and process targets. Allow only derived schema fields and PROPOSED.
+Nonempty labels and descriptions are limited to 512 and 4,096 Unicode characters
+respectively. Reject recognized credentials, URI and control payloads without
+echo. Allow newline and tab in descriptions. Arbitrary secrets cannot always
+be recognized.
 
-source_refs jsou unique existing allowed refs (i explicit doc refs), grouping
-unique nonempty existing step IDs, nikoli transitions/proof/source IDs. Prázdné
-citace jsou strukturálně přípustné stejně jako v process_model, ale zůstávají
-explicitní PENDING review item. Vyžaduje se label/description/grouping. Existing
-outcomes lze pojmenovat pouze přes jejich existující target_id; žádný nový
-outcome/node/edge/condition/availability/context/scope/confidence field.
+Require at least one of label, description and grouping. Preserve unique allowed
+source references including explicit document references. Empty citations remain
+PENDING. Group only existing unique step IDs in nonempty groups. Address outcomes
+through existing target IDs. Reject new outcomes, nodes, edges, conditions,
+availability, context, scope or confidence.
 
-Normalizace řadí anotace podle ID a reference/group members jako množiny; text
-nemění. Různé hodnoty stejného label/description/grouping pole u stejného targetu
-se zachovají všechny a vytvářejí strukturální CONFLICT review item, nikdy first/
-last winner. Komplementární pole se nedeklarují jako NLP contradiction. Duplicate
-annotation IDs jsou rejected i při stejném obsahu. Grouping je návrh, nikoli T026
-SESE certifikát či změna topology/order.
+Sort by annotation ID and normalize references and group members as sets.
+Keep text unchanged. Preserve competing values for the same target field as
+CONFLICT. Complementary fields imply no contradiction. Reject even identical
+duplicate IDs. Grouping cannot certify a T026 region or change topology or order.
 
-Captured doc/code CONFLICT/UNKNOWN z rederived packetu zůstává ve review_items,
-comparison vždy NOT_EVALUATED; neprovádí se NLP ani inference NO_CONFLICT.
-Report obsahuje pouze ověřený packet binding/current technical hashes/status/
-uncertainty, normalized PROPOSED annotations a pevné diagnostics/review items.
-Při chybném bindingu není untrusted packet hash reflektován; při následné chybě
-candidate může report uvést pouze již ověřený current binding. Všechny inputs,
-source ProcessView a technical subtree/fingerprint zůstávají beze změny.
-T032 review/apply a T034 CLI jsou samostatně pending.
+Preserve document and code CONFLICT or UNKNOWN in review_items. Comparison stays
+NOT_EVALUATED. Return only verified bindings, technical hashes, status, uncertainty,
+proposals and fixed diagnostics or review items. Never echo an unverified packet
+hash. After candidate failure only a verified current binding may remain.
+Preserve all inputs, source view and technical fingerprints. T032 decision storage
+and T034 CLI behavior belong to separate tasks.

@@ -5,7 +5,7 @@
 - Revision: 2
 - Date: 2026-11-05
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
-- Baseline: explicitní schválený draft stack nad T019 `abad2e30c1a1e422392585e6073995568b82a564`; ready/merge čeká na T019 a jeho prerequisites.
+- Baseline: approved draft stack over T019 `abad2e30c1a1e422392585e6073995568b82a564`. Readiness and merge require T019 and its prerequisites.
 - Depends on: [T013](T-013_attach-interface-contracts.md); [T019](T-019_add-architecture-json-cli.md).
 - Branch: `feat/t020-render-interface-markdown`
 - PR title: `feat(t020): render interface markdown`
@@ -63,60 +63,46 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize2 — schválený konkrétní renderer/CLI kontrakt
+## Revision 2 — renderer and CLI contract
 
-Tato revize zaznamenává Root APPROVE architektonického briefu a explicitního stacku,
-neprohlašuje implementaci nebo finální upstream validation. Veřejná čistá funkce
-`architecture_render.render_interface_markdown(document)` přijímá jediný přesný
-`interfaces` ViewDocument nebo jeho schema1 JSON mapping a vrací celý Markdown
-řetězec. Nečte zdroje ani soubory, nevolá provider/projector/scan/model/network/DB,
-nevytváří nové identity nebo autoritativní store. Bounded shape/occurrence/depth/
-scalar checks předcházejí modelové normalizaci, deepcopy a serializaci.
+Architecture approval covers the design and stack only.
+`architecture_render.render_interface_markdown(document)` accepts exactly one
+interfaces ViewDocument or schema 1 JSON mapping and returns a complete Markdown
+string. Perform bounded shape, occurrence, depth and scalar checks before model
+normalization, copying or serialization. No source or file reads, upstream
+projection, scans, model calls, networking, databases, new identities or stores.
 
-CLI přidává `--format markdown` pouze k T019 `architecture interfaces`. JSON je
-nadále default; topology/explain/flow se nemění. Zpracuje tentýž upstream validated
-snapshot a původní fingerprint, nikoli další capture nebo selection. T019 explicit
-capture hranice, safe errors, strict/exit/cancel/BrokenPipe a nulová store mutace
-platí beze změny. Render string je připraven před prvním stdout zápisem; export
-nebo output file není součástí T020. Nesoulad expected fingerprint zůstává exit3,
-validní partial0, strict incomplete4; invalid/schema/unsupported format2.
+T020 adds `--format markdown` to architecture interfaces only. Keep JSON as
+default. Use the same validated snapshot and fingerprint without reselection.
+Preserve T019 capture, privacy, cancellation, broken-pipe and no-write behavior.
+Finish rendering before stdout. File export is outside T020. Return 3 for
+fingerprint conflicts, 0 for valid non-strict partial results, 4 for strict
+incompleteness and 2 for malformed or unsupported inputs.
 
-Fixní headings/tabulky obsahují scope/context/baseline/rules/coverage, poskytovaná
-rozhraní, použitá rozhraní, povinnou generated/unclassified sekci se všemi ID,
-contract bindings, unresolved, evidence/origins a diagnostics/limits. Řazení je
-service/direction/protocol/ID s explicitním UNKNOWN, deterministicky i při různém
-pořadí vstupů. Owner se neodhaduje z názvu ani neparsuje z ID. Logical interface ID,
-contract revision fingerprint, release/context a Kafka realm/group zůstávají
-odlišné. Cold HTTP definition není execution; regex topic není exact topic; stale
-contract nezmizí, DTO jméno není compatibility. Evidence kind, polarity buckets,
-resolution/freshness/coverage a runtime/data/deployment stav se nepovyšují.
+Use fixed headings and tables for scope, context, baseline, rules, coverage,
+provided and consumed interfaces, generated and unclassified IDs, contract
+bindings, unresolved items, evidence, origins, diagnostics and limits. Sort
+by service, direction, protocol and ID. Show UNKNOWN explicitly. Never infer
+owners from names or IDs. Separate logical identity, contract revision, release,
+context, Kafka realm and group. Cold HTTP declarations cannot establish execution.
+Keep regex topics distinct, preserve stale contracts and never infer compatibility
+from DTO names. Preserve all technical evidence, polarity, resolution and status.
 
-Každý řádek uvádí původní ID a odkazuje na vygenerovaný interní SHA256 anchor
-v evidence sekci. Chybějící evidence má explicitní UNKNOWN sekci. Cizí paths/URLs
-nejsou automatické odkazy; T018 topology explain není interface resolver. Žádný
-raw attribute/schema/prose dump: pouze bounded známá public scalar/ref pole,
-případná opaque pole zůstávají explicitně mimo display kontrakt. Diagnostics a
-coverage důvody včetně prázdného katalogu se neztratí. Render limit odmítne vstup
-před outputem, nevrací potichu zkrácenou COMPLETE tabulku.
+Every row cites the original ID and a generated internal SHA-256 evidence anchor.
+Show unknown evidence explicitly. Avoid external links, raw attribute, schema and
+prose dumps. Display only bounded public fields and identify omitted opaque data.
+Preserve diagnostics for empty catalogs. Fail before output when limits are exceeded.
 
-Použije se existující T019 public privacy guard; unsafe identity se odmítá fixní
-bezpečnou chybou, nikdy nepřejmenuje. Escaped text v cells nesmí tvořit další
-řádky/bloky/HTML/linky/images/fences; pipes/backticks/backslashes/HTML a Unicode
-line separators mají konkrétní bezpečné inline kódování. Původní ID se ověřuje
-z dekódovaného skutečného Markdown AST, nikoli jen substringem escapovaného textu.
+Use T019 privacy checks. Reject unsafe identities without renaming them. Encode
+pipes, backticks, slashes, HTML and Unicode line separators so cells cannot insert
+blocks, HTML, links, images or fences. Recover and verify IDs from the parsed AST.
 
-Povinná testovací závislost je dev-only `markdown-it-py==3.0.0` a `mdurl==0.1.2`,
-published wheel SHA256 v `tests/requirements-markdown.txt`. Parser má výslovně
-enabled table rule. Příprava je explicitní mimo renderer/shared frozen inputs;
-žádná runtime dependency/installace. T020 testy ověřují AST table/heading/link
-strukturu i hand-labelled expected ID/status/refs. Real upstream source/contract
-captures jsou oddělené od jasně označených model/protocol fixtures.
-
-Veřejné RED před rendererem: golden provided/consumer+generated IDs/statusy,
-adversarial label parsed AST, empty diagnostics/coverage a nepodporovaný formát
-na actual CLI snapshot cestě. Následují unresolved/stale/buckets, realm/group/
-context/revision identity, malformed/huge/cyclic/shared inputs, fixed privacy errors
-na valid/invalid cestě a byte-identical input/store sentinel. Relevant pure upstream
-regressions a CLI JSON default zůstávají zachovány. Před stagingem vyžadováno
-nezávislé exact-source review; native/build/heavy/full zde zatím NOT_RUN a není
-kvůli samotnému rendereru autorizováno.
+Use dev-only markdown-it-py==3.0.0 and mdurl==0.1.2 with wheel hashes in
+`tests/requirements-markdown.txt`. Enable table parsing. Prepare dependencies
+outside rendering and frozen inputs. Test AST tables, headings and links, labeled
+IDs, statuses and references. Distinguish real captures from protocol fixtures.
+Begin with failing golden, adversarial label, empty coverage and unsupported
+CLI format cases. Cover stale and unresolved evidence, identities, malformed,
+oversized, cyclic and shared values, safe errors and byte-preserving failure.
+Retain upstream regressions and default JSON. Require independent source review
+before staging. Renderer approval alone does not authorize native or heavy runs.

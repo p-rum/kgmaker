@@ -62,31 +62,29 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 5. Commit and push this branch. Open one PR for T006 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
-## Revize 2 — role kontextu před výběrem (T006-S06–S08)
+## Revision 2 — classify context roles before selection (T006-S06–S08)
 
-Výslovný stack baseline `8afabe7c5056b9ec45e04f1f8fcf3470d18f4c98`, navazující na
-Kafka rev2; tato revize je SPECIFICATION, nikoli tvrzení hotové opravy. Sdílený
-klasifikátor rozlišuje skutečný source/compiler kontext od kanonického
-producer-owned workspace-derived kontextu před ownership a compiler selection.
-Samotný prefix ID, SOURCE_ONLY ani přítomnost analyzer_version není authority.
+Specification on Kafka revision 2 at `8afabe7c5056b9ec45e04f1f8fcf3470d18f4c98`.
+Classify source and compiler contexts separately from canonical producer-owned
+workspace contexts before ownership or selection. ID prefixes, SOURCE_ONLY
+and analyzer_version alone cannot establish the role.
 
-- **T006-S06:** Reuse přesného producer kontraktu (známá verze, explicitní
-  manifest binding, repo/module/source_set/scope, captured input identity, digest
-  kontextu a původní selected compiler realm). Role validity není current source
-  freshness; historický nevybraný derived kontext nesmí vyžadovat private compiler
-  replay ani build jen pro určení role.
-- **T006-S07:** Derived/unknown role není kandidát compiler výběru. Explicitní
-  selector na derived nebo malformed/unknown claim vrací řízenou diagnostiku
-  nebo strukturovanou selection chybu; nikdy source ownership fallback.
-  Obyčejný legacy SOURCE_ONLY bez nového markeru zachovává dosavadní coverage.
-- **T006-S08:** Zachovat celý původní graph/context/node/edge/proof snapshot,
-  T006 freshness/variant a T007 foreign-path/hash/scope kontroly; čistá projekce
-  nezapisuje ani nespouští worker/build.
-- **T006-AC07:** Ve veřejném mixed Kafka snapshotu zůstane vybrán skutečný
-  source/compiler kontext; derived declaration nemůže být compiler pin.
-- **T006-AC08:** Unknown/malformed derived verze/realm/hash/identity má konkrétní
-  diagnostiku bez mutace vstupů/store; genuine foreign source zůstává odmítnut.
+- **T006-S06:** Check the producer version, manifest binding, repository, module,
+  source set, scope, captured input identity, context digest and original compiler
+  realm. Separate role validity from freshness. Do not require a private compiler
+  replay or build to classify an unselected historical context.
+- **T006-S07:** Exclude derived and unknown roles from compiler candidates.
+  Explicit derived selectors or malformed and unknown claims require diagnostics
+  or structured selection errors. Never fall back to source ownership. Preserve
+  coverage of unmarked legacy SOURCE_ONLY inputs.
+- **T006-S08:** Preserve the complete graph, contexts, nodes, edges and proofs,
+  T006 variant and freshness checks and T007 foreign-path, hash and scope checks.
+  Pure projection performs no writes, builds or worker execution.
+- **T006-AC07:** The public mixed Kafka snapshot selects the real compiler or
+  source context. A derived declaration cannot serve as a compiler pin.
+- **T006-AC08:** Diagnose unknown or malformed versions, realms, hashes and identities
+  without changing inputs or store. Continue rejecting genuine foreign sources.
 
-Ověřit společně T006/T008, config-only/mixed/legacy SOURCE_ONLY, explicitní i cizí
-selectory a relevantní katalogy T010/T011/T015/T016. Žádný nový catalog/store,
-resolver, parser, worker contract nebo runtime availability proof.
+Test T006/T008 together, configuration-only, mixed and legacy SOURCE_ONLY cases,
+explicit and foreign selectors and T010/T011/T015/T016 catalogs. Exclude new
+catalogs, stores, resolvers, parsers, worker contracts and availability claims.

@@ -13,12 +13,11 @@
 
 ## Independent delivery scope
 
-Revize 2 upřesňuje čistý kontrakt nad explicitní pracovní závislostí T016
-`f05b13b87b2b3255c4a67fde7e5279223cef4144`. Source review T016 není dokončením
-jeho dependency/full gate. T017 zůstává samostatná větev a PR; před ready musí
-převzít finální schválené dependency a aktuální main. Implementační místo je nový
-`src/kgmaker/topology_filter.py`, který reuseuje `ViewDocument` a T016; nevytváří
-další store, resolver ani katalog.
+Revision 2 uses T016 `f05b13b87b2b3255c4a67fde7e5279223cef4144`. Source review
+does not satisfy the dependency or full-suite gates. Keep a separate branch
+and PR, integrate approved dependencies and current main before readiness, and
+reuse ViewDocument and T016 in `src/kgmaker/topology_filter.py` without adding
+a store, resolver or catalog.
 
 Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
@@ -69,51 +68,42 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 5. Commit and push this branch. Open one PR for T017 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
-## Přesný kontrakt revize 2 před implementací
+## Revision 2 filtering contract
 
-`filter_topology(topology, *, focus_service=None, direction='both', max_hops=None,
-max_nodes=200, relations=None, scope=None, context_ids=None)` přijímá již sestavený
-T016 `ViewDocument` nebo jeho JSON dokument. Vrací `{schema_version, rules_version,
-document, filtering}`. Funkce nečte soubory ani zdroje, nespouští capture, projektory,
-procesy, model, síť ani store. Jde o důvěryhodný lokální snapshot; hash neověřuje
-autenticitu libovolně nahrazeného vstupu ani fyzickou freshness checkoutu.
+`filter_topology(topology, *, focus_service=None, direction='both', max_hops=None, max_nodes=200, relations=None, scope=None, context_ids=None)`
+accepts a T016 ViewDocument or JSON. Return schema_version, rules_version,
+document and filtering. No source, filesystem, capture, projector, process,
+model, network or store access. Treat the snapshot as trusted local input.
+Its hash establishes neither authenticity nor live checkout freshness.
 
-Focus je přesné ID existujícího uzlu `service`; `None` znamená bez focus omezení,
-prázdný řetězec je chyba, neznámé platné ID vrací prázdný `UNKNOWN_FOCUS` výsledek.
-Směr je incoming/outgoing/both. Hops počítají skutečné hrany, tedy Kafka
-service→channel→service jsou dva hops. Nula hops je platná; node budget musí být
-celé číslo alespoň 1, bool/float/záporná hodnota jsou chyby. Nezaměňuj neznámý focus,
-prázdnou množinu relations a kapacitní ořez.
+Use exact service node IDs. None removes focus restrictions, an empty string
+is invalid and an unknown valid ID yields an empty UNKNOWN_FOCUS result.
+Allow incoming, outgoing or both. Count actual edges, including two hops through
+a Kafka channel. Zero hops is valid. Require a positive integer node budget,
+excluding booleans. Distinguish empty relation sets from missing focus or truncation.
 
-`relations=None` zachová všechny zachycené relation; explicitní prázdný seznam
-nezachová žádnou. Scope může pouze potvrdit scope snapshotu; jiný je řízená chyba.
-Kontextový filtr pouze omezuje původní celé context tuples; nikdy je nezkracuje
-ani nepředstírá nový T006 výběr. Neprokázaný prázdný tuple není wildcard.
-Původní `context_selection` a baseline zůstanou zachované, filtr se zapíše odděleně.
+None preserves all relations. An empty list selects none. Scope may only confirm
+the capture. Restrict whole context tuples without shortening them or inferring
+a fresh T006 selection. Empty unproven tuples cannot match everything. Preserve
+context_selection and baseline separately from the filter.
 
-Deterministický BFS volí uzly podle vzdálenosti a ID, nikoli pořadí vstupu nebo
-centrality. Bez focus se použije kanonické pořadí ID. Zachovají se jen původní
-způsobilé hrany s oběma ponechanými endpointy; nevznikne shortcut přes vynechaný uzel.
-Resolution, freshness, evidence a jejich polarity se nezlepší odebráním alternativ.
+Use deterministic BFS by distance then ID, or canonical ID order without focus.
+Keep original eligible edges between retained endpoints only. Filtering cannot
+improve resolution, freshness or evidence polarity. Count all returned nodes,
+including existing boundaries. Record new cutoffs in filtering.frontier only.
+Preserve omitted node and edge IDs, reasons, original interface, mapping and
+release IDs, unique counts and full summary expansions. Keep detached exclusions
+separate. Preserve upstream uncertainty and truncation. Omissions preclude COMPLETE.
 
-`max_nodes` počítá všechny skutečně vrácené uzly včetně existujících boundaries.
-Nové cutoff boundaries jsou pouze `filtering.frontier` metadata a nezvětšují graph.
-Metadata obsahují přesná vynechaná node/edge IDs, důvody, referenční original
-interface/mapping/release IDs a oddělené unikátní počty. Zachované summary edges
-ponechají celý původní expansion inventory. Detached exclusions se nespojí s focus.
-Žádné vynechání nehlásí COMPLETE; upstream truncation a nejistota se zachovají.
+Check cycles, depth and per-occurrence counts and sizes before normalization.
+Count repeated shared values each time. Reject excessive metadata instead of
+hiding IDs. Use fixed errors, preserve valid Unicode and spaces and reject
+credential or userinfo IDs. Leave input, checkout and artifacts unchanged.
 
-Před normalizací se kontrolují cykly, hloubka a per-occurrence počet/velikost vstupu;
-sdílené acyklické hodnoty se započítají opakovaně. Samostatný hard limit úplného
-výstupního metadata inventáře při překročení odmítne výsledek, nikdy nezamlčí IDs.
-Chyby mají pevné kódy bez vstupních tajných hodnot. Unicode a mezery v platných
-immutable IDs se zachovají; rozpoznané credential/userinfo identity se odmítnou.
-Technický vstup, zdrojový checkout i poslední artefakt zůstanou beze změny.
-
-Po public RED následuje star/cycle/channel fixture, shuffled-input determinismus,
-incoming/outgoing/both, budget=1/0/bool, hops=0, unknown focus, prázdné relations,
-foreign scope/context tuples, žádné shortcut, ambiguity po ořezu, přesné omissions,
-provenance/polarity a upstream truncation, privacy/bounds a zákaz I/O. Required full
-může dodat jen doložený descendant s úplným parent collected-ID supersetem a přesnou
-source/native/test closure; collection či pure sada nejsou full PASS. GH CI je
-doplňující podle uživatelské merge politiky v AGENTS, nikoli náhrada lokálních gate.
+Start with public failing tests. Cover stars, cycles, channels, shuffled inputs,
+all directions, budgets 1, 0 and bool, zero hops, unknown focus, empty relations,
+foreign scope and tuples, shortcuts, remaining ambiguity, omissions, provenance,
+polarity, upstream truncation, privacy, bounds and absence of I/O. Descendant
+full runs require all parent test IDs and matching source, native and test inputs.
+Collection or pure tests alone cannot establish full success. Follow AGENTS.md
+for supplemental CI evidence.

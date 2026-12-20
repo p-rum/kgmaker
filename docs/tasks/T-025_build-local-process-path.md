@@ -63,35 +63,31 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize2 — skutečné compiler důkazy lokálních operací před T026
+## Revision 2 — local operation evidence before T026
 
-Původní T025 revize1 je dodaná v PR60, merge `c6950e9`. Tato revize vymezuje
-samostatný navazující PR na větvi `feat/t025-certify-local-operations` z main
-`ef3ab4050289aafd557caa5414c594698da006ea`; nejde o skrytou implementaci T026.
+Revision 1 merged in PR #60 at `c6950e9`. Use a separate follow-up branch
+`feat/t025-certify-local-operations` from `ef3ab4050289aafd557caa5414c594698da006ea`.
+Exclude T026 implementation.
 
-- **T025-S06:** Optional versioned Javac IR witness pro literal evaluation a
-  literal assignment do compiler LOCAL_VARIABLE s primitive nebo canonical
-  java.lang.String typem. Jen named non-error method bodies. Legacy, Kotlin,
-  bytecode, initializer/lambda, boxed/field/array/call/cast/arithmetic případy
-  zůstávají bez certifikované assignment operace.
-- **T025-S07:** Validuj source/context/caller/hash, typed IR cestu/digest a přesnou
-  vazbu na CFG block včetně samostatných finally klonů. Reuse jediného CFG builderu.
-  Vlastní SYMBOL_RESOLVED operation proof dovolí RESOLVED pouze tomuto operation
-  uzlu; původní SYNTAX_CANDIDATE CFG evidence zůstává odděleně zachovaná a všechny
-  control transitions zůstávají původně UNRESOLVED. Tím se neprokazuje pořadí
-  runtime execution, feasibility, business význam ani dostupnost dat.
-- **T025-AC07:** Skutečný Javac local-literal chain má samostatné ověřitelné
-  operation proofs v obou podporovaných JVM backendech; neprokázané operace
-  nemají silnější status, než dovoluje jejich původní kontrakt.
-- **T025-AC08:** Chybějící/foreign/stale/pozměněný source/context/IR/CFG proof,
-  půjčený finally block či unsupported target nesmí vytvořit RESOLVED operaci.
-  Vstupy a poslední validní store zůstávají beze změny při chybě.
-- **T025-AC09:** Zachovej čtení starých worker/graph/process vstupů, Arg/HTTP
-  metadata, původní CFG/topology/provenance a nulové implicitní worker/app/network
-  spuštění v čisté projekci. Optional witness absent znamená UNKNOWN, nikoli PASS.
+- **T025-S06:** Add an optional versioned Javac IR witness for literal evaluation
+  and literal assignment to a primitive or canonical java.lang.String LOCAL_VARIABLE
+  in named error-free method bodies. Exclude legacy, Kotlin, bytecode, initializers,
+  lambdas, boxed values, fields, arrays, calls, casts and arithmetic.
+- **T025-S07:** Validate source, context, caller, hash, typed IR path and digest
+  and exact CFG block binding including separate finally clones. Reuse the CFG
+  builder. A SYMBOL_RESOLVED operation proof permits RESOLVED only on that node.
+  Preserve separate SYNTAX_CANDIDATE CFG evidence and UNRESOLVED transitions.
+  No runtime order, feasibility, business meaning or availability follows.
+- **T025-AC07:** Verify individual Javac local literal operations on both supported
+  JVM backends. Preserve original evidence limits elsewhere.
+- **T025-AC08:** Missing, foreign, stale or altered source, context, IR or CFG proof,
+  a borrowed finally block or an unsupported target cannot resolve an operation.
+  Failures preserve inputs and the last valid store.
+- **T025-AC09:** Preserve legacy worker, graph and process reads, argument and HTTP
+  metadata, CFG, topology and provenance. Pure projection starts no worker, app or
+  network activity. An absent witness means UNKNOWN.
 
-Povinné testy: actual typed local/string/primitive positives; field/boxed/call/
-cast/error/legacy/Kotlin negatives; exact IR/body/source/context proof mutations;
-finally klony; workspace qualification; process roundtrip a syntactic transitions
-bez evidence promotion. Nový vlastní K1/K2 build, cílené regressions a jediný
-strict full následují po nezávislém source review. Výsledky patří do change79.
+Test real primitive and string locals, excluded cases, proof mutations, finally
+clones, workspace qualification, process round trips and syntactic transitions.
+After independent source review, run fresh K1/K2 builds, targeted regressions
+and a single strict full suite. Record results in change 79.

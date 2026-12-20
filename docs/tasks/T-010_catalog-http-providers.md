@@ -62,16 +62,17 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 5. Commit and push this branch. Open one PR for T010 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
-## Revize2 — kolize normalizovaných variant
+## Revision 2 — normalized variant collisions
 
-AC03–05 zahrnují různé skutečné registrace se stejnou normalizovanou route,
-contract SHA a lokátorem (OpenAPI JSON bez source line). Projektuj jeden
-AMBIGUOUS objekt na původním logical/variant ID se všemi candidate attrs,
-original routes/IDs a provenance; konfliktní scalar route/variant fields jsou
-None. Nikdy nevybírej první operaci ani netvrď absenci endpointu. Zachovej
-samostatné service/method/context varianty, nekolidující IDs i slabší evidence.
-Odpovídající service edge má také AMBIGUOUS status a union proof refs.
-Legacy graph/model se nemění; rule identity se aktualizuje pro nový výsledek.
-Čisté JSON/YAML, přesné duplicity, pořadí vstupů a nezměněné sourozenecké objekty
-mají samostatné regrese. Jiný YAML lokátor nadále zachovává své původní variant ID;
-nejde o validátor celé OpenAPI specifikace ani runtime route resolver.
+AC03–05 cover distinct registrations sharing normalized route, contract SHA and
+locator, including OpenAPI JSON without line numbers. Project a single AMBIGUOUS
+object under the original logical and variant IDs. Preserve all candidate
+attributes, original routes, IDs and provenance. Use None for conflicting scalar
+route and variant fields. Never select the first operation or infer endpoint absence.
+
+Preserve distinct service, method and context variants, noncolliding IDs and weaker
+evidence. The service edge is also AMBIGUOUS with the union of proof references.
+Update rule identity without changing the legacy model. Test JSON, YAML, exact
+duplicates, ordering and unaffected siblings independently. A different YAML
+locator retains its variant ID. Full OpenAPI validation and runtime resolution
+remain out of scope.

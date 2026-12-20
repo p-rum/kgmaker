@@ -11,64 +11,56 @@
 - PR title: `feat(t033): catalog business processes`
 - Primary modules: `business_process.py`, `process_store.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Revize 2 — explicitní read-only katalog
+## Revision 2 — explicit read-only catalog
 
-Baseline je výslovně schválený stack T032 `4fea8eea83395599da4fc994079676856ac87b0c`
-(source3652 APPROVE, full/dependency/current-main dosud PENDING). Architektura
-`/workspace/t033-architecture-brief.md` přijata koordinátorem2026-11-05.
+The approved baseline was T032 `4fea8eea83395599da4fc994079676856ac87b0c`
+with source approval 3652 and separate full, dependency and main checks.
+The coordinator accepted `/workspace/t033-architecture-brief.md` on 2026-11-05.
 
-Nový `process_catalog.py` rozšiřuje existující model/T024/T032 projekcí; již existující
-`business_process.py` je T026 collapse a zůstane byte-exact. Veřejné API:
-`catalog_business_processes(root, trigger_inventory, *, current_processes=(),
-historical_processes=(), review_inputs=(), aliases=())`. Jde o explicitní read-only
-adapter: žádný build/discovery/network/model/graph scan ani zápis. Čte pouze T032
-store pro explicitně dodané snapshots přes `read_process_reviews`, ne callerem
-podvržený APPROVED bundle. Root je již existující schválený adresář. Pevné chyby
-`ProcessCatalogError` neobsahují raw input/path/exception chain.
+Add process_catalog.py using T024 and T032. Preserve business_process.py
+for T026 collapse. `catalog_business_processes(root, trigger_inventory, *, current_processes=(), historical_processes=(), review_inputs=(), aliases=())`
+reads only explicit snapshots and their T032 decisions through read_process_reviews
+under an approved existing directory. Never trust a caller's APPROVED bundle.
+No build, discovery, network, model, scan or writes. ProcessCatalogError hides
+inputs, paths and exception chains.
 
-Vstupy: aktuální validovaný T024 ViewDocument (exact kind/rule, selected scope),
-explicitní validované aktuální a historické ProcessViews. Chybějící historický
-ProcessView nelze rekonstruovat z T032 semantic metadata. Žádný nový archive/index.
-Právě jeden explicitní current snapshot pro process_id+scope; canonical byte-exact
-(normalizované modelové) duplikáty se deduplikují, kolize obsahu/revision odmítají.
-Historical snapshots mají explicitní revision/content/technical hashes; stejná
-identity+revision s rozdílným obsahem je chyba i napříč current/history. Kontext/scope
-se nesmí přimíchat. Jiné revision stejné identity jsou samostatné immutable záznamy.
+Require a current T024 ViewDocument with exact kind, rule and selected scope.
+Validate supplied current and historical ProcessViews. Never reconstruct missing
+history from semantic metadata or create a new archive. Require one current
+snapshot per process ID and scope. Deduplicate identical normalized bytes only.
+Reject conflicting revisions or content for one current identity and different
+content for the same revision even across history. Separate immutable revisions,
+scopes and contexts.
 
-`review_inputs` je bounded list záznamů exact `process_id`, `documents`, `conflicts`;
-nejvýše jeden pro dodanou identitu. Bez záznamu prázdné explicitní captures. Žádné
-skryté načtení dokumentů; changed captures znamenají T032 NEEDS_REVALIDATION.
-Výstup zachová per-member T032 effective status, current/historical designation,
-originální proces/trigger/outcome/owner IDs, revisions/fingerprints, static technical
-coverage/status/limits a evidence refs. U historického snapshotu se žádné aktivní
-labels ani available path nepublikují; původní rozhodnutí/hashes zůstanou čitelné.
-Candidate není APPROVED; reviewed může být technicky PARTIAL/UNKNOWN.
+Each review input contains exactly process_id, documents and conflicts. Allow
+one per supplied identity. Missing records mean empty captures. No hidden reads.
+Changed captures trigger NEEDS_REVALIDATION. Preserve each member's effective
+review status, current or historical designation, process, trigger, outcome and
+owner IDs, revisions, fingerprints, technical coverage, status, limits and evidence.
+Historical snapshots expose decisions and hashes without active labels or paths.
+Candidates are unapproved and reviewed processes can remain PARTIAL or UNKNOWN.
 
-Trigger se připojuje pouze exact ID v supplied T024 inventory a same scope/context.
-Absence se jmenuje NOT_IN_CURRENT_INVENTORY a kvalifikuje se inventory coverage;
-není univerzální důkaz odstranění, protože discovery je PARTIAL. Chybějící trigger
-má inactive-in-current-selection historical záznam, nikoli dostupnou cestu. Některé
-chybějící refs zachovají per-trigger status a partial agregaci. Current presence
-není proof registration/execution/runtime/data availability; ty zůstávají UNKNOWN.
-Nevzniká implicitní T025 expansion nebo name/symbol fallback.
+Join triggers by exact T024 ID, scope and context. NOT_IN_CURRENT_INVENTORY
+depends on inventory coverage and cannot prove removal. Keep missing triggers
+as inactive history. Partial matches retain per-trigger status and partial
+aggregation. Registration, execution and availability remain UNKNOWN. Avoid
+implicit T025 expansion and name or symbol fallback.
 
-Stable `selection_id` váže exact canonical process_id+scope a nezávisí na label,
-owner/revision/order. Canonical original IDs jsou vždy také ve výstupu. Dva různé
-triggery/procesy se stejným label/helper zůstávají samostatné. Explicit `aliases`
-obsahuje pouze one-hop `{alias_process_id, canonical_process_id}` pro existující
-supplied identity ve stejném scope a exact context selection+context IDs. Canonical
-target je supplied; unknown/self/chains/cycles/multiple winners odmítají. Alias group
-ponechá VŠECHNY původní členy/revisions/triggers a review states; nikdy nepřenese
-approved label nebo availability z jednoho člena na jiného, nemá group-level active
-labels/availability ani libovolného payload winnera. Bez aliasu žádný fuzzy merge.
+Bind selection_id to canonical process ID and scope independently of label,
+owner, revision and order. Preserve original IDs. Use one-hop aliases with
+alias_process_id and canonical_process_id only for supplied identities sharing
+scope, exact selection and context IDs. Reject unknown, self, chained, cyclic or
+multiple targets. Keep all members, revisions, triggers and review states.
+Never transfer approvals or availability or choose a group payload by default.
+Shared labels and helpers cannot justify merging.
 
-Formát1 limity před copy: T030 bounded plain-input guard; nejvýše256 supplied
-snapshots (current+history před dedup),256 alias/review-input rows, T024 nejvýše4096
-trigger nodes; maximálně2MiB finálního canonical JSON, hard fail bez tichého truncation.
-Raw technické label/doc/proof/config prose se neexportují. Zobrazené semantic texty
-jen přes validované T032 current APPROVE; IDs se zachovají Unicode/path-space,
-známé credentials/control se odmítají genericky se stejnými privacy limity jako T030.
-Technická fakta/source IDs nejsou prohlášena runtime observation nebo auth.
+Apply T030 guards before copying. Bound version 1 to 256 total snapshots before
+deduplication, 256 alias or review-input rows, 4,096 trigger nodes and 2 MiB
+canonical JSON. Reject overflow without truncation. Emit no raw technical labels,
+documents, proofs or configuration prose. Only current T032 approvals may supply
+semantic text. Preserve Unicode and spaces. Reject recognized credentials and
+controls generically. Technical facts and IDs provide no authentication or
+runtime observation.
 
 ## Independent delivery scope
 

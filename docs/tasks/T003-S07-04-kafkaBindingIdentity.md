@@ -5,9 +5,9 @@
 - Revision: 2
 - Date: 2026-11-03
 - Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
-- Baseline revize2: merged PR51/main `ef3ab4050289aafd557caa5414c594698da006ea`. Původní draft stack0797 byl před kódem aktualizován na tento merged parent. Revize1 dodává pouze deklarované config bindingy; její původní důkazy zůstávají oddělené. PR51 je merged; tato revize má samostatný PR a vlastní acceptance.
+- Revision 2 baseline: PR #51 merged on main at `ef3ab4050289aafd557caa5414c594698da006ea`, replacing draft stack 0797. Keep revision 1 configuration evidence separate.
 - Depends on: T003-S05-W03 and T003-S07-W01. Shared requirements `T003-R01–R10`.
-- Revize 2 navazuje na PR51 z revize 1, sloučený argument proof z T003-S07-W01 a sdílenou fixture T024 s připnutým Spring Kafka 3.3.2.
+- Revision 2 uses the merged argument proof from T003-S07-W01 and T024's pinned Spring Kafka 3.3.2 fixture.
 - Parent acceptance: `T003-AC07`.
 
 ## Goal
@@ -51,105 +51,90 @@ Map producer and consumer bindings, topics, clusters, service realms and payload
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
 
-## Explicitní rozšíření revize2 — code binding a subscription metadata
+## Revision 2 — code bindings and subscriptions
 
-Tato sekce je SPECIFICATION cílové dodávky; není tvrzením implementace ani
-splnění T012. Důvod: revize1 správně uvádí code_binding UNPROVEN a nemá groups,
-original listener/send IDs ani regex subscriptions, takže sama nesplní T012-AC02.
-Rozšíření vzniká v samostatném PR/větvi `feat/t003-s07-04-kafka-code-bindings`;
-nevkládá se do již schváleného rozsahu PR51 ani dovnitř T012.
+This specification extends configuration-only revision 1. Its UNPROVEN code
+bindings lack groups, listener and send IDs and regex subscriptions required by
+T012-AC02. Use `feat/t003-s07-04-kafka-code-bindings` in a separate PR from
+PR #51 and T012. This revision alone cannot establish T012 acceptance.
 
-### Kontrakty a hranice
+### Contracts
 
-- `T003-S07-W04-R01`: Zachovat schema1 a výstupy kafka-binding-2 čitelné. Nová
-  aditivní výstupní verze kafka-binding-3 odděluje declared config, compiler/code
-  fact, framework inference a runtime. Config-only zůstává code UNPROVEN.
-- `T003-S07-W04-R02`: Consumer config group pochází pouze z přesného explicitního
-  `spring.cloud.stream.bindings.<binding>.group`, přes stávající bounded property
-  resolver/profile precedence/privacy a content hashes. Uchovat value/status/origin,
-  exact key a input provenance. Missing/dynamic/sensitive group zůstává UNKNOWN;
-  group se neodvozuje z binding/service/topic/broker jména nebo počtu consumerů.
-- `T003-S07-W04-R03`: Exact canonical
-  `org.springframework.kafka.annotation.KafkaListener` raw typed method annotation
-  může dodat versioned FRAMEWORK_DERIVED listener fact: original method/listener ID,
-  optional explicit annotation id, explicit nonempty groupId, topics array nebo
-  topicPattern a original context/path/SHA/range/owner/name/descriptor/scope.
-  Všechna pole se musí shodovat s canonical Node, compiler metadata a captured
-  source_files. Values unresolved, compiler errors, cizí FQCN, scope nebo SHA
-  nevytvoří current registration proof. Bez explicit groupId se v této revizi
-  nehádá idIsGroup/containerFactory/default group. Repeatable/meta annotations,
-  SpEL a dynamická registrace jsou přiznané UNKNOWN hranice.
-- `T003-S07-W04-R04`: Aditivní manifest schema2 smí mít explicit code_ref na již
-  existující selected-context listener method fact nebo producer callsite.
-  Selector samotný není důkaz: ověřit origin ID, context, source hash/range,
-  canonical scope, service ownership a topic/group agreement. Žádný join podle
-  podobného názvu či samotného topicu. Schema1 code refs nemá a dál zůstává
-  code UNPROVEN. Literal listener fact smí existovat i bez config joinu; broker
-  realm je pak UNKNOWN, nikoli odvozený z bootstrap URL.
-- `T003-S07-W04-R05`: Producer proof vyžaduje skutečný Javac compiler callsite na
-  exact dependency KafkaOperations/KafkaTemplate.send contract a typed literal
-  topic argument z existujícího validovaného call/argument IR. Zachovat call ID,
-  source/SHA/range/context a symbol evidence. NewTopic, ProducerRecord construction,
-  custom wrappers, nepodporované overloads a Kotlin K1/K2 producer argument proof jsou
-  UNKNOWN/configuration-only, nikdy publisher execution.
-- `T003-S07-W04-R06`: Subscription identity reuse graph/workspace evidence
-  konvence a zachovává broker realm, original listener logical identity, selector
-  a explicit group. Dvě groups vytvářejí odlišné subscription identity; dva realms
-  se stejným topicem se nesloučí. Context/content vytvoří revision/evidence,
-  nenahrazují origin code IDs. Regex selector je pouze REGEX candidate: uchovat,
-  neexpandovat na topics a nematchovat jako exact producer delivery.
-- `T003-S07-W04-R07`: Reuse existing Graph/Node/Edge/evidence/workspace/store,
-  Kafka resolver a captured compiler metadata/IR. Žádný druhý store, nový source
-  parser, broker/registry klient, Spring context, implicit build/install/network
-  nebo runtime/data availability důkaz. Placeholder resolving pouze z explicitně
-  captured properties se stejnou privacy/content hranicí.
+- `T003-S07-W04-R01` Keep schema 1 and kafka-binding-2 readable. The additive
+  kafka-binding-3 format separates declared configuration, compiler facts,
+  framework inference and runtime. Configuration alone remains UNPROVEN.
+- `T003-S07-W04-R02` Read groups only from the exact property
+  `spring.cloud.stream.bindings.<binding>.group` through the existing bounded
+  resolver with profile precedence, privacy and content checks. Preserve value,
+  status, origin, exact key and input provenance. Missing, dynamic or sensitive
+  values remain UNKNOWN. Never infer a group from names or consumer counts.
+- `T003-S07-W04-R03` Require the exact typed method annotation
+  `org.springframework.kafka.annotation.KafkaListener` for FRAMEWORK_DERIVED
+  facts. Preserve original method and listener ID, explicit optional annotation
+  ID, nonempty groupId, topics array or topicPattern, context, path, SHA, range,
+  owner, name, descriptor and scope. Match canonical node, compiler metadata
+  and source_files. Reject unresolved, compiler-error, foreign type, scope or hash
+  claims. Never infer groups from idIsGroup, containerFactory or defaults.
+  Repeatable and meta annotations, SpEL and dynamic registration remain UNKNOWN.
+- `T003-S07-W04-R04` Manifest schema 2 may select an existing listener or producer
+  site via code_ref. Verify origin, selected context, source hash and range,
+  scope, ownership and topic and group agreement. Never join by name or topic
+  alone. Schema 1 stays UNPROVEN. A literal listener without a configuration
+  join retains UNKNOWN broker realm regardless of bootstrap URL.
+- `T003-S07-W04-R05` Require a real Javac call site matching the dependency
+  KafkaOperations or KafkaTemplate.send contract with a typed literal topic in
+  validated argument IR. Retain call ID, source, hash, range, context and symbol
+  evidence. NewTopic, ProducerRecord construction, wrappers, unsupported overloads
+  and Kotlin producers cannot establish publisher execution.
+- `T003-S07-W04-R06` Use graph and workspace identity conventions. Bind the broker
+  realm, original listener, selector and group. Separate groups and realms.
+  Context and content identify revisions without replacing original IDs.
+  Keep REGEX candidates without topic expansion or exact delivery claims.
+- `T003-S07-W04-R07` Reuse model, store, workspace, evidence, Kafka resolver,
+  metadata and IR. Resolve placeholders only from captured properties under the
+  same privacy rules. No parallel store, parser, broker or registry client,
+  Spring startup, implicit build, installation, network or availability proof.
 
-### Implementation steps revize2
+### Implementation
 
-6. `T003-S07-W04-S06`: Upravit toto zadání/registr/change note, durable analyze/plan,
-   ověřit current contracts a skutečný RED před implementací; poslat bounded brief.
-7. `T003-S07-W04-S07`: Versioned canonical listener/send adapter nad raw annotations
-   a validovaným Javac IR; explicitní UNKNOWN a evidence/context guards.
-8. `T003-S07-W04-S08`: Version3 group config, schema2 code refs a current verified
-   join/subscription identity přes existující workspace/Kafka pipeline.
-9. `T003-S07-W04-S09`: Actual API fixture + negativy, focused/full checks a public
-   docs/semantic/memory; samostatný PR a exact-pair review po merged PR51.
+6. `T003-S07-W04-S06` Update specification, registry and change note. Record
+   analysis, plan, verified contracts and a real failing case under AGENTS.md.
+7. `T003-S07-W04-S07` Add a versioned listener and send adapter for raw annotations
+   and Javac IR with explicit UNKNOWN and evidence and context guards.
+8. `T003-S07-W04-S08` Integrate version 3 groups, schema 2 references, verified
+   joins and subscription identities through existing Kafka and workspace paths.
+9. `T003-S07-W04-S09` Run API fixtures, negatives, focused and full checks.
+   Document evidence and request independent review on the exact pair after PR #51.
 
-### Nová acceptance revize2
+### Acceptance
 
-- `T003-S07-W04-AC05`: Actual canonical Java a podporované K1/K2 annotation capture
-  s topics array, dvěma explicit groupId, optional explicit listener id a regex;
-  zachovat origin code IDs a separate groups/realms. Fake FQCN a compiler errors
-  zůstanou UNKNOWN. Backend bez potřebného annotation proof se nepovyšuje.
-- `T003-S07-W04-AC06`: Schema1 regression a explicit schema2 exact code ref ověří
-  current context/SHA/scope/ownership/subscription agreement; foreign/stale/
-  malformed/config-only nevytvoří code binding ani runtime claim. Selected profile
-  override, unresolved/sensitive group a alias-chain privacy mají skutečné testy.
-- `T003-S07-W04-AC07`: Actual Javac canonical send literal topic vytvoří pouze
-  statický producer-origin proof v obou worker backendech (oba reuse Javac JavaFrontend); NewTopic/ProducerRecord/custom wrapper a
-  unsupported Kotlin producer zůstanou UNKNOWN. Regex nevytvoří exact topic match.
-- `T003-S07-W04-AC08`: Source/config mutation invaliduje proof bez implicitního
-  procesu/transportu a se zachováním vstupů/poslední validní generace. Input and
-  evidence hashes zůstávají content-bound; legacy graph/store v1/v2/v3 čitelné.
-- `T003-S07-W04-AC09`: README/capability/acceptance/progress/change note popisují
-  skutečný subset a výsledky. T012 může vzniknout až po schváleném upstream
-  kontraktu; jeho vlastní AC01–05 nejsou touto revizí automaticky splněné.
+- `T003-S07-W04-AC05` Exercise real Java and supported Kotlin captures with arrays,
+  two explicit groups, optional listener ID and regex. Preserve origins and realms.
+  Fake qualified names, errors and backends lacking annotations remain UNKNOWN.
+- `T003-S07-W04-AC06` Check schema 1 regressions, schema 2 exact references,
+  context, SHA, scope, ownership and subscription. Reject foreign, stale, malformed
+  and configuration-only proof. Test profile overrides, sensitive or unresolved
+  groups and alias-chain privacy.
+- `T003-S07-W04-AC07` Both worker backends use Javac JavaFrontend for static
+  literal sends. Keep unsupported wrappers, NewTopic, ProducerRecord and Kotlin
+  UNKNOWN. Regex cannot establish an exact topic.
+- `T003-S07-W04-AC08` Source and configuration edits invalidate proof offline.
+  Preserve inputs, last valid generation, content hashes and v1/v2/v3 reads.
+- `T003-S07-W04-AC09` Document the verified subset in README, guides, matrices
+  and note. Require upstream approval before T012 and verify its AC01–05 separately.
 
-Ověření: explicitní API-only fixture z process-triggers pinne skutečné Spring
-Kafka3.3.2 a Spring6.2.2 JAR/POM/license hashes. Příprava/běh compiler testů je
-explicitní; nic nespouští broker, Spring aplikaci ani vlastní app code. Nejprve
-nejmenší skutečný RED/positive/negative matrix, pak relevantní integrace a jeden
-strict full s required toolchains, --maxfail=1, immutable input receipt a shared
-heavy lock. Missing mandatory fixture není PASS. Před merge je potřeba splnit
-původní AC01–04 i AC05–09; GH CI je doplňující dle T045, ostatní gates zůstávají.
+Use process-triggers API fixtures with Spring Kafka 3.3.2 and Spring 6.2.2 JAR,
+POM and license hashes. Run compiler tests explicitly without launching a broker,
+Spring application or application code. Start with a real failure and positive
+and negative cases. Follow integration tests with one locked strict full run,
+required tools, --maxfail=1 and immutable input receipt. Require AC01–09 before
+merge. Missing fixtures cannot pass. Follow T045 for supplemental CI.
 
-### Upřesnění skutečné vstupní matice revize2
+### Actual input limits
 
-Python adapter dodává listener facts pouze tam, kde aktuální compiler zachytil
-canonical method annotations: Java/Javac v obou backendech a Kotlin K1. Pinned
-Kotlin K2 backend zachytí metody bez annotations a explicitně hlásí
-`K2_SOURCE_MODEL_PARTIAL`; tento vstup zůstává UNKNOWN bez source parser fallback.
-Producer je omezen na Java/Javac v obou backendech, přesný dvouargumentový
-`send(String,Object)` s přímým ASCII string literal topicem. Named constants,
-escaped literals, Kotlin bodies, wrappers, ProducerRecord a NewTopic nejsou
-pozitivním code proof v této revizi. Rozšíření workeru je samostatná budoucí práce.
+Java listeners use Javac in both backends. Kotlin K1 supplies annotations. The
+pinned K2 backend reports K2_SOURCE_MODEL_PARTIAL without annotations, leaving
+listener evidence UNKNOWN. No source parsing fallback. Support Java producers
+only for `send(String,Object)` with a direct ASCII literal topic. Exclude named
+constants, escapes, Kotlin bodies, wrappers, ProducerRecord and NewTopic.
+Worker extensions require separate work.

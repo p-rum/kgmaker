@@ -50,31 +50,30 @@ Model retry, DLT and subscription boundaries for verified framework versions.
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
 
-## Revize 2 — explicitní bounded framework-policy deklarace
+## Revision 2 — explicit framework policy declarations
 
-Implementační draft parent je Kafka revize2 `19b0594795ac1f9167916178907b77bb0f070f51`;
-ready/merge až po schválení závislosti W04 a integraci aktuálního main.
-Podporovaná pozitivní matice: skutečný Java a K1 method listener nad vybraným
-oficiálním Spring Kafka3.3.2 annotation resource a hashem, explicitní literal
-RetryableTopic attempts/retryTopicSuffix/dltTopicSuffix a jednoznačný DltHandler
-ve stejném compiler owner/context/scope. Nested annotations/defaults se nepředpokládají:
-nejprve se ověří actual capture, unsupported shapes dostanou UNKNOWN reason.
-Spring Kafka3.2.0 je skutečný odlišný API vstup pro nepodporovanou version matrix,
-ne metadata přeznačeného3.3.2. K2 annotation capture zůstává explicitně UNKNOWN.
+The original draft used Kafka revision 2 parent `19b0594795ac1f9167916178907b77bb0f070f51`.
+Verify W04 approval and current main integration before readiness or merge.
 
-Deklarovaná policy má FRAMEWORK_DERIVED evidence a označenou async hranici,
-execution/delivery NOT_OBSERVED, activation/runtime/data availability UNKNOWN.
-Nesmí vzniknout synchronní call nebo konkrétní runtime retry destination z názvu.
-Custom errorHandler/containerFactory/template, SpEL, dynamické hodnoty,
-ambiguous DLT handlers a source-shadowed/unknown API zůstávají viditelně UNKNOWN.
-Původní listener IDs a W04 fakta se zachovávají; vlastní rule/cache verze je aditivní.
-Reuse kafka_code canonical compiler proof guards, model/evidence/workspace a flow;
-žádný nový store/resolver, implicitní build, app ani broker.
+Use actual Java and K1 listeners with an official Spring Kafka 3.3.2 annotation
+resource and hash, literal RetryableTopic attempts, retryTopicSuffix and
+dltTopicSuffix and one DltHandler sharing compiler owner, context and scope.
+Inspect the actual capture before relying on nested annotations or defaults.
+Use real 3.2.0 API resources as negative controls. K2 annotation capture remains UNKNOWN.
 
-AC01 vyžaduje actual Java/K1 explicit retry/DLT positive + customhandler negative
-+ skutečnou3.3.2/3.2.0 API matrix. AC02 legacy inputs bez nové verze nezískají policy,
-unknown verze fail closed. AC03 source/context/scope/owner/annotation/proof/API hash
-mutace, dva groups a unsupported values nesmějí povýšit evidence; nulová mutace
-checkout/store a offline no-process/no-network. AC04 capability matrix uvede přesný
-backend/API/rule a zbývající UNKNOWN. Nejprve bounded RED/capture, poté source
-freeze+focused a jedna FIFO full sada s pre/post input receipts a nezávislým review.
+Mark declared policy FRAMEWORK_DERIVED with an asynchronous boundary. Execution
+and delivery are NOT_OBSERVED. Activation and runtime or data availability are
+UNKNOWN. A name cannot establish a synchronous call or runtime retry destination.
+Custom errorHandler, containerFactory or template, SpEL, dynamic values, ambiguous
+handlers and shadowed or unknown APIs remain UNKNOWN. Preserve listener IDs and W04
+facts. Version rules and caches additively. Reuse kafka_code proof guards, model,
+evidence, workspace and flow. No new store or resolver, build, application or broker.
+
+AC01 requires real Java and K1 positives, a custom handler negative and both API
+versions. AC02 preserves legacy inputs without policy and rejects unknown versions.
+AC03 covers mutation of source, context, scope, owner, annotation, proof and API
+hash, two groups and unsupported values. Do not promote evidence or mutate the
+checkout or store. Offline paths perform no subprocess or network access.
+AC04 records backend, API, rule and remaining uncertainty. Capture a failing case,
+freeze source, run focused checks and one queued full suite with before/after
+input receipts and independent review.

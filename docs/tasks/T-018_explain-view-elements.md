@@ -63,75 +63,56 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Dílčí vysvětlení dodaného procesního pohledu
+## Supplied process explanations
 
-`explain_process_element(view, element_id)` dohledá přesný krok nebo přechod
-v dodaném typovaném `ProcessView`. Zachová jeho identitu, revizi, otisky,
-scope, kontexty, pokrytí a zachycené doklady výskytu. Lokátor pochází ze
-stejných zachycených dat jako Markdown. Aktuální zdrojový stav je
-`NOT_CHECKED`. Topologická větev revize 2 má vlastní kontrakt původní
-derivace a volitelného zdrojového ověření. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+`explain_process_element(view, element_id)` finds an exact step or transition in
+a supplied ProcessView. Preserve identity, revision, fingerprints, scope, contexts,
+coverage and occurrence evidence. Use the same captured locator as Markdown.
+Source status stays NOT_CHECKED. [Verification](../changes/290_explainSuppliedProcessView.md).
 
-## Revize 2 — explicitní snapshot explanation a confined source status
+## Revision 2 — snapshot explanation and confined source checks
 
-Root schválil `/workspace/t018-architecture-brief.md` a zvolil implementaci
-optional explicit source-status capture pro skutečné deleted/stale AC.
-Výslovný stack T017f22a698 (T016806/T01409), T009/T016 a optional T017filtering;
-final current T012/T013/W07 integration/actual/full zůstává dependencygate.
-Žádná readiness ani nový compiler/runtime proof z této revize neplyne.
+The approved `/workspace/t018-architecture-brief.md` includes optional explicit
+source checks for stale and deleted inputs. Baseline T017 `f22a698` over T016
+and T014, with T009/T016 and optional filtering. Keep current T012/T013/W07
+integration and actual/full checks separate from architecture approval.
 
-`explain_view_element(view, element_id, *, captured, graph=None,
-filtering=None, source_status=None) -> report` je pure. Reuse pure T016 aggregate
-pro přesnou rederivaci origin topology; optional T017 celý filtering envelope
-se přes jeho canonical criteria rederivuje původní filter API a musí přesně
-odpovídat view+filtering. View ID i element ID patří tomuto snapshotu, nikdy
-fallback novějšího graphu/LATEST. Unknown element má UNKNOWN_ELEMENT bez
-hledání stejného jména jinde. Frontier není rendered element a nemá implicitní
-nový technický target.
+`explain_view_element(view, element_id, *, captured, graph=None, filtering=None, source_status=None)`
+is pure. Rederive topology with T016. Reapply canonical T017 criteria and require
+the entire filtered envelope to match. Resolve both IDs only within this snapshot.
+Return UNKNOWN_ELEMENT for missing elements. Frontier metadata creates no target.
 
-Přes origin interface/mapping/release/input-edge/binding inventories a evidence_refs
-expanduj přesné immutable IDs. Původní SUPPORTING/CONTRADICTING/UNKNOWN partitions,
-evidence kind/freshness, scope/context tuple, realm/group a aggregation/filter
-versions zůstávají. Omitted candidates, incomplete/truncated boundaries ani
-conflicts se nesmějí stát unikátním/current/observed proof. Raw source/config/
-SQL/schema/proof text se neexportuje, jen safe refs/typedmetadata/hash omission.
+Expand immutable interface, mapping, release, input-edge, binding and evidence IDs.
+Preserve SUPPORTING, CONTRADICTING and UNKNOWN partitions, evidence kind, freshness,
+scope, context tuple, realm, group and rule versions. Omissions, truncation and
+conflicts cannot establish unique, current or observed facts. Export safe references
+and typed metadata without raw source, configuration, SQL, schema or proof text.
 
-Optional PUBLIC KnowledgeGraph musí přesně odpovídat captured.input_binding.graph_fingerprint.
-Sanitizované topology payload hashes nemají zpětně path/range: bez původního grafu
-nebo podpory exact canonical locator contract je explicit SOURCE_LOCATOR_UNAVAILABLE.
-Nečti private stores ani současný graph pro opravu chybějících originů. Přímý
-compiler locator musí mít exact canonical node+symbol/site, selected context,
-scope, repo/path a graph.files==context.source_files==captured SHA. Graph1/2/legacy
-bez této vazby zůstávají ref-onlyUNKNOWN. Source-only declaration není novýcompilerproof.
-Chybějící range/start/end/column zůstává null, nevymýšlej line1/end z jiné informace.
+Match the public graph to captured.input_binding.graph_fingerprint. Without a
+canonical locator return SOURCE_LOCATOR_UNAVAILABLE. Never repair missing origins
+from private or newer stores. Require matching node, symbol or site, context,
+scope, repository and path, with identical graph, context and captured source
+hashes. Unbound legacy data remains reference-only UNKNOWN. Missing range, line
+or column fields remain null.
 
 `capture_explanation_source_status(workspace, graph, *, captured, reference_ids)`
-je oddělená explicitní I/O fáze. Každé requested reference ID se nejdříve odvodí
-z bound public graphu/selected context/source hash; caller neposílá volné path/range.
-Loaded declared workspace/rawmanifest a fingerprint musí odpovídat capture,
-repo musí patřit deklarovaným roots. Teprve potom bounded confined reads přes
-shared safe_path; symlink/traversal/absolute/foreign refs odmítnout bez echo.
-Žádné externí URL/model/build/worker/sourceexcerpt. Capture vrací jen původní
-locator inventory/hash a current hash/status, bound na original graph/capture.
+performs separate explicit I/O. Derive references from the bound graph, context
+and hashes. Verify the declared workspace, manifest, fingerprint and repository
+roots before bounded safe_path reads. Reject symlinks, traversal, absolute and
+foreign paths without echoing them. Return original locators, hashes and current
+status bound to the capture. Never export excerpts or launch external services.
 
-Pure explanation bez source-status má NOT_CHECKED, nikdy CURRENT. Status capture
-CONTENT_MATCH platí jen pro přesně přečtený soubor, nepovýší stale compilercontext
-ani remote mapping UNKNOWN/CAPTURE_TIME_ONLY. SOURCE_STALE obsahuje captured a
-currenthash odděleně; SOURCE_MISSING/UNAVAILABLE neznamená codeabsence/žádnýservice.
-Původní view/graph/baseline/content fingerprints zůstávají původní. Invalidní
-inputs/failure nic nemění a source-status se nepublikuje automaticky.
+Without checks report NOT_CHECKED. CONTENT_MATCH applies only to the file read.
+Preserve stale compiler state and UNKNOWN/CAPTURE_TIME_ONLY remote mappings.
+SOURCE_STALE separates original and current hashes. Missing or unavailable sources
+do not establish absence. Preserve all original fingerprints. Never auto-publish.
 
-Strict version/schema, cycle/depth/shared/per-occurrence/string/fanout limits
-před copies/JSON a hard reportinventory limit; žádná tichá truncation reference
-chain. Fixednonsecret diagnostics, unsafe credential/control/userinfo requiredIDs
-odmítnout, nikoli přejmenovat. ValidUnicode/pathspaces se zachovají. Optional
-source adapter načte jen bezpečné deklarované soubory, nikdy application/network/DB.
-
-Public RED před API: multi-repo aggregateedge expansion, missingrange, unknown
-ID, unsupported/missinggraph, actualfile match/change/delete a originalfingerprint.
-Negatives poisonedgraph/filter/view/source-status, foreignpath/repo/context/
-realm, stalecompiler/proofbuckets, symlinks/traversal, bounds/secret/noI/O pure
-část + deepinput/sentinel equality. Source-backed captures jsou read-onlyreprojection,
-ne nový compiler run. Relevantní T016/T017/T014/W07/View/T009 pure potom independent
-source closure; heavy/full až Rootapproval, případný descendantfull jen s ALLparent
-collected IDs a exactruntime/global/test/native/receipt proof.
+Enforce version, schema, cycle, depth, sharing, occurrence, string and fan-out
+limits before copies. Reject report overflow without truncating references.
+Use fixed safe errors, preserve Unicode and spaces and reject unsafe required IDs.
+Test cross-repository expansion, missing ranges, unknown IDs, missing graphs,
+actual file changes and deletion, input tampering, foreign paths and contexts,
+proof buckets, symlinks, limits, privacy, no implicit I/O and immutability.
+Run T016/T017/T014/W07/View/T009 regressions before independent review. Heavy
+runs require approval and complete parent IDs, runtime, global, native and test
+receipts. Reprojection alone cannot establish a fresh compiler run.

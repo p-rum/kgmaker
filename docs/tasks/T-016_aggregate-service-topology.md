@@ -63,69 +63,53 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize 2 — jeden explicitní capture a pure aggregate
+## Revision 2 — single capture and pure aggregation
 
-Root schválil brief `/workspace/t016-architecture-brief.md` včetně nezávislého
-architect návrhu B. Explicitní stack T01409d1a93/W075b39 a ověřený main3bef
-(T015/W08) je integrován před capture. Dependency actual/full/final review nejsou
-nahrazeny source approval. Produktové upstream API se kvůli T016 nemění.
+The approved design B in `/workspace/t016-architecture-brief.md` used T014
+`09d1a93`, W07 `5b39` and main `3bef` with T015/W08. Retain upstream APIs,
+independent review and actual and full test requirements.
 
 `capture_topology_inputs(manifest, *, scope='production', selected_contexts=None)`
-je jediná I/O fáze. load_workspace + snapshot_workspace(persist_cache=False)
-zachytí jeden workspace/graph/source_coverage closure. T015, W07 capture a T014
-obdrží přesně stejné objekty a výběr. W07 canonical_interfaces a captured object
-jdou přímo do T014. Poté load/snapshot closure znovu ověří manifest/source/schema/
-graph/coverage; nestabilní čtení selže, neopravuji původní hash. Žádný inspect/build,
-DB/model ani publikace souboru. Existující migration replay není runtime proof.
+is the only I/O phase. Use load_workspace and snapshot_workspace with persist_cache
+disabled. Share one workspace, graph, source coverage and selection across T015,
+W07 and T014. Pass W07 canonical_interfaces and capture directly to T014. Repeat
+load and snapshot checks for manifest, source, schema, graph and coverage. Reject
+drift without replacing hashes. No inspection, build, database, model or writes.
+Migration replay cannot establish runtime behavior.
 
-Versioned handoff váže workspace ID/raw manifest SHA, společný input binding
-(declarativní workspace, graph, complete coverage, requested selectors/scope),
-actual inventory context_selection, W07 capture ID/selection a oddělené původní
-T014/T015 baseline/content fingerprints plus canonical dokumenty. T014 selection
-musí přesně odpovídat W07.capture.selection; všechny tři W07 canonical interfaces
-musí mít stejné actual inventory selection a T015 musí odpovídat právě jemu.
-Nesrovnávají se neekvivalentní baseline/selection formáty. Envelope digest je
-consistency handoff, nikoli autentizace libovolného koherentního replacementJSON.
+Bind workspace ID, raw manifest SHA, declaration, graph, complete coverage,
+requested scope and selectors, actual inventory selection, W07 capture and
+selection and original T014/T015 documents and fingerprints. Match T014 to W07
+selection and all three W07 interface selections to T015. Compare only equivalent
+baselines. The digest checks consistency without authenticating replacement JSON.
+Require input_binding.coverage_fingerprint to equal W07 remote_selection.source_coverage_fingerprint
+before T014 projection and pure aggregation even when outer hashes are recomputed.
 
-`aggregate_service_topology(captured) -> ViewDocument` je pure, bez load/projector/
-snapshot/private proof/FS/network/process/model. Bounds před kopiemi/JSON/modely;
-strict version/schema, safe IDs, exact complete input document fingerprints a
-scope/selection/baseline bindings. Optional očekávaný input ID není live freshness.
-Malformed input má fixed nonsecret diagnostics, všechny inputs zůstávají stejné.
+`aggregate_service_topology(captured) -> ViewDocument` uses no loader, projector,
+snapshot, private proof, filesystem, network, process or model. Bound inputs before
+copies, JSON and validation. Check versions, schema, safe IDs, complete fingerprints,
+scope, selection and baselines. An expected ID cannot prove live freshness. Return
+fixed nonsecret errors and preserve inputs.
 
-ViewDocument topology agreguje jen existující services/resources a typedremote
-claims, ne DTO/enum/type centralitu. HTTP summary key zahrnuje service pair,
-relation/direction, scope/context a contract/release boundary; expansion zachová
-přesné origin interface/mapping/release/input-edge IDs. Kafka channel ID váže
-workspace+explicit broker realm+exact topic, publish a consume jsou oddělené,
-consumer groups a origin inventories zůstávají oddělené. Unknownrealm/pattern se
-neslévá s reálným channel. Missing/ambiguous ownership či mapping zůstává boundary,
-ne name/URL fallback; AMBIGUOUS/incomplete/truncated se nesmí stát unikátníRESOLVED.
+Aggregate existing services, resources and typed remote claims only. Key HTTP
+summaries by service pair, relation, direction, scope, context, contract and
+release. Expand exact interface, mapping, release and input-edge IDs. Key channels
+by workspace, explicit broker realm and exact topic. Separate publication, consumption,
+groups and origins. Keep unknown realms and patterns distinct. Treat missing or
+ambiguous ownership and mapping as boundaries. Never resolve incomplete sets by name.
+For T012 plain Kafka service IDs and HTTP catalog IDs, use explicit selected
+release.service_id mapping and exact interface and owner equality.
 
-Původní evidence/buckets/scope/context jsou oddělené od mappingdeclarations;
-SOURCE_ONLY nevytváří SYMBOL_RESOLVED/runtime proof. Remote UNKNOWNfreshness a
-CAPTURE_TIME_ONLY zůstávají; runtime/deployment/payload/delivery UNKNOWN či
-NOT_OBSERVED. Celková coverage nepřesáhne upstream. Safe typed summaries/refs,
-žádné raw SQL/schema/config/proof prose. Credential/userinfo requiredID se odmítne,
-nenahradí; Unicode/pathspaces zůstávají. Hard bound selže před vrácením view,
-než aby skryl kandidáty nebo prohlásil neúplný výběr za unikátní.
+Preserve original evidence partitions, scope, contexts, UNKNOWN remote freshness and
+CAPTURE_TIME_ONLY. SOURCE_ONLY cannot establish resolved symbols or execution.
+Keep deployment, payload, delivery and runtime unknown or unobserved. Respect
+upstream coverage. Export typed summaries and safe references only. Reject sensitive
+IDs and hard-limit overflow without renaming, dropping candidates or losing Unicode
+and spaces.
 
-Public RED a pure matrix: reversible HTTP expansion, Kafka fanout/groups/realms,
-paralleltransport, enum noise bez identity/expansiondelta (inputhash se smí změnit),
-missing/ambiguous/contradicting/stale boundaries; crossworkspace/selection/baseline/
-viewtamper, unknownversion/unsafeIDs/depth/cycle/shared, noI/O pureaggregate a
-input/storeimmutatibility. Capture actualpublicnegative zahrne manifest/source/
-schema změnu mezi fázemi, rozdílnévalidníupstreambaselines positive. Actual W07
-savedcaptures se jenreprojektují po vlastnísource review a jejich dokončení;
-nejde o novýnative run. Heavy/full až po Root source closure. Naturaldescendantfull
-potřebuje ALLparenttestIDs a exactruntime/test/global/native/receipts closure.
-
-Shared input_binding.coverage_fingerprint musí být přesně stejný jako
-W07 remote_selection.source_coverage_fingerprint: oba jsou digest téhož objektu,
-nejde o porovnání různých baseline formátů. Capture odmítá rozdíl před T014
-projekcí a pure consumer před agregací, i po recomputed outer/shared hash.
-
-Endpoint owner není univerzálně catalog ID: canonical T012 Kafka má plain
-service_id, HTTP catalog form. Pro obě formy použij pouze explicitní selected
-release.service_id -> přesný catalog service ID a exact endpoint.interface_id/
-owner equality; cizí owner se neparsuje ani nehádá podle jména.
+Test reversible HTTP expansion, Kafka groups, fan-out and realms, parallel protocols,
+enum noise, incomplete and contradictory evidence, tampering, malformed versions,
+privacy, bounds, no I/O and immutability. Vary manifest, source and schema during
+capture. Accept different valid upstream baselines. Reproject reviewed W07 captures
+without claiming native execution. Require source approval and all parent IDs plus
+matching runtime, global, test, native and receipt evidence for descendant full runs.

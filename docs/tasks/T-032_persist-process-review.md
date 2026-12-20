@@ -11,66 +11,56 @@
 - PR title: `feat(t032): persist process review`
 - Primary modules: `process_store.py`, `process_semantics.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Revize 2 — závazný bounded kontrakt
+## Revision 2 — bounded local review
 
-Implementační baseline je explicitně schválený stack T031
-`a3590aaca15a8caa53fb73671ce57f6970e2c6af` / T030 `3ae82b4` / main `c193748`.
-Upstream full je samostatný probíhající důkaz, nikoli hotová závislost.
-Architektura: `/workspace/t032-architecture-brief.md`, přijata koordinátorem.
-
-Veřejné API nového `kgmaker.process_store`:
+The approved baseline was T031 `a3590aaca15a8caa53fb73671ce57f6970e2c6af`,
+T030 `3ae82b4` and main `c193748` with `/workspace/t032-architecture-brief.md`.
+Upstream full checks were separate. Use kgmaker.process_store.
 
 - `prepare_process_review(process, packet, candidate, *, documents=(), conflicts=())`
-  je čisté. Znovu volá T031 nad aktuálními explicitními vstupy; invalidní návrh
-  vyvolá `ProcessReviewError` s pevným kódem bez hodnot/cest vstupu. Vrací verzi1,
-  normalizované návrhy (seřazené podle ID), payload hash, úplný baseline binding,
-  baseline hash, oddělené dokumentové bindings, technické nejistoty a review status.
-- `persist_process_review(root, process, packet, candidate, *, action, reviewer,
-  operation_id, expected_head, expected_payload_hash, expected_baseline_hash,
-  documents=(), conflicts=(), cancelled=None)` explicitně zapíše rozhodnutí
-  `APPROVE` nebo `REJECT`. `expected_head=None` znamená prázdnou historii.
-  Tokeny musí přesně souhlasit s novou lokální rederivací; operace není automaticky
-  rebased. Identifikátory zachovává přesně, známé credential formy odmítá genericky.
-  Reviewer je lokální deklarace, nikoli autentizovaná nebo technická evidence.
-- `read_process_reviews(root, process, *, documents=(), conflicts=())` vrací historii,
-  head a oddělené aktivní schválené návrhy; aktuální baseline přepočítá s uloženými
-  validovanými budgets. Při změně je effective status `NEEDS_REVALIDATION`, historie
-  původního APPROVE se nemění a aktivní návrhy se nepřenášejí do nové baseline.
-  Neexistující store vrací explicitní EMPTY. Poškozený/neschválený formát hard fail.
+  reruns T031 without I/O. Invalid proposals raise ProcessReviewError with a fixed
+  code and no input or path. Return version 1, ID-sorted proposals, payload hash,
+  complete baseline binding and hash, separate document bindings, technical
+  uncertainties and review status.
+- `persist_process_review(root, process, packet, candidate, *, action, reviewer, operation_id, expected_head, expected_payload_hash, expected_baseline_hash, documents=(), conflicts=(), cancelled=None)`
+  records explicit APPROVE or REJECT. None as expected_head requires empty history.
+  Match all tokens against fresh local derivation without rebasing. Preserve exact
+  IDs and reject known credentials generically. Reviewer identity is locally declared.
+- `read_process_reviews(root, process, *, documents=(), conflicts=())` returns
+  history, head and active approvals separately. Recompute baseline with stored
+  validated budgets. Drift yields NEEDS_REVALIDATION without altering prior
+  approval or carrying active labels forward. Return EMPTY for an absent store.
+  Reject corrupt or unsupported formats.
 
-APPROVE blokuje jak T031 field CONFLICT, tak captured doc/code CONFLICT; není
-acknowledgement bypass. REJECT smí zaznamenat strukturálně validní konfliktní návrh,
-ale nepublikuje nové aktivní labels a nevymaže starší schválenou revizi. Prázdný
-návrh je odmítnut (`EMPTY_PROPOSAL`). Každé nové rozhodnutí vytvoří monotónní
-semantic revision; `ProcessDefinition.revision`, technický ProcessView a graph
-zůstávají beze změny. Dokumentové citace jsou vlastní namespace bindings, nikdy
-falešná technical provenance nebo nové `known_sources`.
+Field and captured document conflicts block approval without bypass. Rejection
+can record a structurally valid conflicting proposal without activating labels
+or erasing previous approvals. Reject EMPTY_PROPOSAL. Advance semantic revision
+monotonically while preserving ProcessDefinition.revision, technical ProcessView
+and graph. Keep document citations outside technical provenance and known_sources.
 
-Jeden verzovaný JSON envelope pod `.kgmaker/process-reviews/<hash>.json` obsahuje
-úplnou immutable historii, hash chain a head; hash názvu váže exact process ID+scope.
-Žádný samostatně publikovaný receipt/head/history. Limity formátu1: nejvýše128
-rozhodnutí a 2MiB serializovaného envelope; před čtením/copy/serializací bounded
-vstupy, překročení hard fail bez pruning. Uložený JSON odmítá duplicate keys,
-nonfinite čísla, neznámá pole, neplatné typy/hash chain a symlinky.
+One envelope at `.kgmaker/process-reviews/<hash>.json` binds exact process ID
+and scope and contains immutable history, hash chain and head. Limit version 1
+to 128 decisions and 2 MiB. Bound inputs before read, copy and serialization.
+Reject overflow without pruning, duplicate keys, nonfinite numbers, unknown fields,
+wrong types, broken chains and symlinks.
 
-Podpora zápisu je POSIX stdlib `fcntl.flock` plus společný thread lock pro všechny
-spolupracující volající. Windows vrací řízené UNSUPPORTED, dokud není skutečně
-ověřen. Lock pokrývá read/CAS/write/fsync/replace. Persistent lock inode se nemaže;
-inicializace lock infrastruktury není semantic publication. Podpora není obranou
-proti hostile same-privilege změnám adresářů/symlinků během operace. Předem známé
-symlinky/confinement chyby jsou odmítnuty. Nepoužívá subprocess/network/model/Git.
+Use POSIX fcntl.flock plus a shared thread lock for cooperating writers. Return
+UNSUPPORTED on unverified Windows. Lock read, compare-and-swap, write, fsync and
+replace. Keep the lock inode. Lock setup does not publish decisions. Reject known
+confinement or symlink errors. Concurrent hostile directory replacement by a
+same-privilege actor is outside the guarantee. No subprocess, network, model or Git.
 
-Linearizační bod je jediný atomic replace sibling temp. Před replace cancellation
-nebo chyba zachová poslední JSON a uklidí temp. Po replace je výsledek COMMITTED
-nebo INDETERMINATE (např. directory fsync selže); nikdy nepravdivý rollback.
-Operation ID umožní recovery. Stejný operation ID + přesné akční/payload/baseline/
-reviewer/predecessor binding vrací původní receipt bez zápisu/změny mtime; po novějším
-head explicitně `is_current=false`. Jiný obsah stejného operation ID je konflikt.
-Atomic visibility a CAS nejsou slib power-loss durability libovolného filesystemu.
+Atomically replace a sibling temporary file. Before replacement, cancellation
+or failure preserves JSON and cleans up temporary files. After replacement report
+COMMITTED or INDETERMINATE, including directory fsync uncertainty. Recover using
+operation ID. Exact retries matching action, payload, baseline, reviewer and
+predecessor return the original receipt without changing mtime. If superseded,
+return is_current=false. Conflicting reuse fails. Atomic visibility cannot guarantee
+power-loss durability on every filesystem.
 
-Explicitní snapshots nejsou důkaz fyzické freshness nezávisle mutujícího checkoutu.
-Bounded immutable historie nenahrazuje graph catalog, autentizaci ani archivaci.
-T034 CLI, export/apply do technického modelu a implicitní discovery jsou non-goals.
+Explicit snapshots cannot guarantee physical freshness. History does not replace
+authentication, archival or the graph catalog. Exclude T034 CLI, changes to the
+technical model and implicit discovery.
 
 ## Independent delivery scope
 

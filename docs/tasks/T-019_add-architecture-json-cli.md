@@ -63,90 +63,79 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize 2 — explicitní capture a snapshot-only JSON CLI
+## Revision 2 — snapshot JSON CLI
 
-Root schválil `/workspace/t019-architecture-brief.md` a konkrétní hranici:
-DEFAULT snapshot-only pure replay; optional --capture-local je explicitní local
-source/parser replay přes existing API, nikdy index/cache/store publication.
-Required original public indexes se preflightují PŘED parser/capture; missing/
-corrupt je fixed actionable error2, žádný scan/build/inspect fallback. Snapshot
-mode nevolá žádný scanner/projector/current-source loader. Explicitní stack je
-T0182992188 nad T017f22/T016806, finalcurrent dependency/full closure pending.
+The approved `/workspace/t019-architecture-brief.md` used T018 `2992188` over
+T017 `f22` and T016 `806`. Retain final dependency and full verification gates.
+This specification covers JSON. See [current commands](../architecture-json-cli.md)
+for later format, comparison and export additions.
 
-Příkazy mají jen --format json; Mermaid/Markdown/export/diff se nepřidávají.
-Root je coordinator/input path context, bez explicit workspace se service world
-nevymýšlí z folderu. Root-only snapshot replay je validní. CLI main směruje
-architecture před generic workspace handler, legacy graph view/flow render a
-ostatní argumenty zůstávají. Safe architecture parser errors neechojí rawtokens.
+Default to snapshot replay without scanner or current source access. For explicit
+`--capture-local` use existing local parser APIs, preflight required public indexes
+before capture and fail with actionable exit 2 on missing or corrupt indexes.
+Never fall back to scan, build or inspection. Root is a coordinator or input path.
+Do not infer a workspace from a directory. Route architecture before the generic
+workspace handler. Preserve legacy graph and flow commands. Hide raw parser tokens.
 
-interfaces --catalog http-providers|http-consumers|kafka použije buď
---interface-capture FILE nebo --workspace FILE --capture-local. W07 input bundle
-má PŘESNĚ {schema_version:1,rules_version:'architecture-interface-inputs-1',
-workspace,graph,captured}. Workspace je původní DECLARATIVNÍ/public manifest
-bez top-level/repository private '_' polí, graph je původní veřejný graph JSON,
-captured je existing W07 capture. Je to pouze transport explicitního tuple,
-ne nový store/katalog ani autentizace arbitrary replacementJSON. Pure W07 resolver
-ověří bindingGraph/workspace/selection/canonical docs před výběrem přesného role
-ViewDocument podle published view_id, ne arrayindex/labelguess. CLI jej nemění.
-Capture-local vezme jeden explicit workspace/snapshot/coverage tuple a W07
-canonical capture/T013attachments, no write; původní graph/manifestroot se nikdy
-nevyexportuje do stdout. Missing index brání parser replay i v tomto opt-in módu.
+### Interfaces
 
-Topology přijímá --capture-snapshot FILE (existingT016envelope) nebo explicit
---workspace FILE --capture-local. Reuse aggregate_service_topology a potom
-filter_topology. Výstup je CELÝ existingversioned T017 envelope {schema_version,
-rules_version,document,filtering}, nikoli bareViewDoc bez frontier/omittedIDs.
-AC01 proto připouští tento existující envelope vedle ViewDocument/ExplainDocument.
---focus je exactserviceNODEID; --direction/--max-hops/--max-nodes/--relations a
---filter-contexts používají původní T017semantics. Žádné CLI nové agregace či
-reconnect hrany; omitted sibling se nestává unikátníRESOLVED.
+Select http-providers, http-consumers or kafka with `--catalog`. Supply either
+`--interface-capture FILE` or `--workspace FILE --capture-local`. The exact W07
+bundle contains schema_version 1, rules_version architecture-interface-inputs-1,
+public declarative workspace without private root or repository fields, public
+graph and W07 captured object. It transports the tuple without authenticating it.
+Validate graph, workspace, selection and canonical documents with W07. Choose
+the unchanged role ViewDocument by published view_id. Local capture shares one
+workspace, snapshot and coverage tuple with W07 and T013. Never export the
+underlying graph or manifest root to stdout.
 
-Topologický explain vyžaduje --snapshot FILE + --capture-snapshot FILE + --element ID.
-Snapshot je původníT016ViewDoc nebo celýT017envelope. Reuse T018canonicalrederive;
-optional --graph-snapshot FILE musí být původní boundPUBLICgraph. Chybějícígraph
-zůstává locatorUNAVAILABLE, žádný privateLATEST/newerrepair. --source-status FILE
-je explicitní existující statuscapture; --check-source je samostatný opt-in přes
-T018 s --workspace a --graph-snapshot. Paths se neberou odcallerflags, referenceIDs
-se odvodí z původního reportu. DefaultNOT_CHECKED, nikdyCURRENT. --check-source
-neznamená novýsnapshot anileruntime/context freshnessupgrade.
+### Topology
 
-Procesní větev přijímá `--process-view FILE --element ID` pro kanonický
-exportovaný `ProcessView`. Ověřuje požadovaný otisk celého procesního
-snapshotu a vrací zachycenou evidenci výskytu se stavem zdroje `NOT_CHECKED`.
-Argumenty `--snapshot`, `--capture-snapshot`, `--graph-snapshot`,
-`--source-status`, `--check-source`, `--workspace` a
-`--context-selection` jsou v této větvi neplatné. `--scope` ověřuje
-scope dodaného pohledu. V režimu `--strict` vrátí příkaz kód 4 při
-zkrácení pohledu nebo vybraného výskytu a ve výstupu zachová oba
-příznaky. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+Accept a T016 envelope via `--capture-snapshot FILE` or explicit local workspace
+capture. Run aggregate_service_topology then filter_topology. AC01 permits
+the complete versioned T017 envelope including document, filtering, omitted IDs
+and frontier. Use an exact service node ID for focus. Preserve T017 semantics
+for direction, hop and node limits, relations and context filtering. Never reconnect
+omitted nodes or resolve a candidate by hiding siblings.
 
---scope a --context-selection FILE u topologického a interface snapshotu pouze ASSERTují zachycenývýběr,
-nevybírají jinýkontext ani nerewriteují doc. Scope default capture-local production,
-snapshot bezassertion zachová ownscope. Selectionfile má přesně {schema_version:1,
-contexts:[{service_id,repo_id,module,context_id}]}; duplicate tuple/unknownfield/type
-je error2. Převod na existingtuple-keydict je přesný. Empty contexts znamená žádné
-explicitpins, není to prázdnýT017displaycontextfilter. --contextshortcut se zatím
-nezavádí; více repo/module se nikdy nehádá. Context-selection musí souhlasit s
-W07/T016 requestedselection, actualinventoryselection zůstává independent.
+### Explanation
 
-BoundedJSONread předdecode, duplicatekeys/NaN/Unicode/depth/cycle/sharedlimits před
-modelcopy. Safe symlink/nonregular/URL inputfiles odmítnout; errors fixednonsecret,
-žádné rawpaths/credentialargs/traceback. Data se validují a serializují před prvním
-stdoutwrite, právě jeden JSON +newline, žádný progress/errorJSON na stdout.
-0 validní výsledek (i PARTIAL bezstrict),2invalid/schema/missingindex,
-3explicit expectedfingerprint/currentcapture conflict,4validní incomplete při
-strict (dataJSON se vrátí),130cancel; BrokenPipe controlledexit bez dalšíhoJSON.
---expected-fingerprint je explicitní assert finálního view contentfingerprintu
-(vexplain původního requestedview), ne aktuálního filesystemu. Stalehistorical
-explanation je validnímetadata; strict může vrátit4, nepřepisuje původníbaseline.
-Cancellation předemissionstdoutempty; přerušenýstdoutwrite může zanechatpartial
-stream, žádný outputfile/tempfile se kvůli tomu nevytváří. --output/cache/export
-jsou mimoT019. Read-only Git v explicitproviderfázi s optional locksdisabled je
-povolen; app/package/network/model/worker/build se nespustí. No persistentwrites.
+Require `--snapshot FILE --capture-snapshot FILE --element ID` for topology.
+Rederive T016 or the full T017 envelope through T018. Optional `--graph-snapshot`
+must match the original public graph. Missing graphs cannot supply locators.
+Accept an existing `--source-status` capture or explicitly use `--check-source`
+with workspace and graph snapshot. Derive reference IDs from the original report.
+Default to NOT_CHECKED. Source checks cannot refresh execution or compiler evidence.
 
-PublicRED a subprocessharness: interfaces/topology/explain JSON, strictpartial4/
-non-strict0/invalid2/expectedconflict3, safeparsercredentialerror, missing/corrupt
-index bezfallbacku, snapshotselectorsassert, explicitsourcecheck, cancellation/
-BrokenPipe, input/store/sentinelimmutability a legacyCLI. RelevantníT010–T018pure,
-poté independent sourceclosure a requiredfull na přesném finalcombinedSHA s ALL
-parentIDs/runtime/global/test/nativeclosure. Žádný novýnativebuild kvůliCLI.
+For canonical exported processes use `--process-view FILE --element ID`. Validate
+the requested whole-view fingerprint and return occurrence evidence with source
+NOT_CHECKED. Reject topology snapshot, graph, source-status, check-source, workspace
+and context-selection options. Scope asserts the supplied scope. Strict mode returns
+4 on view or occurrence truncation and preserves both flags.
+[Process checks](../changes/290_explainSuppliedProcessView.md).
+
+### Selection, errors and verification
+
+Snapshot scope and selection assert captured values. Local scope defaults to
+production. Selection JSON contains only schema_version 1 and contexts with
+service_id, repo_id, module and context_id. Reject duplicate tuples and unknown
+or mistyped fields. Empty contexts mean no explicit pins. Preserve the difference
+between requested and actual selections. Never guess a module or repository.
+
+Bound input before decoding and reject duplicate keys, NaN, invalid Unicode,
+excessive depth, cycles, sharing, links, nonregular files and URLs. Validate and
+serialize before emitting one JSON document and newline. Keep progress, errors,
+credentials, raw paths and tracebacks off stdout. Return 0 for valid non-strict
+results, 2 for invalid inputs or missing indexes, 3 for fingerprint or capture
+conflict, 4 with data for strict incompleteness and 130 on cancellation.
+Check expected fingerprint against final content or the original explained view.
+Preserve historical baselines. Cancellation before emission leaves stdout empty.
+Handle broken pipes without a second document. Mid-write interruption may leave
+a partial stream. No files or caches in this original contract. Only explicit
+provider reads may use read-only Git with optional locks disabled.
+
+Test public subprocesses across commands, statuses, privacy, missing indexes,
+snapshot assertions, source checks, cancellation, broken pipes, immutability and
+legacy CLI compatibility. Follow T010–T018 regressions with independent review
+and full checks on the combined SHA covering all parent IDs, runtime, global,
+test and native inputs. No separate native build solely for T019.
