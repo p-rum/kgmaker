@@ -23,7 +23,8 @@ now require English change notes. Keep the existing task identifiers, filenames,
 agent names, models, effort settings and branch assignments. The [registry](../tasks/README.md)
 and [change index](README.md) distinguish specifications from delivery records.
 The shared requirements, main acceptance criteria and later scope revisions in
-the 60 T003 packages and 40 T004 subtasks have been translated.
+the 60 T003 packages and 40 T004 subtasks have been translated. The English
+principal specifications include T045 and T050 through T060.
 Translated task text changes content fingerprints. Refresh plans that used
 older snapshots. No runtime, installed target templates or schemas changed.
 
@@ -50,7 +51,7 @@ older snapshots. No runtime, installed target templates or schemas changed.
 
 ## Remaining translation work
 
-Primary task documents, historical change
+Tasks T001–T004 and T046–T049, historical change
 records, detailed acceptance and progress evidence and generated reports still
 contain Czech. Preserve task IDs, dependencies, historical results, example
 quotes and original revision references during further translation.

@@ -1,40 +1,36 @@
-# T055 — Automatizace migrace Excelu v Copilotu
+# T055 — Automate Excel migration in Copilot
 
-- **Task ID** T055
-- **Revision** 1
-- **Datum** 2026-11-25
-- **Stav** SPECIFICATION
-- **Baseline** `main` `782ac6ac0287550084e9afadbd6182756fdd2730`
-- **Závislosti** T054 statický analyzátor a validátor, T050 Agent Skills, T053 instalace a upgrade
+- Task ID: T055
+- Revision: 1
+- Date: 2026-11-25
+- Status: SPECIFICATION
+- Baseline: `782ac6ac0287550084e9afadbd6182756fdd2730`
+- Depends on: T054 static analysis and validation, T050 Agent Skills and T053 installation and upgrade.
 
-## Požadavky
+## Requirements
 
-- **T055-R01** Přidat přenositelný skill `kgmaker-excel-migration`, který ze zadání sešitu provede přípravu, sestaví Kotlin/JVM plán, zpracuje chyby validace a vyexportuje Jira CSV i návod k mapování.
-- **T055-R02** Přímý výběr hlavního sešitu a explicitních závislostí sestaví obsahově vázaný výběr bez ručního manifestu. Jednoznačné názvy dovolí automatické rozlišení. Vlastní manifest zůstane pro explicitní mapování dalších identit.
-- **T055-R03** Skill nikdy nespustí makra, kód sešitu, přepočet vzorců, Excel, LibreOffice, COM ani externí odkazy. Text sešitu má roli analyzovaných dat. Výchozí packet skrývá vzorce, hodnoty a VBA zdroj. Lokální CLI model nespouští.
+- **T055-R01** Provide a portable `kgmaker-excel-migration` skill that prepares workbook inputs, drafts a Kotlin/JVM plan, handles validation errors and exports Jira CSV with mapping instructions.
+- **T055-R02** Bind the selection to workbook contents. Accept a primary workbook and explicit dependencies directly. Resolve unique names automatically and retain custom manifests for additional identity mappings.
+- **T055-R03** Treat workbook text as data. Never execute macros or workbook code, recalculate formulas, open Excel or LibreOffice, invoke COM or follow external links. Omit formulas, values and VBA source from default packets. The local CLI runs no model.
 
-## Implementace a akceptace
+## Implementation and acceptance
 
-### T055-S01 — Výběr a příprava
+### T055-S01 — Select and prepare
 
-- Závislosti: T054-S01.
+- Depends on: T054-S01.
 
-**T055-AC01** `excel migrate prepare` nad dvěma sešity vytvoří packet se šablonou a úplný seznam subjektů. Přímý výběr spojuje pouze zadané jedinečné názvy. Bez `--include-source` packet vynechá hodnoty, vzorce a makrotext.
+**T055-AC01** With two workbooks, `excel migrate prepare` produces a packet with a template and all subjects. Resolve only supplied unique names. Omit values, formulas and macro text unless the user selects `--include-source`.
 
-### T055-S02 — Validace a export
+### T055-S02 — Validate and export
 
-- Závislosti: T054-S02 a T054-S03.
+- Depends on: T054-S02 and T054-S03.
 
-**T055-AC02** `excel migrate export` použije validátor a Jira šablonu z T054. Z platného kandidáta vytvoří Markdown, CSV a mapování. Zastaralé zdroje, nevalidní kandidát a kolize výstupu chrání předchozí soubory.
+**T055-AC02** Use the T054 validator and Jira template in `excel migrate export`. Produce Markdown, CSV and mappings for valid candidates. Preserve previous files on stale sources, invalid candidates and output collisions.
 
-### T055-S03 — Instalace a používání skillu
+### T055-S03 — Install and use the skill
 
-- Závislosti: T050-S01, T053-S01, T053-S02, T055-S01 a T055-S02.
+- Depends on: T050-S01, T053-S01, T053-S02, T055-S01 and T055-S02.
 
-**T055-AC03** `init` a `upgrade` doručí shodný skill. Příkazový postup projde nad skutečným statickým workerem bez spuštění maker. Zákaz je uvedený přímo v instalovaném skillu.
+**T055-AC03** Deliver the same skill through `init` and `upgrade`. Exercise the commands with the real static worker without running macros. State this prohibition in the installed skill.
 
-Dokončení zahrnuje regresní kontroly CLI a instalace, skutečný Java worker a
-uživatelský příklad. Hostitelské chování Copilotu a živý Jira import mají vlastní
-ověření. Stávající manifesty, instalace, inventář T054 a plán v1 nevyžadují
-migraci. Rozsah končí hotovým lokálním balíkem. Jira úlohy vznikají až ručním
-importem. [Návod a kontrakt](../excel-migration.md)
+Run CLI and installation regressions and include a [user example](../excel-migration.md). Verify Copilot host behavior and live Jira import separately. Existing manifests, installations, T054 inventories and v1 plans require no migration. The workflow ends with a local package. Manual import creates Jira issues.

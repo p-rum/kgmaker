@@ -1,49 +1,50 @@
-# T054 — Analýza Excelu a migrace do Kotlin/JVM
+# T054 — Excel analysis and Kotlin/JVM migration
 
-- **Task ID** T054
-- **Revision** 2
-- **Datum** 2026-11-25
-- **Stav** SPECIFICATION
-- **Baseline** `main` `1e782a119e5ae54d22bfc8d7c22c565ed651815a`
-- **Závislosti** Existující T003-S09-W01 a T003-S09-W02 jako kompatibilní baseline pro odkazy ve vzorcích a starou diagnostiku XLS. Jira import používá správce cílového projektu.
+- Task ID: T054
+- Revision: 2
+- Date: 2026-11-25
+- Status: SPECIFICATION
+- Baseline: `1e782a119e5ae54d22bfc8d7c22c565ed651815a`
+- Depends on: T003-S09-W01 and T003-S09-W02 for formula references and legacy XLS diagnostics. The target project administrator handles Jira import.
 
-## Požadavky
+## Requirements and acceptance
 
-- **T054-R01** Samostatné `kgmaker excel` se statickým workerem pro VBA v XLSM a BIFF8 XLS a pro XLSX. Explicitní manifest více sešitů, zdrojové otisky, lokalizované důkazy a diagnostika hranic.
-- **T054-R02** Podklady pro Copilot, verifikovatelný Kotlin/JVM plán s akceptací a testy, dohledatelností, pokrytím a pořadím úloh.
-- **T054-R03** Deklarativní šablona `jira-task`, Jira Cloud CSV pro ruční import do existujícího projektu, reálná pole a vlastní pole, parent a závislosti.
-- **T054-R04** Volitelný izolovaný Java worker s uzamčenými závislostmi. Dosavadní příkazy používají dosavadní graf a workbook parser.
+### T054-S01 — Static analysis
 
-## Kroky a akceptace
+- Depends on: T003-S09-W01 and T003-S09-W02.
 
-### T054-S01 — Statická analýza
+**T054-R01** Provide standalone `kgmaker excel` analysis for XLSX and VBA in XLSM and BIFF8 XLS. Support an explicit multi-workbook manifest, source fingerprints, evidence locations and diagnostics for unsupported constructs.
 
-- Závislosti: T003-S09-W01 a T003-S09-W02.
-Pokrývá požadavek T054-R01.
+**AC01** Use real files across all three formats to demonstrate structure, VBA events, calls, writes, formulas and external reads. Link VML buttons with both `<br></br>` and `<br/>` to VBA procedures.
 
-**AC01** Skutečné XLSM, BIFF8 XLS a XLSX dokládají strukturu, VBA událost, volání, zápis, vzorec a externí čtení. VML tlačítko s `<br></br>` i `<br/>` doloží vazbu na VBA proceduru. **AC02** Šifrovaný, neplatný, přejmenovaný a nadlimitní vstup vrací diagnostiku. Inventář používá SHA-256 původního sešitu a analýza zachová jeho bajty, neprovede makra ani síťové spojení.
+**AC02** Diagnose encrypted, invalid, renamed and oversized files. Hash the original workbook with SHA-256, preserve its bytes and avoid macros and network access.
 
-### T054-S02 — Kotlin/JVM plán
+### T054-S02 — Kotlin/JVM plan
 
-- Závislosti: T054-S01.
-Pokrývá požadavek T054-R02.
+- Depends on: T054-S01.
 
-**AC03** Kotlin plán má doložené kroky a pokrytí. Cyklus, neznámá citace, nepokrytý subjekt a změněný soubor se odmítnou před publikací.
+**T054-R02** Prepare Copilot inputs and a verifiable Kotlin/JVM plan with ordered tasks, acceptance criteria, tests, traceability and coverage.
+
+**AC03** Require evidence for each step and demonstrate coverage. Reject cycles, unknown citations, uncovered subjects and changed files before publication.
 
 ### T054-S03 — Jira Cloud CSV
 
-- Závislosti: T054-S02.
-Pokrývá požadavek T054-R03.
+- Depends on: T054-S02.
 
-**AC04** CSV test ověří UTF-8, popis, hierarchii, směr závislosti a vlastní pole. V určeném testovacím projektu Jira Cloud ručně ověřit import stejných typů, vztahů a hodnot.
+**T054-R03** Use a declarative `jira-task` template for manual CSV import into an existing Jira Cloud project. Include standard and custom fields, parent links and dependencies.
 
-### T054-S04 — Distribuce workeru
+**AC04** Test UTF-8, descriptions, hierarchy, dependency direction and custom fields. Manually verify the same issue types, relationships and values in a designated Jira Cloud test project.
 
-- Závislosti: T054-S01 až T054-S03.
-Pokrývá požadavek T054-R04.
+### T054-S04 — Worker distribution
 
-**AC05** Worker v instalovaném wheelu ověřit na skutečné Java 17 na Linuxu a Windows. Ověřit chybějící Java runtime, regresi scan a feature, plnou sadu a čistotu diffu.
+- Depends on: T054-S01 – T054-S03.
 
-[CLI a kontrakty](../excel-migration.md) popisují v1 manifest, inventář, packet, strukturu plánu, CSV pole a limity. Funkční parita v Kotlinu vzniká v implementačních úlohách, které tuto analýzu použijí. Statická analýza zahrnuje omezenou sadu VBA konstrukcí, BIFF8 a OOXML. Širší formula gramatika, XLM, binární XLSB, šifrované soubory, COM a návrháře formulářů vyžadují navazující práci. Kgmaker nepřistupuje k Jira a používá verzované samostatné dokumenty. Úložiště grafu nevyžaduje migraci.
+**T054-R04** Isolate the optional Java worker and pin its dependencies. Retain the graph and workbook parser used by existing commands.
 
-Dokončení zahrnuje odkazy na uživatelský návod, stavovou matici, evidence testů a anglický change note po jednotlivých krocích. PR se předává k review. Ověření Jira Cloud a Windows se zaznamená podle skutečného běhu.
+**AC05** Test the installed wheel with Java 17 on Linux and Windows. Check missing Java, scan and feature regressions, the full suite and diff hygiene.
+
+## Limits and completion
+
+See the [CLI guide](../excel-migration.md) for the v1 manifest, inventory, packet, plan, CSV fields and limits. Downstream implementation tasks establish Kotlin parity. Static coverage is limited to subsets of VBA, BIFF8 and OOXML. Broader formula support, XLM, binary XLSB, encrypted files, COM and form designers require further work. KGMAKER uses standalone versioned documents without connecting to Jira or migrating the graph store.
+
+Link the guide, status matrix, test evidence and English change note for each step. Submit the PR for review and record actual Jira Cloud and Windows verification results.

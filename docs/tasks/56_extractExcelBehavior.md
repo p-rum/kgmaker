@@ -1,44 +1,40 @@
-# T056 — Popis funkcí a toků dat v Excelu
+# T056 — Describe Excel behavior and data flow
 
-- **Task ID** T056
-- **Revision** 1
-- **Datum** 2026-11-25
-- **Stav** SPECIFICATION
-- **Baseline** `main` `0c834c8b2c06ca80d76f1aaf09f6f49b968e8aa3`
-- **Závislosti** T054 statický inventář a T055 příprava migračního balíku. Oprava VML z PR #159 umožňuje načíst také dříve odmítnuté XLSM s párovým `<br></br>`.
+- Task ID: T056
+- Revision: 1
+- Date: 2026-11-25
+- Status: SPECIFICATION
+- Baseline: `0c834c8b2c06ca80d76f1aaf09f6f49b968e8aa3`
+- Depends on: T054 static inventory and T055 migration preparation. The VML fix in PR #159 also handles previously rejected XLSM files containing paired `<br></br>` tags.
 
-## Rozsah a požadavky
+## Scope and requirements
 
-- **T056-R01** Z inventáře popsat konkrétní zdroje dat, vstupní události, vzorce a VBA kroky, vazby mezi listy a kandidátní zobrazené výstupy. Každá položka má identifikátor důkazu a dohledatelnou polohu. Mezi rozpoznané zdroje patří `WEBSERVICE`, reference na jiný sešit, deklarovaná připojení a běžné explicitní VBA HTTP požadavky. Vzorce a lokální VBA tok zůstávají statické.
-- **T056-R02** Uvést rozdíl mezi konkrétním zápisem v sešitu, odvozeným tokem a zjištěnou nejasností. Evidovat možné alternativní definice a větvení. Výstup má fungovat ve větším sešitu a zobrazit upstream cesty i při výběru konkrétního listu.
-- **T056-R03** `prepare` dodá `behavior.md` před tvorbou Jira úloh. CLI umí report sestavit z existujícího inventáře. Přesné zdrojové výrazy, hodnoty, VBA text a identity odkazů se přidávají výslovnou volbou `--include-source`. Worker provádí pouze statické čtení; žádné požadavky, přepočty, otevírání sešitu v tabulkové aplikaci ani makra se neprovádějí.
+- **T056-R01** Use the inventory to describe data sources, input events, formulas, VBA steps, cross-sheet links and possible displayed outputs. Attach an evidence ID and location to each item. Recognize `WEBSERVICE`, external workbook references, declared connections and common explicit VBA HTTP requests. Analyze formulas and local VBA flow statically.
+- **T056-R02** Distinguish workbook facts, inferred flows and unresolved questions. Record alternative definitions and branches. Support large workbooks and preserve upstream paths when selecting a single sheet.
+- **T056-R03** Generate `behavior.md` during `prepare` before drafting Jira issues. Also support reports from existing inventories. Require `--include-source` for exact expressions, values, VBA text and link identities. Read statically without external requests, recalculation, spreadsheet applications or macro execution.
 
-## Kroky a akceptace
+## Steps and acceptance
 
-### T056-S01 — Zdroje a doklady
+### T056-S01 — Sources and evidence
 
-- Závislosti: T054-S01.
+- Depends on: T054-S01.
 
-**T056-AC01** Výstup obsahuje tři doložené zdroje syntetického 15listého sešitu včetně XLSX query table. Všechny tři lze sledovat přes mezilistové odkazy do výstupu. Podporovaný VBA HTTP požadavek má vazbu na čtení odpovědi, výpočet a výstup.
+**T056-AC01** Trace three sources in a synthetic 15-sheet workbook, including an XLSX query table, across sheets to an output. Trace a supported VBA HTTP request through response reading, calculation and output.
 
-### T056-S02 — Statická inference toku
+### T056-S02 — Static flow inference
 
-- Závislosti: T056-S01.
+- Depends on: T056-S01.
 
-**T056-AC02** Citace ukazují buňku, modul a řádek. Report popíše `IFERROR` a více možných přiřazení s podmínkami a hranicemi statické inference. Nejasná metadata ani běh sešitu se nepovažují za potvrzené výsledky.
+**T056-AC02** Cite cells, modules and line numbers. Describe `IFERROR` and alternative assignments with conditions and inference limits. Keep ambiguous metadata and runtime outcomes unconfirmed.
 
-### T056-S03 — Příprava reportu a předání skillu
+### T056-S03 — Report preparation and skill handoff
 
-- Závislosti: T056-S02, T055-S01, T055-S02 a T055-S03.
+- Depends on: T056-S02, T055-S01, T055-S02 and T055-S03.
 
-**T056-AC03** Lokální `prepare` a `behavior --sheet` vytvoří report, zdrojové údaje jsou ve výchozím režimu redigované. Inventář, Jira šablona a export se nadále validují. Distribuovaný Copilot skill z reportu odvozuje konkrétní úlohy a příslušné testy.
+**T056-AC03** Generate reports with local `prepare` and `behavior --sheet`, redacting source details by default. Continue validating inventories, Jira templates and exports. Use the report in the distributed Copilot skill to derive specific tasks and tests.
 
-## Kontrakty, hranice ověření a dokončení
+## Compatibility and completion
 
-`kgmaker.excel` rozšíří položky stávajícího inventáře o deklarované zdroje a
-operace. Formát plánu, Jira CSV a dosavadní inventáře zůstávají kompatibilní.
-Přesné výsledky, úplný tok ve VBA s dynamickými objekty nebo mezi procedurami,
-návrháře formulářů, výsledky Power Query a skutečný import Jira jsou samostatné
-ověření. Dokončení tohoto rozsahu vyžaduje syntetický vícezdrojový test nad
-skutečným workerem, regresní testy CLI a instalace, doklady o redakci a anglický
-záznam výsledků. [Uživatelský návod](../excel-migration.md#funkce-a-tok-dat-v-sešitu)
+Extend existing `kgmaker.excel` inventory items with declared sources and operations. Preserve compatibility with plans, Jira CSV and older inventories. Verify exact results, complete dynamic or interprocedural VBA flow, form designers, Power Query results and live Jira import separately.
+
+Use a synthetic multi-source test with the real worker, CLI and installation regressions, evidence of redaction and an English result record. See [Workbook behavior](../excel-migration.md#workbook-behavior).

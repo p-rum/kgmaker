@@ -1,29 +1,40 @@
 # T058 — Add task analysis skill
 Revision: 1
-Datum: 2026-12-04
-Stav: SPECIFICATION
+Date: 2026-12-04
+Status: SPECIFICATION
 Baseline: 68f66118503e1e5acfb2d70dc031752b4e0bb36d
-- Závislosti: T046-S01, T046-S02, T046-S03, T046-S04, T046-S05, T046-S06, T050-S01, T050-S02, T051-S01, T051-S02, T051-S03, T053-S01, T053-S02, T053-S03, T053-S04.
+- Depends on: T046-S01, T046-S02, T046-S03, T046-S04, T046-S05, T046-S06, T050-S01, T050-S02, T051-S01, T051-S02, T051-S03, T053-S01, T053-S02, T053-S03, T053-S04.
 
-Předpoklady vycházejí z [T050](50_addTargetProjectSkills.md), [T051](51_connectProjectWorkflows.md) a [T053](53_manageProjectInstallation.md).
-Seznam zahrnuje kroky těchto zadání a celou dodávku T046, kterou vyžaduje T051.
-[Doložení závislostí pro T052](../production-analysis-progress.md#závislosti-skillů-t057-až-t059).
-[Záznam změny](../changes/280_declareTargetSkillCompletionDependencies.md).
+These steps cover [T050](50_addTargetProjectSkills.md), [T051](51_connectProjectWorkflows.md) and [T053](53_manageProjectInstallation.md) including all T046 dependencies required by T051.
+[T052 dependency evidence](../production-analysis-progress.md#závislosti-skillů-t057-až-t059) ·
+[Change record](../changes/280_declareTargetSkillCompletionDependencies.md).
 
-## Rozsah
-T058-R01: instalovaný host-neutral skill pro převod zadání do zdrojově podložené analýzy s původním požadavkem, variantami, výhodami/nevýhodami, doporučením, evidencí všech otázek a odpovědí a blocking discovery úkoly při neznámé odpovědi.
-T058-R02: volitelný rozpad na samostatně dodavatelné balíčky s vazbami, readiness, acceptance, testy a dokumentací; zachování stávajících workflow a feature kontraktů.
-T058-R03: init/upgrade, parita kopií, ochrana uživatelských úprav.
-Non-goals: nový runtime scheduler, schéma feature kandidáta, automatická implementace, automatické publikování či vynucení modelového chování runtime validátorem.
+## Scope
+
+- T058-R01 — Install a host-neutral skill that preserves the original task, source evidence, alternatives, tradeoffs, recommendation and every question and answer. Turn unknown answers into blocking discovery tasks.
+- T058-R02 — Optionally split work into independently deliverable packages with dependencies, readiness, acceptance, tests and documentation. Preserve existing workflow and feature contracts.
+- T058-R03 — Support init and upgrade with template parity and protection of user edits.
+
+Exclude a scheduler, new feature candidate schema, automatic implementation or publication and runtime enforcement of model behavior.
 
 ## T058-S01
-Přidat SKILL.md, workflow.md a document-contract.md do existujícího SKILL_FILES a spravovaných kopií. Použít stávající feature/data audit/context a task role kontrakty; unknown odpovědi nesmí být falešně uzavřené.
+
+Add SKILL.md and 2 references to SKILL_FILES and managed copies.
+Include workflow.md and document-contract.md. Reuse feature, data audit, context and role contracts. Never mark unknown answers resolved.
+
 ## T058-S02
-Rozšířit instalační testy, návod, README, workflow docs a evidence. Zachovat stávající installer.
+
+Extend installation tests, README, relevant guides, workflow documentation and verification records. Keep the existing installer.
 
 ## Acceptance
-- T058-AC01: čistý init instaluje tři soubory, lokální reference fungují a kopie odpovídají šabloně.
-- T058-AC02: upgrade přidá všechny tři soubory ze staršího katalogu; stávající ochrana místních úprav trvá.
-- T058-AC03: živý hostitel na syntetickém zadání zachová původní text, potvrzené i neznámé odpovědi a jejich revize, vytvoří konkrétní discovery blokery, porovná dvě skutečné varianty s výhodami i nevýhodami nebo doloží jedinou možnost, doporučí podmíněně při blockeru, připraví nezávislé balíčky s acceptance a správnými závislostmi, bez neautorizované implementace. Zahrnout také jednoduché zadání bez rozpadu, greenfield a konflikt odpovědí.
-## Ověření a DoD
-python -m pytest -q tests/test_skills.py tests/test_installation.py tests/test_installation_distribution.py; kontrola parity, dokumentace a nezávislé review. AC03 vyžaduje samostatný hostitelský scénář. Žádné DB migrace ani nové závislosti; rollback standardním postupem instalátoru a verzí balíčku. Nedostupné kontroly označit NOT_RUN.
+
+- T058-AC01 — A clean installation creates 3 files matching the templates with working local references.
+- T058-AC02 — Upgrading an older catalog adds all 3 files and protects local edits.
+- T058-AC03 — Use a synthetic request on a live host. Preserve original text and revisions of confirmed and unknown answers. Define actionable discovery blockers. Compare two real alternatives with benefits and drawbacks or explain the only available option. Give a conditional recommendation when blocked and independent packages with correct dependencies and acceptance. Cover a simple unsplit task, greenfield and contradictory answers. No unauthorized implementation.
+
+## Verification and completion
+
+Run `python -m pytest -q tests/test_skills.py tests/test_installation.py tests/test_installation_distribution.py`.
+Check parity and documentation and obtain independent review. AC03 requires a separate host scenario.
+No database migration or new dependencies. Roll back with the standard installer and package version.
+Record unavailable checks as NOT_RUN.

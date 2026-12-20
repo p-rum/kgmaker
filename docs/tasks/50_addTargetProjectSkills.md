@@ -1,82 +1,52 @@
-# T050 — Skilly KGMakeru v cílovém projektu
+# T050 — Target project skills
 
-- Task ID: **T050**; Revision: **2**
-- Datum: **2026-11-24**; stav dokumentu: **SPECIFICATION** (cílové chování).
-- Baseline: `main` @ `193c89b4d461047fd3330fd74892c5830ba8ac81`.
-- Depends on: existující `init`, semantic/feature/data-check CLI a dodané T046
-  testgen kontrakty. Související [T049](49_separateTargetAgents.md) zůstává
-  samostatným nedokončeným programem; T050 neuzavírá jeho acceptance.
-- Větev: `feat/t050-target-project-skills`.
+- Task ID: T050
+- Revision: 2
+- Date: 2026-11-24
+- Status: SPECIFICATION
+- Baseline: `193c89b4d461047fd3330fd74892c5830ba8ac81`
+- Depends on: existing `init`, semantic, feature and data-check commands and T046 test generation contracts. [T049](49_separateTargetAgents.md) has separate acceptance criteria.
+- Branch: `feat/t050-target-project-skills`.
 
-## Rozsah a kontrakty
+## Scope
 
-Cílový projekt dostane pomocí `kgmaker init` samostatné Agent Skills pro kontext,
-sémantické vztahy, analýzu požadavku, audit dat a návrh testů. Instrukce používají
-existující nástrojové kontrakty, neslibují runtime důkazy ze statických dat a
-nepřenášejí vývojovou governance KGMakeru. Automatické objevení závisí na hostiteli;
-ruční otevření `SKILL.md` musí fungovat i bez registrace nebo delegace agentů.
+Install independent Agent Skills for context, semantic relationships, requirements analysis, data audits and test design. These five skills describe the original T050 scope. Use existing tools, distinguish static findings from runtime evidence and keep KGMAKER development governance out of target projects. Discovery depends on the host. Support opening `SKILL.md` manually without registration or delegation.
 
-Non-goals: změna dosavadních Copilot/Junie rolí, profilový průvodce, migrace dle
-T049, technické omezení hostitelského shellu, automatický build, instalace závislostí,
-commit/push/merge, nové modelové API či změna graph/store/packet schématu.
+Exclude changes to existing Copilot and Junie roles, a profile wizard, T049 migration, shell enforcement, automatic builds, dependency installation, Git writes, new model APIs and graph, store or packet schema changes.
 
-| ID | Požadavek |
+| ID | Requirement |
 |---|---|
-| T050-R01 | `src/kgmaker/skills.py` obsahuje explicitní seznam instalovaných cest a Python templates; nové resources fungují i v instalovaném wheelu. |
-| T050-R02 | Pět stručných skillů má rozlišující name/description, funkční relativní references a konkrétní příkazy odpovídající současnému CLI. Samostatně respektují pravidla cíle a rozsah oprávnění. |
-| T050-R03 | `init` instaluje skilly do `.agents/skills/`, běžné opakování zachová existující obsah. Neplatná/symlinková nová cílová cesta se odmítne před jakýmkoli zápisem init. `scan` není instalátor. |
-| T050-R04 | Kopie v dočasném cílovém projektu odpovídají templates; vývojový checkout nemá aktivní skilly (T049-S08); starý uživatelsky smazaný `.agents/skills/kgmaker` se neobnovuje. Dokumentace odděluje dodání od ověření. |
+| T050-R01 | Declare installed paths and Python templates explicitly in `src/kgmaker/skills.py`. Include resources in installed wheels. |
+| T050-R02 | Give each skill a distinct name and description, working relative references and current CLI examples. Respect target rules and permissions independently. |
+| T050-R03 | Install into `.agents/skills/` through `init`. Preserve existing content on ordinary reruns. Reject invalid or symlinked new paths before any init writes. Keep installation out of `scan`. |
+| T050-R04 | Match templates in temporary targets. Keep skills inactive in the development checkout under T049-S08. Leave the user-deleted legacy `.agents/skills/kgmaker` absent. Document delivery and verification separately. |
 
-## Kroky, acceptance a ověření
+## Steps
 
-### T050-S01 — Distribuce skillů a instalace
+### T050-S01 — Distribution and installation
 
-- Závislosti: T046-S03 a T046-S04.
+- Depends on: T046-S03 and T046-S04.
 
-Templates a návody pro pět samostatných workflow, spravované kopie v cílovém
-projektu, CLI init integrace s preflightem, README a návod. Pokrytí T050-AC01 až T050-AC03.
+Provide templates, instructions and managed target copies for five workflows, CLI preflight checks, README and guide. Cover T050-AC01 through T050-AC03.
 
-### T050-S02 — Ověření cílových skillů
+### T050-S02 — Verify target skills
 
-- Závislosti: T050-S01.
+- Depends on: T050-S01.
 
-Regrese ochrany souborů a parity, kontrola wheelu mimo checkout, validace
-skillů, change note, matice a acceptance inventář. Pokrytí T050-AC01 až T050-AC05.
+Test file protection and parity, check the wheel outside the checkout, validate skills and update the change note, matrix and acceptance inventory. Cover T050-AC01 through T050-AC05.
 
-U `kgmaker-context` ověř navigační výpis místního `query`, dohledání přesného
-ID v uloženém grafu a použití `impact --entity` ve stejném rozsahu. Workspace
-čte ID z odpovědi `query --workspace`.
-[Postup](../agent-skills.md#id-entity-pro-impact) · [Záznam](../changes/281_guideContextSkillEntityLookup.md).
+For `kgmaker-context`, verify local `query` navigation, exact ID lookup in the stored graph and `impact --entity` within the same scope. For workspaces, read IDs from `query --workspace`. See the [guide](../agent-skills.md#entity-ids-for-impact) and [record](../changes/281_guideContextSkillEntityLookup.md).
 
-### Kritéria ověření
+## Acceptance
 
-- **T050-AC01:** init v prázdném cíli vytvoří celý explicitní seznam skillů a
-  references; bajty odpovídají templates. Wheel bez zdrojového checkoutu dodá totéž.
-- **T050-AC02:** opakovaný init má stejný obsah a mtime; uživatelské skill soubory,
-  cizí skills a instrukce přežijí. Existující explicitní `--force` může obnovit
-  deklarované templates; nikdy se nezapíná automaticky.
-- **T050-AC03:** symlink v kterémkoli novém výstupu nebo jeho rodiči, soubor místo
-  adresáře či adresář místo souboru vrací nenulový stav a nulovou mutaci cíle i
-  externího cíle. Stejně při `--force`. Nové skilly nevznikají při `scan`.
-- **T050-AC04:** `skill-creator/scripts/quick_validate.py` projde nad pěti skilly;
-  každá reference je dodaná. Příkazy se porovnají se skutečným parserem. Ukázkové
-  context/semantic/feature/data-check/testgen workflow se ověří v lokální fixture.
-  Samotný formátový test není důkaz chování hostitelského modelu.
-- **T050-AC05:** každý krok má anglický záznam s baseline, soubory, kompatibilitou,
-  skutečnými kontrolami a limity. README, capability/CLI návod, matice a inventář
-  odkazují na změnu; nedostupní hostitelé mají NOT_RUN.
+- **T050-AC01** Compare every declared skill and reference byte for byte with templates after init in an empty target and from a standalone wheel.
+- **T050-AC02** Preserve content and modification times on repeat init. Retain user edits, unrelated skills and instructions. Only explicit `--force` may restore declared templates.
+- **T050-AC03** Reject symlinked outputs or parents and file/directory mismatches with nonzero status. Leave both target and external paths unchanged even with `--force`. Verify that `scan` installs no skills.
+- **T050-AC04** Run `skill-creator/scripts/quick_validate.py` on all five skills, check references and compare commands against the parser. Exercise context, semantic, feature, data-check and testgen locally. Host model behavior requires separate verification.
+- **T050-AC05** Record baseline, files, compatibility, checks and limits in English per step. Link the change from README, capability and CLI guidance, matrix and inventory. Mark unavailable hosts NOT_RUN.
 
-## Migrace, DoD a zbývající omezení
+## Migration and completion
 
-Python `init(root, force=False)` a CLI zůstávají kompatibilní. Žádná migrace dat.
-Existující upravené soubory nejsou při běžném init aktualizovány; uživatel porovná
-nové templates s vlastními úpravami. Před předáním projdou relevantní regrese,
-validace skillů, wheel smoke a `git diff --check`; každé neprovedené ověření se uvede.
-ID alokováno po kontrole registru, main tree a otevřených PR #4/#97 (change116
-rezervuje PR #97, tato dodávka používá change117); před publikací kontrolu zopakuj.
+Keep `init(root, force=False)` and CLI compatibility without data migration. Users reconcile edited files with new templates. Run regressions, skill validation, a wheel smoke test and `git diff --check`. Record skipped checks. Recheck numbering before publication. The original registry, main and PRs #4 and #97 reserved change116 for #97 and assigned change117 to T050.
 
-Bez ověření konkrétního hostitele nelze tvrdit automatickou discovery ani kvalitu
-modelových odpovědí. Instrukce nejsou technický sandbox. Nový preflight neřeší
-atomický rollback ostatních historických výstupů init ani souběžné změny cest;
-kompletní instalátor/migrace patří T049. Implementace starých profilů zůstává
-beze změny včetně jejich známých mezí izolace.
+Verify automatic discovery and response quality on each host. Instructions alone cannot enforce a sandbox. The original preflight excludes atomic rollback of other legacy init outputs and concurrent path changes. T049 covers broader migration and profile isolation.
