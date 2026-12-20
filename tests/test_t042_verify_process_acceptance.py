@@ -412,6 +412,9 @@ def assert_supplied_process_explanation(root, snapshot, view, boundary, metadata
 
 
 def test_native_http_branch_and_kafka_fanout_with_declared_retry(tmp_path, monkeypatch, capsys):
+    if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY'):
+        pytest.skip('confined process review and publication require POSIX descriptor operations')
+
     from kgmaker.worker_protocol import WorkerError
     from test_cross_service_contract_mapping import _http_toolchain_error
     from test_http_client_execution import api_jars
@@ -482,6 +485,8 @@ public class Second {
         assert view.technical_status == 'PARTIAL'
 
         publish, = [node for node in view.steps if node.attributes.get('async_role') == 'publish']
+        assert paths(view.transitions, trigger.id, accepted.target)
+        assert paths(view.transitions, trigger.id, declined.target)
         assert paths(view.transitions, accepted.target, publish.id)
         assert not paths(view.transitions, declined.target, publish.id)
         assert paths(view.transitions, declined.target, http_call.id)
