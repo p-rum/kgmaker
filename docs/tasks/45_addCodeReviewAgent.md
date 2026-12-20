@@ -65,7 +65,7 @@ ověř až na skutečně schváleném PR; nevytvářej testovací PR jen kvůli 
 
 Změna nezasahuje Python CLI, API, worker protocol ani graph/store v1/v2/v3.
 Projektový profil se neinstaluje přes `kgmaker init`. DoD je validní profil,
-aktualizované instrukce a český change note s přesnou evidencí, samostatná
+aktualizované instrukce a anglický change note s přesnou evidencí, samostatná
 větev a reviewovatelný PR do ověřené cílové větve. Dokud nejsou nové PR
 publikovány a schváleny, jejich merge zůstává samostatnou následující prací.
 

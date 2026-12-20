@@ -1,76 +1,80 @@
-# T034 — CLI životního cyklu procesů
+# T034 — Add process CLI
 
 - Task ID: `T034`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 2
-- Datum: 2026-11-26
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline návrhu: `c39f8adf2e3004d201960a18575bc7659808ae94` na `main`; před implementací ověř aktuální HEAD a související otevřené PR.
+- Date: 2026-11-26
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
 - Depends on: [T027](T-027_cross-http-process-boundary.md); [T028](T-028_cross-async-process-boundary.md); [T029](T-029_project-process-failures.md); [T030](T-030_prepare-process-label-packet.md); [T031](T-031_validate-process-annotations.md); [T032](T-032_persist-process-review.md); [T033](T-033_catalog-business-processes.md).
-- Větev: `feat/t034-add-process-cli`
+- Branch: `feat/t034-add-process-cli`
 - PR title: `feat(t034): add process cli`
-- Primární moduly: `cli.py`, `nový process_cli.py`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `cli.py`, `process_cli.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-CLI životního cyklu procesů. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-Revize 2 umožňuje dílčí čtecí dodávku T034-S01/S02 před dokončením celého cyklu.
-Opírá se o výběr workspace a pinů T019 a existující lokální modely T023–T025.
-První výřez T034-AC01 používal explicitní workspace s přesným `--entry` nebo
-s přesným `--process` a dodaným `--process-view`. U dodaného pohledu příkaz dál
-ověřuje celý kanonický obsah proti stejnému provideru. Navazující výřez T034-S03
-bere přímo i deterministické `process_id` aktuální revize 1 z katalogu pro stejný
-scope a piny. Dohledání revize ve store má samostatný rozsah.
-[Katalog](../process-paths.md#read-only-process-list-t034) a souborové příkazy [`prepare` a `validate`](../process-paths.md#prepare-and-validate-supplied-process-files-t034), [`apply`](../process-paths.md#apply-supplied-process-files-t034) a [`review`](../process-paths.md#review-supplied-process-files-t034) jsou dostupné v popsaném rozsahu. Širší ověření T034-AC02 a přímý výstup Markdown zůstávají otevřené.
-`process render --format mermaid` vykreslí technický diagram T035 ze stejného
-ověřeného pohledu jako JSON. [Doklad Mermaid CLI](../changes/285_renderCurrentProcessMermaid.md).
-[Kontrakt výřezu](../process-paths.md#read-only-process-render-t034) ·
-[Důkaz a omezení](../changes/193_renderLocalProcess.md) · [Navazující výřez aktuálního ID](../changes/236_renderCurrentProcessId.md).
+Revision 2 allows incremental read-only T034-S01/S02 delivery using T019 workspace
+pins and T023–T025 local models. The initial T034-AC01 subset used an explicit
+workspace and exact `--entry` or `--process` with `--process-view`. Supplied views
+are checked in full against the same provider. T034-S03 also accepts a deterministic
+current revision 1 catalog process_id for the same scope and pins. Stored revision
+lookup is separate.
 
-## Podrobný rozsah a implementační kroky
+See [list](../process-paths.md#read-only-process-list-t034),
+[prepare and validate](../process-paths.md#prepare-and-validate-supplied-process-files-t034),
+[apply](../process-paths.md#apply-supplied-process-files-t034) and
+[review](../process-paths.md#review-supplied-process-files-t034).
+Broader T034-AC02 verification and direct Markdown output remain open.
+`process render --format mermaid` uses the same validated view as JSON.
+[Mermaid CLI](../changes/285_renderCurrentProcessMermaid.md) ·
+[Render contract](../process-paths.md#read-only-process-render-t034) ·
+[Scope](../changes/193_renderLocalProcess.md) · [Current ID](../changes/236_renderCurrentProcessId.md).
 
-1. **T034-S01:** Přidej process list/render/prepare/validate/apply/review podle hlavního CLI kontraktu.
-2. **T034-S02:** Read operace a validate nesmějí zapisovat; apply/review vyžadují explicitní soubor, packet/revision a kontrolu hashů.
-3. **T034-S03:** Render podporuje entry nebo process ID vzájemně výlučně; workspace a context selection sdílej s architecture CLI.
-4. **T034-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T034-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+## Implementation steps
 
-## Vstupy, výstupy a invariants
+1. **T034-S01:** Provide process list, render, prepare, validate, apply and review under the shared CLI contract.
+2. **T034-S02:** Keep reads and validation free of writes. Require explicit files, packet or revision and hash checks for apply and review.
+3. **T034-S03:** Accept either entry or process ID for rendering. Share workspace and context selection with architecture commands.
+4. **T034-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T034-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+## Inputs, outputs and invariants
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
+
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T034-AC01:** Render od entry i uloženého process ID používá stejný ProcessView kontrakt.
-- **T034-AC02:** Neplatné apply/review nic nezmění a vrací exit 2/3 dle chyby.
-- **T034-AC03:** Legacy flow render --view process zůstává funkční a nemění se na nové business CLI.
-- **T034-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T034-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T034-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T034-AC01:** Both entry and stored ID rendering use ProcessView.
+- **T034-AC02:** Invalid apply or review preserves state and returns 2 or 3 according to the error.
+- **T034-AC03:** Preserve legacy flow render --view process behavior independently of the new CLI.
+- **T034-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T034-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T034-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **CLI round-trip; missing selection; stale revision; invalid candidate; old flow command.**
+Test matrix: **CLI round trip, missing selection, stale revision, invalid candidate and legacy flow command.**
 
-- Navržený cílový soubor: `tests/test_t034_add_process_cli.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T034-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t034_add_process_cli.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T034-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t034-add-process-cli`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T034, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T034** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t034-add-process-cli` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T034, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T034 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.

@@ -63,6 +63,6 @@ příkaz `upgrade` z instalovaného wheelu sestaveného z
 Migrace: staré projekty nemají manifest. Použijí se přesné známé otisky;
 neznámé/upravené integrace vyžadují ruční sloučení nebo explicitní force.
 Existující `init` zachovává soubory a editovatelné template páry.
-DoD: cílené regrese, příklady, český change note, README, capability návod,
+DoD: cílené regrese, příklady, anglický change note, README, capability návod,
 stavová matice, acceptance inventář a reviewovatelný PR. Přerušení procesu
 či výpadek napájení během publikace a živý reload hostitelů nejsou garantované.

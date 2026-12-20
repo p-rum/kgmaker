@@ -62,7 +62,7 @@ ID v uloženém grafu a použití `impact --entity` ve stejném rozsahu. Workspa
   každá reference je dodaná. Příkazy se porovnají se skutečným parserem. Ukázkové
   context/semantic/feature/data-check/testgen workflow se ověří v lokální fixture.
   Samotný formátový test není důkaz chování hostitelského modelu.
-- **T050-AC05:** každý krok má český záznam s baseline, soubory, kompatibilitou,
+- **T050-AC05:** každý krok má anglický záznam s baseline, soubory, kompatibilitou,
   skutečnými kontrolami a limity. README, capability/CLI návod, matice a inventář
   odkazují na změnu; nedostupní hostitelé mají NOT_RUN.
 

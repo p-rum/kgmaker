@@ -1,50 +1,50 @@
-# T003-S08-W03 — TypeScript callback/generic resolution
+# T003-S08-W03 — Typescript callbacks generics
 
 - Work package ID: `T003-S08-W03`
-- Milník: `T003-S08`
+- Milestone: `T003-S08`
 - Revision: 1
-- Datum: 2026-10-16
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Závislosti: T003-S08-W01 a T003-S08-W02; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC08`.
+- Date: 2026-10-16
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
+- Depends on: T003-S08-W01 and T003-S08-W02; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC08`.
 
-## Cíl
+## Goal
 
-Rozšířit re-exports, generics, overloads a callback targets s důvodem unresolved.
+Extend re-export, generic, overload and callback resolution with explicit unresolved reasons.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `workers/typescript, src/kgmaker/callgraph.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `workers/typescript, src/kgmaker/callgraph.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: generic higher-order API přes barrel exports a ambiguous callback.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. a generic higher-order API through barrel exports and an ambiguous callback.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: generic higher-order API přes barrel exports a ambiguous callback.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: a generic higher-order API through barrel exports and an ambiguous callback.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S08-W03-AC01:** Jednoznačné targety jsou resolved; union/any/dynamic zbytek je kandidátní nebo unresolved.
-- **T003-S08-W03-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S08-W03-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S08-W03-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S08-W03-AC01:** Resolve unambiguous targets while keeping union, any and dynamic cases candidate or unresolved.
+- **T003-S08-W03-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S08-W03-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S08-W03-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s08-03-typescript-callbacks-generics`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S08`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s08-03-typescript-callbacks-generics`.
+- Open a separate PR against the verified target. Link this file, `T003-S08`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.

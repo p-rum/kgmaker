@@ -1,54 +1,54 @@
-# T003-S07-W07 — Cross-service contract/release mapping
+# T003-S07-W07 — Cross service contract mapping
 
 - Work package ID: `T003-S07-W07`
-- Milník: `T003-S07`
+- Milestone: `T003-S07`
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
 - Baseline revize2: main `deb3691c23de19064a9e9c0484cf6a62ab295592`; explicitní draft stack T013 `f43c9e08096887ca216df4a4d1ebceee1ca0e98e`, obsahující T012 `8f76e5e` a common context roles `a65c195`. Tyto drafty nejsou potvrzením full/merge readiness. T014 je downstream spotřebitel W07, nikoli jeho závislost.
-- Závislosti: T003-S03-W05, T003-S07-W04 a T003-S07-W06; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC07`.
+- Depends on: T003-S03-W05, T003-S07-W04 and T003-S07-W06; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC07`.
 
-## Cíl
+## Goal
 
-Propojit HTTP/Kafka služby pouze přes explicitní service, contract a release mapping.
+Connect HTTP and Kafka services through explicit service, contract and release mappings only.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `src/kgmaker/workspace.py, src/kgmaker/domain.py, src/kgmaker/dataflow.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `src/kgmaker/workspace.py, src/kgmaker/domain.py, src/kgmaker/dataflow.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: více verzí kontraktu a shodné URL v různých service realms.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. multiple contract versions and identical URLs in distinct service realms.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: více verzí kontraktu a shodné URL v různých service realms.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: multiple contract versions and identical URLs in distinct service realms.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S07-W07-AC01:** Vzdálený přechod není JVM call a vznikne jen při kompatibilním explicitním mappingu.
-- **T003-S07-W07-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S07-W07-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S07-W07-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S07-W07-AC01:** Require compatible explicit mapping for remote transitions and keep them distinct from JVM calls.
+- **T003-S07-W07-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S07-W07-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S07-W07-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s07-07-cross-service-contract-mapping`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S07`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s07-07-cross-service-contract-mapping`.
+- Open a separate PR against the verified target. Link this file, `T003-S07`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
 ## Revize2 — konkrétní plán před runtime implementací
 

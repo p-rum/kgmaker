@@ -114,7 +114,7 @@ identity zůstávají stejné. Starší verze kgmakeru v2 nepřečte: je nutný 
 workflow journal a testgen state jsou lokální a ignorované Gitem.
 
 DoD: konkrétní výsledky acceptance a regresí, aktualizované příklady/README/stavová
-matice, české change notes a reviewovatelné PR. Neprovedené pytest/toolchain/CI
+matice, anglické change notes a reviewovatelné PR. Neprovedené pytest/toolchain/CI
 kontroly musí být označeny NOT_RUN/SKIP/BLOCKED. Lokální hash není podpis,
 frameworkový návrh není důkaz spuštění a charakterizační test není business oracle.
 

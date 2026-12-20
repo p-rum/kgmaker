@@ -1,54 +1,54 @@
-# T003-S07-W04 — Kafka binding a identita topicu
+# T003-S07-W04 — Kafka binding identity
 
 - Work package ID: `T003-S07-W04`
-- Milník: `T003-S07`
+- Milestone: `T003-S07`
 - Revision: 2
-- Datum: 2026-11-03
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
+- Date: 2026-11-03
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
 - Baseline revize2: merged PR51/main `ef3ab4050289aafd557caa5414c594698da006ea`. Původní draft stack0797 byl před kódem aktualizován na tento merged parent. Revize1 dodává pouze deklarované config bindingy; její původní důkazy zůstávají oddělené. PR51 je merged; tato revize má samostatný PR a vlastní acceptance.
-- Závislosti: T003-S05-W03 a T003-S07-W01. Platí průřezové požadavky `T003-R01–R10`.
+- Depends on: T003-S05-W03 and T003-S07-W01. Shared requirements `T003-R01–R10`.
 - Revize 2 navazuje na PR51 z revize 1, sloučený argument proof z T003-S07-W01 a sdílenou fixture T024 s připnutým Spring Kafka 3.3.2.
-- Nadřazená acceptance: `T003-AC07`.
+- Parent acceptance: `T003-AC07`.
 
-## Cíl
+## Goal
 
-Mapovat producer/consumer binding, topic, cluster, service realm a payload z podporované konfigurace.
+Map producer and consumer bindings, topics, clusters, service realms and payloads from supported configuration.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `src/kgmaker/domain.py, src/kgmaker/framework.py, src/kgmaker/workspace.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `src/kgmaker/domain.py, src/kgmaker/framework.py, src/kgmaker/workspace.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: dva clustery se stejným topicem, profile override a dynamic topic.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. two clusters sharing a topic, profile override and dynamic topic.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: dva clustery se stejným topicem, profile override a dynamic topic.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: two clusters sharing a topic, profile override and dynamic topic.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S07-W04-AC01:** Shoda vyžaduje cluster+topic+contract/release; dynamic hodnota je unresolved.
-- **T003-S07-W04-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S07-W04-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S07-W04-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S07-W04-AC01:** Require matching cluster, topic, contract and release. Keep dynamic values unresolved.
+- **T003-S07-W04-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S07-W04-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S07-W04-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s07-04-kafka-binding-identity`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S07`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s07-04-kafka-binding-identity`.
+- Open a separate PR against the verified target. Link this file, `T003-S07`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
 
 ## Explicitní rozšíření revize2 — code binding a subscription metadata
@@ -104,7 +104,7 @@ nevkládá se do již schváleného rozsahu PR51 ani dovnitř T012.
   nebo runtime/data availability důkaz. Placeholder resolving pouze z explicitně
   captured properties se stejnou privacy/content hranicí.
 
-### Implementační kroky revize2
+### Implementation steps revize2
 
 6. `T003-S07-W04-S06`: Upravit toto zadání/registr/change note, durable analyze/plan,
    ověřit current contracts a skutečný RED před implementací; poslat bounded brief.

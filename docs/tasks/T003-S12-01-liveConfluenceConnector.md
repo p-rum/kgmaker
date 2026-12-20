@@ -1,61 +1,60 @@
-# T003-S12-W01 — Živý Confluence konektor
+# T003-S12-W01 — Live Confluence connector
 
 - Work package ID: `T003-S12-W01`
-- Milník: `T003-S12`
+- Milestone: `T003-S12`
 - Revision: 2
-- Datum: 2026-10-16
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Závislosti: T003-S09-W04 a dokončený offline boundary T003-S12; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC12`.
+- Date: 2026-10-16
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
+- Depends on: T003-S09-W04 and the completed offline boundary T003-S12; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC12`.
 
-## Cíl
+## Goal
 
-Po dodání host/API/auth kontraktu implementovat konkrétní live adapter nad hotovým bezpečným boundary.
+Implement a live adapter on the existing boundary once host, API and authentication contracts are available.
 
-### Revize 2 podle pokynu uživatele z 2026-10-26
+### Revision 2 (2026-10-26)
 
-Uživatel výslovně odložil živé ověření: „V tuto chvili to preskoc, tyto parametry
-udelej konfigurovatelne“. Aktuální dodávka proto připravuje konfigurovatelný host,
-variantu API, sandbox prostor a reference autentizace v prostředí. Konfigurace
-a její kontrola jsou offline; neinstancují live adapter a nic nepublikují.
-Živý adapter a integrační běh zůstávají odložené, vykázané NOT_RUN. Tato revize
-nepovyšuje konfiguraci ani přítomnost proměnné prostředí na ověřenou integraci.
-Původní bezpečný pull/approval/publish boundary zůstává beze změny.
+The user deferred live verification and requested configurable parameters.
+This revision supplies offline host, API variant, sandbox space and environment
+references for authentication. Validation neither creates a live adapter nor
+publishes data. The live adapter and integration run are deferred (NOT_RUN).
+Configuration and environment presence alone cannot prove integration.
+Keep the existing pull, approval and publication boundary.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `src/kgmaker/confluence.py, src/kgmaker/confluence_sync.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `src/kgmaker/confluence.py, src/kgmaker/confluence_sync.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: contract test proti schválenému sandbox hostu; optimistic concurrency a stale approval.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. approved sandbox contract test, optimistic concurrency and stale approval.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: contract test proti schválenému sandbox hostu; optimistic concurrency a stale approval.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: approved sandbox contract test, optimistic concurrency and stale approval.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S12-W01-AC01:** Live stav se vykáže jen po skutečném integračním běhu; bez kontraktu zůstává BLOCKED/NOT_RUN, offline workflow funguje.
-- **T003-S12-W01-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S12-W01-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S12-W01-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
-- **T003-S12-W01-AC05 (revize 2):** JSON konfigurace pod `documentation.confluence.connection` umožní explicitní host, API, sandbox a pouze reference autentizace. `kgmaker confluence config` deterministicky ověří nastavení bez sítě, procesů a mutace store; chybějící nastavení zůstává disabled/NOT_RUN. Nejednoznačný či neplatný vstup selže bez úniku hodnot autentizace.
+- **T003-S12-W01-AC01:** Claim live support only after actual integration. Without a contract retain BLOCKED or NOT_RUN and working offline behavior.
+- **T003-S12-W01-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S12-W01-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S12-W01-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
+- **T003-S12-W01-AC05 (revision 2):** Configure host, API, sandbox and authentication references only under `documentation.confluence.connection`. Validate deterministically with `kgmaker confluence config` without network, subprocesses or store mutation. Absent settings remain disabled/NOT_RUN. Reject ambiguous or invalid inputs without revealing credentials.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s12-01-live-confluence-connector`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S12`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s12-01-live-confluence-connector`.
+- Open a separate PR against the verified target. Link this file, `T003-S12`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.

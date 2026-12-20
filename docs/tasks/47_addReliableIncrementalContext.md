@@ -409,7 +409,7 @@ Každý krok je hotový pouze když:
 - změna veřejného chování současně upraví relevantní README/capability/CLI a acceptance stav;
 - zůstává nulová mutace při vadném vstupu, žádné implicitní build/test/model/DB volání a žádné povýšení důkazu;
 - PR body uvádí `Task/Step/AC → test → příkaz → skutečný výsledek → baseline`, blokery a zbývající limity;
-- přidá český `docs/changes/<max+1>_<lowerCamelCase>.md` po nové kontrole čísel main/open PRs; číslo change note není Task ID;
+- přidá anglický `docs/changes/<max+1>_<lowerCamelCase>.md` po nové kontrole čísel main/open PRs; číslo change note není Task ID;
 - semantic patch přidá jen při doložené změně pro aktuální packet; generovaný graf obnoví příkazem po strukturální implementaci. Pokud není co doložit, nic nevymýšlí;
 - větev je pushnutá a existuje samostatný reviewovatelný PR. PR se bez oprávněného merge workflow nemerguje.
 

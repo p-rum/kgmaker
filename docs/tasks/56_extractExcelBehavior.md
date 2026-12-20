@@ -40,5 +40,5 @@ operace. Formát plánu, Jira CSV a dosavadní inventáře zůstávají kompatib
 Přesné výsledky, úplný tok ve VBA s dynamickými objekty nebo mezi procedurami,
 návrháře formulářů, výsledky Power Query a skutečný import Jira jsou samostatné
 ověření. Dokončení tohoto rozsahu vyžaduje syntetický vícezdrojový test nad
-skutečným workerem, regresní testy CLI a instalace, doklady o redakci a český
+skutečným workerem, regresní testy CLI a instalace, doklady o redakci a anglický
 záznam výsledků. [Uživatelský návod](../excel-migration.md#funkce-a-tok-dat-v-sešitu)

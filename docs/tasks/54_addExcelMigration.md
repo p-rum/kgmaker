@@ -46,4 +46,4 @@ Pokrývá požadavek T054-R04.
 
 [CLI a kontrakty](../excel-migration.md) popisují v1 manifest, inventář, packet, strukturu plánu, CSV pole a limity. Funkční parita v Kotlinu vzniká v implementačních úlohách, které tuto analýzu použijí. Statická analýza zahrnuje omezenou sadu VBA konstrukcí, BIFF8 a OOXML. Širší formula gramatika, XLM, binární XLSB, šifrované soubory, COM a návrháře formulářů vyžadují navazující práci. Kgmaker nepřistupuje k Jira a používá verzované samostatné dokumenty. Úložiště grafu nevyžaduje migraci.
 
-Dokončení zahrnuje odkazy na uživatelský návod, stavovou matici, evidence testů a český change note po jednotlivých krocích. PR se předává k review. Ověření Jira Cloud a Windows se zaznamená podle skutečného běhu.
+Dokončení zahrnuje odkazy na uživatelský návod, stavovou matici, evidence testů a anglický change note po jednotlivých krocích. PR se předává k review. Ověření Jira Cloud a Windows se zaznamená podle skutečného běhu.

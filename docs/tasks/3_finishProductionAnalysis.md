@@ -51,7 +51,7 @@ Příklad finančního/platebního toku je fixture, nikoli natvrdo zabudovaná d
 | T003-R07 | Zápis je atomický; timeout/cancel/invalid input/stale snapshot ponechá poslední validní generaci a explicitní diagnostiku. |
 | T003-R08 | Neúplný dispatch/parser/config/coverage vede k PARTIAL/UNKNOWN s konkrétní hranicí; prázdný výsledek není důkaz absence. |
 | T003-R09 | Zachovat staré single-root/semantic/feature CLI a čtení grafů v1/v2/v3; migrační změna má test i sémantiku starých ID. |
-| T003-R10 | Každý PR obsahuje řádně číslovaný český dokument změn, aktualizované aktuální docs a skutečnou test evidence. |
+| T003-R10 | Každý PR obsahuje řádně číslovaný anglický dokument změn, aktualizované aktuální docs a skutečnou test evidence. |
 
 ## T003-S01 — Sjednocený acceptance inventář a compatibility matrix
 
