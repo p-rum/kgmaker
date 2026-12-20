@@ -1,4 +1,10 @@
-# Inventář acceptance T001 a T002
+# Acceptance evidence by revision
+
+Use the [guide index](README.md) for current usage and the [CLI reference](cli-reference.md)
+for registered commands. The records below include historical results and limitations
+in their original language. A previous PASS covers only the cited revision and scope.
+The [English documentation update](changes/293_alignEnglishGuides.md) changes no
+product acceptance verdicts.
 
 ## T049-S08 — odstranění vlastní integrace, 2026-11-24
 

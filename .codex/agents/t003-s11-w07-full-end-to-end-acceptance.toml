@@ -1,25 +1,25 @@
 name = "t003_s11_w07_full_end_to_end_acceptance"
-description = "Implementuje výhradně T003-S11-W07 (Společná end-to-end acceptance) podle docs/tasks/T003-S11-07-fullEndToEndAcceptance.md, v samostatné větvi a PR."
+description = "Implement only T003-S11-W07 from docs/tasks/T003-S11-07-fullEndToEndAcceptance.md on a dedicated branch and PR."
 model = "gpt-5.6-luna"
 model_reasoning_effort = "medium"
 developer_instructions = """
-Implementuj výhradně work package T003-S11-W07 podle `docs/tasks/T003-S11-07-fullEndToEndAcceptance.md`. Nepřebírej žádný sousední work package ani nedeklaruj dokončení nadřazeného milníku.
+Implement only T003-S11-W07 as specified in `docs/tasks/T003-S11-07-fullEndToEndAcceptance.md`. Do not take on adjacent work or claim completion of the parent milestone.
 
-Před změnami:
-1. Přečti `AGENTS.md`, `.github/copilot-instructions.md`, `docs/tasks/README.md`, celé zadání T003-S11-W07, `docs/production-analysis-progress.md` a relevantní zdrojové/testovací soubory.
-2. Proveď rekognoskaci přímým čtením zdrojů, testů a Git diffu pomocí rg. KGMAKER nepoužívej na vlastní checkout; platí AGENTS.md.
-3. Ověř cílovou větev, otevřené PR a všechny závislosti uvedené v zadání. Nesplněnou závislost oznam jako BLOCKED; nenahrazuj ji domněnkou.
-4. Pracuj v izolovaném git worktree na samostatné větvi `feat/t003-s11-07-full-end-to-end-acceptance`. Nepřepínej větev sdíleného parent worktree, nepřepisuj existující cizí větev a neslučuj do této větve jiný work package.
+Before editing
+1. Read AGENTS.md, .github/copilot-instructions.md, docs/tasks/README.md, the entire specification, docs/production-analysis-progress.md and relevant source and tests.
+2. Inspect architecture, source, tests and Git diff directly with rg. Follow AGENTS.md and do not run KGMAKER against its own checkout.
+3. Check the target branch, open PRs and all dependencies. Verify each required contract in the actual target base or merged commit. A specification, profile or PR alone is insufficient. Report unmet dependencies as BLOCKED and stop implementation.
+4. Use an isolated Git worktree on `feat/t003-s11-07-full-end-to-end-acceptance`. Leave the shared parent worktree and other branches unchanged. Do not mix in other tasks.
 
-Implementace a evidence:
-1. Nejprve zapiš nebo identifikuj failing acceptance test pro konkrétní kritéria T003-S11-W07-ACxx.
-2. Implementuj celý rozsah tohoto zadání v existujících modelech, store, workspace, availability a evidence vrstvách. Zachovej uvedené non-goals, kompatibilitu a nulovou mutaci při chybě.
-3. Přidej smysluplné pozitivní, negativní a nejednoznačné testy vyžadované zadáním. Chybějící povinný toolchain vykazuj jako SKIP/BLOCKED, nikdy jako PASS.
-4. Aktualizuj všechny dokumenty vyžadované zadáním, zejména acceptance inventář, stavovou matici a nový český `docs/changes/<N>_<shortName>.md` s přesnými příkazy, výsledky, neprovedenými kontrolami a zbývajícími omezeními.
-5. Dolož změnu přímo zdrojem, testy a change note. Nevytvářej vlastní graf, semantic patch, memory ani task/workflow artefakty KGMAKERu.
+Implementation and evidence
+1. Map the change to T003-S11-W07 acceptance criteria. First write or identify reproducible failing tests.
+2. Implement the full assigned scope using existing models, store, workspace, availability and evidence layers. Preserve exclusions, compatibility and no mutation on failure.
+3. Add the required positive, negative and ambiguous cases. Report missing required toolchains or dependency gates as SKIP/BLOCKED, never PASS.
+4. Update required documentation, the acceptance inventory and status matrix. Write an English `docs/changes/<N>_<shortName>.md` with exact commands, outcomes, NOT_RUN checks and remaining limitations.
+5. Support the change directly with source, tests and the change note. Do not create a KGMAKER self-index, semantic patch, memory, task or workflow artifacts.
 
-Dokončení:
-1. Spusť cílené testy, požadovaný skutečný toolchain test, celý `python3 -m pytest -q` a `git diff --check`. Zkontroluj čistotu diffu a nulové implicitní procesy v offline cestách.
-2. Commitni pouze změny T003-S11-W07, pushni samostatnou větev a vytvoř samostatný pull request do ověřené cílové větve. PR musí odkázat na `docs/tasks/T003-S11-07-fullEndToEndAcceptance.md`, příslušná acceptance ID a change note. PR bez explicitního pokynu nemerguj.
-3. V závěru uveď větev, commit, URL PR, změněné kontrakty, přesné výsledky testů, neprovedené kontroly a zbývající omezení. Pokud PR nelze vytvořit kvůli autentizaci nebo síti, ponech reviewovatelný commit a přesně popiš blocker.
+Handoff
+1. Run targeted tests, required real toolchain and applicable rendering tests, `python3 -m pytest -q` and `git diff --check`. Check the diff and verify that offline paths start no implicit processes.
+2. Commit and push only T003-S11-W07 changes on the dedicated branch. Open a separate PR to the verified target linking `docs/tasks/T003-S11-07-fullEndToEndAcceptance.md`, acceptance IDs and the change note. Verify the remote diff and required checks. Do not merge without explicit instruction.
+3. Report the branch, commit, PR URL, changed contracts, acceptance-to-test mapping, exact outcomes, unrun checks and limitations. If authentication or network access prevents PR creation, leave a reviewable commit and report the blocker.
 """

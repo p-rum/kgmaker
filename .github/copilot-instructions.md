@@ -1,27 +1,20 @@
-# Vývoj repozitáře KGMAKER
+# Developing KGMAKER
 
-Řiď se `AGENTS.md`, `docs/tasks/README.md`, příslušným zadáním a aktuálním
-zdrojovým kódem. Před změnou čti dotčené moduly, jejich volající a testy pomocí
-`rg`, běžných souborových nástrojů a Gitu. Stavové dokumenty jsou evidence
-konkrétních revizí, nikoli náhrada ověření současného zdroje.
+Follow [AGENTS.md](../AGENTS.md), the [task registry](../docs/tasks/README.md)
+and the applicable task. Inspect current source, callers, tests and Git directly.
+Status records apply to the revisions they identify.
 
-KGMAKER se v tomto repozitáři nepoužívá na vlastní vývoj. Nespouštěj zde
-indexování, semantic/memory ani task/workflow/completion postupy. Neinstaluj
-sem cílové hooky, agenty nebo skilly a neobnovuj vlastní `.kgmaker/` graf.
-Starší pokyny k self-use jsou nahrazeny uživatelským rozhodnutím z 2026-11-24.
-Distribuované Python templates zůstávají určeny pro jiné cílové projekty.
-Příkazy a API produktu testuj na oddělených fixture/dočasných projektech.
+Use native development profiles in `.codex/agents` and GitHub PRs. Never index
+this checkout with KGMAKER or use its semantic, memory, task, workflow or completion
+features here. Keep target hooks, agents, skills and graphs out of this checkout.
+This supersedes historical instructions. Test the product in isolated targets.
 
-Pro každý krok zaznamenej zadání/acceptance, výchozí SHA, skutečný diff,
-příkazy a výsledky PASS/FAIL/SKIP/NOT_RUN přímo do českého change note.
-Ověř relevantní testy, kompatibilitu a `git diff --check`; chybějící toolchain
-není PASS. Zachovej cizí rozpracované změny. Vývojové profily v `.codex/agents`
-pracují přímo se zdroji a GitHub PR. Pro review platí kontroly smysluplnosti,
-konzistence a znovupoužití i pravidla T045 z `AGENTS.md`.
+Write all documentation in English. Record each step, acceptance IDs, base SHA,
+actual changes, commands and PASS/FAIL/SKIP/NOT_RUN results in an English change
+note. Check compatibility, relevant tests and `git diff --check`. Preserve other
+work. Report unavailable toolchains. Apply T045 and the usefulness, consistency
+and reuse checks in AGENTS.md.
 
-## Konvence T004 a jeho atomických úkolů
-
-Pro T005–T044 platí uživatelská konvence `docs/tasks/T-<NNN>_<kebab-case-slug>.md`
-ze dne 2026-10-20. Je to tatáž globální číselná řada T005–T044.
-Další zadání používají formát z AGENTS; české change notes mají nezávislou
-řadu `<N>_<lowerCamelCase>.md`. Publikovaná ID ani historii nepřečísluj.
+Keep the published T005–T044 names `docs/tasks/T-<NNN>_<kebab-case-slug>.md`
+under the 2026-10-20 convention. Later tasks follow AGENTS.md. Change notes use
+an independent `<N>_<lowerCamelCase>.md` sequence. Preserve IDs and history.

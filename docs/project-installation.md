@@ -1,100 +1,56 @@
-# Upgrade a odstranění KGMAKERu v cílovém projektu
+# Install, upgrade and remove a project integration
 
-Po instalaci nové verze Python balíčku aktualizuj projektové integrace:
+Install the Python distribution first. Run these commands in the **target project**.
+Use `--root PATH` to select another existing directory. Restart the host after changes.
 
-```bash
-kgmaker upgrade --root /cesta/k/projektu
+```sh
+kgmaker init
+kgmaker upgrade --dry-run
+kgmaker upgrade
 ```
 
-Příkaz používá právě nainstalovanou distribuci. Aktualizuje její Copilot agenty,
-hook, instrukce, Junie commands, Agent Skills a reference, editovatelné artifact
-templates a spravovaná pravidla `.gitignore`. Doplní nové a chybějící výstupy,
-odstraní známé vysloužilé výstupy. Neinstaluje Python balíček, nespouští aplikaci,
-scan, compiler worker, testy ani migrace. Graf, historie analýz a vlastní
-`.kgmaker/NOTES.md` zůstávají při upgradu zachované. Hostitel může vyžadovat reload.
+`init` creates missing integration files and records ownership in
+`.kgmaker/install-manifest.json`. Schema 1 records the distribution version, hashes,
+preserved files and the exact ignore rules added. Keep this manifest when copying
+an installation. Repeating ordinary initialization preserves existing files and
+timestamps. Template pairs have additional protection even with `init --force`.
 
-Instrukce Copilot a Junie používají pravidla cílového projektu pro názvy,
-evidenci úloh a dokumentaci. Zadané identifikátory zachovají podle těchto
-pravidel. Pokud projekt používá profilované workflow, pokračujte pod existujícím
-ID pomocí `kgmaker task show <task-id>`.
+`upgrade` uses the installed package to refresh managed agents, hooks, instructions,
+Junie commands, skills, references, templates and ignore entries. It adds missing
+files and removes recognized retired ones. It preserves graph data, analysis history
+and local notes. Neither the Python environment nor the project is built or updated
+by this operation. Resume a profiled task with `kgmaker task show TASK_ID`.
 
-```bash
-# Volitelný náhled bez zápisů; konflikt má i zde exit 2:
-kgmaker upgrade --root /cesta/k/projektu --dry-run
-# Jen po kontrole konfliktů; zahodí místní úpravy spravovaných templates:
-kgmaker upgrade --root /cesta/k/projektu --force
+## Resolve conflicts
+
+Read WRITE, REMOVE and PRESERVE as a plan. A conflict stops the whole plan with
+exit 2, including dry runs. Merge local edits manually or use `--force` only to
+discard edits to managed files. The manifest protects files previously preserved
+as foreign. Force cannot repair an invalid manifest, unsafe paths or a modified
+managed ignore block.
+
+Without a manifest, recognition uses known content fingerprints (including the
+legacy baseline `edb65e5`) and exact ignore lines. An unknown file at a known path
+can conflict. **Legacy force can replace or delete local instructions**, including
+`.github/copilot-instructions.md`. Review a dry run and back up first.
+
+## Uninstall
+
+```sh
+kgmaker uninstall --dry-run
+kgmaker uninstall
 ```
 
-## Vlastnictví a konflikty
+**Back up everything needed from `.kgmaker/` before uninstalling.** Removal includes
+that entire directory, even custom templates, notes, caches, configuration, tasks
+and history. Edited managed integrations outside it block ordinary removal.
+Unrelated agents, source files, exports outside the managed area and user ignore
+rules survive. The Python package stays installed. Repeating removal is safe.
 
-`init` vytváří `.kgmaker/install-manifest.json` ve schématu 1: verzi distribuce,
-SHA-256 instalovaných souborů, seznam zachovaných cizích souborů a přesný text
-přidaný do `.gitignore`. Manifest ponech v projektu a při přenosu integrace mezi
-checkouty přenes i jej. Jeho ztráta znamená přechod na omezené legacy rozpoznání.
-Opakovaný běžný `init` zachová existující obsah i mtime; upgrade je samostatná
-operace. Template páry si při init zachovávají původní ochranu i s `--force`.
+The Python entry points are `kgmaker.cli.init(root, force=False)` and
+`kgmaker.installation.run(root, command, force=False, dry_run=False)` for upgrade
+or uninstall. The latter returns 0 on success and 2 for conflicts, invalid inputs
+or I/O errors. Managed paths reject symlinks and unexpected file types.
+See [installation tests](../tests/test_installation.py).
 
-Upgrade přepíše soubor automaticky jen při shodě s posledním instalovaným
-obsahem (nebo když už odpovídá nové verzi). Konflikty vypíše před zápisem a celý
-plán zastaví s kódem 2. Uživatelské soubory zachované při init nepřebírá ani
-`upgrade --force`. Vlastní změny slouč ručně; `--force` použij jen při úmyslném
-zahození úprav spravovaných souborů. Poškozený manifest nebo změněný spravovaný
-blok `.gitignore` nelze obejít pomocí force.
-
-Staré instalace bez manifestu rozpoznávají pouze přesné známé otisky distribuce
-na baseline `edb65e5` a aktuální templates. Neznámé historické verze či vlastní
-úpravy znamenají konflikt; samotné jméno souboru není důkaz vlastnictví.
-Explicitní force u legacy instalace může přepsat/smazat kolidující soubor na
-známé integrační cestě, včetně `.github/copilot-instructions.md`; nejprve zkontroluj
-náhled. Staré ignore záznamy se přebírají pouze po celých přesně známých řádcích.
-Převzetí probíhá i při opakovaném `init`, pokud instalaci rozpozná podle
-známého obsahu; následující uninstall pak odstraní i historická ignore pravidla.
-
-## Kompletní odstranění z projektu
-
-```bash
-kgmaker uninstall --root /cesta/k/projektu --dry-run
-kgmaker uninstall --root /cesta/k/projektu
-# Pokud chceš odstranit i místně upravené spravované agenty/skilly/hooky:
-kgmaker uninstall --root /cesta/k/projektu --force
-```
-
-Odstranění zahrnuje **celý `.kgmaker/`**, tedy grafy, compiler cache, konfiguraci,
-poznámky, vlastní templates, workflow a historii analýz. Před spuštěním si
-potřebná data ulož mimo tento adresář. Běžný uninstall navíc odmítne odstranit
-upravené spravované integrační soubory mimo `.kgmaker`, dokud je nesloučíš nebo
-nezvolíš force. Cizí agenty/skilly, aplikační zdroje a uživatelská pravidla ignore
-zachová; prázdné rodičovské adresáře po vlastních souborech uklidí.
-
-Python balíček v prostředí zůstává nainstalovaný. Uživatelské exporty vytvořené
-mimo `.kgmaker/` (například vygenerovaný test či report) se nemažou. Neznámé ruční
-integrace mimo explicitní inventář nemají automatické odstranění. Další uninstall
-po úspěšném odstranění je bez změn.
-
-## API, chyby a ověření
-
-`kgmaker.cli.init(root, force=False)` zůstává zachované. Python API
-`kgmaker.installation.run(root, 'upgrade' | 'uninstall', force=False, dry_run=False)`
-vrací 0 při úspěchu, 2 při konfliktu, neplatném vstupu či I/O chybě. Root musí
-být existující adresář. Výpis WRITE/REMOVE představuje plán, který se při konfliktu
-neprovede; PRESERVE uvádí soubory zachované jako cizí.
-
-Všechny spravované cesty mají preflight: symlink, speciální soubor či adresář
-místo souboru je chyba i s force. Běžná zachytitelná chyba publikace obnoví
-původní soubory pomocí přejmenovaných záloh. Při selhání samotné obnovy nebo úklidu
-záloh příkaz vypíše cestu `.kgmaker-lifecycle-*` k ruční obnově/úklidu.
-Není zaručena transakce při pádu procesu nebo výpadku napájení. Během příkazů
-nespouštěj další zápisy do integrace či `.kgmaker/`.
-
-Distribuované instrukce mají stále stejné zdroje v Python templates; žádné
-aktivní spravované kopie se neinstalují do vývojového checkoutu. Nové výstupy
-se přidávají do společného inventáře. Při vyřazování výstupu zachovej jeho cestu
-a historické otisky v `installation_history.py`, aby ho šlo bezpečně odstranit.
-
-[T053](tasks/53_manageProjectInstallation.md), [změna a provedené kontroly](changes/170_manageProjectInstallation.md).
-Testy používají izolované cíle a wheel mimo checkout. Distribuční kontrola
-ověřuje také příkaz `upgrade` z wheelu sestaveného z úplného Git archivu
-podle [návodu k sestavení](compiler-inspection.md#instalace-mimo-checkout).
-[Výsledek distribuční kontroly](changes/283_buildWheelFromCurrentSources.md).
-Živý reload hostitelů, Windows a výpadek procesu nejsou tímto ověřeny.
-T049 hostitelské profily a technické vynucení Git autorizace jsou samostatný rozsah.
+[Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/project-installation.md)

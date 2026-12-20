@@ -1,4 +1,14 @@
-# Aktuální stav a zbývající práce
+# Delivery and verification by revision
+
+Use the [guide index](README.md) for current usage and the [CLI reference](cli-reference.md)
+for registered commands. The records below include historical results and limitations
+in their original language. A previous PASS covers only the cited revision and scope.
+The [English documentation update](changes/293_alignEnglishGuides.md) changes no
+product acceptance verdicts.
+
+The [step inventory](#atomické-položky) is machine-readable. Its delivery and
+verification columns are independent. Additional narrative entries such as
+[T060](#t060--adaptive-analysis-skills) can exist outside that table.
 
 ## Vývoj bez vlastního KGMAKERu — 2026-11-24
 

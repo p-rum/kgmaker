@@ -1,64 +1,34 @@
-# TypeScript effective config a obsahová freshness
+# TypeScript configuration and freshness
 
-T003-S08-W02 rozšiřuje existující compiler context, nikoli module resolver.
-TypeScript5.7.3 nadále zpracovává `extends`, `baseUrl`, `paths`, `include`,
-`exclude`, project references a compiler options. `exclude` omezuje root-file
-objevování: soubor dosažený importem zůstává compiler input i při odpovídajícím
-exclude patternu. Nic se neemituje a nespouští se npm, build ani aplikace.
+The TypeScript compiler interprets extends, baseUrl, paths, include, exclude,
+project references and options. Exclusion limits root discovery. An imported file
+can still be an input. Inspection emits no JavaScript and starts no package manager.
 
-## Snapshot a offline validace
+## Snapshot and offline validation
 
-Nový worker `typescript-worker-3` ukládá vedle existujících
-`project.input_files` (absolute path/SHA-256) `project.input_discovery` v1:
+The worker captures absolute input paths and SHA-256 hashes in `project.input_files`.
+`project.input_discovery` records file, directory and realpath observations, directory
+entries and symlink targets, plus package manifests and lockfile presence along
+selected configuration ancestors. TypeScript handles glob matching. The provider
+rechecks these observations offline under `typescript-input-discovery-1`.
 
-- Výsledky skutečně provedených file/directory existence a realpath dotazů.
-- Jména, druhy a symlink targety v compilerem navštívených adresářích. Matching
-  globů provádí TypeScript `matchFiles`; provider nepřekládá TS globs do Pythonu.
-- Obsah i nepřítomnost `package.json`, `package-lock.json`, `npm-shrinkwrap.json`,
-  `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` a `bun.lockb` v rootu a ancestor
-  adresářích vybraných project configů uvnitř rootu.
+Changing a previously missing dependency can invalidate the context. Membership
+changes in a visited directory may trigger conservative reinspection. Unrelated
+configurations and unused excluded content need not change the result.
+Keep compiler inputs outside `.kgmaker/`. Preflight and analysis must agree, and
+publication rechecks inputs. Malformed or mixed snapshots cannot replace the last
+valid graph. Limits include 20,000 positive files and 100,000 directory entries.
 
-Context marker je `source_snapshot_version=typescript-input-discovery-1`.
-Provider pouze rehashuje zachycené soubory a opakuje filesystem observations;
-nezavolá TypeScript, Node ani package manager. Timestamps nejsou freshness důkaz.
-Změna relevantního extends/options/alias souboru, imported/excluded dependency,
-nového include člena, dříve chybějící alias dependency nebo lockfile vrátí STALE.
-Nezávislá config B nebo excluded-unused source A svým pouhým obsahem A nestalují.
-
-Directory discovery zůstává konzervativní: změna členství navštíveného adresáře
-může vyžádat reinspection i tehdy, když nová položka nakonec neovlivní resolution.
-Nejde o persistent incremental compiler cache. Private `.kgmaker` je vlastní
-analysis output; nevstupuje do discovery. Explicitní compiler vstup z tohoto
-adresáře je unsupported, aby publikace grafu sama nestalovala svůj context.
-
-Preflight a analysis musejí vrátit shodný positive closure i discovery snapshot;
-pozorování se znovu ověří před publikací. Mixed/malformed/unknown-version data
-nepřepíší poslední validní graf. Limity: nejvýše20 000 filesystem observations
-plus directories, 20 000 positive files a100 000 directory entries. Překročení
-je explicitní failure, nikdy COMPLETE. Symbol/call/protocol transport limity se
-nemění. Snapshot helper je součástí wheel resources i distribution content hash.
-
-## Kompatibilita a hranice
-
-Legacy context bez nového markeru zachovává původní konzervativní source/config
-snapshot. Reinspection používá stejný TS selector slot, včetně již podporovaných
-legacy/K2-era selector variant. JVM selection/snapshots se nemění. Graph/store
-v1/v2/v3 i protocol1 zůstávají čitelné; nový metadata objekt má vlastní verzi.
-SOURCE_ONLY funguje bez compileru. SOURCE_ONLY, compiler evidence a runtime/data
-availability zůstávají oddělené; tato změna nepotvrzuje runtime data ani celý S08.
-
-Příklady:
+## Reinspect a stale project
 
 ```sh
 kgmaker inspect frontend --root ./frontend --tsconfig tsconfig.app.json
 kgmaker status --root ./frontend
-# STALE diagnostika vrátí přesný explicitní inspect příkaz; status nic nebuildí.
+
 ```
 
-Konkrétní skutečné testy a zbývající mezery eviduje
-[change note45](changes/45_scopeTypeScriptConfigFreshness.md).
+Use the explicit command reported for the selected context. Status does not
+rebuild. See [historical verification](changes/45_scopeTypeScriptConfigFreshness.md)
+and [callback resolution](typescript-callbacks.md).
 
-Lokální source-final matice nad main33dc: focused70PASS a full567PASS/10SKIP
-(787.45s), genuine pinned worker/toolchain. Skip detaily a předchozí setup opravy
-jsou v note45. GitHub Actions billing/quota blokuje nové CI; merge acceptance
-není lokálním proof nahrazena. Windows/K2/exporter runtime support se tímto nemění.
+[Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/typescript-freshness.md)
