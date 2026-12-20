@@ -262,21 +262,7 @@ def test_async_loop_preserves_cycle_boundary_without_unbounded_copies():
 @pytest.fixture(scope='module', params=['k1','k2'])
 def actual_pipeline(tmp_path_factory, request):
     """Explicit actual JDK/Spring Kafka capture; no compiler-shaped hand-labelled CFG."""
-    import json
-    from pathlib import Path
-    from kgmaker.inspection import inspect_jvm
-    from kgmaker.model import KnowledgeGraph
-    from kgmaker.workspace import load_workspace, snapshot_workspace
-    from kgmaker.remote_mapping import capture_remote_mapping_inputs
-    from kgmaker.process_triggers import discover_process_triggers
-    from kgmaker.process_paths import build_local_process
-    from test_kafka_bindings import kafka_workspace
-    from test_kafka_code_bindings import extra_api_jars
-    from test_t024_discover_process_triggers import actual_prerequisites
-    from test_cross_service_contract_mapping import _declare_real_pair
     backend = request.param
-    root, manifest, document = kafka_workspace.__wrapped__(tmp_path_factory.mktemp('t028-'+backend))
-    jars = actual_prerequisites(backend) + extra_api_jars()
     bodies = {
         'producer': '''package demo;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -292,19 +278,47 @@ public class Code {
  private void consume(String value) { if (value == null) throw new IllegalArgumentException(); }
 }
 '''}
+    sources = {repository: {'Code.java': code} for repository, code in bodies.items()}
+    processes, remote, captured, _ = capture_native_fanout(
+        tmp_path_factory.mktemp('t028-' + backend), backend, sources,
+    )
+    return processes, remote, captured
+
+
+def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_workspace_repo_ids=False):
+    """Capture two pinned Kafka groups from supplied Java fixture files."""
+    import json
+    from pathlib import Path
+    from kgmaker.inspection import inspect_jvm
+    from kgmaker.model import KnowledgeGraph
+    from kgmaker.workspace import load_workspace, snapshot_workspace
+    from kgmaker.remote_mapping import capture_remote_mapping_inputs
+    from kgmaker.process_triggers import discover_process_triggers
+    from kgmaker.process_paths import build_local_process
+    from test_kafka_bindings import kafka_workspace
+    from test_kafka_code_bindings import extra_api_jars
+    from test_t024_discover_process_triggers import actual_prerequisites
+    from test_cross_service_contract_mapping import _declare_real_pair
+    root, manifest, document = kafka_workspace.__wrapped__(directory)
+    jars = actual_prerequisites(backend) + extra_api_jars()
     config = root/'consumer/src/main/resources/application.properties'
     config.write_text(config.read_text()+'spring.cloud.stream.bindings.orders-in-0.group=group-one\n'
         'spring.cloud.stream.bindings.second-in-0.destination=orders-blue\n'
         'spring.cloud.stream.bindings.second-in-0.binder=alpha\n'
         'spring.cloud.stream.bindings.second-in-0.group=group-two\n')
     facts = {}
-    for repo, body in bodies.items():
-        path = root/repo/'src/main/java/demo/Code.java'; path.parent.mkdir(parents=True); path.write_text(body)
-        response = inspect_jvm(root/repo, home=Path(__file__).resolve().parents[1]/'workers',
-            kotlin_backend=backend, repo_id='local', classpath=jars, build_context={'spring_profiles':['blue']})
+    for repository, files in sources.items():
+        package = root / repository / 'src/main/java/demo'
+        package.mkdir(parents=True)
+        for filename, code in files.items():
+            (package / filename).write_text(code)
+        classpath = jars if repository != 'producer' else jars + [jar for jar in producer_jars if jar not in jars]
+        response = inspect_jvm(root / repository, home=Path(__file__).resolve().parents[1] / 'workers',
+            kotlin_backend=backend, repo_id=repository if use_workspace_repo_ids else 'local',
+            classpath=classpath, build_context={'spring_profiles':['blue']})
         assert not any('.err.' in str(d.get('code','')) for d in response['diagnostics'])
         graph = KnowledgeGraph.from_dict(response['graph'])
-        facts[repo] = (response['context']['id'], {n.metadata['method_name']:n for n in graph.nodes
+        facts[repository] = (response['context']['id'], {n.metadata['method_name']:n for n in graph.nodes
             if n.kind in {'kafka_code_listener','kafka_code_producer'}})
     second = deepcopy(document['kafka_bindings']['bindings'][1]); second.update(id='second-group',binding='second-in-0')
     document['kafka_bindings']['bindings'].append(second); document['kafka_bindings']['schema_version']=2
@@ -338,7 +352,7 @@ public class Code {
         name = next(n.name for n in graph.nodes if n.id == trigger.attributes['entry_symbol_id'])
         processes[name]=build_local_process(graph,inventory,trigger.id,process_id='actual:'+name)
     assert {'publish','one','two'} <= set(processes), inventory.to_dict()
-    return processes, remote, captured
+    return processes, remote, captured, graph
 
 
 def test_actual_t012_t014_t025_t028_fanout_paths_and_exact_identity(actual_pipeline):
