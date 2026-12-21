@@ -790,9 +790,9 @@ def test_npm_revocation_between_launches_prevents_following_launch(npm_fixture,m
             spawned.append(argv)
         return popen(argv,*args,**kwargs)
 
-    def revoke_after_first(argv,*args,**kwargs):
-        result=execute(argv,*args,**kwargs)
-        if argv==plan['version_probes'][probe_index]['argv']:
+    def revoke_after_first(step,*args,**kwargs):
+        result=execute(step,*args,**kwargs)
+        if step==plan['version_probes'][probe_index]['tool']:
             with provenance.transaction(root) as journal:
                 provenance.event(journal,ref,'revoked','Decision after approved probe finished')
         return result
@@ -850,9 +850,9 @@ def test_npm_external_tool_drift_between_launches_rejects_before_spawn(npm_fixtu
             launched.append(argv)
         return popen(argv,*args,**kwargs)
 
-    def change_after_probe(argv,*args,**kwargs):
-        result=execute(argv,*args,**kwargs)
-        if argv==plan['version_probes'][probe_index]['argv']:
+    def change_after_probe(step,*args,**kwargs):
+        result=execute(step,*args,**kwargs)
+        if step==plan['version_probes'][probe_index]['tool']:
             path={'npm':npm,'node':node,'distribution':npm.parent.parent/'package.json'}[changed]
             path.write_bytes(path.read_bytes()+b'\n ')
         return result
@@ -863,3 +863,71 @@ def test_npm_external_tool_drift_between_launches_rejects_before_spawn(npm_fixtu
         run_plan(plan,verification_task=task['id'],consent_reference=ref)
     assert launched==[p['argv'] for p in plan['version_probes'][:probe_index+1]]
     assert not (Path(plan['run_root'])/'vitest-receipt.json').exists()
+
+
+@pytest.mark.parametrize('launch_index',[0,1,2])
+def test_npm_direct_run_uses_detached_approved_plan(npm_fixture,monkeypatch,launch_index):
+    from copy import deepcopy
+    from threading import Thread
+    from kgmaker import npm_runner
+
+    root,task,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture)
+    expected=deepcopy(plan)
+    commands=[p['argv'] for p in expected['version_probes']]+[expected['argv']]
+    validate_tools=npm_runner._validate_tools
+    popen=npm_runner.subprocess.Popen
+    observed=[]
+    edited=[]
+
+    def edit_caller_plan():
+        # Ordinary edits to the caller's own copy, not commands for execution.
+        plan['argv'].append('caller-only edit')
+        plan['version_probes'][0]['argv'].append('caller-only edit')
+        plan['version_probes'][1]['stdout_limit']=1
+        plan['npm']['node']['sha256']='caller-only edit'
+        edited.append(True)
+
+    def validate_then_edit(private_plan):
+        validate_tools(private_plan)
+        if len(observed)==launch_index and not edited:
+            writer=Thread(target=edit_caller_plan)
+            writer.start()
+            writer.join(timeout=2)
+            assert not writer.is_alive() and edited
+        assert private_plan==expected
+
+    def spy(argv,*args,**kwargs):
+        if argv[0] in (expected['npm']['node']['path'],expected['npm']['npm']['path']):
+            # Check before delegating: an edited argument must never be executed.
+            assert argv==commands[len(observed)]
+            observed.append(list(argv))
+        return popen(argv,*args,**kwargs)
+
+    monkeypatch.setattr(npm_runner,'_validate_tools',validate_then_edit)
+    monkeypatch.setattr(npm_runner.subprocess,'Popen',spy)
+    result=npm_runner.run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert edited and plan!=expected
+    assert observed==commands
+    assert json.loads((Path(expected['run_root'])/'plan.json').read_text())==expected
+    assert result['verification']['result']=='PASS' and result['verification']['freshness']=='CURRENT'
+
+
+def test_npm_approval_registers_only_validated_detached_plan(npm_fixture,monkeypatch):
+    from copy import deepcopy
+    from kgmaker import npm_runner, provenance
+
+    root,_,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture,approve=False)
+    expected=deepcopy(plan)
+    validate=npm_runner._validate
+
+    def validate_then_edit(private_plan):
+        result=validate(private_plan)
+        plan['npm']['selection'].append('caller-only edit')
+        return result
+
+    monkeypatch.setattr(npm_runner,'_validate',validate_then_edit)
+    assert npm_runner.request_approval(plan)==ref
+    assert plan!=expected
+    assert provenance.load(root)['references'][ref]==npm_runner.approval_reference(expected)

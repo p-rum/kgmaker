@@ -5,6 +5,7 @@ snapshot is executed; the caller supplies already installed dependencies.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -16,7 +17,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .analysis_model import AnalysisError, digest, file_hash, publication_metadata, read_json, safe_path, write_json
+from .analysis_model import AnalysisError, canonical, digest, file_hash, publication_metadata, read_json, safe_path, write_json
 
 VERSION = 'npm-plan-1'
 REPORT = 'vitest.json'
@@ -219,8 +220,22 @@ def approval_reference(plan):
                                  'selection': plan['npm']['selection']})
 
 
+def _detached_plan(plan):
+    """Take ownership of a JSON plan before any validation or authorization."""
+    try:
+        detached = json.loads(canonical(plan))
+        if not isinstance(detached, dict):
+            raise _error('Invalid npm BuildPlan')
+        return detached
+    except AnalysisError:
+        raise
+    except (ValueError, TypeError, RuntimeError) as error:
+        raise _error('Invalid npm BuildPlan inputs') from error
+
+
 def request_approval(plan):
     """Register the exact immutable plan for the existing local human decision."""
+    plan = _detached_plan(plan)
     _validate(plan)
     from . import provenance
     ref = approval_reference(plan)
@@ -286,7 +301,10 @@ def _validate_tools(plan):
 
 
 def _environment(plan, run):
-    return {'PATH': str(Path(plan['npm']['node']['path']).parent)+os.pathsep+os.environ.get('PATH',''),
+    path = os.environ.get('PATH')
+    if digest(path) != plan['environment']['PATH']:
+        raise _error('STALE_PLAN: npm environment changed')
+    return {'PATH': str(Path(plan['npm']['node']['path']).parent)+os.pathsep+(path or ''),
             'HOME':str(run/'home'), 'TMPDIR':str(run/'tmp'), 'CI':'true',
             'npm_config_userconfig':str(run/'user.npmrc'), 'npm_config_globalconfig':str(run/'global.npmrc'),
             'npm_config_cache':str(run/'npm-cache'), 'npm_config_offline':'true',
@@ -305,7 +323,7 @@ def _observe(root, plan):
             'at':datetime.now(timezone.utc).isoformat()}
 
 
-def _execute(argv, work, env, timeout, cancel_file, *, plan, consent_reference, capture_limit=0):
+def _execute(step, work, env, cancel_file, *, plan, consent_reference):
     """Launch one approved command and own its process group and bounded output.
 
     The journal lock serializes the final consent decision with the actual
@@ -319,6 +337,15 @@ def _execute(argv, work, env, timeout, cancel_file, *, plan, consent_reference, 
     with provenance.transaction(Path(plan['root'])) as journal:
         _approved(plan, consent_reference, journal=journal)
         _validate_tools(plan)
+        # The launcher selects arguments and limits only from the same private
+        # plan just authorized. No separately supplied argv/timeout can diverge.
+        if step == 'test':
+            argv, timeout, capture_limit = list(plan['argv']), plan['timeout'], 0
+        else:
+            probe = next((p for p in plan['version_probes'] if p['tool'] == step), None)
+            if probe is None:
+                raise _error('Unknown npm execution step')
+            argv, timeout, capture_limit = list(probe['argv']), probe['timeout'], probe['stdout_limit']
         if cancel_file and cancel_file.exists():
             return 'CANCELLED', None, 0.0, b''
         try:
@@ -400,6 +427,9 @@ def _execute(argv, work, env, timeout, cancel_file, *, plan, consent_reference, 
 def run_plan(plan, *, verification_task, consent_reference, cancel_file=None):
     from . import verification
     from .workflow import load_task
+    # The caller may retain and edit every nested list/dict in its input.
+    # Validate, authorize, execute and record only the detached snapshot.
+    plan = _detached_plan(plan)
     root, run = _validate(plan)
     _approved(plan, consent_reference)
     if verification_task is None:
@@ -438,8 +468,7 @@ def run_plan(plan, *, verification_task, consent_reference, cancel_file=None):
     for probe in plan['version_probes']:
         name = probe['tool']
         state, code, _, output = _execute(
-            probe['argv'], work, env, probe['timeout'], cancel_file,
-            plan=plan, consent_reference=consent_reference, capture_limit=probe['stdout_limit'])
+            name, work, env, cancel_file, plan=plan, consent_reference=consent_reference)
         if state == 'CANCELLED':
             cancelled = True
             break
@@ -462,7 +491,7 @@ def run_plan(plan, *, verification_task, consent_reference, cancel_file=None):
     if cancelled:
         state, code, duration = 'CANCELLED', None, 0.0
     else:
-        state, code, duration, _ = _execute(plan['argv'], work, env, plan['timeout'], cancel_file,
+        state, code, duration, _ = _execute('test', work, env, cancel_file,
                                             plan=plan, consent_reference=consent_reference)
     ended=int(time.time()*1000)
     tests, reports, cases = verification.capture_vitest(run, plan['npm']['selection'],
