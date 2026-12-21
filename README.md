@@ -118,6 +118,15 @@ may include other scopes and separately labeled test suggestions. Use
 `query --scope test` for test inventory or `query --scope all docs SYMBOL` for
 explicit documentation intent. [Navigation ranking and diagnostic API](docs/evidence-ranking.md#source-navigation). Without a valid compiler index these are partial source-only analyses. Explicit `inspect` adds compiler-backed calls/CFG for the supported matrix. See [implementation progress](docs/production-analysis-progress.md).
 
+Repeated local `query` after a supported source-only scan validates the stored
+generation against current byte hashes, selected files and configuration before
+ranking; it does not rebuild unchanged extraction stages. Changed or uncertain
+inputs use the conservative full reader, and racing reads retry once or report
+staleness. `kgmaker query KafkaTemplate --limit 6 --read-timings` reports the
+read path and stage timings on stderr without changing normal output. This
+does not enable inspection cache replay or selective writes. See
+[validated query reads](docs/stage-content-cache.md#validated-local-query-reads).
+
 The library API `kgmaker.architecture_model.ViewDocument` provides a versioned,
 deterministic JSON envelope for high-level interface, topology and process
 projections. Nodes and edges retain evidence kind, resolution status, freshness,

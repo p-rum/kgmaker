@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [307](307_validateUnchangedLocalQueries.md) | Validate unchanged local query reads |
 | [306](306_recordRequirementAmendmentMergeReceipt.md) | Record the merged requirement amendment checkpoint |
 | [305](305_amendWorkflowRequirements.md) | Amend requirements in place with explicit revision and current evidence gates |
 | [304](304_distinguishOriginalIndexLimits.md) | Distinguish bounded original indexes from invalid documents |

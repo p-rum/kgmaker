@@ -51,6 +51,52 @@ kgmaker status --root ./service
 kgmaker check --root ./service
 ```
 
+## Validated local query reads
+
+An explicit full local `scan --no-docs` can publish an optional private
+`validated_source_read` witness in the existing authoritative graph JSON. It
+binds one stable SOURCE_ONLY projection to the scanner's selected bounded raw
+source bytes (including readable non-UTF8 omissions), normalized graph file
+inventory, classifier, local configuration, engine/interpreter identity and
+graph schema/content. It does not change the public graph model or logical
+identity. Its graph checksum omits only the nonsemantic capture timestamp;
+the full raw file is still checked for generation stability. Other graph
+publishers do not inherit the witness. A reader verifies
+the current selected membership and hashes every admitted byte, checks the
+generation and in-request observations after ranking/rendering, and only then
+prints results. Size and mtime are not persisted equality shortcuts. Reads
+do not refresh or publish the graph, and a race retries once before returning
+exit 3 with a refresh instruction and no ranked output.
+The result describes the verified consistency point, not a filesystem lock
+held indefinitely; edits after that point need another read.
+
+```bash
+kgmaker scan --root ./service --no-docs
+kgmaker query --root ./service KafkaTemplate --limit 6 --read-timings
+```
+
+Normal stdout retains the same ordered matches, scores and provenance as the
+fresh full producer. The optional stderr JSON uses version `source-read-1`,
+`paths` (including `VALIDATED_SOURCE_READ`, `FULL_EXTRACTION:<reason>`,
+`RACE_RETRY` and `STALE`), `full_extractions` (top-level full graph producer
+invocations), and `seconds` by stage (inventory, hashing, graph load, ranking,
+rendering, configuration, toolchain and any full extraction/compiler validation).
+An unchanged warm read never calls the graph extractor, workbook/template
+producers or inspection stages. It still reads current source bytes and can
+enrich already-ranked test suggestions with bounded source-framework evidence.
+
+An absent, malformed or mismatched witness, changed input, unsupported or
+unavailable input closure, compiler/semantic/workbook/active Flyway layer,
+or non-local query uses the respective conservative reader or its explicit
+input diagnostic. Compiler validation can itself run scoped source extraction
+on that full path; it does not launch an inspection/build worker. Status,
+check, impact, workspace and feature readers retain their individual freshness
+contracts. The private unkeyed digest detects accidental drift and corruption
+in a trusted local publication; it is not authentication of an adversarially
+rewritten store, compiler evidence or cached stage payload. It does not change
+the `UNVERIFIED_REPLAY` policy of issue #116 / PR #118. Selective writes and
+the complete W06 benchmark/scorer remain separate work packages.
+
 <a id="historická-změna-jvm-zdrojů"></a>
 
 <a id="historické-důvody-volání-jvm"></a>

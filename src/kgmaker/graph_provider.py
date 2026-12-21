@@ -1,10 +1,18 @@
 """Offline graph refresh preserving validated compiler evidence in the shared store."""
 from collections import Counter, defaultdict, deque
+from collections.abc import Callable
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+import errno
+import hashlib
 from functools import cache, partial
 from pathlib import Path
 import re
 import shlex
+import sys
+from time import perf_counter
 
+from .analysis_model import AnalysisError, digest, file_hash, publication_metadata, read_regular_bytes, safe_path
 from .compiler_sources import (
     JVM_JPA_SOURCE_SNAPSHOTS, JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, JVM_SOURCE_SNAPSHOTS,
     compiler_source_digest, jvm_raw_capture_id, normalized_source_projection, unsupported_kotlin_source,
@@ -12,6 +20,283 @@ from .compiler_sources import (
 from .model import KnowledgeGraph, Node, edge_order_key
 from .store import load_graph, load_graph_generation
 from .worker_protocol import WorkerError
+
+
+SOURCE_READ_VERSION = "source-read-1"
+
+
+class QueryReadRace(AnalysisError):
+    def __init__(self, message):
+        super().__init__(message + "; retry or run kgmaker scan", 3)
+
+
+@dataclass
+class QueryReadTrace:
+    timings: dict[str, float] = field(default_factory=dict)
+    paths: list[str] = field(default_factory=list)
+    full_extractions: int = 0
+
+    @contextmanager
+    def stage(self, name):
+        started = perf_counter()
+        try:
+            yield
+        finally:
+            self.timings[name] = self.timings.get(name, 0.0) + perf_counter() - started
+
+    def report(self):
+        return {"version": SOURCE_READ_VERSION, "paths": self.paths,
+                "full_extractions": self.full_extractions, "seconds": self.timings}
+
+
+def source_read_engine():
+    """Bind the pure-Python producer; compiler/worker contexts are not eligible."""
+    from .extraction_cache import engine_fingerprint
+    return digest({"engine": engine_fingerprint(), "interpreter": sys.version,
+                   "implementation": sys.implementation.name, "platform": sys.platform,
+                   "executable": file_hash(Path(sys.executable))})
+
+
+def _plain_source_graph(graph: KnowledgeGraph) -> bool:
+    from .scanner import EXTENSIONS
+    from .schema_replay import has_local_replay_inventory
+    return (graph.schema_version == 2 and graph.root == "." and not graph.extraction_cache
+            and not (graph.symbols or graph.call_sites or graph.cfgs or graph.analysis_annotations)
+            and all(c.get("mode") == "SOURCE_ONLY" and c.get("origin_trust") == "LOCAL_SOURCE"
+                    and c.get("freshness") == "CONTENT_VERIFIED" and not c.get("analyzer_version")
+                    for c in graph.contexts)
+            and all(e.evidence_kind == "SYNTAX_CANDIDATE" for e in graph.edges)
+            and all(e.get("kind") == "SYNTAX_CANDIDATE" for e in graph.evidence)
+            and all(Path(path).suffix.lower() in EXTENSIONS for path in graph.files)
+            and not has_local_replay_inventory(graph))
+
+
+@dataclass(frozen=True)
+class _SourceReadCapture:
+    proof: dict
+    normalized: dict
+    raw: dict
+    omitted: dict
+    classifier: str
+    unchanged: Callable[[], bool]
+
+    def matches_graph(self, graph: KnowledgeGraph, *, publishing=False) -> bool:
+        expected_omissions = {d.get("path") for d in graph.diagnostics
+                              if d.get("code") == "SOURCE_NOT_ANALYZED"}
+        return (_plain_source_graph(graph) and self.normalized == graph.files
+                and set(self.omitted) == expected_omissions
+                and all(c.get("classification_fingerprint") == self.classifier for c in graph.contexts)
+                and (not publishing or self.raw == {p: (graph.raw_file_hashes or {}).get(p, h)
+                                                    for p, h in graph.files.items()}))
+
+
+def _source_read_capture(root: Path, trace: QueryReadTrace):
+    """Validate the entire supported source-only projection; never replay a stage.
+
+    This is an optional witness for the authoritative graph, not a cache of
+    compiler/semantic facts. Unsupported/uncertain layers use the full reader.
+    """
+    from .classification import Classifier
+    from .flyway import DEFAULT_LOCATION, _configuration_paths, local_migration_plan
+    from .scanner import MAX_FILE_BYTES, SourceSnapshotRace, capture_query_sources, query_sources_unchanged
+    from .semantic import SEMANTIC_FILE
+    from .workbooks import workbook_paths
+
+    try:
+        with trace.stage("configuration"):
+            config_paths = (*_configuration_paths(None), ".kgmaker/classification.json",
+                            SEMANTIC_FILE.as_posix(), DEFAULT_LOCATION)
+            observations, configuration = {}, {}
+            for relative in config_paths:
+                path = safe_path(root, relative)
+                observed = publication_metadata(path)
+                observations[relative] = observed
+                if observed == errno.ENOENT:
+                    configuration[relative] = None
+                    continue
+                if not isinstance(observed, tuple):
+                    return None, "UNAVAILABLE_CONFIGURATION"
+                if relative in {SEMANTIC_FILE.as_posix(), DEFAULT_LOCATION}:
+                    return None, "UNSUPPORTED_SEMANTIC_OR_FLYWAY"
+                configuration[relative] = hashlib.sha256(
+                    read_regular_bytes(path, max_bytes=MAX_FILE_BYTES)).hexdigest()
+            classifier = Classifier(root).fingerprint
+            unavailable = {}
+            if local_migration_plan(root, _unavailable=unavailable) is not None or unavailable:
+                return None, "UNSUPPORTED_FLYWAY"
+        with trace.stage("inventory"):
+            if workbook_paths(root, strict=True):
+                return None, "UNSUPPORTED_WORKBOOK"
+        normalized, raw, omitted, selection = capture_query_sources(root, trace.timings)
+        with trace.stage("toolchain"):
+            engine = source_read_engine()
+        inputs = digest({"version": SOURCE_READ_VERSION, "engine": engine,
+                         "classifier": classifier, "configuration": configuration,
+                         "files": raw, "unanalyzed": omitted})
+
+        def unchanged():
+            with trace.stage("inventory"):
+                no_workbooks = not workbook_paths(root, strict=True)
+            with trace.stage("toolchain"):
+                same_engine = engine == source_read_engine()
+            return (no_workbooks and same_engine and query_sources_unchanged(selection)
+                    and all(publication_metadata(safe_path(root, relative)) == observed
+                            for relative, observed in observations.items()))
+
+        if not unchanged():
+            raise QueryReadRace("Source/config/toolchain changed during query validation")
+        return _SourceReadCapture({"version": SOURCE_READ_VERSION, "inputs_sha256": inputs},
+                                  normalized, raw, omitted, classifier, unchanged), None
+    except QueryReadRace:
+        raise
+    except SourceSnapshotRace as error:
+        raise QueryReadRace(str(error)) from error
+    except (OSError, ValueError):
+        return None, "UNAVAILABLE_READ_INPUTS"
+
+
+def capture_source_read_snapshot(root: Path):
+    """Capture independent inputs BEFORE the full graph producer runs."""
+    try:
+        captured, _ = _source_read_capture(root, QueryReadTrace())
+    except QueryReadRace:
+        return None  # The ordinary publication guard still validates graph facts.
+    return captured
+
+
+def prepare_source_read_snapshot(graph: KnowledgeGraph, captured: _SourceReadCapture | None):
+    """Bind the full producer to one independently observed input snapshot."""
+    try:
+        if captured is not None and captured.matches_graph(graph, publishing=True) and captured.unchanged():
+            return captured.proof
+    except (OSError, ValueError):
+        pass  # A proof is optional; the ordinary publication guard still runs.
+    return None
+
+
+def _query_generation_revision(root: Path):
+    from .store import PUBLICATION_LOCK, graph_revision
+    lock = safe_path(root, PUBLICATION_LOCK.as_posix())
+    if publication_metadata(lock) != errno.ENOENT:
+        raise QueryReadRace("Graph publication in progress or interrupted")
+    return graph_revision(root)
+
+
+def _observe_full_query_inputs(root: Path):
+    """Guard the existing full projection's separate producer input reads."""
+    from .flyway import DEFAULT_LOCATION, _configuration_paths, local_migration_plan, observe_local_migration_inputs
+    from .scanner import observe_query_source_selection
+    from .semantic import SEMANTIC_FILE
+    from .workbooks import workbook_paths
+
+    root = root.resolve()
+    paths = (*_configuration_paths(None), ".kgmaker/classification.json", SEMANTIC_FILE.as_posix(), DEFAULT_LOCATION)
+    config = {relative: publication_metadata(root / relative) for relative in paths}
+    selected = observe_query_source_selection(root)
+    books = {path: publication_metadata(path) for path in workbook_paths(root)}
+    try:
+        plan = local_migration_plan(root)
+    except (OSError, ValueError):
+        # Keep the original full reader's own explicit diagnostics for an
+        # unavailable/malformed migration configuration.
+        plan = None
+    flyway_unchanged = observe_local_migration_inputs(root, plan)
+
+    return lambda: (selected() and flyway_unchanged()
+                    and all(publication_metadata(root / relative) == observed for relative, observed in config.items())
+                    and books == {path: publication_metadata(path) for path in workbook_paths(root)})
+
+
+def read_query_graph(root: Path, trace: QueryReadTrace):
+    """Return a current graph and a final read guard for the local query CLI."""
+    from .feature import current_graph
+    from .scanner import EXTENSIONS, SourceSnapshotRace, source_snapshot_hashes
+    from .store import GRAPH_FILE
+
+    try:
+        revision = _query_generation_revision(root)
+        proof = {}
+        with trace.stage("graph_load"):
+            generation = load_graph_generation(root, _read_metadata=proof)
+        if _query_generation_revision(root) != revision:
+            raise QueryReadRace("Graph generation changed while loading")
+    except (OSError, ValueError) as error:
+        if isinstance(error, QueryReadRace):
+            raise
+        raise AnalysisError("No readable graph found. Run `kgmaker scan` first.", 1) from error
+    if generation is None:
+        raise AnalysisError("No readable graph found. Run `kgmaker scan` first.", 1)
+    saved, graph_sha = generation
+
+    def guard_generation():
+        with trace.stage("graph_load"):
+            try:
+                graph_file = safe_path(root, GRAPH_FILE.as_posix())
+                if (_query_generation_revision(root) != revision
+                        or hashlib.sha256(read_regular_bytes(graph_file)).hexdigest() != graph_sha
+                        or _query_generation_revision(root) != revision):
+                    raise QueryReadRace("Graph generation changed during query")
+            except (OSError, ValueError) as error:
+                if isinstance(error, QueryReadRace):
+                    raise
+                raise QueryReadRace("Graph generation became unavailable") from error
+
+    captured = None
+    reason = "INVALID_READ_PROOF" if proof else "MISSING_READ_PROOF"
+    if proof.get("version") == SOURCE_READ_VERSION:
+        if not _plain_source_graph(saved):
+            reason = "UNSUPPORTED_GRAPH_LAYERS"
+        else:
+            captured, reason = _source_read_capture(root, trace)
+            if captured is not None and (not captured.matches_graph(saved)
+                                         or captured.proof["inputs_sha256"] != proof.get("inputs_sha256")):
+                captured, reason = None, "READ_INPUTS_CHANGED"
+    if captured is not None:
+        trace.paths.append("VALIDATED_SOURCE_READ")
+
+        def verify():
+            try:
+                unchanged = captured.unchanged()
+            except (OSError, ValueError) as error:
+                raise QueryReadRace("Query inputs became unavailable") from error
+            if not unchanged:
+                raise QueryReadRace("Source/config/toolchain changed during query")
+            guard_generation()
+
+        return saved, verify
+
+    trace.paths.append("FULL_EXTRACTION:" + str(reason))
+    with trace.stage("inventory"):
+        full_inputs_unchanged = _observe_full_query_inputs(root)
+    trace.full_extractions += 1
+    try:
+        with trace.stage("extraction"):
+            graph, _, _ = current_graph(root, _stored_graph=saved)
+    except SourceSnapshotRace as error:
+        raise QueryReadRace(str(error)) from error
+
+    def verify():
+        # The existing conservative path keeps its offline compiler and
+        # graph-layer validation. Check source bytes/generation once more
+        # before returning ranked evidence, including after racing retries.
+        expected = {p: (graph.raw_file_hashes or {}).get(p, h)
+                    for p, h in graph.files.items() if Path(p).suffix.lower() in EXTENSIONS}
+        try:
+            with trace.stage("hashing"):
+                if source_snapshot_hashes(root) != expected:
+                    raise QueryReadRace("Source inputs changed during full query")
+            with trace.stage("compiler_validation"):
+                validate_compiler_snapshot(root, graph)
+            with trace.stage("inventory"):
+                if not full_inputs_unchanged():
+                    raise QueryReadRace("Source/configuration/graph layers changed during full query")
+            guard_generation()
+        except SourceSnapshotRace as error:
+            raise QueryReadRace(str(error)) from error
+        except (OSError, WorkerError) as error:
+            raise QueryReadRace("Query inputs changed or became unavailable") from error
+
+    return graph, verify
 
 
 class _JvmSourceDrift(WorkerError):

@@ -384,13 +384,30 @@ def extract(path: Path, relative: str, classifier: Classifier) -> tuple[list[Nod
     return nodes, evidenced, diagnostics, context, evidence
 
 
-def workbook_paths(root: Path) -> list[Path]:
+def workbook_paths(root: Path, *, strict: bool = False) -> list[Path]:
     """Use the workbook producer discovery scope without parsing a workbook."""
-    return sorted(p for p in root.rglob("*") if p.is_file() and not p.is_symlink()
-                        and not any(part.startswith(".") or part.lower() in {
-                            "node_modules", "target", "build", "dist", "out", "coverage"
-                        } for part in p.relative_to(root).parts[:-1])
-                        and p.suffix.lower() in {".xlsx", ".xls"} and not is_generated_report(p))
+    def admitted_directory(name):
+        return not name.startswith(".") and name.lower() not in {
+            "node_modules", "target", "build", "dist", "out", "coverage"
+        }
+
+    def selected(p):
+        return (p.suffix.lower() in {".xlsx", ".xls"} and p.is_file()
+                and not p.is_symlink() and not is_generated_report(p))
+
+    if not strict:
+        return sorted(p for p in root.rglob("*")
+                      if all(admitted_directory(part) for part in p.relative_to(root).parts[:-1])
+                      and selected(p))
+
+    def walk_error(error):
+        raise error
+
+    paths = []
+    for current, directories, filenames in os.walk(root, onerror=walk_error):
+        directories[:] = [name for name in directories if admitted_directory(name)]
+        paths.extend(p for name in filenames if selected(p := Path(current) / name))
+    return sorted(paths)
 
 
 def attach_workbooks(root: Path, graph: KnowledgeGraph) -> KnowledgeGraph:

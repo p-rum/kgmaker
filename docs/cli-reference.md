@@ -473,7 +473,7 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 ## query
 
 ```text
-kgmaker query [-h] [--root ROOT] [--limit LIMIT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--analysis ANALYSIS] [--workspace WORKSPACE] terms [terms ...]
+kgmaker query [-h] [--root ROOT] [--limit LIMIT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--analysis ANALYSIS] [--read-timings] [--workspace WORKSPACE] terms [terms ...]
 ```
 
 Defaults to code navigation; scores explain the declaration, caller lead or
@@ -482,6 +482,14 @@ separate section when the selected scope permits them. Use `--scope test` for
 test lookup and `--scope all docs SYMBOL` for documentation lookup. Workspace
 JSON retains `matches` and adds `ranking`. See
 [source navigation](evidence-ranking.md#source-navigation).
+
+The local query validates an eligible unchanged SOURCE_ONLY generation before
+ranking. `--read-timings` emits versioned JSON on stderr: read path(s), number
+of full producer invocations, and elapsed seconds for each observed stage.
+It cannot be combined with `--analysis` or `--workspace`. A legacy, stale or
+unverifiable witness uses full extraction; a second racing read returns exit
+3 without printing matches or writing the store. See
+[validated local query reads](stage-content-cache.md#validated-local-query-reads).
 
 ## schema
 

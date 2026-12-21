@@ -971,3 +971,27 @@ def test_authoritative_commit_needs_no_post_replace_read(tmp_path, monkeypatch):
     monkeypatch.setattr(store, '_file_state', unreadable_after_commit)
     store.save_graph(graph, tmp_path)
     assert store.load_graph(tmp_path).to_dict() == graph.to_dict()
+
+
+def test_validated_source_query_subprocess_does_not_replay_or_extract(tmp_path):
+    from kgmaker import cli
+    source = tmp_path / 'src/main/python/value.py'
+    source.parent.mkdir(parents=True)
+    source.write_text('def value(): return 1')
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    before = snapshot(tmp_path)
+    root = Path(__file__).parents[1]
+    code = '''from pathlib import Path
+from unittest.mock import patch
+from kgmaker import cli, feature, templates, workbooks, extraction_cache
+def forbidden(*a, **kw):
+    raise AssertionError("warm read extracted or replayed a stage")
+with patch.object(feature, "scan_repository", forbidden), patch.object(templates, "attach_templates", forbidden), patch.object(workbooks, "attach_workbooks", forbidden), patch.object(extraction_cache.InspectionStages, "run", forbidden):
+    raise SystemExit(cli.query(Path(__import__("sys").argv[1]), "value"))
+'''
+    result = subprocess.run([sys.executable, '-B', '-c', code, str(tmp_path)],
+                            env={**os.environ, 'PYTHONPATH': str(root / 'src'),
+                                 'PYTHONDONTWRITEBYTECODE': '1'}, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert 'value' in result.stdout
+    assert snapshot(tmp_path) == before

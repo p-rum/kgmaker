@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import stat
+from time import perf_counter
 from collections import defaultdict, deque
 from collections.abc import Iterator
 from datetime import datetime, timezone
@@ -61,6 +62,14 @@ SENSITIVE_NAMES = {
 }
 MAX_FILE_BYTES = 1_000_000
 MAX_GRAPH_FILES = 20_000
+
+
+class SourceSnapshotRace(AnalysisError):
+    """A source or classifier observation changed within this capture."""
+
+    def __init__(self, message):
+        super().__init__(message, 3)
+
 
 PY_IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)", re.M)
@@ -673,12 +682,15 @@ class _SourceSelection:
 
 
 def _candidate_files(root: Path, project_model: dict | None = None, *, excluded: str | None = None,
-                     _selection: _SourceSelection | None = None) -> list[Path]:
+                     _selection: _SourceSelection | None = None, _strict: bool = False) -> list[Path]:
     candidates: list[Path] = []
     if _selection is not None:
         _selection.directories[root] = publication_metadata(root)
     explicit_roots = [r for s in (project_model or {}).get("source_sets", []) for r in s.get("roots", [])]
-    for current, directories, filenames in os.walk(root):
+    def walk_error(error):
+        raise error
+
+    for current, directories, filenames in os.walk(root, onerror=walk_error if _strict else None):
         current_path = Path(current)
         def selected_directory(name):
             relative = (current_path / name).relative_to(root).as_posix()
@@ -733,21 +745,70 @@ def source_snapshot_hashes(root: Path, *, excluded: str | None = None) -> dict[s
         if not changes:
             return hashes
         if changes & captured.keys():
-            raise AnalysisError("Source snapshot changed during publication check", 3)
+            raise SourceSnapshotRace("Source snapshot changed during publication check")
 
     # Reuse scanner admission for possibly added or no longer excluded paths.
     refreshed = _SourceSelection(previous=selection)
     selected = set(_candidate_files(root, excluded=excluded, _selection=refreshed))
     if any(path not in selected or selection.files[path] != refreshed.files[path] for path in captured):
-        raise AnalysisError("Source selection changed during publication check", 3)
+        raise SourceSnapshotRace("Source selection changed during publication check")
     prior_candidates = set(candidates)
     for path in sorted(selected - captured.keys()):
         if path not in prior_candidates or refreshed.files[path] != selection.files[path]:
             if _safe_source(path)[1] is not None:
-                raise AnalysisError("Source selection changed during publication check", 3)
+                raise SourceSnapshotRace("Source selection changed during publication check")
     if not directories_unchanged(refreshed) or changed_files(refreshed):
-        raise AnalysisError("Source selection changed during publication check", 3)
+        raise SourceSnapshotRace("Source selection changed during publication check")
     return hashes
+
+
+def capture_query_sources(root: Path, timings: dict[str, float]) -> tuple[dict, dict, dict, _SourceSelection]:
+    """Hash the scanner's complete admitted text membership without extraction.
+
+    Non-UTF8 but readable bounded files have raw identities and no graph facts.
+    Unreadable or oversized input cannot establish a warm-read witness.
+    """
+    root = root.resolve()
+    selection = _SourceSelection()
+    started = perf_counter()
+    candidates = _candidate_files(root, _selection=selection, _strict=True)
+    timings["inventory"] = timings.get("inventory", 0.0) + perf_counter() - started
+    normalized, raw_hashes, omitted = {}, {}, {}
+    started = perf_counter()
+    for path in candidates:
+        relative = path.relative_to(root).as_posix()
+        raw = read_regular_bytes(path, max_bytes=MAX_FILE_BYTES)
+        checksum = hashlib.sha256(raw).hexdigest()
+        try:
+            text = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+        except UnicodeError:
+            omitted[relative] = checksum
+        else:
+            raw_hashes[relative] = checksum
+            normalized[relative] = _file_digest(text)
+    timings["hashing"] = timings.get("hashing", 0.0) + perf_counter() - started
+    if not query_sources_unchanged(selection):
+        raise SourceSnapshotRace("Source inputs changed during query validation")
+    return normalized, raw_hashes, omitted, selection
+
+
+def query_sources_unchanged(selection: _SourceSelection) -> bool:
+    # This is an in-request race witness, not a persisted metadata shortcut.
+    # Every warm request hashes the admitted bytes before using its graph.
+    return (all(isinstance(observed, tuple) and publication_metadata(path) == observed
+                for path, observed in selection.directories.items())
+            and all(isinstance(observed, tuple) and publication_metadata(path) == observed
+                    for path, observed in selection.files.items()))
+
+
+def observe_query_source_selection(root: Path):
+    """In-request witness for the conservative full producer, including omissions."""
+    selection = _SourceSelection()
+    _candidate_files(root.resolve(), _selection=selection)
+    # Stable unavailable entries are allowed on the full path, whose scanner
+    # emits diagnostics instead of claiming facts for them.
+    return lambda: all(publication_metadata(path) == observed
+                       for path, observed in (*selection.directories.items(), *selection.files.items()))
 
 
 def scan_repository(root: Path, *, project_model: dict | None = None, strict: bool = False) -> KnowledgeGraph:
@@ -867,9 +928,9 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
     nodes.extend(domain_nodes)
     nodes.sort(key=lambda node: (node.path, node.line or 0, node.kind, node.name))
     if _candidate_files(root, project_model) != candidates or any(_safe_source(root / path) != capture for path, capture in attempted_reads.items()):
-        raise AnalysisError("Source snapshot changed during analysis", 3)
+        raise SourceSnapshotRace("Source snapshot changed during analysis")
     if Classifier(root, project_model, strict).fingerprint != classifier.fingerprint:
-        raise AnalysisError("Classification configuration changed during analysis", 3)
+        raise SourceSnapshotRace("Classification configuration changed during analysis")
     contexts = []
     for scope in sorted({n.scope for n in file_nodes.values()}):
         scoped_files = {p: h for p, h in file_hashes.items() if file_nodes[p].scope == scope}

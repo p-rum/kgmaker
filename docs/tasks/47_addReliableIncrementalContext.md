@@ -603,6 +603,8 @@ new and removed files, rename, config-only edit, stale compiler data, corrupted
 metadata, concurrent publication and interruption. Assert no stale success,
 no state mutation and no hidden scan on an unchanged subprocess read.
 
+[Candidate implementation and scoped evidence](../changes/307_validateUnchangedLocalQueries.md) · [actual pinned read timing observations](../validation/t047-s18-queryReadEvidence.json).
+
 ### T047-S19 — Captured npm and Vitest runs
 
 - Depends on: T047-S10, T046-S05.
