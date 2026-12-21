@@ -308,3 +308,78 @@ availability. See [project workflows](project-workflows.md) and
 [compiler inspection](compiler-inspection.md).
 
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/delivery-workflow.md)
+
+## Application release handoff
+
+The target application's handoff is a read-only observation, not KGMAKER's own
+release and not production deployment. Start with a current reviewed task.
+Take its exact digest from `kgmaker task status TASK_ID --format json`
+(`task_revision`); use the current request reference from `kgmaker trace show
+TASK_ID --format json`. Provide explicit JSON files in the target checkout;
+these are local data, never executed. In
+[release bindings](../examples/workflows/release-bindings.json), list local
+repository aliases, their paths relative to the manifest, exact base and
+observed HEAD commit hashes. The special `local` alias must be the exact
+task checkout and match its base. In
+[release decisions](../examples/workflows/release-decisions.json), use current
+linked source references and declared public owner aliases. The examples have
+synthetic placeholders, not actual release authorization.
+
+Allowed input version is 1. Compatibility areas API, SCHEMA, MESSAGE each
+need a status (UNCHANGED, COMPATIBLE, COORDINATED or UNKNOWN). Consumers
+need NONE (only permitted for the local task with no other consumer), COMPATIBLE,
+COORDINATED or UNKNOWN. Migration status NONE, REVERSIBLE, IRREVERSIBLE
+or UNKNOWN must agree with ordered steps. Rollout and rollback/forward fix
+require complete ordered steps/action and owner/source on each. An irreversible
+migration requires FORWARD_FIX, not an invented rollback. Observation needs
+signal, threshold, window_seconds (1 to 2592000) and owner/source. Missing
+declarations are unresolved. Unknown additional properties and versions
+are rejected, rather than silently copied.
+
+```bash
+kgmaker release preview --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --decisions .kgmaker/workflow/releases/decisions.json
+kgmaker release export --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --decisions .kgmaker/workflow/releases/decisions.json --format markdown \
+  --output .kgmaker/workflow/releases/staging-v1.md
+# Omit --decisions to request an explicitly blocked draft; choose a fresh name.
+kgmaker release export --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --output .kgmaker/workflow/releases/blocked.json
+```
+
+The versioned [public schema](schemas/release-handoff-v1.schema.json) is closed
+at every object boundary; JSON and Markdown render the same snapshot with
+the same SHA-256 digest (calculated from the canonical object excluding its
+`snapshot_sha256`). Public classifications OBSERVED, DECLARED, STALE and
+UNRESOLVED preserve source reference identities, historical context and test
+coverage gaps without turning a proposal into execution. The required-command
+links use actual bound runner receipts; declared validations are separately
+labeled. Raw command lines, report/log contents, source text, repository paths
+and finding summaries are omitted. Sensitive path/credential-shaped values
+are redacted; still provide only deliberately public sanitized rollout text
+and actor aliases. A digest is not identity authentication, and a declared
+compatibility or roll-forward plan is not a verified compatibility test.
+
+Exit 0 = READY, 4 = BLOCKED (document still renderable/exportable), 3 = revision,
+existing-output or observation conflict, 2 = invalid input or CLI usage. Readiness is distinct from task phase and deployment (always
+UNKNOWN). Legacy unbound reviews cannot certify the release. S07 reviews cover
+one local repo: explicit other consumer repos can be observed if clean; changed
+external repos and actively linked external evidence remain blocked until an
+independent supported handoff covers that scope. Linked feature apply receipts
+can be observed, but graph revalidation is explicitly a coverage gap; no new
+graph/compiler/test run is implied.
+
+Preview does not write or run a command beyond confined local Git metadata
+reads. Publication is explicit under `.kgmaker/workflow/releases/`, a new
+regular .json or .md file directly in this directory. The exporter checks
+inputs twice, renders one bounded object, stages it, and checks inputs again
+before atomic no-clobber publication using POSIX confined directory
+descriptors. Identical retries do not modify the existing file; a different
+snapshot or edited output requires a new filename. Symlinks and path escape
+are not supported; unsupported publication platforms fail closed. No task,
+journal, Git, model, network, test, build, migration, monitoring or deployment
+operation follows from the export. External writers are not serialized by the
+local checks.

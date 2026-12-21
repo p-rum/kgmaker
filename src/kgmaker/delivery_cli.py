@@ -37,6 +37,17 @@ def register(sub):
         if action=='export':
             child.add_argument('--data-dir',default='tests/fixtures/kgmaker')
             child.add_argument('--data-format',choices=('json','csv'),default='json')
+    p=sub.add_parser('release',help='preview or explicitly export a local revision-bound release handoff')
+    commands=p.add_subparsers(dest='delivery_action',required=True)
+    for action in ('preview','export'):
+        child=commands.add_parser(action);child.add_argument('--root',type=Path,default=Path.cwd())
+        child.add_argument('--task',required=True)
+        child.add_argument('--expected-revision',required=True)
+        child.add_argument('--target',required=True)
+        child.add_argument('--bindings',required=True)
+        child.add_argument('--decisions')
+        child.add_argument('--format',choices=('json','markdown'),default='json')
+        if action=='export': child.add_argument('--output',required=True)
     p=sub.add_parser('trace',help='local identities, optional approval gates and delivery lineage')
     commands=p.add_subparsers(dest='delivery_action',required=True)
     for action in ('identity','policy','register','link','decide','sync-task','sync-analysis','sync-testgen','capture-change','show','check'):
@@ -94,6 +105,18 @@ def run(args):
                     template_id=args.template,filename_template=args.filename_template,
                     filename_variables=read_json(safe_path(root,args.filename_variables)) if args.filename_variables else None,
                     output_dir=args.output_dir,filename=args.filename)
+        elif args.command=='release':
+            from . import release_handoff
+            values=(root,args.task,args.expected_revision,args.target,args.bindings,args.decisions)
+            if action=='preview':
+                result=release_handoff.preview(*values)
+                print(release_handoff.render(result,args.format),end='')
+            else:
+                result,written=release_handoff.export(*values,args.format,args.output)
+                print(json.dumps({'snapshot_sha256':result['snapshot_sha256'],
+                                  'readiness':result['readiness'],'output':args.output,
+                                  'written':written},ensure_ascii=False,sort_keys=True))
+            return 0 if result['readiness']=='READY' else 4
         elif args.command=='testgen':
             if action=='prepare':
                 result=testgen.prepare(root,args.id,args.target,scope=args.scope,context=args.context,

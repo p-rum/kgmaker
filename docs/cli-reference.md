@@ -532,3 +532,13 @@ kgmaker schema diff [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--
 ```text
 kgmaker schema compatibility [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--context CONTEXT] [--config CONFIG] [--format {json,text}]
 ```
+
+## release
+
+```
+kgmaker release preview --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] [--root ROOT]
+kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] --output PATH [--root ROOT]
+```
+
+Read-only local revision-bound application handoff or explicit immutable
+local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).

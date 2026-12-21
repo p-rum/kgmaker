@@ -1,0 +1,1631 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approvals": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "kind": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "pattern": "^ref:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "classification",
+          "kind",
+          "reference",
+          "status"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "blockers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "next_action": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "pattern": "^ref:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "code",
+          "next_action",
+          "owner",
+          "source_reference"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "coverage_gaps": {
+      "items": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "decisions": {
+      "additionalProperties": false,
+      "properties": {
+        "compatibility": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "enum": [
+                  "API",
+                  "SCHEMA",
+                  "MESSAGE"
+                ]
+              },
+              "classification": {
+                "enum": [
+                  "OBSERVED",
+                  "DECLARED",
+                  "UNRESOLVED",
+                  "STALE"
+                ]
+              },
+              "owner": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_reference": {
+                "anyOf": [
+                  {
+                    "pattern": "^ref:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "UNCHANGED",
+                      "COMPATIBLE",
+                      "COORDINATED",
+                      "UNKNOWN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "area",
+              "classification",
+              "owner",
+              "source_reference",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "consumers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "classification": {
+                "enum": [
+                  "OBSERVED",
+                  "DECLARED",
+                  "UNRESOLVED",
+                  "STALE"
+                ]
+              },
+              "owner": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "repo_id": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "source_reference": {
+                "anyOf": [
+                  {
+                    "pattern": "^ref:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "NONE",
+                      "COMPATIBLE",
+                      "COORDINATED",
+                      "UNKNOWN"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "classification",
+              "owner",
+              "repo_id",
+              "source_reference",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "migration": {
+          "additionalProperties": false,
+          "properties": {
+            "classification": {
+              "enum": [
+                "OBSERVED",
+                "DECLARED",
+                "UNRESOLVED",
+                "STALE"
+              ]
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_reference": {
+              "anyOf": [
+                {
+                  "pattern": "^ref:[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "NONE",
+                    "REVERSIBLE",
+                    "IRREVERSIBLE",
+                    "UNKNOWN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "steps": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "classification": {
+                    "enum": [
+                      "OBSERVED",
+                      "DECLARED",
+                      "UNRESOLVED",
+                      "STALE"
+                    ]
+                  },
+                  "order": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "owner": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source_reference": {
+                    "anyOf": [
+                      {
+                        "pattern": "^ref:[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "classification",
+                  "order",
+                  "owner",
+                  "source_reference"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "classification",
+            "owner",
+            "source_reference",
+            "status",
+            "steps"
+          ],
+          "type": "object"
+        },
+        "observation": {
+          "additionalProperties": false,
+          "properties": {
+            "classification": {
+              "enum": [
+                "OBSERVED",
+                "DECLARED",
+                "UNRESOLVED",
+                "STALE"
+              ]
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "signal": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_reference": {
+              "anyOf": [
+                {
+                  "pattern": "^ref:[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "threshold": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "window_seconds": {
+              "anyOf": [
+                {
+                  "maximum": 2592000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "classification",
+            "owner",
+            "signal",
+            "source_reference",
+            "threshold",
+            "window_seconds"
+          ],
+          "type": "object"
+        },
+        "rollback": {
+          "additionalProperties": false,
+          "properties": {
+            "actions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "action": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "classification": {
+                    "enum": [
+                      "OBSERVED",
+                      "DECLARED",
+                      "UNRESOLVED",
+                      "STALE"
+                    ]
+                  },
+                  "order": {
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "owner": {
+                    "anyOf": [
+                      {
+                        "maxLength": 500,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source_reference": {
+                    "anyOf": [
+                      {
+                        "pattern": "^ref:[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "action",
+                  "classification",
+                  "order",
+                  "owner",
+                  "source_reference"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "classification": {
+              "enum": [
+                "OBSERVED",
+                "DECLARED",
+                "UNRESOLVED",
+                "STALE"
+              ]
+            },
+            "mode": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "ROLLBACK",
+                    "FORWARD_FIX"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "owner": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source_reference": {
+              "anyOf": [
+                {
+                  "pattern": "^ref:[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "trigger": {
+              "anyOf": [
+                {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "actions",
+            "classification",
+            "mode",
+            "owner",
+            "source_reference",
+            "trigger"
+          ],
+          "type": "object"
+        },
+        "rollout": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "classification": {
+                "enum": [
+                  "OBSERVED",
+                  "DECLARED",
+                  "UNRESOLVED",
+                  "STALE"
+                ]
+              },
+              "order": {
+                "maximum": 100,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "owner": {
+                "anyOf": [
+                  {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "source_reference": {
+                "anyOf": [
+                  {
+                    "pattern": "^ref:[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "action",
+              "classification",
+              "order",
+              "owner",
+              "source_reference"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "compatibility",
+        "consumers",
+        "migration",
+        "observation",
+        "rollback",
+        "rollout"
+      ],
+      "type": "object"
+    },
+    "declared_tests": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "command_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "result": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "classification",
+          "command_sha256",
+          "label",
+          "result"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "deployment_status": {
+      "const": "UNKNOWN"
+    },
+    "feature_references": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "current_selection": {
+            "type": "boolean"
+          },
+          "freshness": {
+            "enum": [
+              "CURRENT",
+              "STALE",
+              "UNKNOWN",
+              "REVALIDATION_REQUIRED",
+              "REJECTED",
+              "UNVERIFIED"
+            ]
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "repo_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "classification",
+          "current_selection",
+          "freshness",
+          "id",
+          "kind",
+          "reference",
+          "repo_id",
+          "revision",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "disposition": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "origin": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "severity": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "summary_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "classification",
+          "disposition",
+          "open",
+          "origin",
+          "owner",
+          "path",
+          "review_reference",
+          "severity",
+          "summary_sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "inputs": {
+      "additionalProperties": false,
+      "properties": {
+        "bindings_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "decisions_sha256": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "journal_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "journal_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "bindings_sha256",
+        "decisions_sha256",
+        "journal_revision",
+        "journal_sha256"
+      ],
+      "type": "object"
+    },
+    "policy": {
+      "additionalProperties": false,
+      "properties": {
+        "before_done": {
+          "type": "boolean"
+        },
+        "before_implement": {
+          "type": "boolean"
+        },
+        "independent_review_before_done": {
+          "type": "boolean"
+        },
+        "verification_before_done": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "before_done",
+        "before_implement"
+      ],
+      "type": "object"
+    },
+    "readiness": {
+      "enum": [
+        "READY",
+        "BLOCKED"
+      ]
+    },
+    "release_target": {
+      "maxLength": 500,
+      "minLength": 1,
+      "type": "string"
+    },
+    "repositories": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "base_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "base_tree_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_paths": {
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "diff_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "excluded_count": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "head_commit": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "head_tree_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "index_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "repo_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "repository_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "pattern": "^ref:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "worktree_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "base_commit",
+          "base_tree_sha256",
+          "changed_paths",
+          "classification",
+          "diff_sha256",
+          "excluded_count",
+          "head_commit",
+          "head_tree_sha256",
+          "index_sha256",
+          "repo_id",
+          "repository_sha256",
+          "source_reference",
+          "worktree_sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "required_checks": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "command_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "classification",
+          "command_sha256",
+          "label",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "reviewers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "artifact_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "binding_sha256": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "confirmation": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "decision_reference": {
+            "anyOf": [
+              {
+                "pattern": "^event:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "freshness": {
+            "enum": [
+              "CURRENT",
+              "STALE",
+              "UNKNOWN",
+              "REVALIDATION_REQUIRED",
+              "REJECTED",
+              "UNVERIFIED"
+            ]
+          },
+          "origin": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "overall": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "reviewer": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "binding_sha256",
+          "classification",
+          "confirmation",
+          "decision_reference",
+          "freshness",
+          "origin",
+          "overall",
+          "reference",
+          "reviewer"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1,
+      "type": "integer"
+    },
+    "snapshot_sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "task": {
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "enum": [
+            "OBSERVED",
+            "DECLARED",
+            "UNRESOLVED",
+            "STALE"
+          ]
+        },
+        "effective_request_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "iteration": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "phase": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "plan_reference": {
+          "anyOf": [
+            {
+              "pattern": "^ref:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "plan_revision": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "request_revision": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "requirement_reference": {
+          "pattern": "^ref:[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "revision": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "source_reference": {
+          "pattern": "^ref:[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "classification",
+        "effective_request_sha256",
+        "id",
+        "iteration",
+        "phase",
+        "plan_reference",
+        "plan_revision",
+        "request_revision",
+        "requirement_reference",
+        "revision",
+        "source_reference"
+      ],
+      "type": "object"
+    },
+    "test_references": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "execution": {
+            "const": "NOT_RUN"
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "repo_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "classification",
+          "execution",
+          "id",
+          "kind",
+          "reference",
+          "repo_id",
+          "revision",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "test_runs": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "pattern": "^[0-9a-f]{64}$",
+                  "type": "string"
+                },
+                "path": {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "status": {
+                  "maxLength": 500,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "path",
+                "status"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "command_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "counts": {
+            "additionalProperties": false,
+            "properties": {
+              "executed": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "failed": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "passed": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "skipped": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "total": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "executed",
+              "failed",
+              "passed",
+              "skipped",
+              "total"
+            ],
+            "type": "object"
+          },
+          "coverage": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "eligible_scope": {
+            "type": "boolean"
+          },
+          "freshness": {
+            "enum": [
+              "CURRENT",
+              "STALE",
+              "UNKNOWN",
+              "REVALIDATION_REQUIRED",
+              "REJECTED",
+              "UNVERIFIED"
+            ]
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "origin": {
+            "const": "RUNNER_CAPTURED"
+          },
+          "reference": {
+            "pattern": "^ref:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "repo_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reports": {
+            "items": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "result": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "runner": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cases",
+          "classification",
+          "command_sha256",
+          "counts",
+          "coverage",
+          "eligible_scope",
+          "freshness",
+          "id",
+          "kind",
+          "origin",
+          "reference",
+          "repo_id",
+          "reports",
+          "result",
+          "revision",
+          "runner",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "unresolved_decisions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "enum": [
+              "OBSERVED",
+              "DECLARED",
+              "UNRESOLVED",
+              "STALE"
+            ]
+          },
+          "id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner": {
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source_reference": {
+            "anyOf": [
+              {
+                "pattern": "^ref:[0-9a-f]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "classification",
+          "id",
+          "owner",
+          "source_reference"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "verification": {
+      "additionalProperties": false,
+      "properties": {
+        "classification": {
+          "enum": [
+            "OBSERVED",
+            "DECLARED",
+            "UNRESOLVED",
+            "STALE"
+          ]
+        },
+        "freshness": {
+          "enum": [
+            "CURRENT",
+            "STALE",
+            "UNKNOWN",
+            "REVALIDATION_REQUIRED",
+            "REJECTED",
+            "UNVERIFIED"
+          ]
+        },
+        "reason": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        },
+        "reference": {
+          "anyOf": [
+            {
+              "pattern": "^ref:[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "maxLength": 500,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "classification",
+        "freshness",
+        "reason",
+        "reference",
+        "result",
+        "status"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "approvals",
+    "blockers",
+    "coverage_gaps",
+    "decisions",
+    "declared_tests",
+    "deployment_status",
+    "feature_references",
+    "findings",
+    "inputs",
+    "policy",
+    "readiness",
+    "release_target",
+    "repositories",
+    "required_checks",
+    "reviewers",
+    "schema_version",
+    "snapshot_sha256",
+    "task",
+    "test_references",
+    "test_runs",
+    "unresolved_decisions",
+    "verification"
+  ],
+  "title": "KGMAKER public release handoff v1",
+  "type": "object"
+}
