@@ -746,8 +746,10 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
         _check_local_flyway_inputs(root, flyway_inputs, 'frontend')
         from .graph_provider import validate_context_snapshot
         validate_context_snapshot(root, selected)
+        current = scan_repository(root, project_model=model, strict=strict)
         if (distribution('typescript', home) != meta['distribution']
-                or graph_payload(scan_repository(root, project_model=model, strict=strict)) != graph_payload(model_base)):
+                or graph_payload(current) != graph_payload(model_base)
+                or (publish and current.raw_file_hashes != model_base.raw_file_hashes)):
             raise WorkerError('Worker distribution or source-stage inputs changed before commit', 'STALE')
         for captured in graph.contexts:
             if captured.get('analyzer_version') and captured.get('freshness') != 'STALE':
@@ -759,7 +761,10 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
         flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'frontend')
         graph = merge_compiler_context(root, stages.attach(graph), selected)
         graph = _attach_local_flyway(graph, root, flyway_plan, 'frontend').canonical_order()
-        save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
+        # Stage codecs intentionally omit scanner-only raw observations.
+        # The already-guarded structural capture binds this publication.
+        save_graph(replace(graph, raw_file_hashes=model_base.raw_file_hashes), root,
+                   before_replace=final_guard, expected_revision=previous, audit_dependencies=True)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}
 
 
@@ -975,7 +980,7 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
             raw_before.get(path) != raw_now.get(path) for path in retired_paths))
         if (distribution('jvm', home, kotlin_backend=kotlin_backend) != meta['distribution']
                 or graph_payload(current) != graph_payload(base)
-                or retired_changed):
+                or retired_changed or (publish and raw_before != raw_now)):
             raise WorkerError('Worker distribution or source-stage inputs changed before commit', 'STALE')
         for captured in graph.contexts:
             if captured.get('analyzer_version') and captured.get('freshness') != 'STALE':
@@ -991,5 +996,6 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
         else:
             graph = merge_compiler_context(root, graph, selected)
         graph = _attach_local_flyway(graph, root, flyway_plan, 'JVM').canonical_order()
-        save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
+        save_graph(replace(graph, raw_file_hashes=base.raw_file_hashes), root,
+                   before_replace=final_guard, expected_revision=previous, audit_dependencies=True)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}

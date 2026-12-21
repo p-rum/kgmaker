@@ -159,6 +159,58 @@ kgmaker impact --root ./service --evidence-only --format json \
   src/main/resources/db/migration/V2__second_local.sql
 ```
 
+### Generation-bound local invalidation
+
+Local `scan`, `build`, `update`, hook-context refresh and explicit JVM/frontend
+inspection qualify the previous local generation against the captured candidate
+before publishing. The existing source, compiler and Flyway final guards remain
+authoritative. The same positive reverse-index witnesses used by evidence-only
+impact identify historical compiler caller proofs to withdraw, schema and
+OpenAPI projections to recheck, and exact applied feature conclusions whose
+cited raw bytes changed. Confirmed absence and separately observed local receipt
+inputs (including unchanged cited inputs) are checked again at the final
+publication boundary. An unavailable or
+excluded input is not evidence of deletion. A conflicting or drifting candidate
+fails without replacing the previous graph and views.
+
+`impact --evidence-only --format json FILE` still reports current observations
+for the requested file paths. When present, `last_publication` is **the previous
+positive publication event**, not another set of current impact rows or a claim
+that the event's published fingerprint is the current graph. The event is
+stored in the same atomic graph JSON transaction as its replacement. It includes:
+
+- `previous_graph_sha256`, the exact former saved graph bytes hash;
+- `published_graph_fingerprint`, the event's logical replacement graph identity;
+- `changed_sources`, normalized file differences, and `source_observations`,
+  admitted raw observations and former raw hashes (including CRLF-only changes);
+- `affected`, the exact historical reasons and publication outcomes
+  (`WITHDRAWN_HISTORICAL_PROOF`, `REPROJECTED`, `REMOVED_FROM_PROJECTION`,
+  `STALE_RECEIPT_INPUT`), `coverage: PARTIAL`, and boundary diagnostics;
+- `record_sha256`, an integrity checksum of the record, not an authenticity proof.
+
+An unchanged retry or a later graph write without a new positive transition
+may retain the earlier historical event. Current stale receipt-input reasons
+can accompany a new technical transition; not every such receipt became stale
+in that transition. Applied analysis receipts remain unchanged; no preserved
+receipt is thereby certified current. History qualifies the captured receipt
+set; a new or revised receipt published concurrently after that capture is
+outside the event and remains subject to live validation. Selective feature
+revision and cross-store recovery are separate work. The graph's ordinary
+logical identity, rendering and old graph schema readers do not depend on the
+optional historical
+record. An optional record with invalid required field/row shapes or integrity
+checksum is ignored; heterogeneous schema witness details are retained.
+
+This is selective positive **evidence** invalidation, not a new selective parser
+or compiler. The ordinary structural replay still runs. A captured context
+whose inputs change must retire all old authority belonging to it, even where
+only some callers have exact reverse-index reasons. Independent content-verified
+contexts retain their facts; source-only name matches never become compiler
+proof. Schema evidence does not establish live database availability. Contract
+projection does not imply compatibility. Negative lookups, uncaptured edges,
+cross-workspace dependency qualification, selective feature revision, cold/warm
+parity and recovery are separate work packages or unsupported boundaries.
+
 See [local members](changes/291_indexLocalForeignKeyMembers.md) and
 [reverse indexes](changes/145_buildReverseDependencyIndexes.md).
 

@@ -1607,7 +1607,7 @@ def _stored_dependency_index(graph, *, flyway_owner_matches=None, flyway_owner_c
                         and record.get("unresolved_reasons") == [] and isinstance(record.get("variant_fingerprint"), str)):
                     add(source.path, source.path, target.id, "CONTRACT_DECLARATION", relation=edge.kind,
                         evidence_kind="OPENAPI_DECLARATION", variant_fingerprint=record["variant_fingerprint"],
-                        before_sha256=checksum)
+                        before_sha256=checksum, target_raw_sha256=checksum)
 
     return index
 
@@ -1783,62 +1783,15 @@ def _historical_jvm_caller_rechecks(graph: KnowledgeGraph, drifts: dict[str, _Jv
     return result
 
 
-def dependency_impact(root: Path, changed_files: list[str]) -> dict:
-    """Plan revalidation of evidenced dependents, without modifying a store or running workers."""
-    from .analysis_model import AnalysisError, safe_path
-    from .feature import applied_dependency_citations, inherited_input_dependency_citations
-    from .scanner import EXTENSIONS
-    from .workspace import _regular_file_hashes
+def _raw_dependency_seeds(index, path, raw_after):
+    return {(path, item["reason"].get("dependency_id", item["id"]))
+            for item in index.get(path, ())
+            if item["target_raw_sha256"] is not None and item["target_raw_sha256"] != raw_after}
 
-    root = root.resolve()
-    targets = {safe_path(root, value).relative_to(root).as_posix() for value in changed_files}
-    if not targets or "." in targets:
-        raise AnalysisError("Supply at least one repository-relative file")
-    generation = load_graph_generation(root)
-    if generation is None:
-        raise AnalysisError("No readable graph found. Run kgmaker scan before recording the changed files.", 1)
-    graph, fingerprint = generation
-    index = _reverse_dependency_index(graph)
-    citations, diagnostics, input_revisions = applied_dependency_citations(root, targets)
-    citation_paths = {item["path"] for item in citations}
-    diagnostics.append({"code": "POSITIVE_HISTORICAL_EVIDENCE_ONLY",
-                        "reason": "Negative lookups, uncaptured relationships and cross-workspace bindings are outside this index."})
-    if graph.schema_version < 3:
-        diagnostics.append({"code": "LEGACY_COMPILER_INDEX_UNAVAILABLE", "graph_schema_version": graph.schema_version})
-    elif not any(c.get("freshness") == "CONTENT_VERIFIED" for c in _compiler_contexts(graph)):
-        diagnostics.append({"code": "VERIFIED_COMPILER_LAYER_UNAVAILABLE"})
-    observed, changed, seeds = {}, [], set()
-    for path in sorted(targets):
-        if path not in graph.files and path not in citation_paths:
-            diagnostics.append({"code": "DEPENDENCY_PATH_NOT_CAPTURED", "path": path})
-            continue
-        try:
-            target = safe_path(root, path)
-            try:
-                target.lstat()
-            except FileNotFoundError:
-                if safe_path(root, path).exists():
-                    raise OSError("Unstable source path") from None
-                raw_after = graph_after = None
-            else:
-                # Disappearance after the initial stat is an unavailable read.
-                hashes = _regular_file_hashes(target, normalize_newlines=target.suffix.lower() in EXTENSIONS)
-                if hashes is None:
-                    raise OSError("Expected stable regular file")
-                raw_after, graph_after = hashes
-        except (ValueError, OSError):
-            diagnostics.append({"code": "DEPENDENCY_PATH_UNAVAILABLE", "path": path})
-            continue
-        observed[path] = raw_after
-        before = graph.files.get(path)
-        if before is not None and before != graph_after:
-            changed.append({"path": path, "before_sha256": before, "after_sha256": graph_after})
-            seeds.add((path, None))
-        elif before is not None and raw_after is not None:
-            # A matching compiler locator or migration witness proves historical raw bytes.
-            seeds.update((path, item["reason"]["dependency_id"])
-                         for item in index.get(path, ()) if item["target_raw_sha256"] is not None
-                         and item["target_raw_sha256"] != raw_after)
+
+def _affected_from_observations(index, seeds, observed, citations, input_revisions):
+    """Apply the same exact positive witnesses to captured before/after bytes."""
+    from .feature import inherited_input_dependency_citations
 
     affected = {}
 
@@ -1854,10 +1807,259 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     changed_citations = [item for item in citations
                          if item["path"] in observed and item["before_sha256"] != observed[item["path"]]]
     inherited, dependency_diagnostics = inherited_input_dependency_citations(changed_citations, input_revisions)
-    diagnostics.extend(dependency_diagnostics)
     changed_citations.extend(inherited)
     for item in changed_citations:
         add("FEATURE_CONCLUSION", None, item["conclusion_id"], "STALE",
             {**item, "after_sha256": observed[item["path"]]})
+    return _affected_dependency_records(affected), dependency_diagnostics
+
+
+def _observe_dependency_input(root: Path, path: str):
+    """One confined regular-file observation, or positively confirmed absence."""
+    from .analysis_model import safe_path
+    from .scanner import EXTENSIONS
+    from .workspace import _regular_file_hashes
+
+    target = safe_path(root, path)
+    try:
+        target.lstat()
+    except FileNotFoundError:
+        if not _compiler_input_absent(root, path):
+            raise OSError("Unstable source path") from None
+        return None, None
+    # Disappearance after the initial stat is an unavailable read.
+    hashes = _regular_file_hashes(target, normalize_newlines=target.suffix.lower() in EXTENSIONS)
+    if hashes is None:
+        raise OSError("Expected stable regular file")
+    return hashes
+
+
+def _ordinary_receipt_input(path: str) -> bool:
+    # Old receipt bytes are not permission to read newly excluded/sensitive
+    # routes. Use the ordinary feature inventory admission rules.
+    from .feature import _generated_inventory_path, _inventory_directory_name, _inventory_file_name
+
+    parts = Path(path).parts
+    return (bool(parts) and not _generated_inventory_path(path)
+            and _inventory_file_name(parts[-1])
+            and all(_inventory_directory_name(part) for part in parts[:-1]))
+
+
+def observe_dependency_publication(root: Path, observations: dict[str, str | None]):
+    """Check separately observed receipt/deletion inputs around the final guard."""
+    from .analysis_model import publication_metadata, safe_path
+
+    captured = {}
+    for path, expected in sorted(observations.items()):
+        try:
+            target = safe_path(root, path)
+            before = publication_metadata(target)
+            raw, _ = _observe_dependency_input(root, path)
+            after = publication_metadata(target)
+            if before != after or raw != expected:
+                raise OSError("Dependency observation changed")
+            captured[path] = target, after
+        except (OSError, ValueError):
+            raise WorkerError("Dependency input changed or became unavailable before publication", "STALE") from None
+
+    def unchanged():
+        for path, (target, metadata) in captured.items():
+            try:
+                if safe_path(root, path) != target or publication_metadata(target) != metadata:
+                    raise OSError("Dependency observation changed")
+            except (OSError, ValueError):
+                raise WorkerError("Dependency input changed or became unavailable before publication", "STALE") from None
+
+    return unchanged
+
+
+def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
+    """Qualify a source publisher against the exact former store generation.
+
+    No graph or worker is gathered here.  The writer has already constructed
+    its fresh candidate and its ordinary source/compiler/Flyway guards still
+    control the final replacement. Historical reasons never become graph facts.
+    """
+    from .analysis_model import digest
+    from .feature import applied_dependency_citations
+    from .scanner import EXTENSIONS
+
+    old, old_sha = previous
+    if candidate.raw_file_hashes is None or '@workspace/manifest.json' in old.files:
+        # A loaded or workspace graph is not a local source observation.
+        return {}, {}
+    index = _stored_dependency_index(old)
+    observed, changed, seeds, deleted = {}, [], set(), set()
+    diagnostics = _dependency_coverage_diagnostics(old)
+    for path, before in sorted(_dependency_files(old).items()):
+        if path not in candidate.files:
+            if not _compiler_input_absent(root, path):
+                # Excluded, unreadable or unconfirmed input is not deletion.
+                diagnostics.append({"code": "DEPENDENCY_PATH_UNAVAILABLE", "path": path})
+                continue
+            deleted.add(path)
+            after = raw = None
+        else:
+            after = candidate.files[path]
+            raw = candidate.raw_file_hashes.get(path, after)
+        observed[path] = raw
+        if before != after:
+            changed.append({"path": path, "before_sha256": before, "after_sha256": after})
+            seeds.add((path, None))
+        elif raw is not None:
+            seeds.update(_raw_dependency_seeds(index, path, raw))
+    # Applied receipts are a separate historical authority: their file bytes
+    # can change without an indexed structural delta (CRLF, non-indexed text,
+    # workbook, etc.). Observe only their exact admitted cited local paths;
+    # do not rescan the feature inventory or rewrite receipts.
+    changed_paths = {path for path, _ in seeds}
+    citations, citation_gaps, revisions = applied_dependency_citations(root, None)
+    diagnostics.extend(citation_gaps)
+    separate, unavailable_receipts = {}, set()
+    for path in sorted({item["path"] for item in citations}):
+        if path in candidate.files and Path(path).suffix.lower() in EXTENSIONS:
+            observed[path] = candidate.raw_file_hashes.get(path, candidate.files[path])
+        elif path in deleted:
+            # Guard the confirmed absence even if no receipt was stale at
+            # capture time: its reappearance could change classification.
+            separate[path] = None
+        elif _ordinary_receipt_input(path):
+            try:
+                raw, _ = _observe_dependency_input(root, path)
+            except (OSError, ValueError):
+                unavailable_receipts.add(path)
+                diagnostics.append({"code": "DEPENDENCY_PATH_UNAVAILABLE", "path": path})
+            else:
+                if path in candidate.files and raw != candidate.raw_file_hashes.get(path, candidate.files[path]):
+                    # Non-text projections (e.g. workbook attachments) also
+                    # need their captured bytes to agree with the cited input.
+                    raise WorkerError("Receipt input changed during source projection", "STALE")
+                observed[path] = separate[path] = raw
+        else:
+            unavailable_receipts.add(path)
+            diagnostics.append({"code": "DEPENDENCY_PATH_UNAVAILABLE", "path": path})
+    # Keep an independently captured structural observation even when the
+    # receipt input itself was unavailable or inadmissible.
+    citations = [item for item in citations if item["path"] not in unavailable_receipts]
+    receipt_paths = {item["path"] for item in citations
+                     if item["path"] in observed and item["before_sha256"] != observed[item["path"]]}
+    affected, gaps = _affected_from_observations(index, seeds, observed, citations, revisions)
+    diagnostics.extend(gaps)
+    if not affected:
+        return old.dependency_publication, separate
+
+    active_evidence = {item["id"] for item in candidate.evidence}
+    active_nodes = {item.id: item for item in candidate.nodes}
+    prior_nodes = {item.id: item for item in old.nodes}
+    for row in affected:
+        if row["kind"] == "COMPILER_CALLER":
+            # A changed captured input invalidates the context's old facts.
+            # Individual callers cannot legitimately keep their old proof just
+            # because their own source was unchanged. This is a publication
+            # gate, not another resolution engine or selective compiler.
+            stale_proofs = {identity for reason in row["reasons"] for identity in reason["evidence_ids"]}
+            if stale_proofs & active_evidence:
+                raise WorkerError("Changed compiler dependency retained historical authority", "STALE")
+            outcome = "WITHDRAWN_HISTORICAL_PROOF"
+        elif row["kind"] == "FEATURE_CONCLUSION":
+            outcome = "STALE_RECEIPT_INPUT"
+        else:
+            fresh = active_nodes.get(row["id"])
+            if fresh is not None:
+                if row["kind"] == "SCHEMA_DEPENDENT":
+                    # Some projected fields (e.g. view columns) carry only
+                    # the realm. Their exact target or owner carries the
+                    # captured replay fingerprint instead.
+                    identities = {row["id"], *(reason.get("dependency_id") for reason in row["reasons"])}
+                    for identity in identities & prior_nodes.keys() & active_nodes.keys():
+                        previous_snapshot = (prior_nodes[identity].metadata or {}).get("schema_snapshot_fingerprint")
+                        if (previous_snapshot is not None and
+                                (active_nodes[identity].metadata or {}).get("schema_snapshot_fingerprint") == previous_snapshot):
+                            raise WorkerError("Changed schema dependency retained the previous replay snapshot", "STALE")
+                elif row["kind"] == "CONTRACT_DECLARATION":
+                    registrations = (fresh.metadata or {}).get("http_registrations", [])
+                    if any(isinstance(registration, dict)
+                           and registration.get("source_path") == reason["dependency_path"]
+                           and registration.get("source_sha256") == reason["before_sha256"]
+                           and registration.get("variant_fingerprint") == reason["variant_fingerprint"]
+                           for registration in registrations for reason in row["reasons"]):
+                        raise WorkerError("Changed contract retained the previous source registration", "STALE")
+            # A fresh projection is not a completeness or compatibility proof.
+            outcome = "REPROJECTED" if fresh is not None else "REMOVED_FROM_PROJECTION"
+        row["publication_outcome"] = outcome
+    # A receipt remains stale until explicitly revised. A retry with only
+    # already-recorded receipt reasons is not a new positive transition.
+    recorded = old.dependency_publication.get("affected", [])
+    if all(row["kind"] == "FEATURE_CONCLUSION" and row in recorded for row in affected):
+        return old.dependency_publication, separate
+    # The logical path delta is normalized; keep raw observations and the
+    # exact captured raw witnesses separately (including LF/CRLF-only changes).
+    observations = [
+        {"path": path, "after_raw_sha256": observed[path],
+         "before_raw_sha256": sorted({item["target_raw_sha256"] for item in index.get(path, ())
+                                     if item["target_raw_sha256"] is not None}
+                                    | {item["before_sha256"] for item in citations if item["path"] == path})}
+        for path in sorted(changed_paths | receipt_paths)]
+    result = {"schema_version": 1, "previous_graph_sha256": old_sha,
+              "published_graph_fingerprint": candidate.fingerprint(), "coverage": "PARTIAL",
+              "changed_sources": changed, "source_observations": observations,
+              "affected": affected, "diagnostics": diagnostics}
+    # Guard all separately observed receipt inputs, even unchanged ones.
+    # Otherwise an independent receipt becoming stale during publication
+    # would be silently omitted. Ordinary text is covered by the scanner.
+    used = {reason.get("dependency_path", reason.get("path"))
+            for row in affected for reason in row["reasons"]}
+    separate.update(dict.fromkeys(deleted & used))
+    return {**result, "record_sha256": digest(result)}, separate
+
+
+def _dependency_coverage_diagnostics(graph: KnowledgeGraph) -> list[dict]:
+    diagnostics = [{"code": "POSITIVE_HISTORICAL_EVIDENCE_ONLY",
+                    "reason": "Negative lookups, uncaptured relationships and cross-workspace bindings are outside this index."}]
+    if graph.schema_version < 3:
+        diagnostics.append({"code": "LEGACY_COMPILER_INDEX_UNAVAILABLE", "graph_schema_version": graph.schema_version})
+    elif not any(c.get("freshness") == "CONTENT_VERIFIED" for c in _compiler_contexts(graph)):
+        diagnostics.append({"code": "VERIFIED_COMPILER_LAYER_UNAVAILABLE"})
+    return diagnostics
+
+
+def dependency_impact(root: Path, changed_files: list[str]) -> dict:
+    """Plan revalidation of evidenced dependents, without modifying a store or running workers."""
+    from .analysis_model import AnalysisError, safe_path
+    from .feature import applied_dependency_citations
+    root = root.resolve()
+    targets = {safe_path(root, value).relative_to(root).as_posix() for value in changed_files}
+    if not targets or "." in targets:
+        raise AnalysisError("Supply at least one repository-relative file")
+    generation = load_graph_generation(root)
+    if generation is None:
+        raise AnalysisError("No readable graph found. Run kgmaker scan before recording the changed files.", 1)
+    graph, fingerprint = generation
+    index = _reverse_dependency_index(graph)
+    citations, diagnostics, input_revisions = applied_dependency_citations(root, targets)
+    citation_paths = {item["path"] for item in citations}
+    diagnostics.extend(_dependency_coverage_diagnostics(graph))
+    observed, changed, seeds = {}, [], set()
+    for path in sorted(targets):
+        if path not in graph.files and path not in citation_paths:
+            diagnostics.append({"code": "DEPENDENCY_PATH_NOT_CAPTURED", "path": path})
+            continue
+        try:
+            raw_after, graph_after = _observe_dependency_input(root, path)
+        except (ValueError, OSError):
+            diagnostics.append({"code": "DEPENDENCY_PATH_UNAVAILABLE", "path": path})
+            continue
+        observed[path] = raw_after
+        before = graph.files.get(path)
+        if before is not None and before != graph_after:
+            changed.append({"path": path, "before_sha256": before, "after_sha256": graph_after})
+            seeds.add((path, None))
+        elif before is not None and raw_after is not None:
+            # A matching compiler locator or migration witness proves historical raw bytes.
+            seeds.update(_raw_dependency_seeds(index, path, raw_after))
+
+    affected, dependency_diagnostics = _affected_from_observations(index, seeds, observed, citations, input_revisions)
+    diagnostics.extend(dependency_diagnostics)
     return {"schema_version": 1, "graph_sha256": fingerprint, "coverage": "PARTIAL",
-            "changed_sources": changed, "affected": _affected_dependency_records(affected), "diagnostics": diagnostics}
+            "changed_sources": changed, "affected": affected, "diagnostics": diagnostics,
+            **({"last_publication": graph.dependency_publication} if graph.dependency_publication else {})}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
+import re
 from typing import Any
 
 from .analysis_model import canonical, digest
@@ -60,6 +61,88 @@ def _reference_order(record: dict, *fields: str) -> dict:
     return {**record, **{key: sorted(record[key]) for key in fields if key in record}}
 
 
+def _decode_dependency_publication(value) -> dict:
+    """Ignore malformed optional history; its checksum is not authenticity."""
+    def text(item):
+        return isinstance(item, str) and bool(item.strip())
+
+    def sha256(item):
+        return isinstance(item, str) and re.fullmatch(r"[a-f0-9]{64}", item) is not None
+
+    def hash_or_absent(item):
+        return item is None or sha256(item)
+
+    if (not isinstance(value, dict) or type(value.get("schema_version")) is not int
+            or value["schema_version"] != 1 or value.get("coverage") != "PARTIAL"):
+        return {}
+    keys = {"schema_version", "previous_graph_sha256", "published_graph_fingerprint",
+            "coverage", "changed_sources", "source_observations", "affected", "diagnostics", "record_sha256"}
+    if (set(value) != keys or any(not sha256(value[key]) for key in
+                                  ("previous_graph_sha256", "published_graph_fingerprint", "record_sha256"))
+            or any(not isinstance(value[key], list) for key in
+                   ("changed_sources", "source_observations", "affected", "diagnostics"))):
+        return {}
+    if any(not isinstance(row, dict) or set(row) != {"path", "before_sha256", "after_sha256"}
+           or not text(row["path"]) or not sha256(row["before_sha256"]) or not hash_or_absent(row["after_sha256"])
+           for row in value["changed_sources"]):
+        return {}
+    if any(not isinstance(row, dict) or set(row) != {"path", "before_raw_sha256", "after_raw_sha256"}
+           or not text(row["path"]) or not isinstance(row["before_raw_sha256"], list)
+           or not all(sha256(item) for item in row["before_raw_sha256"]) or not hash_or_absent(row["after_raw_sha256"])
+           for row in value["source_observations"]):
+        return {}
+    if any(not isinstance(row, dict) or not text(row.get("code")) for row in value["diagnostics"]):
+        return {}
+
+    def valid_reason(kind, identity, reason):
+        if not isinstance(reason, dict) or not sha256(reason.get("before_sha256")):
+            return False
+        if kind == "FEATURE_CONCLUSION":
+            return (all(text(reason.get(key)) for key in ("path", "analysis_id", "evidence_id"))
+                    and reason.get("conclusion_id") == identity
+                    and reason.get("collection") in ("input_requirements", "capability_matches", "impact_paths", "test_plan")
+                    and type(reason.get("revision")) is int and reason["revision"] > 0
+                    and "after_sha256" in reason and hash_or_absent(reason["after_sha256"])
+                    and (not ({"dependency_id", "source_conclusion_id"} & reason.keys())
+                         or all(text(reason.get(key)) for key in ("dependency_id", "source_conclusion_id"))))
+        if not all(text(reason.get(key)) for key in ("dependency_path", "relation")):
+            return False
+        if kind == "COMPILER_CALLER":
+            evidence = reason.get("evidence_ids")
+            return (all(text(reason.get(key)) for key in ("dependency_id", "call_site_id", "context_id"))
+                    and isinstance(evidence, list) and bool(evidence) and all(text(item) for item in evidence))
+        # Schema witnesses vary by relation/operation; validate common fields,
+        # not a single rigid schema that would discard other admitted witnesses.
+        key = "dependency_id" if kind == "SCHEMA_DEPENDENT" else "variant_fingerprint"
+        return text(reason.get(key)) and text(reason.get("evidence_kind"))
+
+    reprojected = ("REPROJECTED", "REMOVED_FROM_PROJECTION")
+    variants = {
+        "COMPILER_CALLER": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "SCHEMA_DEPENDENT": ("RECHECK", reprojected),
+        "CONTRACT_DECLARATION": ("RECHECK", reprojected),
+        "FEATURE_CONCLUSION": ("STALE", ("STALE_RECEIPT_INPUT",)),
+    }
+    if not value["affected"]:
+        return {}
+    for row in value["affected"]:
+        if (not isinstance(row, dict) or set(row) != {"kind", "path", "id", "status", "reasons", "publication_outcome"}
+                or not isinstance(row["kind"], str) or row["kind"] not in variants or not text(row["id"])):
+            return {}
+        kind = row["kind"]
+        status, outcomes = variants[kind]
+        if (row["status"] != status or row["publication_outcome"] not in outcomes
+                or (row["path"] is not None if kind == "FEATURE_CONCLUSION" else not text(row["path"]))
+                or not isinstance(row["reasons"], list) or not row["reasons"]
+                or not all(valid_reason(kind, row["id"], reason) for reason in row["reasons"])):
+            return {}
+    try:
+        expected = digest({k: v for k, v in value.items() if k != "record_sha256"})
+    except (TypeError, ValueError):
+        return {}
+    return value if expected == value["record_sha256"] else {}
+
+
 @dataclass
 class KnowledgeGraph:
     schema_version: int
@@ -78,6 +161,10 @@ class KnowledgeGraph:
     extraction_cache: dict[str, Any] = field(default_factory=dict)
     # Scanner-only byte hashes for inputs whose normalized text hash differs.
     raw_file_hashes: dict[str, str] | None = field(default=None, repr=False, compare=False)
+    # Latest positive dependency transition, historical store metadata only.
+    # A captured reason must never become active graph evidence or affect
+    # feature packet fingerprints / canonical graph equivalence.
+    dependency_publication: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
 
     def canonical_order(self) -> "KnowledgeGraph":
         """Return a deterministically ordered graph without changing facts or IDs.
@@ -152,6 +239,8 @@ class KnowledgeGraph:
             cache = decode(self.extraction_cache)
             if cache:
                 result['extraction_cache'] = cache
+        if include_cache and self.dependency_publication:
+            result['dependency_publication'] = self.dependency_publication
         return result
 
     @classmethod
@@ -292,4 +381,5 @@ class KnowledgeGraph:
             cfgs=list(data.get("cfgs", [])),
             analysis_annotations=list(data.get("analysis_annotations", [])),
             extraction_cache=decode(data.get('extraction_cache')),
+            dependency_publication=_decode_dependency_publication(data.get('dependency_publication')),
         )

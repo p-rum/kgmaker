@@ -94,6 +94,27 @@ source reads. [Scope](../stage-content-cache.md#lokální-zápis-grafu) ·
   [Scope](../stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
   [Checks](../changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 
+## Qualifying a local publication against the previous generation
+
+For steps 2–4, compare the same exact former graph generation's read-only
+positive reasons against a real local source publication. Test a Javac signature
+change through direct and transitive callers, a captured Flyway schema change,
+OpenAPI registration and direct/inherited applied receipt citations, with an
+independent compiler context and independent receipt. Check the old proof is
+withdrawn, schema/contract replay is fresh, historical reasons are bound to the
+former saved graph hash and the replacement logical graph fingerprint, and
+independent proof and receipt bytes are retained. Include raw-only cited text
+outside the structural index, source with no other raw witness, unchanged
+retry, malformed optional historical metadata, and late source drift with
+atomic rollback. Exercise actual K1/K2 peer publication and native frontend
+publication where these writers use the same gate. Do not claim positive reasons
+for unresolved lookups, unqualified inputs or independent contexts.
+
+The optional event is store history, excluded from ordinary graph identity.
+It does not mark a prior feature packet current. The graph may preserve the
+latest historical event across later writes without positive transitions.
+[Contract](../stage-content-cache.md#generation-bound-local-invalidation).
+
 ## Historical local members of composite foreign keys
 
 For steps 2–4 test RECHECK when an earlier operation creating a required local

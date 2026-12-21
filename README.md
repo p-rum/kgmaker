@@ -1355,6 +1355,13 @@ Use repository-relative paths for evidence-only impact.
 kgmaker impact --root ./service --evidence-only --format json src/main/java/Api.java
 ```
 
+A successful local source publication records the latest positive historical
+invalidation in the graph generation. The JSON evidence-only report can expose
+it as `last_publication`; this is not a current dependency or completeness
+claim. Independently validated compiler contexts keep their proof; a changed
+capture loses its old authority. Receipt bytes and global feature validity
+rules are unchanged.
+
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
 [verification records](docs/delivery-workflow.md#verification-and-optional-policy).

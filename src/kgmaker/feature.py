@@ -967,8 +967,8 @@ def inherited_input_dependency_citations(changed: list[dict], revisions: dict[tu
     return inherited, diagnostics
 
 
-def applied_dependency_citations(root: Path, paths: set[str]) -> tuple[list[dict], list[dict], dict[tuple[str, int], list[dict]]]:
-    """Read direct file citations and snapshot input declarations for later propagation."""
+def applied_dependency_citations(root: Path, paths: set[str] | None) -> tuple[list[dict], list[dict], dict[tuple[str, int], list[dict]]]:
+    """Read direct receipt-bound file citations (None: all local paths)."""
     from .analysis_model import FeatureAnalysis, ID_PATTERN
     from .analysis_validation import FILE_EVIDENCE_KINDS
 
@@ -1025,7 +1025,8 @@ def applied_dependency_citations(root: Path, paths: set[str]) -> tuple[list[dict
                     expected_hash = entry.get("sha256")
                 else:
                     continue
-                if path in paths and isinstance(expected_hash, str) and item.get("sha256") == expected_hash:
+                if (isinstance(path, str) and (paths is None or path in paths)
+                        and isinstance(expected_hash, str) and item.get("sha256") == expected_hash):
                     evidence[item["id"]] = (path, expected_hash)
             selected = []
             for collection in ("input_requirements", "capability_matches", "impact_paths", "test_plan"):

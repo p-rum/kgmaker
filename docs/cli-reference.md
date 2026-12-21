@@ -470,6 +470,11 @@ kgmaker semantic apply [-h] [--root ROOT]
 kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include-data-flow] [--format {text,json}] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--workspace WORKSPACE] [files ...]
 ```
 
+With `--evidence-only --format json`, use local file paths. The optional
+`last_publication` field describes the saved historical positive invalidation
+record, separate from current path-scoped `affected` results. See
+[generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
+
 ## query
 
 ```text
