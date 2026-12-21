@@ -257,6 +257,10 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     write('src/default-regex.js', 'export default /require(".")/;')
     write('src/division.js', 'const result = 1 / /require(".")/.test(s);')
     write('src/instanceof.js', 'const result = value instanceof /require(".")/;')
+    write('src/member-target.ts', 'export const value = 1;')
+    write('src/keyword-member.ts', 'const value = obj.new / require("./member-target") / 2;\n'
+          'const other = obj?.instanceof / require("./member-target") / 2;\n'
+          'import "./member-target";')
     write('src/restricted.js', 'while (condition) { break\n /require(".")/.test(s); }')
     write('src/index.ts', 'export const index = true;')
     write('src/regex.ts', 'declare const condition: boolean, s: string; if (condition) /import "."/.test(s);')
@@ -283,6 +287,9 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     assert [(row['path'], row['hops']) for row in result['impacted']] == [('src/caller.ts', 1), ('src/indirect.ts', 2)]
     assert all(s['relation'] == 'import' for row in result['impacted'] for s in row['supports'])
     assert json.loads(invoke('--scope', 'production', 'src/index.ts', '--format', 'json'))['impacted'] == []
+    member_impact = json.loads(invoke('--scope', 'production', 'src/member-target.ts', '--format', 'json'))
+    assert [row['path'] for row in member_impact['impacted']] == ['src/keyword-member.ts']
+    assert {support['source_line'] for support in member_impact['impacted'][0]['supports']} == {1, 2, 3}
     assert any(d['code'] == 'IMPORT_ALIAS_REQUIRES_COMPILER' and d['path'] == 'src/alias.ts'
                for d in result['diagnostics'])
     assert all(s['source_line'] == 1 and s['evidence_ids'] for row in result['impacted'] for s in row['supports'])

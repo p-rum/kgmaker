@@ -1050,6 +1050,14 @@ const constructed = new /require(".")/;
 const actual = divisor / require("./core");
 ''',
         'operator-jsx.tsx': 'const division = 1 / <div>require(".")</div>;\nimport "./core";',
+        'keyword-members.js': '''const first = obj.new / require("./core") / 2;
+const second = obj.instanceof / require("./core") / 2;
+const third = obj?.return / require("./core") / 2;
+const fourth = obj.if() / require("./core") / 2;
+import "./core";
+''',
+        'keyword-member.tsx': 'const comparison = obj.return <amount;\nimport "./core";',
+        'private.ts': 'class C { #new = 1; #require(s: string) {} f() { this.#require("."); const v = this.#new / require("./core") / 2; } }',
         'restricted.js': '''outer: while (condition) {
   if (condition) break
   /require(".")/.test(s);
@@ -1070,5 +1078,9 @@ import "./core";
         ('default.tsx', 'core.ts', 2), ('fragment.tsx', 'core.ts', 5),
         ('expressions.tsx', 'core.ts', 6), ('default-regex.js', 'core.ts', 2),
         ('restricted.js', 'core.ts', 9), ('operators.js', 'core.ts', 4),
-        ('operator-jsx.tsx', 'core.ts', 2),
+        ('operator-jsx.tsx', 'core.ts', 2), ('keyword-member.tsx', 'core.ts', 2),
+        ('private.ts', 'core.ts', 1),
+        ('keyword-members.js', 'core.ts', 1), ('keyword-members.js', 'core.ts', 2),
+        ('keyword-members.js', 'core.ts', 3), ('keyword-members.js', 'core.ts', 4),
+        ('keyword-members.js', 'core.ts', 5),
     }

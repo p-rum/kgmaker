@@ -26,7 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-7"
+IMPORT_RESOLUTION_VERSION = "import-paths-8"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -447,12 +447,13 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
                 elif text.startswith(char + "=", start):
                     pos += 1
         value = text[start:pos]
+        member_name = kind == "word" and frame.previous in {".", "<private-member>"}
         if frame.restricted_statement:
             # break/continue may carry one label; a line terminator ends the
             # restricted statement, even inside a block comment.
             frame.restricted_statement = (2 if frame.restricted_statement == 1
                                           and kind == "word" else 0)
-        if frame.previous != "." and value in {"break", "continue", "debugger"}:
+        if not member_name and value in {"break", "continue", "debugger"}:
             frame.restricted_statement = 1 if value != "debugger" else 2
         if value == "(":
             frame.control_parens.append(frame.previous in _JS_CONTROL_HEADERS)
@@ -460,7 +461,15 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             frame.statement_braces.append(frame.previous in _JS_BLOCK_AFTER)
         control_end = value == ")" and frame.control_parens and frame.control_parens.pop()
         block_end = value == "}" and frame.statement_braces and frame.statement_braces.pop()
-        if control_end:
+        if member_name:
+            # IdentifierName after member access is not a contextual keyword.
+            # The same token kind also excludes member methods from the import
+            # recognizer, including optional chaining and private members.
+            frame.previous = "<member>"
+            kind = "member"
+        elif value == "#" and frame.previous == ".":
+            frame.previous = "<private-member>"
+        elif control_end:
             frame.previous = "<control-end>"
         elif block_end:
             frame.previous = "<block-end>"
