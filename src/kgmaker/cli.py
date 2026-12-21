@@ -509,8 +509,19 @@ def check(root: Path) -> int:
         if publication_metadata(root / PUBLICATION_LOCK) != errno.ENOENT:
             raise GraphPublicationConflict('Graph publication in progress or interrupted; retry the explicit graph publisher')
 
-    try:
+    markdown_path = root / MARKDOWN_FILE
+    mermaid_path = root / MERMAID_FILE
+
+    def view_snapshot():
+        # A writer may roll back and remove its marker entirely during a
+        # read. Bind both views to the captured graph, even in that case.
         require_quiescent_publication()
+        views = publication_metadata(markdown_path), publication_metadata(mermaid_path)
+        require_quiescent_publication()
+        return views
+
+    try:
+        before = view_snapshot()
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 3
@@ -540,19 +551,17 @@ def check(root: Path) -> int:
         # The captured documentation facts extend the current graph. Keep
         # freshly validated contexts and use the exact published node/edge order.
         graph = replace(graph, nodes=saved.nodes, edges=saved.edges)
-    markdown_path = root / MARKDOWN_FILE
     expected = render_markdown(graph)
-    mermaid_path = root / MERMAID_FILE
     expected_mermaid = render_mermaid(graph)
     try:
-        current = markdown_path.read_text(encoding="utf-8")
+        current = markdown_path.read_text(encoding="utf-8") if before[0] != errno.ENOENT else ""
     except (OSError, UnicodeError):
         current = ""
     if current != expected:
         print("Graph documentation is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.md`.")
         return 2
     try:
-        current_mermaid = mermaid_path.read_text(encoding="utf-8")
+        current_mermaid = mermaid_path.read_text(encoding="utf-8") if before[1] != errno.ENOENT else ""
     except (OSError, UnicodeError):
         current_mermaid = ""
     if current_mermaid != expected_mermaid:
@@ -560,7 +569,8 @@ def check(root: Path) -> int:
         return 2
     file_count = sum(node.kind == "file" for node in graph.nodes)
     try:
-        require_quiescent_publication()
+        if view_snapshot() != before:
+            raise GraphPublicationConflict('Graph views changed during documentation check')
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 3

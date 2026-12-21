@@ -106,8 +106,13 @@ def capture_publication_side(root, relative):
         raise GraphPublicationConflict('Graph publication in progress or interrupted')
     revision = graph_revision(root)
     path = _graph_target(root, relative)
-    payload = read_regular_bytes(path) if path.is_file() else None
-    if interrupted() or graph_revision(root) != revision:
+    # A cancelled writer can restore the old graph and remove its marker
+    # before the read returns. Bind the read to the side entry itself too.
+    before = publication_metadata(path)
+    if interrupted():
+        raise GraphPublicationConflict('Graph publication in progress or interrupted')
+    payload = None if before == errno.ENOENT else read_regular_bytes(path)
+    if publication_metadata(path) != before or interrupted() or graph_revision(root) != revision:
         raise GraphPublicationConflict('Graph publication changed during side-output read')
     return revision, payload
 

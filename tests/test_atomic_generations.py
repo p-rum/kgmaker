@@ -557,3 +557,67 @@ def test_caught_interruption_with_foreign_index_keeps_journal_until_repaired(tmp
     assert scan(tmp_path, confluence_dir='export', report='report.md') == 0
     assert not marker.exists() and not backup.exists()
     assert b'Second' in index.read_bytes()
+
+
+@pytest.mark.parametrize('reader', ['views', 'side'])
+def test_readers_reject_outputs_rolled_back_during_read(tmp_path, monkeypatch, reader):
+    """The journal can appear and disappear inside a single read."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event, get_ident
+
+    from kgmaker import analysis_model
+    from kgmaker.cli import check
+    from kgmaker.scanner import scan_repository
+
+    side = Path('.kgmaker/confluence-index.json')
+    (tmp_path / 'first.py').write_text('first = 1\n')
+    store.save_graph(scan_repository(tmp_path), tmp_path, side_outputs=((side, 'prior'),))
+    revision = store.graph_revision(tmp_path)
+    (tmp_path / 'second.py').write_text('second = 2\n')
+    assert check(tmp_path) == 2
+    candidate = scan_repository(tmp_path)
+    staged, cancel = Event(), Event()
+    reader_thread = get_ident()
+
+    def before_commit():
+        staged.set()
+        assert cancel.wait(10)
+        raise KeyboardInterrupt
+
+    def writer():
+        with pytest.raises(KeyboardInterrupt):
+            store.save_graph(candidate, tmp_path, before_graph_replace=before_commit,
+                             side_outputs=((side, 'tentative'),))
+
+    owner, method = (Path, 'read_text') if reader == 'views' else (analysis_model, 'read_regular_bytes')
+    first, last = (store.MARKDOWN_FILE, store.MERMAID_FILE) if reader == 'views' else (side, side)
+    original = getattr(owner, method)
+    with ThreadPoolExecutor(max_workers=1) as pool, monkeypatch.context() as seam:
+        pending = None
+
+        def read(path, *args, **kwargs):
+            nonlocal pending
+            if get_ident() != reader_thread:
+                return original(path, *args, **kwargs)
+            if path == tmp_path / first:
+                pending = pool.submit(writer)
+                assert staged.wait(10)
+            value = original(path, *args, **kwargs)
+            if path == tmp_path / last:
+                cancel.set()
+                pending.result(timeout=10)
+            return value
+
+        seam.setattr(owner, method, read)
+        try:
+            if reader == 'views':
+                assert check(tmp_path) == 3
+            else:
+                with pytest.raises(store.GraphPublicationConflict):
+                    store.capture_publication_side(tmp_path, side)
+            assert pending is not None and pending.done()
+        finally:
+            cancel.set()
+    assert not (tmp_path / store.PUBLICATION_LOCK).exists()
+    assert store.capture_publication_side(tmp_path, side) == (revision, b'prior')
+    assert check(tmp_path) == 2
