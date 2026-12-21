@@ -171,3 +171,43 @@ CI pending checks are reported as a universal pass. T043's earlier
 aggregate output-budget/rendering/structural gaps retain their prior status.
 
 Time-bound CI context at this checkpoint: [S16 #284 Test run](https://github.com/p-rum/kgmaker/actions/runs/50731018500) completed all nine jobs successfully (compiler job 156544681643: 1,457 PASS / 1 SKIP). The #285 corrective merge is already documented in Change303; #286 Gradle HTTP 429 prerequisite failure was infrastructure, with broad compiler pending, and the final #287 broad compiler check was pending. These historical statuses do not establish CI success for #289.
+
+
+## Actual merge receipt
+
+Observed 2026-12-21 05:54:27 UTC: [PR #289](https://github.com/p-rum/kgmaker/pull/289)
+merged to main as `faf6a72ee015ad392745f0688f02221461f8aedd`. Fetched
+main confirms exact parents `15d452248c2cc8cfdcc04df8f09bfba5e8c107bb` and
+`8bffda06fd7c6837e654b6143224e6973313eafa`, and tree
+`e6c2c1074c6fef97d962d6b380cbe890bc2bd26f` identical to the approved
+head. The actual GitHub review submitted 2026-12-21 05:54:06 UTC
+(review ID `PRR_kwDOUyD9Wc8AAAABf5U8BQ`) records independent T045
+APPROVE for that exact base, head and tree, published as COMMENT because
+formal own-PR approval was unavailable. It records the corrected atomic
+replacement race, independent 16 mutation cases, 125 focused and 63
+planner checks, the exact product 3,438 full PASS / 1,444 SKIP / 1
+expected XFAIL and 264 scoped PASS / 2 SKIP, and the 21 actual pinned
+and synthetic installed-wheel/baseline observations. Source tested at
+`fb850dbd272c87bb22b9753ca3ecd93e1e35222b` / tree
+`c8983231bc094ad953fbeccedbebd9a9164abf2a` is unchanged in the
+approved evidence-only head. Candidate PR Review Agent Test Status
+run 50737602311 passed; final Test/evidence CI was pending at review.
+These exact scope limits remain; no new CI, broader renderer/compiler,
+oversized-catalog or W06 claim is made by this receipt.
+
+The canonical [step inventory](../production-analysis-progress.md#atomické-položky)
+now records T043-S06 MERGED/VERIFIED_IN_SCOPE and
+[T043-AC07](../acceptance-inventory.md#real-project-audit-criteria)
+binds the verified boundaries to the merged revision. Older T043 parent
+criteria remain PARTIAL. This receipt changes only documentation, not
+the preceding product or tests.
+
+The receipt-only planner comparison used `kgmaker.completion.plan(root, jobs=32)`
+on isolated copies of the task specifications and inventory, without
+dispatch or indexing the development checkout. PASS: T043-S06 changes
+from PR_OPEN/VERIFIED_IN_SCOPE, resume/in dispatch, to
+MERGED/VERIFIED_IN_SCOPE, action none/not dispatched. Dependencies and
+T047-S18's original PLANNED/NOT_RUN state were identical in this separate
+receipt check. Serialized plan SHA-256 before
+`8acd5075226ccf294284ccedbf0060e6f26846d580f0376bde7381af9673e308`,
+after `5ffb9ca77e9711774c00cf0fc90ee4035f5e93993d46b7f4565d0e24d18d9498`.

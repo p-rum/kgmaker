@@ -223,6 +223,19 @@ kgmaker trace policy --before-implement off --before-done off
 
 Only approve work after reviewing the current subject. A review request for
 changes requires a new implementation and verification on the affected content.
+For a changed requirement, [amend the active task](project-workflows.md#amend-a-requirement-in-place)
+rather than changing its original request or starting over. After amendment,
+`trace sync-task` registers the effective revision and its superseded request
+chain. Approval gates use the current requirement and eligible plan/review
+references; older approvals remain in the journal and appear superseded,
+not eligible. Verification runs linked to the former task reference cannot
+verify the amended task even if source bytes remain unchanged. For such a
+receipt, trace JSON keeps its source `freshness`, sets
+`request_revision_status: SUPERSEDED` and `stale: true`; Markdown labels the
+superseded request separately from source freshness. Captured Git changes
+on amended tasks also bind the current request and task reference; capturing
+the same diff after an amendment does not inherit a former approval.
+
 Preserve the task identity. A recorded decision cannot establish runtime data
 availability. See [project workflows](project-workflows.md) and
 [compiler inspection](compiler-inspection.md).

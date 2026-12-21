@@ -166,3 +166,38 @@ class ProvenanceTests(unittest.TestCase):
         self.assertEqual(1, len(report['references']))
         self.assertTrue(report['references'][0]['stale'])
         self.assertFalse(report['references'][0]['approved'])
+
+
+def test_captured_change_approval_cannot_cross_request_revision(tmp_path):
+    import subprocess
+    from test_workflow import _amend_source, _apply, _proposal
+    subprocess.run(['git', '-C', str(tmp_path), 'init', '-q'], check=True)
+    app = tmp_path / 'quote.py'
+    app.write_text('def valid(age): return age <= 60\n', encoding='utf-8')
+    subprocess.run(['git', '-C', str(tmp_path), 'add', 'quote.py'], check=True)
+    subprocess.run(['git', '-C', str(tmp_path), '-c', 'user.name=Fixture', '-c',
+                    'user.email=fixture@example.test', 'commit', '-qm', 'original'], check=True)
+    task = w.add_task(tmp_path, 'Quote expires after 60 seconds.', workflow='bugfix')
+    source = _amend_source(tmp_path)
+    app.write_text('def valid(age): return 0 <= age <= 60\n', encoding='utf-8')
+    first = p.capture_change(tmp_path, task['id'], 'HEAD')
+    with p.transaction(tmp_path) as journal:
+        p.event(journal, first, 'approved', 'Old request implementation')
+    old = next(row for row in p.trace(tmp_path, first)['references'] if row['key'] == first)
+    assert old['approved'] and not old['stale']
+    task = _apply(tmp_path, task, _proposal(task, source))
+    old = next(row for row in p.trace(tmp_path, first)['references'] if row['key'] == first)
+    assert old['request_revision_status'] == 'SUPERSEDED' and old['stale'] and not old['approved']
+    second = p.capture_change(tmp_path, task['id'], 'HEAD')
+    assert second != first
+    current = next(row for row in p.trace(tmp_path, second)['references'] if row['key'] == second)
+    assert not current['stale'] and not current['approved']
+    assert current['payload']['diff_sha256'] == old['payload']['diff_sha256']
+    assert current['payload']['request_revision'] == task['amendments'][-1]['revision']
+    assert current['payload']['task_reference'] == p.task_references(task)[1]['key']
+    assert p.capture_change(tmp_path, task['id'], 'HEAD') == second
+    # Public trace linking cannot rebind old immutable capture content.
+    with p.transaction(tmp_path) as journal:
+        p.connect(journal, first, p.task_references(task)[1]['key'], 'implements')
+    old = next(row for row in p.trace(tmp_path, first)['references'] if row['key'] == first)
+    assert old['request_revision_status'] == 'SUPERSEDED' and old['stale'] and not old['approved']

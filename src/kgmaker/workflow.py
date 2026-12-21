@@ -242,8 +242,11 @@ def validate_artifact(record: Any, index: int | None = None) -> dict[str, Any]:
     if phase not in ROLE_PHASES[role]:
         raise WorkflowError(f"{prefix} role {role} cannot record phase {phase}")
     expected_fields = _artifact_fields(role, phase)
-    if set(record) != expected_fields:
+    if set(record) not in (expected_fields, expected_fields | {'request_revision'}):
         raise WorkflowError(f"{prefix} must contain exactly the {role} artifact fields")
+    if 'request_revision' in record and (not isinstance(record['request_revision'], str)
+            or not _HEX_64.fullmatch(record['request_revision'])):
+        raise WorkflowError(f"{prefix}.request_revision must be a SHA-256 digest")
     if not isinstance(record["task_id"], str) or not _TASK_ID.fullmatch(record["task_id"]):
         raise WorkflowError(f"{prefix}.task_id must be a task SHA-256 id")
     _non_negative_int(record["iteration"], f"{prefix}.iteration")
@@ -284,17 +287,19 @@ def validate_task(record: Any) -> dict[str, Any]:
     if not isinstance(record, dict):
         raise WorkflowError("task must be an object")
     version = record.get('schema_version')
-    if type(version) is not int or version not in {1, 2, 3}:
-        raise WorkflowError('task must use schema_version 1, 2 or 3')
-    fields = TASK_FIELDS | ({'delivery'} if version in {2, 3} else set())
-    if version == 3:
+    if type(version) is not int or version not in {1, 2, 3, 4}:
+        raise WorkflowError('task must use schema_version 1, 2, 3 or 4')
+    fields = TASK_FIELDS | ({'delivery'} if version in {2, 3, 4} else set())
+    if version == 4:
+        fields |= {'amendments', 'legacy_backup'}
+    if version == 3 or (version == 4 and 'workflow' in record):
         fields |= {'workflow'}
     if set(record) != fields:
         raise WorkflowError("task must contain exactly the workflow contract fields")
-    if version == 3:
+    if 'workflow' in record:
         from .workflow_profiles import validate_snapshot
         validate_snapshot(record['workflow'])
-    if version in {2, 3}:
+    if version in {2, 3, 4}:
         delivery = record['delivery']
         if not isinstance(delivery, dict) or set(delivery) != {'schema_version','bindings'} or delivery['schema_version'] != 1 or not isinstance(delivery['bindings'], dict):
             raise WorkflowError('Invalid task delivery metadata')
@@ -342,6 +347,8 @@ def validate_task(record: Any) -> dict[str, Any]:
         artifact = validate_artifact(item, index)
         if artifact["task_id"] != record["id"]:
             raise WorkflowError(f"artifacts[{index}].task_id must match the parent task")
+        if version != 4 and 'request_revision' in artifact:
+            raise WorkflowError('Legacy artifacts cannot contain request_revision')
         seen.append(artifact["id"])
     if seen != artifact_ids:
         raise WorkflowError("artifact_ids must match artifacts in order")
@@ -349,6 +356,9 @@ def validate_task(record: Any) -> dict[str, Any]:
     if record["id"] != expected:
         raise WorkflowError(f"id must be `{expected}`")
     record["accepted_paths"] = accepted
+    if version == 4:
+        from .request_revisions import validate_history
+        validate_history(record)
     return record
 
 
@@ -460,6 +470,8 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
     from .analysis_model import digest
     from .provenance import VERIFICATION_POLICY, enforce_gate
     if existing is None:
+        if validated['schema_version'] == 4:
+            raise WorkflowError('Use explicit task amend to create requirement history')
         if expected_revision is not None:
             raise WorkflowError('Task changed concurrently; reload before writing')
         if (validated['status'] != 'intake' or validated['artifacts'] or
@@ -473,6 +485,10 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
             return path
         if expected_revision is None:
             raise WorkflowError('Existing task updates require expected_revision')
+        if any(validated.get(key) != existing.get(key) for key in ('amendments', 'legacy_backup')):
+            raise WorkflowError('Requirement history is immutable; use explicit task amend')
+        if existing['schema_version'] == 4 and existing['status'] in TERMINAL_STATUSES:
+            raise WorkflowError('Terminal task history is immutable')
         if validated.get('workflow') != existing.get('workflow'):
             raise WorkflowError('Workflow snapshot is immutable')
         count = len(existing['artifacts'])
@@ -497,19 +513,38 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
         if validated['iteration'] != expected_iteration:
             raise WorkflowError('Task iteration must follow its phase transition')
         added = validated['artifacts'][count:]
-        captured_ids = {a['id'] for a in added if a['phase'] in ({'implement', 'test', 'review'} if validated['schema_version'] == 3 else {'implement', 'review'})}
+        if validated['schema_version'] == 4:
+            from .request_revisions import decision_blockers
+            if changed_phase and validated['status'] not in {'failed', 'blocked'}:
+                forward = ACTIVE_STATUSES.index(existing['status']) < (ACTIVE_STATUSES.index(validated['status']) if validated['status'] in ACTIVE_STATUSES else len(ACTIVE_STATUSES))
+                blocked = decision_blockers(existing, validated['status'], *([existing['status']] if forward else []))
+                if blocked:
+                    raise WorkflowError('Unanswered required decision(s): ' + ', '.join(blocked))
+            if added and decision_blockers(existing, validated['status']):
+                raise WorkflowError('Unanswered required decision(s): ' + ', '.join(decision_blockers(existing, validated['status'])))
+            count_plans = sum(a['phase'] == 'plan' and a['role'] == 'architect' for a in added)
+            if validated['plan_revision'] != existing['plan_revision'] + count_plans:
+                raise WorkflowError('Plan revision must match newly recorded plan artifacts')
+        captured_ids = {a['id'] for a in added if _captures_binding(validated, a)}
         if any(key not in old_bindings and key not in captured_ids for key in new_bindings):
             raise WorkflowError('Cannot invent bindings for historical artifacts')
+    packet_bindings = {}
     for artifact in added:
         if artifact['phase'] != validated['status'] or artifact['iteration'] != validated['iteration']:
             raise WorkflowError('New artifact phase and iteration must match the current task')
-    captured = [a for a in added if a['phase'] in ({'implement', 'test', 'review'} if validated['schema_version'] == 3 else {'implement', 'review'})]
+        if validated['schema_version'] == 4:
+            packet_binding = _verify_artifact_packet(root, validated, artifact)
+            if packet_binding is not None:
+                packet_bindings[artifact['id']] = packet_binding
+    captured = [a for a in added if _captures_binding(validated, a)]
     if captured:
         from .feature import source_inventory
         binding = {'head_commit': _git_head(root),
                    'source_fingerprint': digest(source_inventory(root)[0])}
         bindings = validated.get('delivery', {}).get('bindings', {})
         for artifact in captured:
+            if artifact['id'] in packet_bindings and packet_bindings[artifact['id']] != binding:
+                raise WorkflowError('Artifact packet source changed before recording')
             if artifact['id'] in bindings and bindings[artifact['id']] != binding:
                 raise WorkflowError('New artifact binding differs from current source/HEAD')
         validated['schema_version'] = max(2, validated['schema_version'])
@@ -522,7 +557,7 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
     elif existing is not None and any(validated[k] != existing[k]
                                      for k in ('head_commit', 'worktree_fingerprint')):
         raise WorkflowError('Source observations require a new implementation/review artifact')
-    if existing is not None and validated['schema_version'] == 3:
+    if existing is not None and ('workflow' in validated or validated['schema_version'] == 4):
         from .workflow_profiles import enforce_handoff
         enforce_handoff(root, existing, validated)
     if validated['status'] in {'implement', 'done'}:
@@ -540,6 +575,12 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
             raise WorkflowError('Verification gate: ' + verification['reason'])
     _atomic_write(path, validated)
     return path
+
+
+def _captures_binding(task, artifact):
+    if task['schema_version'] == 4:
+        return True
+    return artifact['phase'] in ({'implement', 'test', 'review'} if 'workflow' in task else {'implement', 'review'})
 
 
 def source_binding(root: Path) -> dict[str, str | None]:
@@ -616,6 +657,84 @@ def add_task(
     return task
 
 
+def amend_task(root: Path, task_id_value: str, proposal: dict[str, Any] | None = None, *,
+               apply: bool = False, expected_revision: str | None = None,
+               expected_journal_revision: int | None = None) -> dict[str, Any]:
+    """Inspect/preview or explicitly publish a human-declared request amendment."""
+    from .analysis_model import AnalysisError
+    from .provenance import load, transaction
+    from .request_revisions import prepare_amendment, preview_state
+
+    if apply and (proposal is None or not isinstance(expected_revision, str)
+                  or not _HEX_64.fullmatch(expected_revision)):
+        raise WorkflowError('Applying an amendment requires a proposal and expected task revision')
+    try:
+        if not apply:
+            task = load_task(root, task_id_value)
+            journal = load(root)
+            if proposal is None:
+                return preview_state(task, journal)
+            if expected_journal_revision is not None and journal['revision'] != expected_journal_revision:
+                raise WorkflowError('Stale journal revision')
+            _, preview = prepare_amendment(task, proposal, journal, source_binding(root), expected_revision)
+            return preview
+        with transaction(root, expected_revision=expected_journal_revision) as journal:
+            task = load_task(root, task_id_value)
+            binding = source_binding(root)
+            updated, preview = prepare_amendment(task, proposal, journal, binding, expected_revision)
+            if not preview['duplicate']:
+                if source_binding(root) != binding:
+                    raise WorkflowError('Source changed during amendment preparation')
+                _atomic_write(task_path(root, task['id']), updated)
+                preview.update(applied=True, task_revision=preview['proposed_task_revision'])
+            return preview
+    except AnalysisError as exc:
+        raise WorkflowError(str(exc)) from exc
+
+
+def link_follow_up(root: Path, task_id_value: str, follow_up: str, *,
+                   apply: bool = False, expected_revision: str | None = None,
+                   expected_journal_revision: int | None = None) -> dict[str, Any]:
+    """Link an existing active task to a closed task without modifying either task."""
+    from .analysis_model import AnalysisError, digest
+    from .provenance import connect, event, load, sync_task, task_references, transaction
+    from .request_revisions import require_author
+
+    def inspect(journal):
+        closed, successor = load_task(root, task_id_value), load_task(root, follow_up)
+        require_author(journal)
+        if closed['status'] not in TERMINAL_STATUSES or successor['status'] in TERMINAL_STATUSES or closed['id'] == successor['id']:
+            raise WorkflowError('Follow-up requires distinct closed and active tasks')
+        if expected_revision is not None and digest(closed) != expected_revision:
+            raise WorkflowError('Task changed concurrently; reload before linking follow-up')
+        link = {'source': task_references(successor)[1]['key'],
+                'target': task_references(closed)[1]['key'], 'relation': 'depends_on'}
+        return closed, successor, link
+
+    if apply and (not isinstance(expected_revision, str) or not _HEX_64.fullmatch(expected_revision)):
+        raise WorkflowError('Linking a follow-up requires the expected closed task revision')
+    try:
+        if not apply:
+            journal = load(root)
+            if expected_journal_revision is not None and journal['revision'] != expected_journal_revision:
+                raise WorkflowError('Stale journal revision')
+            closed, successor, link = inspect(journal)
+            return {'task_id': closed['id'], 'task_revision': digest(closed), 'follow_up': successor['id'],
+                    'already_linked': link in journal['links'], 'applied': False, 'link': link}
+        with transaction(root, expected_revision=expected_journal_revision) as journal:
+            closed, successor, link = inspect(journal)
+            duplicate = link in journal['links']
+            if not duplicate:
+                sync_task(journal, closed)
+                sync_task(journal, successor)
+                connect(journal, link['source'], link['target'], link['relation'])
+                event(journal, link['source'], 'submitted', 'Explicit follow-up for closed task ' + closed['id'])
+            return {'task_id': closed['id'], 'task_revision': digest(closed), 'follow_up': successor['id'],
+                    'already_linked': duplicate, 'applied': not duplicate, 'link': link}
+    except AnalysisError as exc:
+        raise WorkflowError(str(exc)) from exc
+
+
 def advance_task(root: Path, task_id_value: str, target: str, *,
                  expected_revision: str | None = None,
                  expected_binding: dict[str, str | None] | None = None,
@@ -671,7 +790,46 @@ def _merge_paths(existing: list[str], extra: list[str]) -> list[str]:
 def packet_path(root: Path, task: dict[str, Any], role: str, iteration: int) -> Path:
     """Return the generated packet path for a task role iteration."""
     slug = task["id"].replace(":", "-")
-    return root / PACKETS_DIR / f"{slug}-{role}-{iteration}.json"
+    suffix = ''
+    if task['schema_version'] == 4:
+        from .request_revisions import request_state
+        suffix = '-' + request_state(task)['request_revision']
+    return root / PACKETS_DIR / f"{slug}-{role}-{iteration}{suffix}.json"
+
+
+def _verify_artifact_packet(root, task, artifact):
+    artifact_binding = None
+    if artifact["packet_id"] is not None:
+        prepared = packet_path(root, task, artifact["role"], artifact["iteration"])
+        try:
+            packet = json.loads(prepared.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise WorkflowError(f"packet is missing or unreadable: {error}") from None
+        from .context import verify_packet_inventory, ContextError
+        try:
+            verify_packet_inventory(prepared, packet)
+        except ContextError as exc:
+            raise WorkflowError(str(exc)) from exc
+        if packet.get("packet_id") != artifact["packet_id"]:
+            raise WorkflowError("artifact packet_id does not match the prepared packet")
+        if packet.get("task_id") != task["id"] or packet.get("role") != artifact["role"]:
+            raise WorkflowError("artifact packet does not belong to this task role")
+        if packet.get("iteration") != artifact["iteration"]:
+            raise WorkflowError("artifact packet iteration does not match the artifact")
+        packet_workflow = packet.get('workflow')
+        anchor = packet_workflow if isinstance(packet_workflow, dict) else packet
+        if task['schema_version'] == 4:
+            from .request_revisions import request_state
+            if (anchor.get('request_revision') != request_state(task)['request_revision']
+                    or anchor.get('phase') != artifact['phase'] or packet_id(packet) != artifact['packet_id']):
+                raise WorkflowError('Artifact packet request revision is stale')
+        binding = anchor.get('source_binding')
+        requires_binding = task['schema_version'] == 4 and artifact['phase'] in {'analyze', 'plan', 'test', 'review'}
+        if requires_binding or (binding is not None and artifact['phase'] in {'test', 'review'}):
+            if binding is None or packet_id(packet) != artifact['packet_id'] or binding != source_binding(root):
+                raise WorkflowError('artifact packet is stale relative to current source evidence')
+            artifact_binding = binding
+    return artifact_binding
 
 
 def record_artifact(root: Path, task_id_value: str, role: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -694,6 +852,16 @@ def record_artifact(root: Path, task_id_value: str, role: str, payload: dict[str
         raise WorkflowError("artifact task_id must match the parent task")
     if record.get("iteration") != task["iteration"]:
         raise WorkflowError("artifact iteration must match the current task iteration")
+    if task['schema_version'] == 4:
+        from .request_revisions import request_state
+        revision = request_state(task)['request_revision']
+        if 'request_revision' not in record and record.get('packet_id') is None:
+            raise WorkflowError('Amended task requires an explicit request_revision for packetless artifacts')
+        # A cited, validated current packet may establish the dispatch revision.
+        # A delayed packetless response must never be silently rebound.
+        record.setdefault('request_revision', revision)
+        if record['request_revision'] != revision:
+            raise WorkflowError('Artifact request revision is stale')
     if "id" not in record:
         record["id"] = artifact_id(record)
     artifact = validate_artifact(record)
@@ -701,31 +869,8 @@ def record_artifact(root: Path, task_id_value: str, role: str, payload: dict[str
         return task
     if artifact['phase'] != task['status']:
         raise WorkflowError('Artifact phase must match the current task phase')
-    artifact_binding = None
-    if artifact["packet_id"] is not None:
-        prepared = packet_path(root, task, artifact["role"], artifact["iteration"])
-        try:
-            packet = json.loads(prepared.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
-            raise WorkflowError(f"packet is missing or unreadable: {error}") from None
-        from .context import verify_packet_inventory, ContextError
-        try:
-            verify_packet_inventory(prepared, packet)
-        except ContextError as exc:
-            raise WorkflowError(str(exc)) from exc
-        if packet.get("packet_id") != artifact["packet_id"]:
-            raise WorkflowError("artifact packet_id does not match the prepared packet")
-        if packet.get("task_id") != task["id"] or packet.get("role") != artifact["role"]:
-            raise WorkflowError("artifact packet does not belong to this task role")
-        if packet.get("iteration") != artifact["iteration"]:
-            raise WorkflowError("artifact packet iteration does not match the artifact")
-        packet_workflow = packet.get('workflow')
-        binding = packet_workflow.get('source_binding') if isinstance(packet_workflow, dict) else None
-        if binding is not None and artifact['phase'] in {'test', 'review'}:
-            if packet_id(packet) != artifact['packet_id'] or binding != source_binding(root):
-                raise WorkflowError('artifact packet is stale relative to current source evidence')
-            artifact_binding = binding
-    if artifact['phase'] in ({'implement', 'test', 'review'} if task['schema_version'] == 3 else {'implement', 'review'}):
+    artifact_binding = _verify_artifact_packet(root, task, artifact)
+    if _captures_binding(task, artifact):
         binding = artifact_binding or source_binding(root)
         task['head_commit'] = binding['head_commit']
         task['worktree_fingerprint'] = binding['source_fingerprint']

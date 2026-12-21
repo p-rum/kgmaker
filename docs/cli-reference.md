@@ -385,6 +385,12 @@ kgmaker task show [-h] [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task amend [-h] [--amendment AMENDMENT | --follow-up FOLLOW_UP] [--apply] [--expected-revision EXPECTED_REVISION] [--expected-journal-revision EXPECTED_JOURNAL_REVISION] [--root ROOT] task_id
+```
+
+See [in-place requirement amendments](project-workflows.md#amend-a-requirement-in-place).
+
+```text
 kgmaker task advance [-h] [--root ROOT] task_id {intake,analyze,plan,implement,test,review,done,failed,blocked}
 ```
 

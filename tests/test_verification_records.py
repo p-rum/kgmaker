@@ -740,3 +740,45 @@ def test_coherent_pass_summary_cannot_disagree_with_bound_xml(fixture):
     payload['counts'].update(passed=1, failed=0)
     validate_record(payload)
     assert freshness(root, payload) == 'UNKNOWN'
+
+
+def test_amended_request_cannot_use_former_source_current_runner_receipt(fixture):
+    """T051-S04 uses the exact request revision even when no source bytes change."""
+    from kgmaker.request_revisions import active_artifacts
+    from kgmaker.verification import summary
+    from test_workflow import _amend_source, _apply, _proposal
+    from test_workflow_profiles import artifact
+
+    root, task, _, _ = fixture
+    source = _amend_source(root, 'Review policy unresolved initially; customer confirms no disclosure.')
+    decision = {'id': 'publicity', 'question': 'Disclose policy?', 'required_phases': ['review']}
+    task = _apply(root, task, _proposal(task, source, replacement=None, unresolved_decisions=[decision]))
+    for phase in ('analyze', 'plan', 'implement'):
+        task = artifact(root, advance_task(root, task['id'], phase), phase)
+    task = advance_task(root, task['id'], 'test')
+    first = run(fixture)
+    assert first['verification']['result'] == 'PASS'
+    assert first['verification']['freshness'] == 'CURRENT'
+    task = artifact(root, task, 'test')
+    previous = provenance.load(root)
+    assert summary(root, previous, task)['status'] == 'VERIFIED'
+    ids = [item['id'] for item in active_artifacts(task)]
+
+    task = _apply(root, task, _proposal(task, source, replacement=None,
+                                       answers=[{**decision, 'answer': 'No'}]))
+    assert task['status'] == 'test' and [item['id'] for item in active_artifacts(task)] == ids
+    journal = provenance.load(root)
+    assert summary(root, journal, task)['reason'] == 'NO_ELIGIBLE_RUN'
+    row = traced(fixture, first)
+    assert row['freshness'] == 'CURRENT' and row['stale']  # source-current, superseded task revision
+    assert row['request_revision_status'] == 'SUPERSEDED'
+    markdown = provenance.markdown(provenance.trace(root, first['verification']['reference']))
+    assert 'STALE (source CURRENT; request superseded)' in markdown
+    task = artifact(root, advance_task(root, task['id'], 'review'), 'review')
+    enable_gate(root)
+    assert_gate_rejects(root, task, 'NO_ELIGIBLE_RUN')
+    second = run(fixture)
+    assert second['verification']['result'] == 'PASS'
+    assert second['verification']['freshness'] == 'CURRENT'
+    assert second['verification']['reference'] != first['verification']['reference']
+    assert advance_task(root, task['id'], 'done')['status'] == 'done'

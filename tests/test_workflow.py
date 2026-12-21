@@ -1,3 +1,4 @@
+import copy
 import io
 import json
 import subprocess
@@ -8,6 +9,12 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
+from kgmaker import provenance
+from kgmaker.analysis_model import digest
+from kgmaker.request_revisions import request_state
+
 from kgmaker.cli import init, main, task_add, task_advance, task_context, task_list, task_record, task_show, task_stop
 from kgmaker.context import prepare_packet
 from kgmaker.scanner import scan_repository
@@ -16,6 +23,10 @@ from kgmaker.store import save_graph
 from kgmaker.workflow import (
     WorkflowError,
     add_task,
+    amend_task,
+    link_follow_up,
+    load_task,
+    task_path,
     advance_task,
     artifact_id,
     create_task,
@@ -326,6 +337,242 @@ class WorkflowCliTests(unittest.TestCase):
             self.assertEqual(init(root), 0)
             ignored = (root / ".gitignore").read_text(encoding="utf-8")
             self.assertIn(".kgmaker/workflow/", ignored)
+
+
+# T051-AC06: amendment persistence and legacy migration use the same task file.
+
+
+def _files(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+
+
+def _amend_source(root, text='Customer confirmed the quote-age rule.', revision='1'):
+    path = root / '.decision-evidence' / f'customer-{revision}.md'
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(text, encoding='utf-8')
+    with provenance.transaction(root) as journal:
+        journal['identity'] = {'id': 'customer', 'kind': 'human'}
+    return provenance.register_file(root, 'document', 'customer-decision', revision,
+                                    path.relative_to(root).as_posix())
+
+
+def _proposal(task, source, *, replacement='Quote expires after 30 seconds.', **overrides):
+    data = {'schema_version': 1, 'task_id': task['id'],
+            'parent_revision': request_state(task)['request_revision'], 'author': 'customer',
+            'source_reference': source, 'reason': 'Customer correction',
+            'changed_requirement_ids': ['R001'] if replacement is not None else [],
+            'replacements': {'R001': replacement} if replacement is not None else {},
+            'answers': [], 'unresolved_decisions': []}
+    return {**data, **overrides}
+
+
+def _apply(root, task, proposal, **kwargs):
+    result = amend_task(root, task['id'], proposal, apply=True, expected_revision=digest(task), **kwargs)
+    assert result['applied']
+    return load_task(root, task['id'])
+
+
+@pytest.mark.parametrize('version', [1, 2, 3])
+def test_amendment_explicit_upgrade_preserves_original_and_exact_legacy_backup(tmp_path, version):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.\nKeep rounding.',
+                    workflow='bugfix' if version == 3 else None)
+    if version == 2:
+        for phase in ('analyze', 'plan', 'implement'):
+            task = advance_task(tmp_path, task['id'], phase)
+        task = record_artifact(tmp_path, task['id'], 'implementation', {
+            'summary': 'Old implementation', 'status': 'completed', 'cited_paths': [],
+            'cited_node_ids': [], 'packet_id': None, 'disposition': None,
+            'changed_paths': ['quote.py'], 'notes': 'Legacy source binding'})
+    assert task['schema_version'] == version
+    assert load_task(tmp_path, task['id']) == task
+    source = _amend_source(tmp_path)
+    before = _files(tmp_path)
+    proposal = _proposal(task, source)
+    preview = amend_task(tmp_path, task['id'], proposal)
+    assert preview['superseded_requirements'] == {'R001': 'Quote expires after 60 seconds.'}
+    assert preview['effective_request'] == 'Quote expires after 30 seconds.\nKeep rounding.'
+    assert _files(tmp_path) == before
+    revised = _apply(tmp_path, task, proposal)
+    assert revised['schema_version'] == 4
+    assert revised['legacy_backup'] == task
+    assert revised['id'] == task['id'] and revised['request'] == task['request']
+    assert revised.get('workflow') == task.get('workflow')
+    assert revised['artifacts'] == task['artifacts']
+    assert revised['iteration'] == task['iteration']
+    assert revised['amendments'][0]['parent_task_digest'] == digest(task)
+    # Existing creation contract still finds the same task rather than creating another.
+    assert add_task(tmp_path, task['request'], workflow='bugfix' if version == 3 else None) == revised
+    assert {p for p in _files(tmp_path) if _files(tmp_path)[p] != before.get(p)} == {
+        task_path(tmp_path, task['id']).relative_to(tmp_path).as_posix()}
+
+
+def test_amendment_duplicate_reversal_stale_and_tampered_direct_save(tmp_path):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    proposal = _proposal(task, source)
+    first = _apply(tmp_path, task, proposal)
+    before = _files(tmp_path)
+    duplicate = amend_task(tmp_path, task['id'], proposal, apply=True, expected_revision=digest(task))
+    assert duplicate['duplicate'] and not duplicate['applied']
+    assert _files(tmp_path) == before
+    reversal = _proposal(first, source, replacement=task['request'], reason='Explicit reversal')
+    with pytest.raises(WorkflowError, match='concurrently'):
+        amend_task(tmp_path, task['id'], reversal, apply=True, expected_revision=digest(task))
+    assert _files(tmp_path) == before
+    tampered = copy.deepcopy(first)
+    tampered['amendments'][0]['reason'] = 'Rewrite history'
+    event = tampered['amendments'][0]
+    event['revision'] = digest({k: v for k, v in event.items() if k != 'revision'})
+    with pytest.raises(WorkflowError, match='history is immutable'):
+        save_task(tmp_path, tampered, expected_revision=digest(first))
+    assert _files(tmp_path) == before
+    second = _apply(tmp_path, first, reversal)
+    assert second['id'] == task['id']
+    assert second['amendments'][0] == first['amendments'][0]
+    assert request_state(second)['effective_request'] == task['request']
+    assert request_state(second)['request_revision'] != request_state(task)['request_revision']
+    assert second['amendments'][1]['parent_revision'] == first['amendments'][0]['revision']
+
+
+@pytest.mark.parametrize('bad', [
+    {'parent_revision': '0' * 64},
+    {'changed_requirement_ids': ['R999'], 'replacements': {'R999': 'Unknown'}},
+    {'changed_requirement_ids': ['R001', 'R001']},
+    {'source_reference': 'ref:' + '0' * 64},
+    {'author': 'some-agent'},
+    {'task_id': 'task:' + '0' * 64},
+    {'answers': [{'id': 'currency', 'question': 'Currency?', 'answer': 'EUR', 'required_phases': ['done']}]},
+    {'answers': [{'id': 'currency', 'question': 'Currency?', 'answer': 'EUR', 'required_phases': ['plan', 'plan']}]},
+    {'answers': [{'id': 'currency', 'question': 'Currency?', 'answer': 'EUR', 'required_phases': ['plan']}],
+     'unresolved_decisions': [{'id': 'currency', 'question': 'Currency?', 'required_phases': ['plan']}]},
+])
+def test_amendment_invalid_references_do_not_write(tmp_path, bad):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError):
+        amend_task(tmp_path, task['id'], _proposal(task, source, **bad), apply=True,
+                   expected_revision=digest(task))
+    assert _files(tmp_path) == before
+
+
+def test_amendment_explicit_human_authorization_and_journal_cas(tmp_path):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    proposal = _proposal(task, source)
+    journal_revision = provenance.load(tmp_path)['revision']
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='expected task revision'):
+        amend_task(tmp_path, task['id'], proposal, apply=True)
+    with pytest.raises(WorkflowError, match='Stale journal revision'):
+        amend_task(tmp_path, task['id'], proposal, apply=True, expected_revision=digest(task),
+                   expected_journal_revision=journal_revision - 1)
+    assert _files(tmp_path) == before
+    from kgmaker.request_revisions import prepare_amendment
+    from kgmaker.workflow import source_binding
+    candidate, _ = prepare_amendment(task, proposal, provenance.load(tmp_path), source_binding(tmp_path), digest(task))
+    with pytest.raises(WorkflowError, match='history is immutable'):
+        save_task(tmp_path, candidate, expected_revision=digest(task))
+    assert _files(tmp_path) == before
+    with provenance.transaction(tmp_path) as journal:
+        journal['identity'] = {'id': 'customer', 'kind': 'agent'}
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='human identity'):
+        amend_task(tmp_path, task['id'], proposal, apply=True, expected_revision=digest(task))
+    assert _files(tmp_path) == before
+
+
+def test_amendment_competing_writers_only_one_revision_wins(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    barrier = Barrier(2)
+    proposals = [_proposal(task, source, replacement=f'Quote expires after {n} seconds.') for n in (30, 45)]
+
+    def writer(proposal):
+        barrier.wait(timeout=5)
+        try:
+            return amend_task(tmp_path, task['id'], proposal, apply=True, expected_revision=digest(task))
+        except WorkflowError as error:
+            return str(error)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(writer, proposals))
+    winners = [value for value in results if isinstance(value, dict) and value['applied']]
+    losers = [value for value in results if isinstance(value, str)]
+    assert len(winners) == len(losers) == 1
+    assert 'concurrently' in losers[0] or 'journal is busy' in losers[0]
+    current = load_task(tmp_path, task['id'])
+    assert len(current['amendments']) == 1 and current['legacy_backup'] == task
+    assert request_state(current)['request_revision'] == winners[0]['request_revision']
+    assert not (tmp_path / (provenance.JOURNAL + '.lock')).exists()
+
+
+def test_amendment_failed_publication_has_no_backup_or_partial_write(tmp_path, monkeypatch):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    before = _files(tmp_path)
+    original_replace = Path.replace
+
+    def crash(source_path, destination):
+        if destination == task_path(tmp_path, task['id']):
+            raise OSError('interrupted before publication')
+        return original_replace(source_path, destination)
+
+    monkeypatch.setattr(Path, 'replace', crash)
+    with pytest.raises(OSError, match='interrupted before publication'):
+        amend_task(tmp_path, task['id'], _proposal(task, source), apply=True, expected_revision=digest(task))
+    assert _files(tmp_path) == before
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_closed_task_can_only_link_explicit_followup_without_rewriting_history(tmp_path):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    for phase in ('analyze', 'plan', 'implement', 'test', 'review', 'done'):
+        task = advance_task(tmp_path, task['id'], phase)
+    source = _amend_source(tmp_path)
+    followup = add_task(tmp_path, 'Change quote age to 30 seconds.')
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='closed task'):
+        amend_task(tmp_path, task['id'], _proposal(task, source), apply=True, expected_revision=digest(task))
+    preview = link_follow_up(tmp_path, task['id'], followup['id'])
+    assert not preview['applied'] and _files(tmp_path) == before
+    result = link_follow_up(tmp_path, task['id'], followup['id'], apply=True, expected_revision=digest(task))
+    assert result['applied'] and result['link'] in provenance.load(tmp_path)['links']
+    assert load_task(tmp_path, task['id']) == task
+    assert load_task(tmp_path, followup['id']) == followup
+    after = _files(tmp_path)
+    assert link_follow_up(tmp_path, task['id'], followup['id'], apply=True, expected_revision=digest(task))['already_linked']
+    assert _files(tmp_path) == after
+
+
+def test_cli_amend_preview_and_apply_with_exact_revisions(tmp_path, capsys, monkeypatch):
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.')
+    source = _amend_source(tmp_path)
+    proposal_path = tmp_path / '.kgmaker' / 'amendment.json'
+    proposal_path.write_text(json.dumps(_proposal(task, source)), encoding='utf-8')
+
+    def cli(*args):
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'task', 'amend', task['id'], '--root', str(tmp_path), *args])
+        try:
+            code = main()
+        except SystemExit as error:
+            code = error.code
+        output = capsys.readouterr()
+        assert code in (0, None), output.err
+        return json.loads(output.out)
+
+    original = _files(tmp_path)
+    observation = cli()
+    assert observation['task_revision'] == digest(task)
+    preview = cli('--amendment', str(proposal_path))
+    assert preview['superseded_requirements'] == {'R001': task['request']}
+    assert _files(tmp_path) == original
+    current = cli('--amendment', str(proposal_path), '--apply', '--expected-revision', preview['task_revision'],
+                  '--expected-journal-revision', str(preview['journal_revision']))
+    assert current['applied'] and current['task_id'] == task['id']
+    assert cli()['effective_request'] == 'Quote expires after 30 seconds.'
 
 
 if __name__ == "__main__":

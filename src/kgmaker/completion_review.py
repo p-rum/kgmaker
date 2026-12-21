@@ -5,6 +5,7 @@ from pathlib import Path
 from . import provenance
 from .analysis_model import AnalysisError, read_json
 from .workflow import WorkflowError, load_task, packet_id, packet_path, source_binding
+from .request_revisions import active_artifacts, request_state
 
 TRACKS = ('correctness', 'steelman')
 ATTRIBUTION = 'T052 artifact attribution'
@@ -13,13 +14,13 @@ ATTRIBUTION = 'T052 artifact attribution'
 def current_artifacts(task, phase, binding, *, iteration=None):
     role = {'review': 'review', 'implement': 'implementation'}[phase]
     iteration = task['iteration'] if iteration is None else iteration
-    return [item for item in task['artifacts']
+    return [item for item in active_artifacts(task)
             if item['phase'] == phase and item['role'] == role and item['iteration'] == iteration
             and task['delivery']['bindings'].get(item['id']) == binding]
 
 
 def _actors(journal, task):
-    references = {ref['key']: ref['id'] for ref in provenance.task_references(task)
+    references = {ref['key']: ref['id'] for ref in provenance.artifact_references(task, current_only=False)
                   if ref['kind'] in {'change', 'review'}}
     actors = {}
     for event in journal['events']:
@@ -81,6 +82,8 @@ def review_packet(root, task, binding):
             or packet.get('iteration') != task['iteration'] or workflow.get('phase') != 'review'
             or workflow.get('sha256') != profile['sha256'] or workflow.get('name') != profile['name']):
         raise WorkflowError('Persisted review packet does not match the task or its pinned profile')
+    if task['schema_version'] == 4 and workflow.get('request_revision') != request_state(task)['request_revision']:
+        raise WorkflowError('Persisted review packet has a stale request revision')
     return packet if workflow.get('source_binding') == binding else None
 
 
@@ -89,7 +92,7 @@ def attribute(root: Path, task_id: str, artifact_id: str, actor: str) -> dict:
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.:/-]{0,199}', actor):
         raise WorkflowError('Expected a bounded host actor ID')
     observed = load_task(root, task_id)
-    if observed['schema_version'] != 3 or observed['status'] not in {'implement', 'test', 'review'}:
+    if 'workflow' not in observed or observed['status'] not in {'implement', 'test', 'review'}:
         raise WorkflowError('Attribution requires an active profiled implementation or review')
     with provenance.transaction(root) as journal:
         task = load_task(root, task_id)

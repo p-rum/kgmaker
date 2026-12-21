@@ -443,6 +443,12 @@ Use a persisted profile when requested or required by your project. After local
 checks and applicable approvals, `kgmaker task advance <task-id> done` completes
 a target-project task without publishing changes. The role packet includes the
 original request and current plan reference so work can resume under the same ID.
+Correct a persisted requirement in place with read-only `kgmaker task amend <task-id>`,
+then preview and explicitly apply a human-authorized revision using its exact
+task digest and registered decision source. This preserves the original request
+and task identity, keeps independent current evidence and invalidates affected
+plan/test/review approvals. See [in-place amendments and migration](docs/project-workflows.md#amend-a-requirement-in-place).
+
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).

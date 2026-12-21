@@ -95,6 +95,8 @@ revision, competing writers, crash before publication, tampered direct save,
 legacy reads and a completed task. Assert one winning revision, intact prior
 history, no skipped mandatory phases and no partial writes on failure.
 
+[Candidate implementation and exact scoped evidence](../changes/305_amendWorkflowRequirements.md).
+
 ### T051-S05 — Show one current task and next action
 
 - Depends on: T051-S04, T058.
