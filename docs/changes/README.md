@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [303](303_recordModelPayloadMergeReceipt.md) | Record the merged model payload checkpoint |
 | [302](302_boundModelPayload.md) | Separate bounded model payload from local evidence inventory |
 | [301](301_recordContextRankingMergeReceipt.md) | Record the merged context ranking checkpoint |
 | [300](300_canonicalNativeGraphOrder.md) | Correct native graph order after integration |
