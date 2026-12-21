@@ -369,3 +369,24 @@ Petclinic `73699a6b945c00a68f6bf79eb7177f771d81786c6b7743f1d5e452feb1c8dd`
 The previous known five-case integration hold is resolved on actual current
 main and rechecked on the integrated S16 candidate. Final independent
 current-head review and merge remain necessary; S16 delivery PR_OPEN.
+
+
+## Actual merge receipt — 2026-12-21
+
+The [independent T045 verdict](https://github.com/p-rum/kgmaker/pull/284#pullrequestreview-6435009195)
+approved exact base `bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39` and head
+`4bf477f036e521c45a6f9434d35c248dd33c9eb9`. It was published as COMMENT
+because GitHub disallows formal own-PR approval. The review recorded
+89 focused PASS, 41 newly added relative links and anchors verified, clean
+diff and no remaining material findings; it confirmed the exact integrated
+product and native/wheel evidence above.
+
+Actual [PR #284](https://github.com/p-rum/kgmaker/pull/284) merged as
+`3ec515fd12769e8e649fcf17ce7e3fac1eafb13f`; the merge tree
+`fb202a2e9400fa3942cdf07621cb96d311a868a7` equals the approved head.
+Only documentary evidence differs from the tested integrated product;
+no previous scope, provenance, frozen oracle, precision result or limitation
+changes. CI was queued/in progress at review and is not claimed passed.
+[Change301](301_recordContextRankingMergeReceipt.md) records the separate
+T048-S09 integration checkpoint and dependency test. The current merged
+S16 satisfies T047-AC16 in scope; S17 remains its own model-payload work.
