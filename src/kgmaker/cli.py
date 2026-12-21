@@ -30,6 +30,7 @@ from .confluence import (
     resolve_confluence_dir,
     validate_documents,
     validation_index_text,
+    verify_export_publication,
     without_captured_export,
 )
 from .scanner import EXTENSIONS, scan_repository, source_snapshot_hashes
@@ -54,6 +55,7 @@ from .semantic import (
 from .store import (
     GRAPH_FILE,
     PUBLICATION_LOCK,
+    PUBLICATION_GUARD,
     GraphPublicationConflict,
     _publication_lock,
     graph_revision,
@@ -304,6 +306,7 @@ def init(root: Path, force: bool = False) -> int:
 
 def _local_graph_for_publication(root: Path, previous, publisher: str):
     from .feature import current_graph
+    from .graph_provider import capture_publication_inputs
     from .flyway import observe_local_migration_inputs
     from .inspection import (
         _attach_local_flyway,
@@ -312,6 +315,7 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
         _prepare_local_flyway_plan,
     )
 
+    producer_inputs = capture_publication_inputs(root)
     flyway_inputs = _capture_local_flyway_inputs(root, publisher)
     flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, publisher, _guard_default_fallback=True)
     stored = load_graph(root) if publisher == 'scan' and flyway_plan is not None else ...
@@ -322,6 +326,7 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
         _stored_graph=stored, _audit_jvm_callers=publisher == 'scan',
     )
     graph = result[0]
+    producer_inputs.verify(graph)
     raw_hashes = graph.raw_file_hashes or {}
     source_hashes = {path: raw_hashes.get(path, normalized) for path, normalized in graph.files.items()
                      if Path(path).suffix.lower() in EXTENSIONS}
@@ -359,8 +364,9 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
             raise GraphPublicationConflict(f'Local Flyway inputs changed before {publisher} publication')
         if not sources_unchanged:
             raise GraphPublicationConflict(f'Local sources changed before {publisher} publication')
+        producer_inputs.verify(graph)
 
-    return result, check_flyway_inputs, check_publication_inputs
+    return result, check_flyway_inputs, check_publication_inputs, producer_inputs.hashes
 
 
 def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
@@ -370,21 +376,22 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
     # Only an explicit full scan can issue this private read witness. Other
     # publishers remain conservative and never inherit a prior witness.
     read_capture = capture_source_read_snapshot(root)
-    previous = graph_revision(root)
     try:
-        captured, check_flyway_inputs, check_publication_inputs = _local_graph_for_publication(root, previous, 'scan')
+        previous = graph_revision(root)
+        captured, check_flyway_inputs, check_publication_inputs, producer_hashes = _local_graph_for_publication(root, previous, 'scan')
         graph, semantic_counts, semantic_error = captured
-    except WorkerError as error:
+    except (GraphPublicationConflict, WorkerError) as error:
         print(str(error), file=sys.stderr)
         return error.code
     export_root = resolve_confluence_dir(root, confluence_dir)
     side_outputs = ()
     report_source = None
+    export_snapshot = None
     if export_root is not None:
         report_path = Path(report or DEFAULT_REPORT_FILE)
         if not report_path.is_absolute():
             report_path = root / report_path
-        reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, CONFLUENCE_CACHE_FILE)
+        reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD, CONFLUENCE_CACHE_FILE)
         report_target = report_path.resolve()
         resolved_root = root.resolve()
         if any(report_target.is_relative_to(path) or path.is_relative_to(report_target)
@@ -396,6 +403,11 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
         documents, attachments, cache = ingest_export(export_root, root, persist_cache=False)
         assertions = validate_documents(documents, graph)
         graph = merge_into_graph(graph, documents, attachments, assertions)
+        try:
+            export_snapshot = verify_export_publication(export_root, documents, attachments, cache)
+        except GraphPublicationConflict as error:
+            print(str(error), file=sys.stderr)
+            return error.code
 
         side_outputs = ((report_path.absolute(), report_text(assertions, export_root)),
                         (CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache)))
@@ -407,12 +419,15 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
 
         def final_check():
             check_publication_inputs(report_source)
+            if export_root is not None:
+                verify_export_publication(export_root, documents, attachments, cache)
 
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
                                                before_replace=check_flyway_inputs,
                                                before_final_replace=final_check,
                                                expected_revision=previous,
                                                side_outputs=side_outputs, audit_dependencies=True,
+                                               _publication_inputs={"producers": producer_hashes, "export": export_snapshot},
                                                _read_snapshot=read_snapshot,
                                                _read_snapshot_guard=lambda: prepare_source_read_snapshot(
                                                    graph, capture_source_read_snapshot(root)) == read_snapshot)
@@ -486,8 +501,30 @@ def status(root: Path) -> int:
 
 def check(root: Path) -> int:
     """CI-friendly validation of the committed Markdown and Mermaid graph views."""
+    import errno
+    from .analysis_model import publication_metadata
     from .feature import current_graph
 
+    def require_quiescent_publication():
+        if publication_metadata(root / PUBLICATION_LOCK) != errno.ENOENT:
+            raise GraphPublicationConflict('Graph publication in progress or interrupted; retry the explicit graph publisher')
+
+    markdown_path = root / MARKDOWN_FILE
+    mermaid_path = root / MERMAID_FILE
+
+    def view_snapshot():
+        # A writer may roll back and remove its marker entirely during a
+        # read. Bind both views to the captured graph, even in that case.
+        require_quiescent_publication()
+        views = publication_metadata(markdown_path), publication_metadata(mermaid_path)
+        require_quiescent_publication()
+        return views
+
+    try:
+        before = view_snapshot()
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 3
     saved = load_graph(root)
     try:
         graph, _, semantic_error = current_graph(root, _stored_graph=saved)
@@ -514,25 +551,29 @@ def check(root: Path) -> int:
         # The captured documentation facts extend the current graph. Keep
         # freshly validated contexts and use the exact published node/edge order.
         graph = replace(graph, nodes=saved.nodes, edges=saved.edges)
-    markdown_path = root / MARKDOWN_FILE
     expected = render_markdown(graph)
-    mermaid_path = root / MERMAID_FILE
     expected_mermaid = render_mermaid(graph)
     try:
-        current = markdown_path.read_text(encoding="utf-8")
+        current = markdown_path.read_text(encoding="utf-8") if before[0] != errno.ENOENT else ""
     except (OSError, UnicodeError):
         current = ""
     if current != expected:
         print("Graph documentation is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.md`.")
         return 2
     try:
-        current_mermaid = mermaid_path.read_text(encoding="utf-8")
+        current_mermaid = mermaid_path.read_text(encoding="utf-8") if before[1] != errno.ENOENT else ""
     except (OSError, UnicodeError):
         current_mermaid = ""
     if current_mermaid != expected_mermaid:
         print("Graph visualization is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.mmd`.")
         return 2
     file_count = sum(node.kind == "file" for node in graph.nodes)
+    try:
+        if view_snapshot() != before:
+            raise GraphPublicationConflict('Graph views changed during documentation check')
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return 3
     print(f"Graph documentation is current: {file_count} files, {len(graph.nodes)} nodes, {len(graph.edges)} relationships.")
     if source is not saved:
         print("Confluence evidence is from the captured export. Run `kgmaker docs check` to revalidate the export.")
@@ -541,26 +582,37 @@ def check(root: Path) -> int:
 
 def docs(root: Path, action: str | None = None, confluence_dir: str | None = None, report: str | None = None) -> int:
     """Regenerate graph views or check local Confluence documentation."""
-    if action in {"check", "report"}:
-        graph = load_graph(root) or scan_repository(root)
-        pages, contradictions, review, report_path = documentation_check(root, confluence_dir, report, graph)
-        print(f"Analyzed: {pages} HTML pages")
-        print(f"Contradictions: {contradictions}")
-        print(f"Needs review: {review}")
-        print(f"Report: {report_path.relative_to(root) if report_path.is_relative_to(root) else report_path}")
-        return 0
-    graph = load_graph(root)
-    if graph is None:
+    if action not in {"check", "report"} and load_graph(root) is None:
         print("No readable graph found. Run `kgmaker scan` first.", file=sys.stderr)
         return 1
-    markdown_path = root / MARKDOWN_FILE
-    markdown_path.parent.mkdir(parents=True, exist_ok=True)
-    markdown_path.write_text(render_markdown(graph), encoding="utf-8")
-    mermaid_path = root / MERMAID_FILE
-    mermaid_path.write_text(render_mermaid(graph), encoding="utf-8")
-    print(f"Generated: {markdown_path.relative_to(root)}")
-    print(f"Generated: {mermaid_path.relative_to(root)}")
-    return 0
+    try:
+        # Explicit documentation writers share the graph arbitration. They
+        # are not a second authoritative graph publisher or recovery path.
+        with _publication_lock(root):
+            if action in {"check", "report"}:
+                graph = load_graph(root) or scan_repository(root)
+                pages, contradictions, review, report_path = documentation_check(root, confluence_dir, report, graph)
+                print(f"Analyzed: {pages} HTML pages")
+                print(f"Contradictions: {contradictions}")
+                print(f"Needs review: {review}")
+                print(f"Report: {report_path.relative_to(root) if report_path.is_relative_to(root) else report_path}")
+                return 0
+            graph = load_graph(root)
+            if graph is None:
+                print("No readable graph found. Run `kgmaker scan` first.", file=sys.stderr)
+                return 1
+            from .store import _graph_target, _publish_files
+            def target_for(path):
+                return _graph_target(root, path)
+            targets = [(MERMAID_FILE, target_for(MERMAID_FILE), render_mermaid(graph).encode('utf-8')),
+                       (MARKDOWN_FILE, target_for(MARKDOWN_FILE), render_markdown(graph).encode('utf-8'))]
+            _publish_files(targets, target_for, authoritative=MARKDOWN_FILE)
+            print(f"Generated: {MARKDOWN_FILE}")
+            print(f"Generated: {MERMAID_FILE}")
+            return 0
+    except GraphPublicationConflict as error:
+        print(str(error), file=sys.stderr)
+        return error.code
 
 
 def semantic_prepare(root: Path) -> int:
@@ -1037,12 +1089,12 @@ def hook_context(root: Path, token_budget: int | None = None) -> int:
         if token_budget is not None and (isinstance(token_budget, bool) or not isinstance(token_budget, int) or token_budget < 1):
             raise ValueError("token budget must be a positive integer")
         previous = graph_revision(root)
-        captured, check_flyway_inputs, check_publication_inputs = _local_graph_for_publication(root, previous, 'hook-context')
+        captured, check_flyway_inputs, check_publication_inputs, producer_hashes = _local_graph_for_publication(root, previous, 'hook-context')
         graph, _, semantic_error = captured
         if semantic_error:
             print(f"kgmaker omitted stale semantic entries: {semantic_error}", file=sys.stderr)
         save_graph(graph, root, before_replace=check_flyway_inputs, before_final_replace=check_publication_inputs,
-                   expected_revision=previous, audit_dependencies=True)
+                   expected_revision=previous, audit_dependencies=True, _publication_inputs={"producers": producer_hashes})
         context_limit = max(80, token_budget * CHARS_PER_TOKEN_ESTIMATE) if token_budget else 8_000
         context = render_bootstrap(graph, limit=context_limit)
         sys.stdout.write(json.dumps({"additionalContext": context}, ensure_ascii=False) + "\n")

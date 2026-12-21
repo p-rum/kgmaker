@@ -51,7 +51,92 @@ identity is tracked before its rename. This also covers cancellation delivered
 just after a successful rename, before control returns to Python. The previous
 graph and generated views are restored when the failed publication still owns
 the replaced files; an independently changed destination is not overwritten.
-This is not a crash-recovery or power-loss guarantee.
+The optimistic publisher now compares the exact saved graph SHA-256 as well as
+its file observation. An unreadable or concurrently changed generation is not
+a valid content-bound revision; timestamps are never a substitute. The existing
+query metadata witness still separately verifies exact bytes. Local classification,
+semantic bytes, discovered workbooks and captured export inputs are rechecked
+with the candidate and before final publication. Workspace cache keys include
+an updated producer-input witness; existing old-key cache entries are not
+silently reused, and a valid earlier-key cache may survive a later abort.
+
+### Process interruption and explicit recovery
+
+The existing `.kgmaker/graph.json` is the only authoritative graph commit and
+manifest. Evidence and reverse-dependency indexes are derived from that same
+loaded JSON generation; they do not have a second independent commit pointer.
+An internal pure ChangePlan binds the prior raw generation SHA, captured source
+snapshot and producer observations, candidate content, changed sources, revoked
+proofs, dirty assertions, qualified lookup/incoming/receipt reasons and PARTIAL
+coverage. The shared store validates the candidate and base before applying it.
+The public historical dependency report and workspace cache-reuse metadata
+retain their existing roles; the diagnostic plan is staged in the journal, not
+new current facts, a public graph schema migration or a selective parser.
+
+On supported local filesystems, cooperating publishers share a stable
+`.kgmaker/workflow/graph-publication.guard` file: POSIX uses non-blocking `flock`,
+Windows uses a non-blocking byte-range lock. Unsupported/unavailable locking
+fails closed. The guard file is intentionally retained even after a first
+aborted publication: unlinking the coordination inode could split concurrent
+publishers. Its presence does not indicate an active writer. The separate
+`graph-publication.lock` marker is the read/recovery boundary. Before replacing
+outputs, a graph writer records a versioned checksum-protected journal of owned
+staged files, backups, exact before/after content and identity, and the graph as
+last commit point. An abrupt process exit releases the kernel lock but leaves
+that marker and owned staging for recovery. A cooperating explicit next graph
+publisher under the same kernel lock restores the prior side outputs when the
+graph did not commit, or preserves the committed candidate when it did; then
+it evaluates its own expected generation. Loaded graph readers are not staging
+cleanup targets. Unknown unregistered debris is not deleted by guessing names.
+
+Raw generated Markdown, Mermaid and Confluence compatibility files can be
+partially replaced during an active/interrupted publication. They are derived
+outputs, not a second authoritative graph generation. `query` and `check`
+refuse the interrupted state rather than advertise current derived results;
+feature snapshots omit the conflicted documentation index with an explicit
+limitation. Graph-only evidence reports use one atomic graph generation and
+identify its raw SHA. Read-only commands do not repair state. Explicit `docs`
+writers share arbitration but are not an independent graph recovery mechanism.
+
+A writer can publish tentative views and roll back entirely during a single
+read. `check` observes both view identities around the comparison and returns
+3 if a replacement would otherwise appear current. A completed
+`scan --no-docs` may advance the graph alone while the check finishes
+against its captured graph and unchanged views. Feature analysis also
+observes the index entry around the read and rejects a transient replacement
+even when the graph revision is unchanged.
+
+After an interrupted graph publication, retry the same explicit graph command;
+for a Confluence graph capture, include the originally authorized report and
+export options, for example:
+
+```bash
+kgmaker scan --root ./service --confluence-dir ../export --confluence-report ../confluence-report.md
+```
+
+If a marker is unrecognized (including a legacy or non-graph interruption), a
+required backup/output is unavailable or independently edited, or a recovery
+path is no longer authorized, the writer refuses without guessing an old/new
+state. Preserve the journal and files for local diagnosis; do not delete the
+marker or stable guard merely to force a retry. A machine-only `--no-docs`
+update does not touch an invalid unused view, but cannot recover through an
+unsafe view named by an older interrupted transaction.
+
+If another writer changes an already published side output during a caught
+interruption, rollback preserves that edit and keeps the journal and remaining
+staging files. Derived reads stay blocked. Check the original and edited versions
+locally. After the owner restores the prior content and permissions, the same
+explicit publication can reconcile the recorded generation and retry.
+An unrecognized edit cannot trigger automatic restoration over that edit.
+
+The contract is local process interruption and ordinary cooperating publishers
+on filesystems honoring the stated lock and same-directory replacement
+semantics. It is not a universal network-filesystem, power-loss, hostile-root,
+concurrent-old-version or arbitrary external-edit guarantee; integrity hashes
+are not authentication. Staged bytes are flushed, but directory/power-loss
+atomicity across distinct side destinations is not claimed. A non-graph
+standalone documentation or feature transaction has its own existing caught
+failure rollback and is not interpreted as a graph recovery journal.
 
 ```bash
 kgmaker status --root ./service

@@ -857,7 +857,7 @@ def _snapshot_workspace(
     baseline_repos, sources, exclusions, nodes, edges, graphs, schemas = {}, {}, [], [], [], {}, {}
     symbols, call_sites, cfgs, annotations = [], [], [], []
     diagnostics, pending = [], []
-    source_inputs, flyway_inputs, flyway_plans = {}, {}, {}
+    source_inputs, flyway_inputs, flyway_plans, producer_inputs = {}, {}, {}, {}
     parsed = []
     pending_cache = {}
     for repo in workspace['repositories']:
@@ -870,14 +870,15 @@ def _snapshot_workspace(
             baseline_repos[identity] = {'status': 'MISSING'}; continue
         inventory, excluded = feature.source_inventory(root)
         source_inputs[identity] = (root, lexical_root, checkout, inventory)
-        semantic = root / '.kgmaker/semantic.json'
-        from .classification import Classifier
-        classification = Classifier(root).fingerprint
-        key_inputs = {'root': str(root), 'sources': inventory, 'classification': classification, 'flyway': repo.get('flyway'),
-                      'parser_versions': ['workspace-1', feature.PARSER_VERSION, feature.WORKBOOK_VERSION, IMPORT_RESOLUTION_VERSION,
+        from .graph_provider import capture_publication_inputs
+        observed_producers = capture_publication_inputs(root, include_graph=True)
+        producer_inputs[identity] = observed_producers
+        key_inputs = {'root': str(root), 'sources': inventory, 'classification': observed_producers.classification,
+                      'flyway': repo.get('flyway'),
+                      'parser_versions': ['workspace-1', 'producer-snapshot-1', feature.PARSER_VERSION, feature.WORKBOOK_VERSION, IMPORT_RESOLUTION_VERSION,
                                           'flyway-offline-1', SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION, JPA_RULE_VERSION, 'dataflow-1', HTTP_CAPTURE_VERSION, kafka_binding_version],
-                      'compiler_index': file_hash(root / '.kgmaker/graph.json') if (root / '.kgmaker/graph.json').is_file() else None,
-                      'semantic': file_hash(semantic) if semantic.is_file() else None}
+                      'compiler_index': observed_producers.hashes['.kgmaker/graph.json'],
+                      'semantic': observed_producers.hashes['.kgmaker/semantic.json']}
         try:
             commit = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True, check=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
@@ -975,6 +976,7 @@ def _snapshot_workspace(
             if error:
                 diagnostics.append(identity + ': ' + error)
             pending_cache[key] = copy.deepcopy((local, local_schema)); parsed.append(identity)
+        observed_producers.verify(local)
         graphs[identity] = local
         if local_schema is not None:
             schemas[identity] = local_schema
@@ -1022,6 +1024,8 @@ def _snapshot_workspace(
         validate_context_snapshot(value_root, value_context)
     _validate_release_artifact_snapshot(workspace, release_report)
     validate_kafka_snapshot(workspace, kafka_report)
+    for identity, observed in producer_inputs.items():
+        observed.verify(graphs[identity])
     _REPO_CACHE.update(pending_cache)
     if persist_cache and cache_root is not None:
         from .analysis_model import write_json
@@ -1118,6 +1122,8 @@ def _snapshot_workspace(
             if observation is not None:
                 observed_sources[identity] = observation
         _recheck_workspace_source_observations(observed_sources, source_inputs, phase=phase)
+        for identity, observed in producer_inputs.items():
+            observed.verify(graphs[identity])
 
         if _workspace_manifest_value(manifest, manifest_path, publication_metadata, phase=phase) != manifest_state:
             raise AnalysisError(f'Manifest changed during workspace {phase}', 3)

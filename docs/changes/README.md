@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
 | [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
 | [330](330_implementSelectiveFeatureRevision.md) | Implement bounded selective feature revision and exact decision lineage |
 | [329](329_recordReleaseHandoffMergeReceipt.md) | Record the actual merged application release handoff checkpoint and S02 readiness |

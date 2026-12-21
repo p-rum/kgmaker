@@ -241,8 +241,15 @@ See the [CLI reference](docs/cli-reference.md) for all public command paths and 
 - `scan` writes `.kgmaker/graph.json`, generated architecture documentation in `.kgmaker/GRAPH.md`, and a standalone Mermaid diagram in `.kgmaker/GRAPH.mmd`. The Markdown embeds the diagram for GitHub rendering; verified human or Copilot notes are kept separately in `.kgmaker/NOTES.md`. Use `--no-docs` to update only the machine index and skip both generated views; `kgmaker docs` can create them later.
 - `build` and `update` currently perform a full scan, like `scan`.
   Local publication preserves the previous graph and view contents when the final source check detects a source edit or a newly selected source.
-  An interrupted replacement restores outputs still owned by that publication;
-  it does not overwrite an independently changed output. Eligible, unchanged
+  A catchable interruption restores outputs still owned by that publication;
+  it does not overwrite an independently changed output. For an abrupt local
+  publisher process exit, the next explicit graph publication can recover the
+  previous or already-committed generation from its owned staging journal.
+  Queries and derived-document checks refuse an active/interrupted publication;
+  do not remove its marker or stable guard to force a retry. Recovery that
+  included Confluence outputs requires the originally authorized output paths.
+  [Local process recovery contract](docs/stage-content-cache.md#process-interruption-and-explicit-recovery).
+  Eligible, unchanged
   compiler contexts retain their existing evidence, while stale contexts need
   explicit inspection rather than an implicit build or worker run.
   [Mutation equivalence and publication](docs/stage-content-cache.md#filesystem-mutation-equivalence).

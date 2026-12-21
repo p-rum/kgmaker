@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import hashlib
+import errno
 import json
 import os
 import stat
 import tempfile
 from contextlib import contextmanager, suppress
+from contextvars import ContextVar
 from pathlib import Path
 
 from .analysis_model import AnalysisError, digest, safe_path
@@ -18,7 +20,9 @@ GRAPH_FILE = STATE_DIR / "graph.json"
 MARKDOWN_FILE = STATE_DIR / "GRAPH.md"
 MERMAID_FILE = STATE_DIR / "GRAPH.mmd"
 PUBLICATION_LOCK = STATE_DIR / "workflow" / "graph-publication.lock"
+PUBLICATION_GUARD = STATE_DIR / "workflow" / "graph-publication.guard"
 _ANY_REVISION = object()
+_OWNED_NON_GRAPH_PUBLICATION = ContextVar("owned_non_graph_publication", default=frozenset())
 
 
 class GraphPublicationConflict(AnalysisError):
@@ -64,14 +68,53 @@ def _file_state(path):
     return (info.st_dev, info.st_ino, stat.S_IMODE(info.st_mode), path.read_bytes())
 
 
-def graph_revision(root: Path):
-    """Identify the authoritative graph read by an optimistic publisher."""
+def graph_stamp(root: Path):
+    """Cheap metadata witness for readers that separately verify exact bytes."""
     target = _graph_target(Path(root), GRAPH_FILE)
     try:
         info = target.stat()
     except FileNotFoundError:
         return None
     return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def graph_revision(root: Path):
+    """Content-bound optimistic publication identity, including missing state."""
+    from .analysis_model import read_regular_bytes
+
+    before = graph_stamp(root)
+    if before is None:
+        return None
+    try:
+        payload = read_regular_bytes(_graph_target(Path(root), GRAPH_FILE))
+    except OSError as error:
+        raise GraphPublicationConflict('Graph generation became unavailable') from error
+    if graph_stamp(root) != before:
+        raise GraphPublicationConflict('Graph generation changed while observing its revision')
+    return (*before, hashlib.sha256(payload).hexdigest())
+
+
+def capture_publication_side(root, relative):
+    """One read-only graph-side witness. Never consume a staged mixed index."""
+    from .analysis_model import publication_metadata, read_regular_bytes
+
+    marker = safe_path(root, PUBLICATION_LOCK.as_posix())
+    def interrupted():
+        return (marker not in _OWNED_NON_GRAPH_PUBLICATION.get()
+                and publication_metadata(marker) != errno.ENOENT)
+    if interrupted():
+        raise GraphPublicationConflict('Graph publication in progress or interrupted')
+    revision = graph_revision(root)
+    path = _graph_target(root, relative)
+    # A cancelled writer can restore the old graph and remove its marker
+    # before the read returns. Bind the read to the side entry itself too.
+    before = publication_metadata(path)
+    if interrupted():
+        raise GraphPublicationConflict('Graph publication in progress or interrupted')
+    payload = None if before == errno.ENOENT else read_regular_bytes(path)
+    if publication_metadata(path) != before or interrupted() or graph_revision(root) != revision:
+        raise GraphPublicationConflict('Graph publication changed during side-output read')
+    return revision, payload
 
 
 def _create_parents(directory, created):
@@ -88,48 +131,57 @@ def _create_parents(directory, created):
 
 
 @contextmanager
-def _publication_lock(root: Path):
-    # The lock lives in the existing ignored workflow area and is shared by
-    # every cooperating publisher of this checkout. Exclusive creation also
-    # fails closed after an interrupted process leaves its marker behind.
+def _publication_lock(root: Path, *, graph_targets=None):
+    # The kernel guard arbitrates all cooperating publishers, while the
+    # marker keeps read-only callers closed during publication or recovery.
+    from .graph_transactions import GraphTransaction, exclusive_guard
+
     lock = safe_path(root, PUBLICATION_LOCK.as_posix())
+    guard = safe_path(root, PUBLICATION_GUARD.as_posix())
     created = []
     try:
         _create_parents(lock.parent, created)
-        try:
-            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError as error:
-            raise GraphPublicationConflict("Graph publication is already in progress") from error
-        try:
-            owned = os.fstat(fd)
-        except OSError:
-            os.close(fd)
-            raise
-        try:
-            yield
-        finally:
-            with suppress(OSError):
-                os.close(fd)
-            # Failure to clean a coordination marker must not turn a finished
-            # graph commit into a reported failure. A surviving marker blocks
-            # the next writer until it can be inspected.
-            try:
-                if os.path.samestat(owned, lock.lstat()):
-                    lock.unlink()
-            except OSError:
-                pass
+        with exclusive_guard(guard):
+            if graph_targets is not None:
+                transaction = GraphTransaction(lock, graph_targets, _graph_target(root, GRAPH_FILE))
+                transaction.start()
+                try:
+                    yield transaction
+                finally:
+                    # Do not advertise a clean generation if recovery or
+                    # rollback could not finish. Keep the durable witness.
+                    with suppress(OSError, ValueError):
+                        transaction.finish()
+            else:
+                # Non-graph publishers share arbitration but lack a durable
+                # graph journal. Never guess how to recover their old marker.
+                try:
+                    fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                except FileExistsError as error:
+                    raise GraphPublicationConflict('Graph publication is already in progress or requires recovery') from error
+                try:
+                    owned = os.fstat(fd)
+                finally:
+                    os.close(fd)
+                ownership = _OWNED_NON_GRAPH_PUBLICATION.set(_OWNED_NON_GRAPH_PUBLICATION.get() | {lock})
+                try:
+                    yield
+                finally:
+                    _OWNED_NON_GRAPH_PUBLICATION.reset(ownership)
+                    with suppress(OSError):
+                        if os.path.samestat(owned, lock.stat()):
+                            lock.unlink()
     finally:
         for directory in reversed(created):
-            try:
+            with suppress(OSError):
                 directory.rmdir()
-            except OSError:
-                pass
 
 
 def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
                before_replace=None, before_graph_replace=None, before_final_replace=None,
                expected_revision=_ANY_REVISION, side_outputs: tuple[tuple[Path, str], ...] = (),
                audit_dependencies: bool = False,
+               _publication_inputs=None,
                _read_snapshot: dict | None = None, _read_snapshot_guard=None) -> tuple[Path, Path]:
     """Publish a validated graph/cache generation, rejecting stale writers.
 
@@ -142,13 +194,39 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
     graph transaction and is excluded from the logical graph fingerprint.
     """
     root = Path(root)
-    with _publication_lock(root):
-        if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
+    def target_for(path):
+        if path.is_absolute():
+            return _file_target(path.resolve())
+        return _graph_target(root, path)
+
+    allowed = [target_for(GRAPH_FILE)]
+    for path in (MARKDOWN_FILE, MERMAID_FILE):
+        try:
+            allowed.append(target_for(path))
+        except (OSError, ValueError):
+            # A machine-index-only update has historically not inspected an
+            # unused derived view. It must not authorize recovery through an
+            # unsafe view either; a matching interrupted journal will refuse.
+            if generate_docs:
+                raise
+    reserved = {(root / path).resolve() for path in (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE)}
+    reserved.update(safe_path(root, path.as_posix()) for path in (PUBLICATION_LOCK, PUBLICATION_GUARD))
+    for path, _ in side_outputs:
+        target = target_for(path)
+        if any(target.is_relative_to(value) or value.is_relative_to(target) for value in reserved):
+            raise ValueError('Graph side output overlaps a publication target')
+        reserved.add(target)
+        allowed.append(target)
+    with _publication_lock(root, graph_targets=allowed) as transaction:
+        base_revision = graph_revision(root)
+        if expected_revision is not _ANY_REVISION and base_revision != expected_revision:
             raise GraphPublicationConflict("Graph generation changed before publication")
+        previous = load_graph_generation(root)
+        if previous is not None and (base_revision is None or previous[1] != base_revision[-1]):
+            raise GraphPublicationConflict('Graph generation changed while preparing publication')
         if audit_dependencies:
             from dataclasses import replace
             from .graph_provider import dependency_publication, observe_dependency_publication
-            previous = load_graph_generation(root)
             if previous is not None:
                 history, observations, scope_guard = dependency_publication(root, previous, graph)
                 graph = replace(graph, dependency_publication=history)
@@ -175,10 +253,11 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
                     before_final_replace = check_final
             else:
                 graph = replace(graph, dependency_publication={})
-            if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
+            if graph_revision(root) != base_revision:
                 raise GraphPublicationConflict("Graph generation changed during dependency qualification")
         return _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace,
-                           side_outputs, _read_snapshot, _read_snapshot_guard)
+                           side_outputs, _read_snapshot, _read_snapshot_guard, transaction=transaction,
+                           previous=previous, base_revision=base_revision, publication_inputs=_publication_inputs)
 
 
 def _source_read_graph_digest(data):
@@ -189,7 +268,7 @@ def _source_read_graph_digest(data):
 
 
 def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace, side_outputs,
-                read_snapshot=None, read_snapshot_guard=None):
+                read_snapshot=None, read_snapshot_guard=None, *, transaction=None, previous=None, base_revision=None, publication_inputs=None):
     # Graph JSON is the sole authoritative commit and is replaced last.
     graph_path = root / GRAPH_FILE
     markdown_path = root / MARKDOWN_FILE
@@ -201,6 +280,10 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         graph_data["validated_source_read"] = {**read_snapshot, "graph_sha256": _source_read_graph_digest(graph_data)}
     payload = json.dumps(graph_data, indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
     KnowledgeGraph.from_dict(json.loads(payload))
+    from .change_plan import prepare_change_plan
+    plan = prepare_change_plan(previous, graph, graph_data, base_revision, publication_inputs)
+    if transaction is not None:
+        transaction.plan = plan.to_dict()
     outputs = []
     if generate_docs:
         outputs.extend([(MERMAID_FILE, render_mermaid(graph)), (MARKDOWN_FILE, render_markdown(graph))])
@@ -210,7 +293,7 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         return _graph_target(root, path)
 
     targets = [(destination, target_for(destination), text.encode('utf-8')) for destination, text in outputs]
-    reserved = {(root / path).resolve() for path in (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK)}
+    reserved = {(root / path).resolve() for path in (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD)}
     for destination, text in side_outputs:
         target = target_for(destination)
         if any(target.is_relative_to(path) or path.is_relative_to(target) for path in reserved):
@@ -219,6 +302,8 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         targets.append((destination, target, text.encode('utf-8')))
     targets.append((GRAPH_FILE, _graph_target(root, GRAPH_FILE), payload.encode('utf-8')))
     def check(destination):
+        if destination is None:
+            plan.validate_base(root, base_revision)
         callback = before_replace
         if destination == GRAPH_FILE:
             if before_graph_replace is not None:
@@ -239,17 +324,33 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         return None
 
     _publish_files(targets, target_for, authoritative=GRAPH_FILE, check=check,
-                   replacement_payload=replacement_payload)
+                   replacement_payload=replacement_payload, transaction=transaction)
     return graph_path, markdown_path
 
 
-def _publish_files(targets, target_for, *, authoritative, check=None, replacement_payload=None):
+def _stage_file(parent, data, mode):
+    fd, name = tempfile.mkstemp(prefix='.kgmaker-', dir=parent)
+    path = Path(name)
+    try:
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(data)
+            stream.flush()
+            if mode is not None:
+                path.chmod(mode)
+            os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
+
+def _publish_files(targets, target_for, *, authoritative, check=None, replacement_payload=None, transaction=None):
     """Publish an ordered batch under the caller's existing publication lock.
 
     Targets contain logical destination, resolved path and prepared bytes.
     Authoritative destination is last. Every destination is re-resolved and
     checked for concurrent changes; rollback only touches owned outputs.
-    This is in-process failure/cancellation protection, not crash recovery.
+    Graph callers additionally supply the graph-owned interruption journal;
+    other callers retain in-process failure/cancellation protection.
     """
     if not targets or targets[-1][0] != authoritative or len({path for _, path, _ in targets}) != len(targets):
         raise ValueError('Publication must have distinct targets and an authoritative final destination')
@@ -265,35 +366,26 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
             if target_for(output) != path or _file_state(path) != expected:
                 raise ValueError('Graph output changed during publication')
 
-    def temporary(parent, data, mode):
-        fd, name = tempfile.mkstemp(prefix='.kgmaker-', dir=parent)
-        path = Path(name)
-        try:
-            with os.fdopen(fd, 'wb') as stream:
-                stream.write(data)
-                stream.flush()
-                if mode is not None:
-                    path.chmod(mode)
-                os.fsync(stream.fileno())
-        except BaseException:
-            path.unlink(missing_ok=True)
-            raise
-        return path
 
     try:
         guard()
         for _, path, data in targets:
             _create_parents(path.parent, created)
             original = originals[path]
-            prepared[path] = temporary(path.parent, data, original[2] if original is not None else None)
+            prepared[path] = _stage_file(path.parent, data, original[2] if original is not None else None)
             if original is not None:
-                backups[path] = temporary(path.parent, original[3], original[2])
+                backups[path] = _stage_file(path.parent, original[3], original[2])
+        if transaction is not None:
+            transaction.prepare(targets, originals, prepared, backups)
         for destination, path, _ in targets:
             payload = replacement_payload(destination) if replacement_payload is not None else None
             if payload is not None:
                 original = originals[path]
-                replacement = temporary(path.parent, payload, original[2] if original else None)
-                old, prepared[path] = prepared[path], replacement
+                replacement = _stage_file(path.parent, payload, original[2] if original else None)
+                old = prepared[path]
+                if transaction is not None:
+                    transaction.replace_prepared(path, replacement)
+                prepared[path] = replacement
                 old.unlink(missing_ok=True)
             guard(destination)
             # Register ownership before the commit operation, not merely the
@@ -305,20 +397,42 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
             replaced[path] = owned
             os.replace(prepared[path], path)
     except BaseException:
-        for path, owned in reversed(list(replaced.items())):
-            # A concurrently changed file is not ours to restore or delete.
-            if _file_state(path) != owned: continue
-            if originals[path] is None:
-                path.unlink()
-            else:
-                os.replace(backups[path], path)
+        try:
+            for path, owned in reversed(list(replaced.items())):
+                # A concurrently changed file is not ours to restore or delete.
+                current = _file_state(path)
+                if current != owned:
+                    # An attempted rename may have failed before touching the
+                    # original. Any other state needs explicit reconciliation:
+                    # readers must not consume a foreign index with the old graph.
+                    if transaction is not None and current != originals[path]:
+                        transaction.keep = True
+                    continue
+                if originals[path] is None:
+                    path.unlink()
+                else:
+                    os.replace(backups[path], path)
+        except BaseException:
+            if transaction is not None:
+                transaction.keep = True
+            raise
         raise
     finally:
-        for path in [*prepared.values(), *backups.values()]:
-            path.unlink(missing_ok=True)
-        for directory in reversed(created):
-            with suppress(OSError):
-                directory.rmdir()
+        if transaction is None or not transaction.keep:
+            for path in [*prepared.values(), *backups.values()]:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    if transaction is None:
+                        raise
+                    # The exact prior/candidate outputs are settled. Retain
+                    # the journal for a later explicit cleanup, and do not
+                    # replace a successful commit or primary failure with a
+                    # staging-cleanup error.
+                    transaction.keep = True
+            for directory in reversed(created):
+                with suppress(OSError):
+                    directory.rmdir()
 
 
 def load_graph(root: Path) -> KnowledgeGraph | None:

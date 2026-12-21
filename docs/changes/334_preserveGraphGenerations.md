@@ -1,0 +1,102 @@
+# Preserve graph generations across local publication conflicts
+
+[T047-S05, R05 and AC05](../tasks/47_addReliableIncrementalContext.md#t047-s05--atomická-generace-a-souběh)
+· 2026-12-21 · [PR #320](https://github.com/p-rum/kgmaker/pull/320) · PR_OPEN / VERIFIED_IN_SCOPE.
+Base `8be29944eb7a4333d616b6eb070103c221807e85` includes the S04 and
+T003-S10-W06 dependencies. Original draft `fd23c159`. Rollback correction
+`997900feac6068cfe23b9e4f45e95f4acb4046ea`. Updated test harness
+`d70ce52f29e38db6c4b748e7558288b7cf751065`.
+
+## Contract and corrections
+
+1. [ChangePlan](../../src/kgmaker/change_plan.py) binds an exact generation and
+   the candidate inputs. The [store](../../src/kgmaker/store.py) validates
+   the full graph. The authoritative JSON remains the last rename. Indexes
+   derive from that generation. The [journal](../../src/kgmaker/graph_transactions.py)
+   and stable process lock coordinate explicit publication and recovery.
+   Existing graphs remain readable. Preserve the journal and use a compatible
+   writer for recovery before any downgrade.
+2. Scan, hook and workspace producers guard classification, source, workbook,
+   semantic and export observations. Queries and derived checks refuse an
+   interrupted publication. Feature coverage explicitly omits a conflicted
+   documentation index. See the [recovery example](../stage-content-cache.md#process-interruption-and-explicit-recovery),
+   [CLI](../cli-reference.md#update), [feature](../feature-analysis.md) and
+   [architecture](../architecture.md) guides and README. No public graph
+   schema migration or new worker protocol.
+3. [Independent review](https://github.com/p-rum/kgmaker/pull/320#pullrequestreview-6439721685)
+   identified a catchable failure that left a foreign index beside the prior
+   graph without a marker. The regression failed before the fix. Rollback
+   now keeps the marker and staging when an attempted output matches neither
+   the owned replacement nor the original. Other owned outputs still roll
+   back. Read refusal, unsuccessful retry and explicit owner repair are tested.
+4. [Prior CI](https://github.com/p-rum/kgmaker/actions/runs/50794977784/job/156754415980)
+   failed six tests, reproduced locally. The negative-lookup wrapper now
+   forwards producer hashes. Runtime import tests separate coordination marker
+   renames from the ordered output assertions so the late edit still fires
+   immediately after both views. The checks for rollback and no worker launch
+   remain in place.
+5. The W04 cancellation regression previously expected immediate cleanup
+   even with an unrecognized external edit. Three concurrent-output cases
+   failed after the rollback fix. Test revision `7e216dbf4fd34fde45beae1efba9bbac061297b1`
+   verifies every original output, the independent bytes, retained journal
+   inventory, refusal to overwrite on retry, explicit prior-byte restoration
+   and clean-scan parity after recovery. All nine cases passed with
+   `PYTHONPATH=src python -m pytest -q -rs tests/test_reverse_dependency_index.py -k test_w04_cancelled_update_never`.
+6. Independent local review reproduced two false current reads if a
+   writer cancelled after replacing the views and index, then removed
+   its journal during the read. Both regression cases failed at
+   `7e216dbf`. At `b7930566c36e01b10679458517ff2276a0bd8eb5`,
+   [check](../../src/kgmaker/cli.py) compares both view identities
+   around the captured graph and [side reads](../../src/kgmaker/store.py)
+   bind the index entry as well as the graph revision. A missing entry
+   cannot be filled by a transient read. A graph-only publication still
+   permits a coherent check of the captured generation and unchanged views.
+
+## Checks and boundaries
+
+Linux CPython 3.12.14, pytest 8.3.4, isolated targets. Use
+`PYTHONPATH=src python -m pytest -q -rs` unless specified.
+
+- [Atomic generations](../../tests/test_atomic_generations.py) PASS 21 at `997900fe`
+  from an isolated wheel with Python source byte comparison. Build with
+  `python -m pip wheel --no-build-isolation --no-deps --no-index .`, install
+  into a separate target and run `python -m pytest -q -rs -o pythonpath= tests/test_atomic_generations.py`.
+  Includes actual local concurrent processes, pre/post-commit termination,
+  first publication, recovery and captured input changes.
+  At `b7930566` the same installed command with
+  `tests/test_atomic_generations.py tests/test_scanner.py` passed 67
+  with zero skips. Both independent cancellation reproductions now refuse
+  transient results. The original captured Confluence check still passes.
+- `tests/test_negative_lookup_invalidation.py tests/test_runtime_trace_producer.py -k 'test_final_guard_rolls_back_after or test_runtime_import_validates_payload_once or test_v1_cli_rechecks_worker or test_real_jdk21_v2_cli_rechecks_bytecode'`
+  PASS 7, zero skips with the prepared JDK and worker. Repeated against
+  the installed `b7930566` wheel with `-o pythonpath=`. PASS 7 / SKIP 0.
+- `tests/test_reverse_dependency_index.py -k 'test_actual_jvm_isolated_stale_peer_publication_and_guards or test_w04_cancelled_update_never'`
+  on a changing checkout returned one K2 failure when the extraction engine
+  detected changed source during inspection. Repeated against the fixed
+  `b7930566` installed wheel with `-o pythonpath=`, K1 and K2 workers.
+  PASS 11 / SKIP 0.
+- `tests/test_incoming_invalidation.py tests/test_incremental_equivalence.py -k 'incoming_invalidation or actual_typescript or actual_jvm'`
+  PASS 12 / SKIP 1 awaiting Gradle. Rebuilt K1 worker with Temurin 21.0.13.1,
+  Kotlin 2.1.10, Jackson 2.18.2 and prepared TypeScript 5.7.3 on Node 24.22.3.
+  Actual Java member and TypeScript module resolver lookup checks passed.
+  With Gradle 8.13, KGMAKER_TEST_GRADLE and local prepared worker paths,
+  `tests/test_incremental_equivalence.py -k 'actual_jvm or actual_typescript or (changed_kotlin_body and k1)'`
+  PASS 3 / SKIP 0 including the previously skipped artifact case.
+- `tests/test_completion.py tests/test_completion_handoff.py` PASS 63.
+- Local combination of #317 (`82b0d78e`), #319 (`4e0e3f73`) and #320
+  (`d70ce52f`) kept both incident_lessons and impact_paths in the optional
+  context list. With the prepared native tools, PASS 125 / SKIP 0 across
+  `tests/test_context_paths.py tests/test_incident_followup.py tests/test_atomic_generations.py tests/test_feature.py tests/test_feature_fixture.py tests/test_context_roles.py`.
+  This was a disposable integration and leaves main unchanged.
+- Repeated the combined checks on `82b0d78e`, `38637e6b` and `b7930566`.
+  Source merged automatically. PASS 128 / SKIP 0.
+- Independent local T045 product review on `b7930566` against `8be29944`
+  confirmed both corrected reads and passed the atomic and scanner suites
+  (67 checks). No outstanding material finding in scope.
+- `git diff --check main` PASS. See the PR for the full rerun, hosted
+  checks and exact-head review status. No merge.
+
+Local cooperating processes only. Windows locking NOT_RUN locally. Network
+filesystems, power-loss durability, hostile edits, old concurrent writers and
+recovery of independent feature or documentation transactions are outside
+this scope. ChangePlan coverage remains PARTIAL.

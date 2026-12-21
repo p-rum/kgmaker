@@ -18,7 +18,7 @@ from .compiler_sources import (
     compiler_source_digest, jvm_raw_capture_id, normalized_source_projection, unsupported_kotlin_source,
 )
 from .model import KnowledgeGraph, Node, edge_order_key
-from .store import load_graph, load_graph_generation
+from .store import GraphPublicationConflict, load_graph, load_graph_generation
 from .worker_protocol import WorkerError
 
 
@@ -174,12 +174,101 @@ def prepare_source_read_snapshot(graph: KnowledgeGraph, captured: _SourceReadCap
     return None
 
 
+_LAYER_INPUTS = ('.kgmaker/classification.json', '.kgmaker/semantic.json')
+
+
+def _producer_input(root, relative):
+    path = safe_path(root, relative)
+    before = publication_metadata(path)
+    if before == errno.ENOENT:
+        return before, None
+    if not isinstance(before, tuple):
+        raise GraphPublicationConflict('Producer input unavailable: ' + relative)
+    if path.suffix.casefold() in ('.xls', '.xlsx'):
+        from .workbooks import workbook_hash
+        checksum = workbook_hash(path)
+    else:
+        checksum = hashlib.sha256(read_regular_bytes(path)).hexdigest()
+    if publication_metadata(path) != before:
+        raise GraphPublicationConflict('Producer input changed while reading: ' + relative)
+    return before, checksum
+
+
+@dataclass(frozen=True)
+class PublicationInputs:
+    """Capture separate local graph producers excluded from source inventory.
+
+    Source files and Flyway inputs retain their existing specialized guards.
+    Stored graph bytes are additionally captured for workspace cache admission.
+    The captured classification is checked against the actual source projection;
+    unchanged metadata alone is never the expected content identity.
+    """
+    root: Path
+    files: tuple
+    classification: str
+    workbooks: tuple[str, ...] | None = None
+
+    @property
+    def hashes(self):
+        return {relative: observed[1] for relative, observed in self.files}
+
+    def verify(self, graph=None):
+        if self.workbooks is not None:
+            try:
+                current = _publication_workbooks(self.root)
+            except OSError as error:
+                raise GraphPublicationConflict('Workbook producer inventory unavailable') from error
+            if current != self.workbooks:
+                raise GraphPublicationConflict('Workbook producer inventory changed')
+            if graph is not None and any(graph.files.get(path) != self.hashes[path] for path in self.workbooks):
+                raise GraphPublicationConflict('Workbook producer differs from candidate graph')
+        for relative, expected in self.files:
+            try:
+                current = _producer_input(self.root, relative)
+            except (OSError, ValueError) as error:
+                raise GraphPublicationConflict('Producer input unavailable: ' + relative) from error
+            if current != expected:
+                raise GraphPublicationConflict('Producer input changed: ' + relative)
+        if graph is not None and any(
+                context.get('classification_fingerprint') != self.classification
+                for context in graph.contexts
+                if context.get('mode') == 'SOURCE_ONLY'
+                and context.get('origin_trust') == 'LOCAL_SOURCE'
+                and context.get('classifier_version') == 'classification-1'):
+            raise GraphPublicationConflict('Producer classification differs from candidate graph')
+
+
+def _publication_workbooks(root):
+    from .workbooks import workbook_paths
+    return tuple(path.relative_to(root).as_posix() for path in workbook_paths(root))
+
+
+def capture_publication_inputs(root: Path, *, include_graph=False):
+    from .classification import Classifier
+    from .store import GRAPH_FILE
+
+    # Workspace has its own strict source inventory including workbooks.
+    root = root.resolve()
+    try:
+        workbooks = None if include_graph else _publication_workbooks(root)
+        paths = _LAYER_INPUTS + ((GRAPH_FILE.as_posix(),) if include_graph else workbooks)
+        files = tuple((relative, _producer_input(root, relative)) for relative in paths)
+        classification = Classifier(root).fingerprint
+        captured = PublicationInputs(root, files, classification, workbooks)
+        captured.verify()
+        return captured
+    except GraphPublicationConflict:
+        raise
+    except (OSError, ValueError) as error:
+        raise GraphPublicationConflict('Producer inputs unavailable') from error
+
+
 def _query_generation_revision(root: Path):
-    from .store import PUBLICATION_LOCK, graph_revision
+    from .store import PUBLICATION_LOCK, graph_stamp
     lock = safe_path(root, PUBLICATION_LOCK.as_posix())
     if publication_metadata(lock) != errno.ENOENT:
         raise QueryReadRace("Graph publication in progress or interrupted")
-    return graph_revision(root)
+    return graph_stamp(root)
 
 
 def _observe_full_query_inputs(root: Path):
