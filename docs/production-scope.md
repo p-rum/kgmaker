@@ -29,6 +29,14 @@ does not establish execution. Conventional application and test paths provide
 fallbacks. Fixtures have a separate scope. Unknown files stay outside production.
 Use `--scope all` to examine the inventory.
 
+Both test proposal discovery (`testgen`) and workflow context suggestions use
+classified executable test scope for candidate test sources. Conventional JVM
+`*Test`/`*Tests` filenames and test or integration-test source directories are
+recognized by the classifier; production `TestHelper` is not a test solely
+because of its name. Test fixtures, production and unknown scopes are excluded
+from these suggestions. Framework identity and module evidence are discovered
+separately by [testgen](delivery-workflow.md#regression-tests).
+
 Save overrides in `.kgmaker/classification.json`. Paths match files or directory
 prefixes. Later rules override the axes they specify. Include a reason and keep
 paths inside the root without symlinks.

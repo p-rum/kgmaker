@@ -7,18 +7,22 @@ from __future__ import annotations
 import ast
 import copy
 import csv
+import hashlib
 import io
 import json
 import os
 import re
 from contextlib import contextmanager
 from dataclasses import asdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from . import feature
-from .analysis_model import AnalysisError, ID_PATTERN, digest, file_hash, read_json, safe_path, write_json
+from .analysis_model import AnalysisError, ID_PATTERN, digest, file_hash, read_json, read_regular_bytes, safe_path, write_json
 from .artifact_templates import render, render_snapshot
+from .classification import is_test_source
+from .dataflow import masked
 from .memory import is_sensitive_path
+from .scanner import MAX_FILE_BYTES
 
 BASE = '.kgmaker/workflow/testgen'
 MAX_BYTES = 1_000_000
@@ -92,28 +96,100 @@ def _source(root, key, packet):
     return safe_path(root, key)
 
 
-def _frameworks(root, sources, workspace):
-    found = set()
+_FRAMEWORK_CONFIGS = {'pyproject.toml', 'package.json', 'pom.xml', 'build.gradle',
+                      'build.gradle.kts', 'pytest.ini'}
+_FRAMEWORK_PATTERNS = {'unittest': r'\b(?:import unittest|from unittest import)\b',
+                       'pytest': r'\bpytest\b', 'junit': r'\b(?:junit|org\.junit)\b',
+                       'vitest': r'\bvitest\b', 'jest': r'\bjest\b', 'playwright': r'\bplaywright\b'}
+_JVM_TEST_IMPORTS = re.compile(
+    r'^[ \t]*import[ \t]+(?P<package>org\.junit(?:\.jupiter\.(?:api|params))?)'
+    r'\.(?:Test|RepeatedTest|TestFactory|TestTemplate|ParameterizedTest|\*)(?=[ \t;\r\n]|$)', re.M)
+_JVM_TEST_ANNOTATIONS = re.compile(
+    r'@(?P<package>org\.junit(?:\.jupiter\.(?:api|params))?)'
+    r'\.(?:Test|RepeatedTest|TestFactory|TestTemplate|ParameterizedTest)\b')
+
+
+def _module_root(path, config_roots):
+    """Nearest declared config or conventional JVM module; keys retain repo IDs."""
+    path = PurePosixPath(path)
+    candidates = [parent for parent in path.parents if parent in config_roots]
+    if path.suffix.lower() in {'.java', '.kt'}:
+        for index, part in enumerate(path.parts[:-2]):
+            if part == 'src' and path.parts[index + 1].lower() in {'main', 'test', 'integrationtest', 'testfixtures'}:
+                candidates.append(PurePosixPath(*path.parts[:index]))
+                break
+    repo_root = PurePosixPath(path.parts[0]) if path.parts[0].startswith('@') else PurePosixPath('.')
+    return max([repo_root, *candidates], key=lambda value: len(value.parts))
+
+
+def _module_memberships(node):
+    return {membership.rsplit(':', 1)[0] for membership in node.build_membership}
+
+
+def _jvm_framework_evidence(text):
+    code = masked(text)
+    # The shared masker is intentionally shallow. Do not treat text after a
+    # nested or unterminated JVM comment as a proven import/annotation.
+    if '/*' in code or '*/' in code:
+        return
+    matches = sorted([*_JVM_TEST_IMPORTS.finditer(code), *_JVM_TEST_ANNOTATIONS.finditer(code)],
+                     key=lambda match: match.start())
+    seen = set()
+    for match in matches:
+        variant = 'junit-jupiter' if '.jupiter.' in match['package'] else 'junit4'
+        if variant not in seen:
+            seen.add(variant)
+            yield variant, text.count('\n', 0, match.start()) + 1, text[match.start():match.end()].strip()
+
+
+def _frameworks(root, sources, workspace, target, file_nodes, selected_module=None):
+    configs = {key for key, meta in sources.items()
+               if PurePosixPath(meta.get('path', key)).name in _FRAMEWORK_CONFIGS}
+    config_roots = {PurePosixPath(key).parent for key in configs}
+    selected_root = _module_root(target.path, config_roots)
+    selected_memberships = _module_memberships(target)
+    if selected_module in selected_memberships:
+        selected_memberships = {selected_module}
+
+    def same_module(key):
+        if sources[key].get('repo_id') != sources[target.path].get('repo_id'):
+            return False
+        candidate = file_nodes.get(key)
+        memberships = _module_memberships(candidate) if candidate else set()
+        if selected_memberships and memberships:
+            return bool(selected_memberships & memberships)
+        return _module_root(key, config_roots) == selected_root
+
+    tests = [node for key, node in file_nodes.items() if key in sources and same_module(key)
+             and is_test_source(node) and not is_sensitive_path(key)]
+    # One row per file in candidate test selection. Direct subject-name matches
+    # come first; these are leads, not proof the test covers the subject.
+    terms = set(re.findall(r'\w+', PurePosixPath(target.path).stem.lower()))
+    tests.sort(key=lambda node: (-sum(term in node.path.lower() for term in terms), node.path))
+    config_keys = sorted(key for key in configs if same_module(key))
     evidence = []
-    for key, meta in sources.items():
-        path = meta.get('path',key)
-        name = Path(path).name
-        if name not in {'pyproject.toml','package.json','pom.xml','build.gradle','build.gradle.kts','pytest.ini'} and not (name.startswith('test_') or '.test.' in name or '.spec.' in name):
-            continue
+    for key in [*(node.path for node in tests), *config_keys]:
+        meta = sources[key]
+        path = meta.get('path', key)
         if is_sensitive_path(path):
             continue
         try:
-            text = _source(root,key,{'source_manifest':sources,'workspace':workspace}).read_text(encoding='utf-8')[:100000]
+            evidence_path = _source(root, key, {'source_manifest': sources, 'workspace': workspace})
+            raw = read_regular_bytes(evidence_path, max_bytes=MAX_FILE_BYTES)
+            text = raw.decode('utf-8')
         except (OSError, UnicodeError):
             continue
-        patterns = {'unittest':r'\b(?:import unittest|from unittest import)\b',
-                    'pytest':r'\bpytest\b', 'junit':r'\b(?:junit|org\.junit)\b',
-                    'vitest':r'\bvitest\b', 'jest':r'\bjest\b', 'playwright':r'\bplaywright\b'}
-        for framework, pattern in patterns.items():
-            if re.search(pattern,text):
-                found.add(framework)
-                evidence.append({'path':key,'sha256':meta['sha256'],'framework':framework})
-    return sorted(found), evidence
+        if hashlib.sha256(raw).hexdigest() != meta['sha256']:
+            raise AnalysisError('Framework evidence changed during preparation: ' + key)
+        if PurePosixPath(path).suffix.lower() in {'.java', '.kt'}:
+            for variant, line, quote in _jvm_framework_evidence(text):
+                evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': 'junit',
+                                 'variant': variant, 'line': line, 'quote': quote})
+        else:
+            for framework, pattern in _FRAMEWORK_PATTERNS.items():
+                if re.search(pattern, text[:100000]):
+                    evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': framework})
+    return sorted({row['framework'] for row in evidence}), evidence, tests, config_keys
 
 
 def prepare(root: Path, suite: str, selector: str, *, scope='production', context=None,
@@ -140,14 +216,14 @@ def prepare(root: Path, suite: str, selector: str, *, scope='production', contex
     neighbors = [e for e in graph.edges if target.id in (e.source,e.target)]
     ids = {target.id} | {v for e in neighbors for v in (e.source,e.target)}
     related = [n for n in graph.nodes if n.id in ids or n.path == target.path]
-    tests = [n for n in graph.nodes if n.scope in {'test','test_fixture'} or n.path.startswith('tests/')]
-    terms = set(re.findall(r'\w+',target.name.lower()))
-    tests.sort(key=lambda n:(-sum(t in (n.name+' '+n.path).lower() for t in terms),n.id))
-    related += tests[:12]
-    keys = list(dict.fromkeys([target.path]+[n.path for n in related]+[
-        k for k in sources if Path(sources[k].get('path',k)).name in {'pyproject.toml','package.json','pom.xml','build.gradle','build.gradle.kts','pytest.ini'}]))
+    file_nodes = {n.path: n for n in graph.nodes if n.kind == 'file'}
     workspace_meta = details.get('workspace')
-    framework_options, framework_evidence = _frameworks(root,sources,workspace_meta)
+    selected_module = next((c.get('module') for c in graph.contexts if c.get('id') == selected), None)
+    framework_options, framework_evidence, tests, config_keys = _frameworks(
+        root, sources, workspace_meta, target, file_nodes, selected_module)
+    related += tests[:12]
+    keys = list(dict.fromkeys([target.path] + [n.path for n in tests[:12]] +
+                              [n.path for n in related] + config_keys))
     if framework is not None and framework not in FRAMEWORKS:
         raise AnalysisError('Unsupported framework selection')
     if framework is not None and framework_options and framework not in framework_options:

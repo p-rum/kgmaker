@@ -198,6 +198,88 @@ class GeneratedTest(unittest.TestCase):
         with self.assertRaisesRegex(AnalysisError,'Ambiguous'):self.prepare()
         self.assertEqual('unittest',t.prepare(self.root,'double','calculator.py',scope='all',framework='unittest')['framework'])
 
+    def _write_source(self, path, text):
+        target = self.root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding='utf-8')
+        return path
+
+    def test_jvm_discovery_scoped_to_module_and_cited(self):
+        target = self._write_source('accounts/src/main/kotlin/internal/src/OwnerRepository.kt',
+                                    'class OwnerRepository {}\n')
+        kotlin_test = self._write_source('accounts/src/test/kotlin/internal/src/OwnerRepositoryTest.kt',
+            'import org.junit.jupiter.api.Test\nclass OwnerRepositoryTest { @Test fun lookup() {} }\n')
+        java_test = self._write_source('accounts/src/test/java/OwnerRepositoryTests.java',
+            'import org.junit.jupiter.api.Test;\nclass OwnerRepositoryTests { @Test void lookup() {} }\n')
+        integration = self._write_source('accounts/src/integrationTest/kotlin/OwnerFlow.kt',
+            'class OwnerFlow { @org.junit.jupiter.api.Test fun verify() {} }\n')
+        helper = self._write_source('accounts/src/main/kotlin/TestHelper.kt',
+            'import org.junit.jupiter.api.Test\nclass TestHelper {}\n')
+        commented = self._write_source('accounts/src/test/kotlin/CommentedTest.kt',
+            '// import org.junit.jupiter.api.Test\n/* import org.junit.Test */\nclass CommentedTest {}\n')
+        self._write_source('accounts/build.gradle.kts', 'plugins { kotlin("jvm") }\n')
+        foreign_test = self._write_source('frontend/src/owner.spec.ts',
+            'import { test } from "vitest";\n')
+        self._write_source('frontend/package.json', '{"devDependencies":{"vitest":"1.0"}}')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertEqual('junit', packet['framework'])
+        evidence = {row['path']: row for row in packet['framework_evidence']}
+        self.assertEqual({kotlin_test, java_test, integration}, set(evidence))
+        self.assertEqual('junit-jupiter', evidence[kotlin_test]['variant'])
+        self.assertEqual(1, evidence[kotlin_test]['line'])
+        self.assertEqual('import org.junit.jupiter.api.Test', evidence[kotlin_test]['quote'])
+        self.assertEqual(packet['source_manifest'][kotlin_test]['sha256'], evidence[kotlin_test]['sha256'])
+        self.assertEqual(target, packet['target']['path'])
+        self.assertNotIn(helper, evidence)
+        self.assertNotIn(commented, evidence)
+        self.assertNotIn(foreign_test, evidence)
+        self.assertIn(kotlin_test, {source['path'] for source in packet['sources']})
+        self.assertIn(java_test, {source['path'] for source in packet['sources']})
+        citation = {'path': kotlin_test, 'sha256': evidence[kotlin_test]['sha256'],
+                    'start': 1, 'end': 1, 'quote': evidence[kotlin_test]['quote']}
+        t._citation(self.root, packet, citation)
+        (self.root / kotlin_test).write_text('class OwnerRepositoryTest {}\n')
+        self.assertTrue(t.freshness(self.root, packet))
+        with self.assertRaisesRegex(AnalysisError, 'Stale citation'):
+            t._citation(self.root, packet, citation)
+
+    def test_jvm_discovery_comment_and_production_do_not_select_framework(self):
+        target = self._write_source('accounts/src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
+        self._write_source('accounts/src/main/kotlin/TestHelper.kt', 'import org.junit.jupiter.api.Test\n')
+        self._write_source('accounts/src/test/kotlin/CommentedTest.kt',
+            '// import org.junit.jupiter.api.Test\n/* import org.junit.Test */\n'
+            'val sample = """\nimport org.junit.jupiter.api.Test\n"""\n')
+        self._write_source('accounts/src/test/kotlin/NestedCommentTest.kt',
+            '/* outer /* nested */\nimport org.junit.jupiter.api.Test\n*/\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertIsNone(packet['framework'])
+        self.assertEqual([], packet['framework_evidence'])
+        self.assertEqual(target, packet['target']['path'])
+        self.assertTrue(any('code is BLOCKED' in note for note in packet['limitations']))
+
+    def test_framework_ambiguity_stays_within_module(self):
+        target = self._write_source('src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
+        self._write_source('src/test/kotlin/OwnerRepositoryTest.kt', 'import org.junit.jupiter.api.Test\n')
+        before = self.tree()
+        with self.assertRaisesRegex(AnalysisError, 'Ambiguous'):
+            t.prepare(self.root, 'owners', target)
+        self.assertEqual(before, self.tree())
+        packet = t.prepare(self.root, 'owners', target, framework='junit')
+        self.assertEqual('junit', packet['framework'])
+        before = self.tree()
+        with self.assertRaises(AnalysisError):
+            t.prepare(self.root, 'owners', target, framework='vitest')
+        self.assertEqual(before, self.tree())
+
+    def test_typescript_test_and_spec_discovery(self):
+        target = self._write_source('web/src/owner.ts', 'export function owner() {}\n')
+        paths = {self._write_source('web/src/owner.test.ts', 'import {test} from "vitest";\n'),
+                 self._write_source('web/src/lookup.spec.ts', 'import {test} from "vitest";\n')}
+        self._write_source('web/package.json', '{"devDependencies":{"vitest":"1.0"}}')
+        packet = t.prepare(self.root, 'owners', target, scope='all')
+        self.assertEqual('vitest', packet['framework'])
+        self.assertTrue(paths <= {row['path'] for row in packet['framework_evidence']})
+
     def test_ambiguous_target_and_idempotent_prepare(self):
         packet=self.prepare();self.assertEqual(packet,self.prepare())
         with self.assertRaises(AnalysisError):

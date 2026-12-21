@@ -41,6 +41,43 @@ kgmaker testgen prepare --id exposure-tests --target src/calculator.py --scope a
 
 ```
 
+Framework discovery is independent of the selected production subject. `testgen`
+uses the graph's test scope (not just filenames). It uses same-module evidence:
+nearest `pom.xml`, `build.gradle[.kts]`, `package.json`, `pyproject.toml` or
+`pytest.ini`; for Java/Kotlin, the conventional module prefix before `src/<source-set>/` is
+also considered. Where both sources have explicit build memberships, the
+module membership is used. A workspace repository is never substituted for
+another repository. Tests in fixtures or production scope do not establish
+framework selection.
+
+For Java/Kotlin tests in conventional test directories (`src/test`,
+`src/integrationTest`) or recognized `*Test.kt`, `*Tests.java` paths, it recognizes
+JUnit imports and fully qualified test annotations. For example:
+
+```bash
+kgmaker testgen prepare --id owners --target src/main/kotlin/OwnerRepository.kt --scope production
+```
+
+A discovered Jupiter test has `framework: "junit"` (the existing proposal
+family), and a `framework_evidence` row containing `variant: "junit-jupiter"`,
+`path`, `sha256`, `line` and `quote` (for example the actual import
+`import org.junit.jupiter.api.Test`). The selected subject stays the production
+entity; test paths are evidence leads, not proof of coverage. Candidates can
+cite only current sources included in the packet, using the existing citation
+contract. No runtime, compilation or assertion evidence is inferred. Other
+JUnit variants use the same family; choose the appropriate test conventions
+from the variant evidence. A genuine tie between supported framework families
+requires an explicit `--framework`; no detected or chosen framework blocks only
+code proposals, not cases or synthetic data. Python and `.test.ts`/`.spec.ts`
+framework discovery retain their existing proposal families.
+
+This discovery is bounded source inspection, not an effective Maven/Gradle
+model. Unclassified/custom source sets need explicit classification and module
+ownership evidence; inherited parent build configuration, aliases not present
+in source, dynamic dependencies, unsupported frameworks and malformed or nested
+comment syntax may require manual verification. Build/configuration matches
+are dependency leads, not installed-toolchain checks. No target build is run.
+
 The host writes candidate.json using the current packet. Substitute real
 identifiers and test code in this example. Use synthetic data.
 

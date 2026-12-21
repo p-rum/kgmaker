@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .classification import is_test_source
 from .memory import EPISODE_KIND, is_sensitive_path
 from .model import KnowledgeGraph
 from .scanner import scan_repository
@@ -322,8 +323,7 @@ def _graph_status(root: Path, graph: KnowledgeGraph | None) -> tuple[str, list[s
 def _test_nodes(graph: KnowledgeGraph, terms: list[str], limit: int) -> list[Any]:
     nodes = [
         node for node in graph.nodes
-        if (node.path.startswith("tests/") or Path(node.path).name.startswith("test_"))
-        and not is_sensitive_path(node.path)
+        if is_test_source(node) and not is_sensitive_path(node.path)
     ]
     ranked = sorted(nodes, key=lambda node: (-_score_node(node, terms), node.path, node.line or 0))
     return ranked[:limit]
