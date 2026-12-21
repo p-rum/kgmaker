@@ -242,8 +242,9 @@ not certify general compiler AND producers, S04 dirty closure or W04 parity.
 - **T047-R04 / T047-AC04:** Po podporovaném explicitním refreshi je nezměněný caller zachován pro platný cíl, odstraněn/označen unresolved pro zaniklý cíl a nově vyřešen po přidání dříve chybějícího cíle; stejně přes dvě repo. Nezávislý modul zůstává použitelný.
 - Ověření: `tests/test_incoming_invalidation.py`, negativa rename/overload/profile/classpath/nový provider; test nulového subprocess během scan/context.
 
-Scoped delivery: [#307](https://github.com/p-rum/kgmaker/pull/307) PR_OPEN; T047-AC04 VERIFIED_IN_SCOPE on the actual
+Scoped delivery: [#307](https://github.com/p-rum/kgmaker/pull/307) MERGED `7d8a53980738a64f32eb7d644642e47381d0d0a6`; T047-AC04 VERIFIED_IN_SCOPE on the actual
 integrated base and exact tested product recorded in [Change324](../changes/324_qualifyIncomingLookupRechecks.md).
+[Actual canonical merge receipt](../changes/325_recordIncomingLookupMergeReceipt.md) binds the reviewed head, actual merge and scope.
 The independent supported Javac/TypeScript request and explicit refresh,
 same-context historical incoming closure, retained independent context,
 and unique static HTTP contract add/remove across two actual local repos
