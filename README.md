@@ -458,6 +458,14 @@ task digest and registered decision source. This preserves the original request
 and task identity, keeps independent current evidence and invalidates affected
 plan/test/review approvals. See [in-place amendments and migration](docs/project-workflows.md#amend-a-requirement-in-place).
 
+Resume one current task with `kgmaker task status TASK_ID --format json` (or
+the default text view). Select exact linked feature revisions, test proposals,
+trace keys and sanitized offline T060 snapshot references when needed. The
+read-only view distinguishes local decisions and approvals from reported
+external evidence, proposals marked NOT_RUN, and evidence requiring
+revalidation. It previews the legal transition without running anything.
+See [task status and next action](docs/project-workflows.md#resume-one-current-task).
+
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).

@@ -385,6 +385,13 @@ kgmaker task show [-h] [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task status [-h] [--root ROOT] [--format {text,json}] [--feature FEATURE] [--feature-revision FEATURE_REVISION] [--test-suite TEST_SUITE] [--test-suite-revision TEST_SUITE_REVISION] [--trace TRACE] [--snapshot SNAPSHOT] task_id
+```
+
+See [one current task and next legal action](project-workflows.md#resume-one-current-task).
+
+
+```text
 kgmaker task amend [-h] [--amendment AMENDMENT | --follow-up FOLLOW_UP] [--apply] [--expected-revision EXPECTED_REVISION] [--expected-journal-revision EXPECTED_JOURNAL_REVISION] [--root ROOT] task_id
 ```
 

@@ -686,3 +686,73 @@ class GeneratedTest(unittest.TestCase):
         self.assertEqual(2, saved['schema_version'])
         self.assertEqual(actual, saved['delivery']['bindings'][artifact['id']])
         self.assertEqual(actual['source_fingerprint'], saved['worktree_fingerprint'])
+
+
+def test_status_test_proposal_matches_exact_feature_revision_and_receipt(tmp_path):
+    from kgmaker import feature
+    from kgmaker.analysis_model import inventory_candidate
+    from kgmaker.task_status import project
+    from test_workflow import _files
+    (tmp_path / 'calculator.py').write_text('def double(value):\n    return value * 2\n')
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests/test_existing.py').write_text('import unittest\n')
+    (tmp_path / 'requirement.md').write_text('Define rounding.')
+    task = w.add_task(tmp_path, 'Define rounding.')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'rounding')
+    candidate = inventory_candidate(packet)
+    question = {'id': 'analysis:rounding:question:policy', 'text': 'Which rounding?',
+                'status': 'OPEN', 'owner_role': 'Customer', 'blocking': True,
+                'requirement_ids': [candidate['requirements'][0]['id']]}
+    candidate['questions'] = [question]
+    assert feature.apply(tmp_path, 'rounding', candidate)['valid']
+    analysis_ref = p.sync_analysis(tmp_path, 'rounding')
+    testpacket = t.prepare(tmp_path, 'double', 'calculator.py', scope='all', analysis='rounding')
+    assert t.apply(tmp_path, 'double', DeliveryTests().candidate(testpacket))['valid']
+    suite_ref = p.sync_testgen(tmp_path, 'double')
+    with p.transaction(tmp_path) as journal:
+        anchor = p.sync_task(journal, task)[1]['key']
+        p.connect(journal, analysis_ref, anchor, 'depends_on')
+        p.connect(journal, suite_ref, anchor, 'depends_on')
+    before = _files(tmp_path)
+    result = project(tmp_path, task['id'], feature_id='rounding', feature_revision=1, test_suite='double')
+    assert result['feature']['status'] == result['test_suite']['status'] == 'MATCHED'
+    assert result['test_suite']['execution'] == 'NOT_RUN'
+    assert _files(tmp_path) == before
+
+    answer = {'question_id': question['id'], 'decision_id': 'rounding-policy', 'answer': 'HALF_UP',
+              'revision': 1, 'approval_status': 'UNAPPROVED'}
+    revised_packet = feature.revise(tmp_path, 'rounding', {'answers': [answer]})
+    revised = inventory_candidate(revised_packet)
+    revised['questions'] = [{**question, 'status': 'ANSWERED'}]
+    assert feature.apply(tmp_path, 'rounding', revised)['valid']
+    revised_ref = p.sync_analysis(tmp_path, 'rounding')
+    with p.transaction(tmp_path) as journal:
+        p.connect(journal, revised_ref, anchor, 'depends_on')
+    before = _files(tmp_path)
+    result = project(tmp_path, task['id'], feature_id='rounding', feature_revision=2, test_suite='double')
+    assert result['feature']['status'] == 'MATCHED'
+    assert result['test_suite']['status'] == 'CONFLICT'
+    assert result['test_suite']['analysis']['revision'] == 1
+    assert result['answers'] == []
+    assert result['reported_decisions'][0]['approval_status'] == 'UNAPPROVED'
+    assert result['open_questions'][0]['id'] == question['id']
+    assert _files(tmp_path) == before
+
+    # Historical packet and receipt remain auditable but no longer current.
+    result = project(tmp_path, task['id'], feature_id='rounding', feature_revision=1, test_suite='double')
+    assert result['feature']['status'] == 'MATCHED'
+    assert result['feature']['freshness'] == result['test_suite']['freshness'] == 'STALE'
+    assert _files(tmp_path) == before
+    # Broken receipt cannot become existing evidence merely by a linked trace.
+    (tmp_path / '.kgmaker/analyses/rounding/receipts/2.json').unlink()
+    before = _files(tmp_path)
+    result = project(tmp_path, task['id'], feature_id='rounding', feature_revision=2, test_suite='double')
+    assert result['feature']['status'] == 'UNAVAILABLE'
+    assert result['test_suite']['status'] == 'CONFLICT'
+    assert _files(tmp_path) == before
+    (tmp_path / 'calculator.py').write_text('def double(value):\n    return value * 3\n')
+    before = _files(tmp_path)
+    result = project(tmp_path, task['id'], feature_id='rounding', feature_revision=1, test_suite='double')
+    assert result['test_suite']['freshness'] == 'STALE'
+    assert result['test_suite']['execution'] == 'NOT_RUN'
+    assert _files(tmp_path) == before
