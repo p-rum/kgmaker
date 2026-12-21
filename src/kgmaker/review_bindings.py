@@ -12,16 +12,15 @@ import os
 from pathlib import Path
 import re
 import stat
-import subprocess
 
 from .analysis_model import AnalysisError, decode_json, digest, publication_metadata, read_regular_bytes, safe_path
+from .git_observation import GitMetadataError, read_local_git, unsupported_git_config
 from .memory import is_sensitive_path
 from .workflow import WorkflowError
 from .provenance import INDEPENDENT_REVIEW_POLICY as POLICY
 MAX_PATHS = 20_000
 MAX_FILE_BYTES = 64_000_000
 MAX_TOTAL_BYTES = 256_000_000
-MAX_GIT_BYTES = 16_000_000
 HEX = re.compile(r'[0-9a-f]{40}')
 HEX64 = re.compile(r'[0-9a-f]{64}')
 # Generated KGMAKER runtime state cannot be part of the diff it records.
@@ -39,24 +38,13 @@ def _runtime(path):
     return any(path.rstrip('/') == p or path.startswith(p + '/') for p in RUNTIME)
 
 
-def _git(root, *args, allow_no_match=False):
-    # No external diff, textconv, clean filters, hooks, fsmonitor or remote IO.
-    # ls-tree / ls-files inspect object/index metadata; worktree bytes are read directly.
-    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-    env.update(GIT_OPTIONAL_LOCKS='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1',
-               GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+def _git(root, *args):
+    # ls-tree / ls-files inspect object/index metadata; worktree bytes are read
+    # directly, so the review observer never invokes clean filters.
     try:
-        run = subprocess.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
-                              '-C', str(root), *args], env=env, capture_output=True,
-                             check=False, timeout=30)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise WorkflowError('Independent review Git scope unavailable') from error
-    if run.returncode != 0 and not (allow_no_match and run.returncode == 1 and not run.stdout):
-        raise WorkflowError('Independent review Git scope unavailable')
-    if len(run.stdout) > MAX_GIT_BYTES:
-        raise WorkflowError('Independent review Git scope exceeds metadata bound')
-    return run.stdout
+        return read_local_git(root, *args)
+    except GitMetadataError as error:
+        raise WorkflowError(f'Independent review Git scope {error}') from error
 
 
 def _decode(raw):
@@ -173,8 +161,11 @@ def _git_scope(root, base, required):
     # old Git versions that ignore GIT_NO_LAZY_FETCH cannot attempt a fetch.
     # GIT_ALLOW_PROTOCOL='' independently denies all transports if config
     # changes between this check and the metadata read.
-    if _git(root, 'config', '--name-only', '--get-regexp',
-            r'^(extensions\.partialclone|remote\..*\.promisor)$', allow_no_match=True):
+    try:
+        unsupported = unsupported_git_config(root)
+    except GitMetadataError as error:
+        raise WorkflowError(f'Independent review Git scope {error}') from error
+    if unsupported:
         raise WorkflowError('Independent review cannot cover a partial/promisor Git checkout')
     head = _decode(_git(root, 'rev-parse', '--verify', 'HEAD^{commit}')).strip()
     if not HEX.fullmatch(head):
