@@ -1399,6 +1399,18 @@ not a new symbol resolution or availability proof. For example, after adding
 a provider, run `kgmaker impact --root ./service --evidence-only --format json src/main/provider.py`.
 Receipt bytes and global feature validity rules are unchanged.
 
+A `COMPILER_LOOKUP / RECHECK` identifies historical unresolved compiler
+requests whose captured JVM/TypeScript inputs changed. It binds the old caller,
+resolver realm and conditions; an attributable Javac member or TypeScript
+relative named-import request may supply an additional exact request key.
+Neither an input change nor the key proves that the new file supplies the
+target. Offline publication withdraws the affected proof, and only explicit
+inspection may resolve it again. A workspace scan can also retain historical
+`CONTRACT_LOOKUP / RECHECK` for an unchanged static HTTP request mapped by an
+unchanged explicit service declaration to changed OpenAPI 3 JSON contract
+bytes. This is a declared contract candidate, not runtime availability.
+Workspace history is graph metadata, not local evidence-only impact.
+
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
 [verification records](docs/delivery-workflow.md#verification-and-optional-policy).
