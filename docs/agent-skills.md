@@ -10,7 +10,7 @@ under `.agents/skills/`. Host discovery varies. Ask the host to use
 |---|---|
 | `kgmaker-context` | Navigate a project's existing kgmaker graph and verify architecture or change impact in source. Use for code questions and reconnaissance before implementation in a project using kgmaker. |
 | `kgmaker-semantic` | Create or update source-backed semantic relationships in a project's kgmaker graph. Use for semantic extraction or graph maintenance after code changes; feature-analysis candidates use the separate feature workflow. |
-| `kgmaker-feature-analysis` | Analyze feasibility and change impact for a requirement using isolated kgmaker feature packets. Use when assessing a proposed feature without implementing it; data prerequisite audits have their own skill. |
+| `kgmaker-feature-analysis` | Analyze feasibility and change impact using bounded feature stdout and a separate local audit inventory. Use when assessing a proposed feature without implementing it; data prerequisite audits have their own skill. |
 | `kgmaker-data-audit` | Audit data prerequisites and business ambiguities with kgmaker feature data-check. Use to assess whether required inputs are evidenced in supplied local sources, without changing application code or accessing a live database. |
 | `kgmaker-excel-migration` | Turn supplied XLSM, legacy XLS or XLSX workbooks into a validated Kotlin/JVM migration plan and Jira Cloud import CSV using the offline kgmaker Excel analyzer. |
 | `kgmaker-testgen` | Prepare source-cited test cases, synthetic datasets and optional test code for existing functionality with kgmaker testgen. Use for test proposals and controlled export; execution uses the project's own test runner. |

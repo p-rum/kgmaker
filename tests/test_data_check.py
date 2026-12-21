@@ -70,7 +70,13 @@ class DataCheckTests(unittest.TestCase):
 
     def test_fa70_coverage_gaps_are_not_delivery_gaps(self):
         (self.root / 'unsupported.xls').write_bytes(b'not an xlsx file')
-        self.packet = feature.prepare(self.root, 'requirement.md', 'audit', 1)
+        (self.root / 'unrelated.py').write_text('# ' + 'x' * 40000 + '\n')
+        before = self.tree()
+        with self.assertRaisesRegex(AnalysisError, 'BLOCKED.*minimum_tokens'):
+            feature.prepare(self.root, 'requirement.md', 'audit', 1)
+        self.assertEqual(before, self.tree())
+        self.packet = feature.prepare(self.root, 'requirement.md', 'audit', 8000)
+        self.assertIn('unrelated.py', self.packet['coverage']['omitted_sources'])
         self.spec['inputs'][0]['name'] = 'not_found_field'
         result = data_check(self.root, 'audit', self.spec)
         self.assertEqual('UNKNOWN', result['candidate']['input_requirements'][0]['availability'])

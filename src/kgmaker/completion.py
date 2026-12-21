@@ -256,5 +256,9 @@ def run(args) -> int:
     except (ValueError, OSError) as error:
         print(f"Cannot prepare completion: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(output, ensure_ascii=False, indent=2))
+    if isinstance(output, dict) and "packet" in output and "from_phase" in output:
+        from .model_payload import render
+        print(render(output), end="")
+    else:
+        print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0

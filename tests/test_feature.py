@@ -282,10 +282,14 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(3, feature.apply(self.root, 'hedge', self.candidate)['exit_code'])
 
     def test_fa18_19_small_budget_produces_incomplete_inventory(self):
-        packet = feature.prepare(self.root, 'requirement.md', 'hedge', 1)
+        before = self.tree()
+        with self.assertRaisesRegex(AnalysisError, "BLOCKED.*minimum_tokens"):
+            feature.prepare(self.root, 'requirement.md', 'hedge', 1)
+        self.assertEqual(before, self.tree())
+        # At a usable budget the inventory can remain semantically incomplete.
+        (self.root / 'unsupported.bin').write_bytes(b'unsupported')
+        packet = feature.prepare(self.root, 'requirement.md', 'hedge', 100000)
         candidate = inventory_candidate(packet)
-        self.assertTrue(packet['coverage']['omitted_sources'])
-        self.assertEqual(0, packet['budget']['included_count'])
         candidate['input_requirements'] = [self.input()]
         self.assertTrue(feature.apply(self.root, 'hedge', candidate)['valid'])
         code, _ = self.cli('report', '--analysis', 'hedge', '--require-complete')
@@ -538,6 +542,12 @@ def test_legacy_graph_fingerprint_packets_remain_readable_but_are_not_rebound(tm
     source.write_text('def calculate():\n    return 3\n')
     (tmp_path / 'requirement.md').write_text('Calculate the result.')
     packet = feature.prepare(tmp_path, 'requirement.md', 'legacy')
+    # Construct a genuine pre-split schema-v1 packet, rather than editing
+    # the baseline of a digest-bound new packet and calling it legacy.
+    for key in ('payload_version', 'inventory_digest', 'payload_digest'):
+        packet.pop(key)
+    packet['context'] = [{'path': entry['path'], 'content': entry['content']} for entry in packet['context']]
+    packet['budget'] = {'requested_tokens': 8000, 'estimator': 'ceil(UTF-8 context bytes / 4)'}
     packet['baseline'].pop('graph_fingerprint_version')
     packet['packet_id'] = feature.packet_identity(packet)
     packet_path = tmp_path / '.kgmaker/analyses/legacy/packet.json'
@@ -563,3 +573,228 @@ def test_legacy_graph_fingerprint_packets_remain_readable_but_are_not_rebound(tm
     assert new_proposal['revision'] == proposal['revision'] + 1
     assert not feature.freshness(tmp_path, new_packet)
     assert not testgen.freshness(tmp_path, new_proposal)
+
+
+def _s17_target(root):
+    sources = {
+        'src/main/kotlin/OwnerRepository.kt': 'package sample\ninterface OwnerRepository {\n    fun findByLastName(name: String): List<String>\n}\n',
+        'src/main/kotlin/OwnerController.kt': 'package sample\nclass OwnerController(val owners: OwnerRepository) {\n    fun handle(): List<String> {\n        return owners.findByLastName("ž\\\\\\"")\n    }\n}\n',
+        'src/test/kotlin/OwnerRepositoryTest.kt': 'package sample\nimport org.junit.jupiter.api.Test\nclass OwnerRepositoryTest(private val owners: OwnerRepository) {\n    @Test\n    fun searches() {\n        val result = this.owners.findByLastName("Davis")\n        assert(result.size == 2)\n    }\n}\n',
+        'application.properties': 'app.name=sample\npassword=do-not-send-123\n',
+        'requirement.md': 'OwnerRepository.findByLastName — řádek "citace" \\ newline\n',
+    }
+    for name, text in sources.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+
+
+def _s17_render_cli(root, *args):
+    output = io.StringIO()
+    with redirect_stdout(output), patch('sys.argv', ['kgmaker', 'feature', *args, '--root', str(root)]):
+        try:
+            main()
+        except SystemExit as exc:
+            code = exc.code
+        else:
+            code = 0
+    return code, output.getvalue().encode('utf-8')
+
+
+def test_s17_exact_final_payload_budget_inventory_and_read_only_failure(tmp_path):
+    import hashlib
+    import pytest
+
+    _s17_target(tmp_path)
+    def local_tree():
+        return {p.relative_to(tmp_path): p.read_bytes() for p in (tmp_path / '.kgmaker').rglob('*') if p.is_file()}
+    wide = feature.prepare(tmp_path, 'requirement.md', 's17', 64000)
+    initial = feature.prepare(tmp_path, 'requirement.md', 's17', 8000)
+    roles = lambda p: [(e['role'], e['path'], e['start_line'], e['end_line'], e['content'])
+                       for e in p['context'] if e['role'] != 'supporting']
+    assert roles(initial) == roles(wide)
+    assert {'definition', 'caller', 'test'} <= {e[0] for e in roles(initial)}
+    minimum = initial['budget']['minimum_tokens']
+    packet = feature.prepare(tmp_path, 'requirement.md', 's17', minimum)
+    code, rendered = _s17_render_cli(tmp_path, 'payload', '--analysis', 's17')
+    assert code == 0
+    actual = json.loads(rendered)
+    assert rendered == (json.dumps(actual, sort_keys=True, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8')
+    assert (len(rendered)+3)//4 == actual['token_estimate'] == minimum
+    assert actual['packet_id'] == packet['packet_id']
+    assert actual['inventory_digest'] == packet['inventory_digest']
+    assert 'source_manifest' not in actual and 'allowed_graph_ids' not in actual
+    assert 'pending' not in actual['completion']
+    assert 'řádek'.encode() in rendered and b'\\"citace\\"' in rendered and b'do-not-send-123' not in rendered
+    body = {k:v for k,v in actual.items() if k not in {'packet_id', 'payload_digest', 'exit_code'}}
+    assert actual['payload_digest'] == hashlib.sha256((json.dumps(body, sort_keys=True, ensure_ascii=False,
+        separators=(',', ':'))+'\n').encode()).hexdigest()
+    assert roles(packet) == roles(initial)
+    before = local_tree()
+    with pytest.raises(AnalysisError, match=f'minimum_tokens={minimum}'):
+        feature.prepare(tmp_path, 'requirement.md', 's17', minimum-1)
+    assert local_tree() == before
+    assert feature.prepare(tmp_path, 'requirement.md', 's17', minimum) == packet
+    assert local_tree() == before
+    for changed in ('source_manifest', 'context'):
+        edited = copy.deepcopy(packet)
+        if changed == 'source_manifest':
+            edited[changed].pop('application.properties')
+        else:
+            edited[changed][0]['content'] = 'fabricated source'
+        edited['packet_id'] = feature.packet_identity(edited)
+        path = tmp_path / '.kgmaker/analyses/s17/packet.json'
+        write_json(path, edited)
+        with pytest.raises(AnalysisError, match='integrity'):
+            feature.load_packet(tmp_path, 's17')
+        path.write_bytes(before[path.relative_to(tmp_path)])
+    (tmp_path / 'src/main/kotlin/OwnerRepository.kt').unlink()
+    code, result = _s17_render_cli(tmp_path, 'payload', '--analysis', 's17')
+    assert code == 3 and 'stale' in json.loads(result)['error']
+    assert local_tree() == before
+
+
+def test_s17_many_unrelated_candidates_do_not_compete_with_required_roles(tmp_path):
+    _s17_target(tmp_path)
+    before = feature.prepare(tmp_path, 'requirement.md', 's17', 8000)
+    folder = tmp_path / 'src/main/kotlin/unrelated'
+    folder.mkdir(parents=True)
+    for n in range(240):
+        (folder / f'Different{n}.kt').write_text(f"""package demo.unrelated
+class Different{n} {{
+  fun choose(input: Int): Int {{
+    if (input > 5) return 1
+    return 2
+  }}
+}}
+""")
+    after = feature.prepare(tmp_path, 'requirement.md', 's17', 8000)
+    roles = lambda p: [e for e in p['context'] if e['role'] != 'supporting']
+    assert roles(before) == roles(after)
+    assert len(after['source_manifest']) == len(before['source_manifest']) + 240
+    assert len(after['allowed_graph_ids']) > len(before['allowed_graph_ids']) + 240
+    assert after['budget']['inventory_bytes'] > before['budget']['inventory_bytes']
+    assert after['budget']['payload_estimated_tokens'] <= 8000
+    assert len(after['coverage']['dataflow_diagnostics']) >= 240
+    risk = feature.model_payload(after)['risks']
+    assert risk['other_diagnostics']['dataflow_reason_counts']['control flow is unsupported for value mapping'] == 240
+    assert not any('unrelated' in d['path'] for d in risk['dataflow'])
+    production = feature.prepare(tmp_path, 'requirement.md', 'production', 8000, scope='production')
+    assert production['budget']['role_selection']['test']['status'] == 'outside_requested_scope'
+    assert not any(e['role'] == 'test' for e in production['context'])
+    assert 'src/test/kotlin/OwnerRepositoryTest.kt' in production['source_manifest']
+
+
+def test_s17_supported_guard_and_unknown_not_trimmed(tmp_path, monkeypatch):
+    import pytest
+    _s17_target(tmp_path)
+    original = feature.snapshot
+    guard = {'status': 'SUPPORTED_SOURCE_LEAD', 'path': 'src/main/kotlin/OwnerController.kt',
+             'condition': 'must authorize owner access before disclosure'}
+    def captured(*args, **kwargs):
+        baseline, coverage, manifest, nodes = original(*args, **kwargs)
+        coverage['safeguards'] = [guard]
+        coverage['pending'] = ['External owner authority is unresolved']
+        coverage['dataflow_diagnostics'].append({'path': guard['path'], 'line': 4,
+                                                  'reason': 'Unresolved owner return value'})
+        return baseline, coverage, manifest, nodes
+    monkeypatch.setattr(feature, 'snapshot', captured)
+    packet = feature.prepare(tmp_path, 'requirement.md', 'guard', 8000)
+    payload = feature.model_payload(packet)
+    assert payload['risks']['safeguards'] == [guard]
+    assert 'External owner authority is unresolved' in payload['risks']['pending_investigation']
+    assert any(r['path'] == guard['path'] and r['sha256'] == packet['source_manifest'][guard['path']]['sha256']
+               and r['reason'] == 'Unresolved owner return value' for r in payload['risks']['dataflow'])
+    before = (tmp_path / '.kgmaker/analyses/guard/packet.json').read_bytes()
+    with pytest.raises(AnalysisError, match='safeguards'):
+        feature.prepare(tmp_path, 'requirement.md', 'guard', packet['budget']['minimum_tokens']-1)
+    assert (tmp_path / '.kgmaker/analyses/guard/packet.json').read_bytes() == before
+
+
+def test_s17_generic_super_and_test_source_leads_do_not_use_comments_or_wrong_owner(tmp_path):
+    def write(path, text):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    write('src/main/java/Owner.java', 'package demo;\npublic class Owner {\n public Owner() {}\n}\n')
+    write('src/main/java/BadOwner.java', 'package other;\npublic class BadOwner extends Owner {\n public BadOwner() { super(); }\n}\n')
+    write('src/main/java/CommentOwner.java', 'package demo;\npublic class CommentOwner {\n // extends Owner\n public CommentOwner() { /* super(); */ }\n}\n')
+    write('src/test/java/OwnerTest.java', 'package demo;\nimport org.junit.jupiter.api.Test;\npublic class OwnerTest {\n @Test\n void fake() { String text = "new Owner()"; /* new Owner(); */ }\n}\n')
+    write('requirement.md', 'Owner')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'negative', 8000)
+    assert not any(e['reason'].startswith('source_direct_super_constructor_lead') for e in packet['context'] if e.get('reason'))
+    assert packet['budget']['role_selection']['test']['selected'] == 0
+    write('src/main/java/GoodOwner.java', 'package demo;\npublic class GoodOwner extends Owner {\n public GoodOwner() { super(); }\n}\n')
+    write('src/test/java/OwnerTest.java', 'package demo;\nimport org.junit.jupiter.api.Test;\npublic class OwnerTest {\n @Test\n void real() { Owner value = new Owner(); }\n}\n')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'positive', 8000)
+    callers = [e for e in packet['context'] if e.get('reason','').startswith('source_direct_super_constructor_lead')]
+    assert callers and all(e['path'].endswith('/GoodOwner.java') for e in callers)
+    # Ambiguous exact owner declarations must suppress source-only fallback.
+    write('other/src/main/java/Owner.java', 'package other;\npublic class Owner {\n public Owner() {}\n}\n')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'ambiguous', 8000)
+    assert not any(e.get('reason','').startswith('source_direct_super_constructor_lead') for e in packet['context'])
+
+
+def test_s17_kotlin_unique_field_bare_receiver_and_shadowed_negative(tmp_path):
+    _s17_target(tmp_path)
+    target = tmp_path / 'src/test/kotlin/OwnerRepositoryTest.kt'
+    original = '''package sample
+import org.junit.jupiter.api.Test
+class OwnerRepositoryTest {
+    lateinit var owners: OwnerRepository
+    @Test
+    fun searches() {
+        check(owners.findByLastName("Davis").size == 2)
+    }
+}
+'''
+    target.write_text(original)
+    packet = feature.prepare(tmp_path, 'requirement.md', 'bare', 8000)
+    assert packet['budget']['role_selection']['test']['selected'] == 1
+    assert any('owners: OwnerRepository' in e['content'] for e in packet['context'] if e['role'] == 'test')
+    for i, shadowed in enumerate((
+        original.replace('check(owners.', 'val owners = Fake()\n        check(owners.'),
+        original.replace('fun searches()', 'fun searches(owners: Fake)'),
+        original.replace('check(owners.', 'check(other . owners.'),
+        """package sample
+import org.junit.jupiter.api.Test
+class OwnerRepositoryTest {
+    lateinit var owners: OwnerRepository
+    class Other {
+        fun findByLastName(name: String): List<String> = listOf(name)
+    }
+    class Nested {
+        val owners = Other()
+        @Test
+        fun searches() {
+            check(this.owners.findByLastName("Davis").size == 2)
+        }
+    }
+}
+""",
+    )):
+        target.write_text(shadowed)
+        packet = feature.prepare(tmp_path, 'requirement.md', f'shadow-{i}', 8000)
+        assert packet['budget']['role_selection']['test']['selected'] == 0
+
+
+
+def test_s17_nested_caller_keeps_only_heuristic_graph_lead(tmp_path):
+    _s17_target(tmp_path)
+    controller = tmp_path / "src/main/kotlin/OwnerController.kt"
+    controller.write_text("""package sample
+class OwnerController {
+    lateinit var owners: OwnerRepository
+    class Nested {
+        val owners = ExternalOther()
+        fun handle(): List<String> {
+            return this.owners.findByLastName("Smith")
+        }
+    }
+}
+""")
+    packet = feature.prepare(tmp_path, "requirement.md", "nested-caller", 8000)
+    # A graph name match may still be offered as an explicitly weak lead,
+    # but the outer typed property cannot support Nested.this.owners.
+    assert not any(e.get("reason", "").startswith("source_typed_receiver_lead") and e["role"] == "caller"
+                   for e in packet["context"])

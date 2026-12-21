@@ -97,6 +97,17 @@ kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {pro
 ```
 
 ```text
+kgmaker feature payload [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS
+```
+
+Prepare/revise stdout is the authoritative bounded initial model payload.
+Payload reopens that same current digest-bound envelope without writing;
+it rejects stale and pre-split packets. The exact estimate includes the final
+canonical UTF-8 serialization and newline; a blocked required budget reports
+the minimum and missing categories. See [payload contract](feature-analysis.md#context-budget-and-known-limits).
+
+
+```text
 kgmaker feature validate [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --candidate CANDIDATE
 ```
 

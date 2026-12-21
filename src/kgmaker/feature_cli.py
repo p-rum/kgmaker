@@ -13,7 +13,7 @@ from .analysis_validation import validate_candidate
 def register(subparsers):
     parser = subparsers.add_parser("feature", help="offline, isolated feature feasibility analysis")
     commands = parser.add_subparsers(dest="feature_command", required=True)
-    for command in ("prepare", "validate", "apply", "report", "status", "revise", "compare", "data-check"):
+    for command in ("prepare", "payload", "validate", "apply", "report", "status", "revise", "compare", "data-check"):
         child = commands.add_parser(command)
         child.add_argument("--root", type=Path, default=Path.cwd())
         child.add_argument("--workspace", type=Path)
@@ -58,9 +58,11 @@ def run(args) -> int:
             packet = feature.prepare(root, args.requirement, args.id, args.token_budget,
                                      workspace=args.workspace, scope=args.scope or "all",
                                      context_id=args.context)
-            result = {"analysis_id": args.id, "revision": packet["revision"], "packet_id": packet["packet_id"],
-                      "completion": inventory_candidate(packet)["completion"], "budget": packet["budget"],
-                      "template": f".kgmaker/analyses/{args.id}/candidate-template.json", "exit_code": 0}
+            result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0)
+        elif command == "payload":
+            result = feature.read_model_payload(root, args.analysis)
+            if args.require_complete:
+                result["exit_code"] = 4
         elif command == "data-check":
             from .data_check import data_check
             result = data_check(root, args.analysis, read_json(safe_path(root, args.inputs)))
@@ -69,8 +71,12 @@ def run(args) -> int:
             result = getattr(feature, command)(root, args.analysis, candidate)
         elif command == "revise":
             packet = feature.revise(root, args.analysis, read_json(safe_path(root, args.answers)))
-            result = {"revision": packet["revision"], "packet_id": packet["packet_id"],
-                      "completion": inventory_candidate(packet)["completion"], "exit_code": 0}
+            if "payload_version" in packet:
+                result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0)
+            else:
+                # An unchanged answer on a legacy packet preserves its bytes,
+                # but cannot produce a new bounded model payload.
+                raise AnalysisError("Legacy packet has no bounded payload; prepare a new revision", 3)
         elif command == "compare":
             candidate = read_json(safe_path(root, f".kgmaker/analyses/{args.analysis}/analysis.json"))
             result = feature.validate(root, args.analysis, candidate)
@@ -95,8 +101,9 @@ def run(args) -> int:
             historical = packet
             if candidate.get("packet_id") != packet["packet_id"]:
                 historical = guard.read(safe_path(root, f".kgmaker/analyses/{args.analysis}/history/packet-{candidate['revision']}.json"))
-                if candidate.get("packet_id") != historical.get("packet_id") or historical.get("packet_id") != feature.packet_identity(historical):
+                if candidate.get("packet_id") != historical.get("packet_id"):
                     raise AnalysisError("Historical packet integrity mismatch")
+                feature.verify_packet(historical)
             guard.bind_sources(historical)
             stale = feature.freshness(root, historical)
             from .availability import observation_staleness
@@ -131,6 +138,9 @@ def run(args) -> int:
             result["exit_code"] = 4
         if command == "data-check" and args.format == "markdown" and result.get("valid"):
             print(result["report"], end="")
+        elif command in {"prepare", "payload", "revise"}:
+            from .model_payload import render
+            print(render(result), end="")
         else:
             print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
         return result["exit_code"]

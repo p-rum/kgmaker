@@ -708,6 +708,11 @@ def record_artifact(root: Path, task_id_value: str, role: str, payload: dict[str
             packet = json.loads(prepared.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as error:
             raise WorkflowError(f"packet is missing or unreadable: {error}") from None
+        from .context import verify_packet_inventory, ContextError
+        try:
+            verify_packet_inventory(prepared, packet)
+        except ContextError as exc:
+            raise WorkflowError(str(exc)) from exc
         if packet.get("packet_id") != artifact["packet_id"]:
             raise WorkflowError("artifact packet_id does not match the prepared packet")
         if packet.get("task_id") != task["id"] or packet.get("role") != artifact["role"]:

@@ -385,8 +385,11 @@ previous iteration that needs attention for the current source. It keeps
 the exact earlier failure if the completed implementation and failing test
 shared the same revision.
 See the [revision drift regression](docs/changes/240_guardStaleTestImplementation.md).
-If the profile budget cannot fit the required context, retry that handoff with
-`kgmaker completion handoff TASK_ID --apply --token-budget 12000`.
+If the profile budget cannot fit the required context (including the canonical
+handoff wrapper), retry with
+`kgmaker completion handoff TASK_ID --apply --token-budget 12000`. Pass only its
+bounded role packet to the specialist; keep digest-named local inventory and
+Markdown audit outside model context.
 Use `kgmaker completion attribute TASK_ID ARTIFACT_ID --actor HOST_AGENT_ID`
 to record the implementer and each independent reviewer's local attribution.
 See [the local completion workflow and its limits](docs/completion-orchestrator.md).
@@ -526,11 +529,17 @@ kgmaker inspect frontend --root /path/to/project --worker-home /path/to/trusted/
 
 A new isolated `kgmaker feature` workflow prepares evidence packets, validates
 agent-authored candidates, stores immutable revisions and renders Czech/English
-reports. It works without a diff, LLM API or semantic change packet.
+reports. It works without a diff, LLM API or semantic change packet. The new feature
+payload is separately bounded from the full local audit packet: the
+`utf8-json-ceil4-v1` estimate counts final UTF-8 JSON including its newline.
+Required information and cited roles take priority. A blocked budget preserves
+existing artifacts; no whole local manifest/template should be sent to the host
+model. See [the model payload contract](docs/feature-analysis.md#context-budget-and-known-limits).
 
 ```bash
 kgmaker feature prepare --root . --requirement requirements/new-feature.md --id new-feature --scope production --context <context-id>
-# Follow candidate-template.json and write candidate.json with the host agent.
+# Use bounded stdout once; mechanically populate the local candidate-template.json.
+# Reopen a current payload instead: kgmaker feature payload --analysis new-feature
 kgmaker feature validate --root . --analysis new-feature --candidate .kgmaker/analyses/new-feature/candidate.json
 kgmaker feature apply --root . --analysis new-feature --candidate .kgmaker/analyses/new-feature/candidate.json
 kgmaker feature report --root . --analysis new-feature

@@ -322,6 +322,7 @@ def _navigation_details(graph, query, scope, details):
     # are a deterministic fallback, not ranked hits or evidence.
     matched = list(dict.fromkeys(hit.node.path for hit in ranking.matches))
     details["_ranking_paths"] = matched + sorted(ranking.eligible_paths.difference(matched))
+    details["_ranking"] = ranking
 
 
 def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
@@ -429,12 +430,266 @@ def packet_identity(packet: dict) -> str:
     return digest({key: value for key, value in packet.items() if key != "packet_id"})
 
 
+# The local packet retains schema-v1 candidate bindings. Its separate version
+# describes only the model/audit split, leaving old packet identities intact.
+def _audit_inventory(packet):
+    return {k: v for k, v in packet.items() if k not in {
+        "packet_id", "context", "budget", "inventory_digest", "payload_digest", "payload_version",
+    }}
+
+
+def _risk_summary(packet):
+    from .memory import is_sensitive_path
+    coverage = packet["coverage"]
+    # Retain distinct actionable unknowns, not just counts. Excluded paths
+    # and per-file context omissions stay local; never inline passwords or
+    # diagnostics about sensitive sources, even when the inventory has them.
+    def safe_reason(reason):
+        reason = str(reason)
+        return ("[REDACTED; inspect local inventory]" if re.search(
+            r"(?i)password|passwd|secret|credential|api[_-]?key|access[_-]?token", reason) else reason)
+    from collections import Counter
+    relevant = set(packet["budget"]["risk_relevant_paths"])
+    def related(path):
+        return path in relevant or (bool(path) and path in packet["requirement"])
+    dataflow = []
+    unrelated_dataflow = Counter()
+    for diagnostic in coverage.get("dataflow_diagnostics", []):
+        path = diagnostic["path"]
+        if is_sensitive_path(path):
+            unrelated_dataflow["Sensitive diagnostic; local review required"] += 1
+        elif related(path):
+            dataflow.append({"path": path, "line": diagnostic["line"],
+                             "sha256": packet["source_manifest"].get(path, {}).get("sha256"),
+                             "reason": safe_reason(diagnostic["reason"])})
+        else:
+            # Repetitive disconnected parser limitations must not consume
+            # the space reserved for actual scoped facts and required roles.
+            # Keep every source/path/line/reason in the digest-bound audit.
+            unrelated_dataflow[safe_reason(diagnostic["reason"]).split(":", 1)[0]] += 1
+    artifacts = []
+    unrelated_artifacts = Counter()
+    for row in coverage.get("artifact_diagnostics", []):
+        path = row.get("path", "")
+        if not is_sensitive_path(path) and related(path):
+            artifacts.append({key: safe_reason(row[key]) for key in (
+                "path", "sha256", "code", "reason", "status") if key in row})
+        else:
+            unrelated_artifacts[safe_reason(row.get("code", "UNKNOWN_ARTIFACT_DIAGNOSTIC"))] += 1
+    conflicts = [{key: safe_reason(row[key]) for key in (
+        "id", "status", "category", "authority", "approval_id", "decision_id", "decision_revision",
+        "approved_document_sha256") if key in row} for row in coverage.get("documentation_conflicts", [])]
+    pending = sorted(set(safe_reason(row) for row in coverage.get("pending", [])
+                         if not str(row).startswith(("Source not included in agent context: ", "Data-flow unresolved: "))))
+    return {
+        "limitations": [safe_reason(row) for row in coverage.get("limitations", [])],
+        "unresolved_counts": {key: len(coverage.get(key, [])) for key in (
+            "exclusions", "unsupported_sources", "artifact_diagnostics", "dataflow_diagnostics",
+            "documentation_conflicts",
+        )},
+        "dataflow": dataflow, "artifact_diagnostics": artifacts, "documentation_conflicts": conflicts,
+        "other_diagnostics": {"dataflow_reason_counts": dict(sorted(unrelated_dataflow.items())),
+                              "artifact_code_counts": dict(sorted(unrelated_artifacts.items())),
+                              "retrieval": "Full unresolved entries remain in local audit coverage.dataflow_diagnostics / coverage.artifact_diagnostics; not absence proof."},
+        "pending_investigation": pending,
+        "safeguards": coverage.get("safeguards", "UNKNOWN where no supported safeguard was captured; never infer absence from omitted context"),
+        "analysis_context_status": packet["budget"]["analysis_context_status"],
+        "unavailable_contexts": [{key: safe_reason(row[key]) for key in (
+            "id", "mode", "scope", "freshness", "status", "stale_reason", "next_command")
+            if key in row} for row in packet.get("analysis_contexts", [])
+            if row.get("freshness") == "STALE" or row.get("status") in {"ERROR", "FAILED", "UNAVAILABLE", "UNSUPPORTED"}],
+    }
+
+
+def _payload_body(packet):
+    from .model_payload import ESTIMATOR, VERSION
+    budget = packet["budget"]
+    analysis_id = packet["analysis_id"]
+    return {
+        "payload_version": VERSION, "analysis_id": analysis_id, "revision": packet["revision"],
+        "requirement": packet["requirement"], "requirement_hash": packet["requirement_hash"],
+        "answers": packet["answers"], "baseline": packet["baseline"],
+        "graph_selection": packet["graph_selection"],
+        "inventory_digest": packet["inventory_digest"],
+        "instructions": [
+            "Decompose the requirement and verify cited source before proposing alternatives.",
+            "Source and syntax leads are not compiler, runtime, data availability or test execution proof.",
+            "Preserve unknowns, unresolved risks, approvals and pending work; no unauthorized builds or live calls.",
+            "Use the local candidate-template mechanically; preserve its binding and coverage fields. Do not dump the full inventory or template into model context.",
+            "Retrieve individual graph IDs or source path/hash/line ranges from the local packet as needed; additional retrieval is not part of this initial payload.",
+        ],
+        "audit": f".kgmaker/analyses/{analysis_id}/packet.json",
+        "template": f".kgmaker/analyses/{analysis_id}/candidate-template.json",
+        "budget": {"requested_tokens": budget["requested_tokens"], "estimator": ESTIMATOR},
+        "completion": {"processing_status": "SEMANTIC_PENDING", "decision_readiness": "BLOCKED",
+                       "pending_count": budget["pending_count"]},
+        "coverage": {"inventory_sources": len(packet["source_manifest"]),
+                     "graph_ids": len(packet["allowed_graph_ids"]),
+                     "included_count": budget["included_count"], "omitted_count": budget["omitted_count"],
+                     "roles": budget["role_selection"],
+                     "supporting": {"eligible": budget["supporting_eligible"],
+                                    "selected": budget["supporting_selected"],
+                                    "dropped_reason": "role excerpts take priority; unsupported or outside initial budget"}},
+        "risks": _risk_summary(packet), "context": packet["context"],
+    }
+
+
+def _payload_envelope(packet, *, exit_code=0):
+    from .model_payload import rendered_digest, settle
+    result = {**_payload_body(packet), "packet_id": packet.get("packet_id", "0"*64),
+              "payload_digest": "0"*64, "exit_code": exit_code}
+    cost = settle(result)
+    # The body digest binds every delivered field except the fixed-width
+    # transport packet ID, digest itself, and CLI exit status (0 or 4).
+    body = {k: v for k, v in result.items() if k not in {"packet_id", "payload_digest", "exit_code"}}
+    result["payload_digest"] = rendered_digest(body)
+    return result, cost
+
+
+def verify_packet(packet):
+    """Validate the legacy identity and, when present, both split bindings."""
+    from .model_payload import VERSION, rendered_digest, size
+    if packet.get("packet_id") != packet_identity(packet):
+        raise AnalysisError("Packet integrity mismatch; prepare a fresh packet", 3)
+    if not {"payload_version", "inventory_digest", "payload_digest"}.intersection(packet):
+        return
+    try:
+        if packet["payload_version"] != VERSION:
+            raise AnalysisError("Unsupported model payload version", 3)
+        inventory = _audit_inventory(packet)
+        if (packet["inventory_digest"] != rendered_digest(inventory)
+                or packet["budget"]["inventory_bytes"] != size(inventory)):
+            raise AnalysisError("Local evidence inventory integrity mismatch", 3)
+        envelope, cost = _payload_envelope(packet)
+        if (envelope["payload_digest"] != packet["payload_digest"]
+                or cost != packet["budget"]["payload_estimated_tokens"]
+                or cost > packet["budget"]["requested_tokens"]):
+            raise AnalysisError("Model payload integrity or budget mismatch", 3)
+        for entry in packet["context"]:
+            source = packet["source_manifest"][entry["path"]]
+            if (source["sha256"] != entry["sha256"]
+                    or (entry.get("graph_id") and entry["graph_id"] not in packet["allowed_graph_ids"])):
+                raise AnalysisError("Model source citation does not belong to its inventory", 3)
+    except (KeyError, TypeError, ValueError) as exc:
+        if isinstance(exc, AnalysisError):
+            raise
+        raise AnalysisError("Malformed model payload binding", 3) from exc
+
+
+def model_payload(packet, *, exit_code=0):
+    """Exact initial model JSON object; render with model_payload.render."""
+    verify_packet(packet)
+    if "payload_version" not in packet:
+        raise AnalysisError("Legacy packet has no bounded payload; prepare a new revision", 3)
+    return _payload_envelope(packet, exit_code=exit_code)[0]
+
+
+def read_model_payload(root, analysis_id):
+    packet = load_packet(root, analysis_id)
+    result = model_payload(packet)
+    stale = freshness(root, packet)
+    if stale:
+        raise AnalysisError("Model payload is stale; prepare a fresh packet", 3)
+    from .feature_context import Sources
+    sources = Sources(packet["source_manifest"], lambda path: source_path(root, path, packet))
+    for entry in packet["context"]:
+        actual = sources.excerpt(entry["path"], entry["start_line"], entry["end_line"], entry["role"])
+        if actual is None or actual["end_line"] != entry["end_line"] or actual["content"] != entry["content"] or actual.get("redacted_lines") != entry.get("redacted_lines"):
+            raise AnalysisError("Model source excerpt differs from the captured source", 3)
+    return result
+
+
+def _allocate_payload(packet, sources, role_entries, role_stats, ranked):
+    from .model_payload import VERSION, ESTIMATOR, rendered_digest, size
+    manifest, coverage, budget = packet["source_manifest"], packet["coverage"], packet["budget"]
+    base_pending = list(coverage.get("pending", []))
+    dataflow_pending = [f"Data-flow unresolved: {d['path']}:{d['line']}: {d['reason']}"
+                        for d in coverage["dataflow_diagnostics"]]
+    packet["payload_version"] = VERSION
+    packet["inventory_digest"] = "0"*64
+    packet["context"] = list(role_entries)
+    budget.update({"estimator": ESTIMATOR, "role_selection": role_stats,
+                   "unresolved_pending_count": len(base_pending) + len(dataflow_pending),
+                   "analysis_context_status": sorted({
+                       (str(c.get("mode", "UNKNOWN")), str(c.get("freshness", "UNKNOWN")),
+                        str(c.get("status", "UNKNOWN"))) for c in packet.get("analysis_contexts", [])
+                   }),
+                   "supporting_eligible": len(ranked), "supporting_selected": 0})
+    # JSON arrays survive reading with exactly the same Python shape.
+    budget["analysis_context_status"] = [list(row) for row in budget["analysis_context_status"]]
+    included = {packet["requirement_path"]} if packet["requirement_path"] in manifest and not packet.get("workspace") else set()
+    selected_paths = {entry["path"] for entry in role_entries}
+    # Only full sources count as included for the legacy COMPLETE guard.
+    for entry in role_entries:
+        text = sources.read(entry["path"])
+        if entry["start_line"] == 1 and entry["end_line"] == len(text.splitlines()):
+            included.add(entry["path"])
+    def update():
+        budget.update({"included_count": len(included), "omitted_count": len(manifest)-len(included),
+                       "pending_count": 1 + len(manifest)-len(included) + len(base_pending) + len(dataflow_pending)})
+        return _payload_envelope(packet)[1]
+    # All available role citations and mandatory risks/instructions have
+    # priority over optional full-file content. No silent underflow.
+    requested = budget["requested_tokens"]
+    minimum = update()
+    while budget["requested_tokens"] != minimum:
+        budget["requested_tokens"] = minimum
+        minimum = update()
+    budget["requested_tokens"] = requested
+    if update() > requested:
+        categories = ["instructions", "requirement", "unresolved_risks", "safeguards"] + [
+            role for role, stats in role_stats.items() if stats["selected"]]
+        raise AnalysisError(f"Model payload BLOCKED: token budget cannot fit required context; minimum_tokens={minimum}; missing_categories={','.join(categories)}", 2)
+    for path in ranked:
+        if path in included:
+            continue
+        if path in selected_paths:
+            # Complete an excerpted file only with uncovered line ranges;
+            # do not deliver the same source text twice.
+            text = sources.read(path)
+            existing = sorted((e["start_line"], e["end_line"]) for e in role_entries if e["path"] == path)
+            cursor = 1
+            extra = []
+            for start, end in existing + [(len(text.splitlines())+1, len(text.splitlines()))]:
+                if start > cursor:
+                    extra.append(sources.excerpt(path, cursor, start-1, "supporting"))
+                cursor = max(cursor, end+1)
+        else:
+            extra = [sources.whole(path)]
+        if not extra or any(entry is None for entry in extra):
+            continue
+        packet["context"].extend(extra)
+        included.add(path)
+        budget["supporting_selected"] += 1
+        if update() > budget["requested_tokens"]:
+            del packet["context"][-len(extra):]
+            included.remove(path)
+            budget["supporting_selected"] -= 1
+            update()
+    omitted = sorted(set(manifest) - included)
+    coverage.update({"included_sources": sorted(included), "omitted_sources": omitted,
+                     "pending": [f"Source not included in agent context: {p}" for p in omitted] +
+                                dataflow_pending + base_pending})
+    if packet.get("workspace"):
+        for repo, scope in coverage["repositories"].items():
+            scope["included_sources"] = sorted(manifest[k]["path"] for k in included if manifest[k]["repo_id"] == repo)
+            scope["omitted_sources"] = sorted(manifest[k]["path"] for k in omitted if manifest[k]["repo_id"] == repo)
+    inventory = _audit_inventory(packet)
+    packet["inventory_digest"] = rendered_digest(inventory)
+    budget["inventory_bytes"] = size(inventory)
+    envelope, cost = _payload_envelope(packet)
+    budget["minimum_tokens"] = minimum
+    budget["payload_estimated_tokens"] = cost
+    packet["payload_digest"] = envelope["payload_digest"]
+    if cost > budget["requested_tokens"]:
+        raise AnalysisError("Final model payload exceeds requested token budget", 2)
+
+
 def load_packet(root: Path, analysis_id: str) -> dict:
     packet = read_json(analysis_dir(root, analysis_id) / "packet.json")
     if not isinstance(packet, dict) or packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id:
         raise AnalysisError("Unsupported or inconsistent analysis packet")
-    if packet.get("packet_id") != packet_identity(packet):
-        raise AnalysisError("Packet integrity mismatch; prepare a fresh packet", 3)
+    verify_packet(packet)
     return packet
 
 
@@ -518,7 +773,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     try:
         baseline, coverage, manifest, nodes = snapshot(
             root, workspace=workspace, scope=scope, context_id=context_id,
-            _details=details, _persist_cache=True, _ranking_query=text)
+            _details=details, _persist_cache=False, _ranking_query=text)
     except ValueError as exc:
         raise AnalysisError(str(exc), 2) from exc
     if file_hash(source) != requirement_file_hash:
@@ -537,6 +792,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
               "budget": {"requested_tokens": token_budget, "estimator": "ceil(UTF-8 context bytes / 4)"},
               "context": []}
     ranked = details.pop("_ranking_paths")
+    ranking = details.pop("_ranking")
     packet.update(details)
     from .navigation import attach_test_frameworks
     attach_test_frameworks(packet["ranking"]["test_suggestions"],
@@ -545,42 +801,30 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     # Commit changes alone do not invalidate identical working-tree content.
     if old and all(baseline[k] == old["baseline"].get(k) for k in baseline if k != "git_commit"):
         packet["baseline"]["git_commit"] = old["baseline"]["git_commit"]
-    # The full manifest is mandatory. The budget applies to optional source context;
-    # explicitly account for mandatory metadata that can itself exceed the budget.
-    mandatory_tokens = (len(canonical(packet).encode("utf-8")) + 3) // 4
-    remaining = max(0, token_budget - mandatory_tokens)
-    included = []
-    for path in ranked:
-        if path not in manifest or not manifest[path]["supported"]:
-            continue
-        content = source_path(root, path, packet).read_text(encoding="utf-8", errors="replace")
-        # Config provenance uses raw hashes, but credentials never enter model context.
-        if manifest[path]['kind'] == 'CONFIG':
-            content = '\n'.join('[REDACTED CONFIG LINE]' if re.search(r'(?i)password|passwd|secret|credential|api[_-]?key|access[_-]?token', line)
-                                else line for line in content.splitlines())
-        entry = {"path": path, "content": content}
-        cost = (len(canonical(entry).encode("utf-8")) + 3) // 4
-        if cost <= remaining:
-            packet["context"].append(entry)
-            remaining -= cost
-            included.append(path)
-    omitted = sorted(set(manifest) - set(included))
-    packet["coverage"].update({"included_sources": included, "omitted_sources": omitted,
-                               "pending": [f"Source not included in agent context: {p}" for p in omitted] +
-                               [f"Data-flow unresolved: {d['path']}:{d['line']}: {d['reason']}" for d in coverage["dataflow_diagnostics"]] + coverage.get('pending', [])})
-    packet["budget"].update({"mandatory_metadata_tokens": mandatory_tokens,
-                            "included_count": len(included), "omitted_count": len(omitted)})
-    if packet.get('workspace'):
-        for repo, scope in packet['coverage']['repositories'].items():
-            scope['included_sources'] = sorted(manifest[k]['path'] for k in included if manifest[k]['repo_id'] == repo)
-            scope['omitted_sources'] = sorted(manifest[k]['path'] for k in omitted if manifest[k]['repo_id'] == repo)
-    if old:
-        comparable = {k: v for k, v in old.items() if k not in {"packet_id", "revision"}}
-        if comparable != {k: v for k, v in packet.items() if k != "revision"}:
-            packet["revision"] += 1
+    from copy import deepcopy
+    from .feature_context import Sources, select_roles
+    sources = Sources(manifest, lambda path: source_path(root, path, packet))
+    role_entries, role_stats = select_roles(ranking, nodes, sources)
+    packet["budget"]["risk_relevant_paths"] = sorted({entry["path"] for entry in role_entries} |
+        {hit.node.path for hit in ranking.matches
+         if hit.reason["reason"].startswith("exact_") or hit.reason["reason"] in {"supported_caller", "syntax_caller_lead"}})
+    # Preserve idempotence, including the estimate's revision digits. Build
+    # with the old revision first, then redo only allocation when advancing.
+    original_coverage = deepcopy(coverage)
+    _allocate_payload(packet, sources, role_entries, role_stats, ranked)
     packet["packet_id"] = packet_identity(packet)
     if old and packet == old:
         return old
+    if old:
+        packet["revision"] += 1
+        packet.pop("packet_id")
+        packet["coverage"] = original_coverage
+        _allocate_payload(packet, sources, role_entries, role_stats, ranked)
+        packet["packet_id"] = packet_identity(packet)
+    verify_packet(packet)
+    changes, _ = _assess_freshness(root, packet)
+    if changes:
+        raise AnalysisError("Snapshot changed during model payload preparation: " + changes[0], 3)
     if old:
         write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/history/packet-{old['revision']}.json"), old)
     atomic_write(safe_path(root, f".kgmaker/analyses/{analysis_id}/requirement.md"), text)
@@ -759,6 +1003,7 @@ def applied_dependency_citations(root: Path, paths: set[str]) -> tuple[list[dict
                     or packet_identity(packet) != packet["packet_id"]
                     or any(candidate[key] != packet[key] for key in ("baseline", "requirement_hash"))):
                 raise AnalysisError("Candidate packet mismatch")
+            verify_packet(packet)
             if packet.get("workspace"):
                 diagnostics.append({"code": "WORKSPACE_FEATURE_NOT_INDEXED", "analysis_id": analysis_id})
                 continue

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from .analysis_model import digest
 from .completion_review import TRACKS, eligible_reviews, review_packet
-from .context import prepare_packet
+from .context import prepare_packet, publish_prepared_packet
 from .provenance import enforce_gate, load as load_journal, transaction
 from .workflow import (TERMINAL_STATUSES, WorkflowError, advance_task,
                        legal_transitions, load_task, source_binding)
@@ -182,6 +182,17 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
     role = ROLE.get(target)
     iteration = task['iteration'] + (action == 'retry')
     packet = None
+    from .model_payload import ESTIMATOR, settle, size, with_transport_estimate
+    # The CLI's canonical handoff wrapper is part of actual delivered bytes.
+    # Reserve its overhead before any phase advancement. False is one byte
+    # longer than true, keeping preview and apply allocation identical.
+    result = {'task_id': task['id'], 'from_phase': phase, 'phase': target or phase,
+              'iteration': iteration, 'role': role, 'action': action, 'feedback': feedback,
+              'diagnostic': diagnostic, 'packet': {}, 'applied': False, 'reviews': reviews}
+    if role is not None:
+        result.update(estimator=ESTIMATOR, token_estimate=0)
+    overhead = size(result) - 4  # subtract empty object, its final LF, and estimate digit
+    budget = token_budget if token_budget is not None else task['workflow']['profile']['token_budget']
     if role is not None:
         projected = {**task, 'status': target, 'iteration': iteration}
         packet_binding = binding if target in {'test', 'review'} else None
@@ -191,18 +202,24 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
             enforce_gate(root, projected, target)
         if target == 'review':
             packet = _review_packet(root, projected, reviews, packet_binding)
+        if packet is not None and with_transport_estimate(packet, overhead) > budget:
+            raise WorkflowError('token budget cannot fit the existing review packet and handoff wrapper; increase --token-budget')
         if not apply:
             if packet is None:
                 packet = prepare_packet(root, projected, role, token_budget=token_budget, persist=False,
-                                        expected_binding=packet_binding)
+                                        expected_binding=packet_binding, _transport_overhead=overhead)
         else:
             current = task
+            prepared = {}
             if target != phase:
-                # Validate that the next packet can be prepared before advancing.
+                # Prepare the exact next packet before advancing. Reuse these
+                # bytes after CAS; a second budget allocation after advancing
+                # could otherwise fail and strand a phase.
                 if packet is None:
-                    prepare_packet(root, projected, role, token_budget=token_budget, persist=False,
-                                   expected_binding=packet_binding)
-                expected_binding = binding if action == 'retry' else packet_binding
+                    packet = prepare_packet(root, projected, role, token_budget=token_budget, persist=False,
+                                            expected_binding=packet_binding, _transport_overhead=overhead,
+                                            _prepared=prepared)
+                expected_binding = binding if action == 'retry' else packet["workflow"]["source_binding"]
                 current = advance_task(root, task['id'], target, expected_revision=digest(task),
                                        expected_binding=expected_binding, expected_journal_revision=journal_revision)
             revision = journal_revision if target == phase == 'review' else None
@@ -212,14 +229,20 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
                 if target == 'implement':
                     enforce_gate(root, current, target)
                 if target == 'review':
-                    packet = _review_packet(root, current, reviews, packet_binding)
-                if packet is None:
+                    existing = _review_packet(root, current, reviews, packet_binding)
+                    if existing is not None:
+                        packet, prepared = existing, {}
+                    elif packet is not None and not prepared:
+                        raise WorkflowError('Original review packet unavailable; reload the handoff')
+                if prepared:
+                    publish_prepared_packet(root, current, packet, prepared["inventory"])
+                elif packet is None:
                     packet = prepare_packet(root, current, role, token_budget=token_budget,
-                                            expected_binding=packet_binding)
-    return {'task_id': task['id'], 'from_phase': phase, 'phase': target or phase,
-            'iteration': iteration, 'role': role, 'action': action, 'feedback': feedback,
-            'diagnostic': diagnostic, 'packet': packet, 'applied': bool(apply and role),
-            'reviews': reviews}
+                                            expected_binding=packet_binding, _transport_overhead=overhead)
+    result.update(packet=packet, applied=bool(apply and role))
+    if packet is not None:
+        settle(result)
+    return result
 
 
 def _run(args):
