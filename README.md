@@ -241,6 +241,11 @@ See the [CLI reference](docs/cli-reference.md) for all public command paths and 
 - `scan` writes `.kgmaker/graph.json`, generated architecture documentation in `.kgmaker/GRAPH.md`, and a standalone Mermaid diagram in `.kgmaker/GRAPH.mmd`. The Markdown embeds the diagram for GitHub rendering; verified human or Copilot notes are kept separately in `.kgmaker/NOTES.md`. Use `--no-docs` to update only the machine index and skip both generated views; `kgmaker docs` can create them later.
 - `build` and `update` currently perform a full scan, like `scan`.
   Local publication preserves the previous graph and view contents when the final source check detects a source edit or a newly selected source.
+  An interrupted replacement restores outputs still owned by that publication;
+  it does not overwrite an independently changed output. Eligible, unchanged
+  compiler contexts retain their existing evidence, while stale contexts need
+  explicit inspection rather than an implicit build or worker run.
+  [Mutation equivalence and publication](docs/stage-content-cache.md#filesystem-mutation-equivalence).
   [Local publication check](docs/changes/284_guardLateOrdinarySourceSelection.md).
 - `--confluence-dir` adds a local, read-only multi-file Confluence HTML export. The path may be absolute or relative to the repository root; configuration under `documentation.confluence.directory` is used when the flag is absent. No Confluence API, credentials, crawling, or write-back is performed. Code-derived implementation facts take precedence over documentation.
 - `docs check` (or `docs report`) validates the export without requiring a full graph rebuild. It parses HTML structurally, resolves local links, detects Mermaid/Draw.io/XML and image attachments, writes `docs/generated/confluence-inconsistencies.md` by default, and keeps `.kgmaker/confluence-index.json` hashes plus a reverse documentation index for focused revalidation. HTML and diagrams remain unchanged.
@@ -444,9 +449,17 @@ kgmaker task add "Extend the existing export" --workflow existing-feature
 kgmaker task add "Fix the empty-input regression" --workflow bugfix
 ```
 
+For a small, source-backed cleanup or a bounded defect, use proportionate checks
+without automatically dispatching specialists. Read-only
+`kgmaker workflow recommend --input routing-evidence.json` explains a recommended
+route and its evidence; it does not create tasks or execute commands. See the
+[versioned routing input guide](docs/project-workflows.md#recommend-only-the-necessary-work).
+
 Version `.kgmaker/workflows.json` to configure role instructions, required test
 commands, iteration limits and packet budgets. Each profiled task pins its exact
-configuration and requires completed role artifacts, passed required checks and
+configuration; an optional `required_profile` mandates that profile for new
+tasks, separately from the overridable default. Profiled tasks require completed
+role artifacts, passed required checks and
 current test/review evidence before completion. Commands in a profile are data;
 kgmaker does not execute them. Legacy tasks keep their existing behavior.
 Use a persisted profile when requested or required by your project. After local
@@ -466,6 +479,8 @@ read-only view distinguishes local decisions and approvals from reported
 external evidence, proposals marked NOT_RUN, and evidence requiring
 revalidation. It previews the legal transition without running anything.
 See [task status and next action](docs/project-workflows.md#resume-one-current-task).
+
+An optional [independent review gate](docs/project-workflows.md#independent-review-of-the-actual-change) binds the exact local Git diff, effective request, plan, actual captured required tests and distinct explicit local reviewer confirmation. It is off by default; local declarations are not signatures or authorization to publish.
 
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and

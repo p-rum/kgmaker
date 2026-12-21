@@ -196,7 +196,7 @@ def test_legacy_imported_and_agent_declared_records_do_not_grant_authority(fixtu
     (root / 'claimed.json').write_text('{"origin":"RUNNER_CAPTURED","result":"PASS"}')
     captured = traced(fixture, run(fixture))
     payload = dict(captured['payload'], schema_version=1)
-    del payload['task_iteration'], payload['task_phase']
+    del payload['task_iteration'], payload['task_phase'], payload['jvm_plan_sha256']
     legacy = provenance.reference('test_run', captured['id'], '1', payload)
     imported = provenance.register_file(root, 'test_run', 'report:file', '1', 'claimed.json')
     declared = provenance.reference('test_run', 'artifact:declaration', '1', {'status': 'PASS'})
@@ -979,3 +979,274 @@ def test_npm_amended_request_uses_latest_active_plan_selection(npm_fixture):
     assert correct['verification']['result']=='PASS'
     assert workflow_trace(root,task)['verification_summary']['status']=='VERIFIED'
     assert move(root,task,'done')['status']=='done'
+
+def strict_task(fixture, *, command='mvn -o test'):
+    from kgmaker import review_bindings
+    from test_workflow_profiles import configure, artifact
+    root, _, tools, launcher = fixture
+    configure(root, validations=[{'label': 'unit', 'command': command}])
+    with provenance.transaction(root) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'implementer'}
+    task = add_task(root, 'Strict local review', workflow='team')
+    task = move(root, task, 'analyze')
+    task = artifact(root, task, 'analyze')
+    task = move(root, task, 'plan')
+    task = artifact(root, task, 'plan', steps=[{'id': 'one', 'intent': 'Review code', 'paths': ['suite.py'], 'tests': ['suite.py']}])
+    task = move(root, task, 'implement')
+    (root/'app.py').write_text('value = 1\n')
+    task = artifact(root, task, 'implement')
+    task = move(root, task, 'test')
+    task = artifact(root, task, 'test', validations=[{'label': 'unit', 'command': command, 'status': 'passed'}])
+    task = move(root, task, 'review')
+    return root, task, tools, launcher
+
+
+def bound_review(fixture, *, reviewer='reviewer', confirm=True, **changes):
+    from kgmaker import review_bindings
+    from test_workflow_profiles import artifact
+    root, task, _, _ = fixture
+    task = load_task(root, task['id'])
+    evidence = review_bindings.evidence(root, task, provenance.load(root), reviewer)
+    task = artifact(root, task, 'review', review_evidence=evidence, **changes)
+    with provenance.transaction(root) as journal:
+        refs = provenance.sync_task(journal, task)
+        review = next(r for r in refs if r['id'] == task['artifact_ids'][-1])
+        if confirm:
+            journal['identity'] = {'kind': 'human', 'id': reviewer}
+            provenance.event(journal, review['key'], 'approved', 'Reviewed exact local diff and test evidence')
+    return task, review
+
+
+def test_strict_review_actual_runner_command_and_local_distinct_confirmation(fixture):
+    from kgmaker import review_bindings
+    f = strict_task(fixture)
+    root, task, _, _ = f
+    receipt = run(f)
+    assert receipt['verification']['result'] == 'PASS'
+    task, ref = bound_review(f, confirm=False)
+    assert_gate_rejects(root, task, 'distinct human reviewer confirmation')
+    with provenance.transaction(root) as journal:
+        journal['identity'] = {'kind': 'human', 'id': 'reviewer'}
+        provenance.event(journal, ref['key'], 'approved', 'I independently reviewed the exact scope')
+    report = provenance.trace(root, ref['key'])
+    row = next(r for r in report['references'] if r['key'] == ref['key'])
+    assert row['review_independence'] == 'LOCAL_DISTINCT_CONFIRMED'
+    assert row['review_freshness'] == 'CURRENT'
+    done = move(root, task, 'done')
+    assert done['status'] == 'done'
+    with pytest.raises(WorkflowError, match='completion history is immutable'):
+        save_task(root, {**done, 'accepted_paths': []}, expected_revision=digest(done))
+
+
+def test_strict_unrelated_runner_and_declared_pass_cannot_satisfy_command(fixture):
+    f = strict_task(fixture, command='mvn -Pdifferent test')
+    assert run(f)['verification']['result'] == 'PASS'
+    task, _ = bound_review(f)
+    assert_gate_rejects(f[0], task, 'actual required commands')
+
+
+def test_strict_self_approval_and_untracked_diff_changes(fixture):
+    f = strict_task(fixture)
+    root, _, _, _ = f
+    run(f)
+    task, _ = bound_review(f, reviewer='Implementer')
+    assert_gate_rejects(root, task, 'distinct human reviewer confirmation')
+    task, _ = bound_review(f)
+    # Hidden non-source files are intentionally outside legacy source_inventory.
+    (root/'.new-policy').write_text('new content')
+    assert_gate_rejects(root, task, 'binding is stale')
+
+
+def test_strict_prior_open_major_remains_until_confirmed_explicit_resolution(fixture):
+    from test_workflow_profiles import artifact
+    f = strict_task(fixture)
+    root, task, _, _ = f
+    run(f)
+    finding = {'severity': 'major', 'path': 'app.py', 'summary': 'Unverified boundary', 'disposition': 'open'}
+    artifact(root, task, 'review', overall='request_changes', findings=[finding])
+    task, _ = bound_review(f)
+    assert_gate_rejects(root, task, 'unresolved major/blocker')
+    task, _ = bound_review(f, findings=[{**finding, 'disposition': 'resolved'}])
+    assert move(root, task, 'done')['status'] == 'done'
+
+
+def test_strict_newer_opaque_matching_scope_receipt_blocks_older_bound_pass(fixture):
+    f = strict_task(fixture)
+    root, _, _, _ = f
+    run(f)
+    latest = traced(f, run(f))
+    # A real historical v2 shape has no detached normalized command plan.
+    payload = dict(latest['payload'], schema_version=2)
+    del payload['jvm_plan_sha256']
+    opaque = provenance.reference('test_run',latest['id'],'1',payload)
+    with provenance.transaction(root) as journal:
+        journal['references'].pop(latest['key'])
+        journal['links'] = [l for l in journal['links'] if l['source'] != latest['key']]
+        provenance.put(journal, opaque)
+        provenance.connect(journal, opaque['key'], payload['task_reference'], 'verifies')
+    task, _ = bound_review(f)
+    assert_gate_rejects(root, task, 'actual required commands')
+
+
+def test_strict_council_import_claim_does_not_confirm_identity_and_preserves_dissent(fixture, capsys, monkeypatch):
+    from kgmaker import review_bindings
+    from kgmaker.cli import main
+    from test_workflow_profiles import artifact
+    f = strict_task(fixture); root, task, _, _ = f
+    run(f)
+    evidence = review_bindings.evidence(root, task, provenance.load(root), 'reviewer')
+    finding = {'severity':'blocker','path':'app.py','summary':'Unresolved contract','disposition':'open'}
+    council = {'schema_version':1,'binding_sha256':evidence['binding_sha256'],'rounds':[
+        {'round':1,'reviewer':'Council reviewer A','overall':'request_changes','findings':[finding],'evidence':'Boundary missing'},
+        {'round':2,'reviewer':'Council reviewer B','overall':'approve','findings':[],'evidence':'Looks good'}]}
+    path = root/'.kgmaker/workflow/council.json'; path.write_text(json.dumps({**council,'schema_version':9}))
+    monkeypatch.setattr('sys.argv',['kgmaker','task','review-binding',task['id'],'--reviewer','reviewer','--council',str(path),'--root',str(root)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 2
+    capsys.readouterr()
+    path.write_text(json.dumps(council))
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    imported = json.loads(capsys.readouterr().out)
+    assert imported['origin'] == 'COUNCIL_IMPORTED' and imported['council'] == council
+    task = artifact(root, task, 'review', review_evidence=imported)
+    assert_gate_rejects(root, task, 'distinct human reviewer confirmation')
+    with provenance.transaction(root) as journal:
+        refs = provenance.sync_task(journal, task)
+        review = next(r for r in refs if r['id'] == task['artifact_ids'][-1])
+        journal['identity'] = {'kind':'human','id':'reviewer'}
+        provenance.event(journal, review['key'], 'approved','Independently confirmed the imported review')
+    assert_gate_rejects(root, task, 'unresolved major/blocker')
+    task, _ = bound_review(f, findings=[{**finding,'disposition':'resolved'}])
+    assert move(root, task, 'done')['status'] == 'done'
+
+
+def test_jvm_receipt_keeps_exact_private_plan_after_benign_caller_edit(fixture):
+    from copy import deepcopy
+    from kgmaker import review_commands
+    root, task, tools, launcher = fixture
+    task = move(root, task, 'analyze', 'plan', 'implement', 'test')
+    plan = create_plan(root, phase='test', home=tools, executable=str(launcher), offline=True)
+    expected = deepcopy(plan)
+    launched = []
+    popen = subprocess.Popen
+    def edit_after_real_launch(command, *args, **kwargs):
+        if command[0] != str(launcher):
+            return popen(command, *args, **kwargs)
+        launched.append(list(command))
+        process = popen(command, *args, **kwargs)
+        # Benign edit by caller after launch; must affect neither the private
+        # detached receipt nor the command that actually ran.
+        plan['argv'][-1] = 'test-compile'
+        plan['plan_hash'] = digest({k:v for k,v in plan.items() if k != 'plan_hash'})
+        return process
+    with patch('kgmaker.build_runner.subprocess.Popen', side_effect=edit_after_real_launch):
+        receipt = run_plan(plan, verification_task=task['id'])
+    record = traced(fixture, receipt)['payload']
+    assert launched == [expected['argv']]
+    assert json.loads((Path(expected['run_root'])/'plan.json').read_text()) == expected
+    assert record['command_sha256'] == digest(expected['argv'])
+    assert record['jvm_plan_sha256'] == expected['plan_hash']
+    assert review_commands.captured(root,record) == ('mvn','-o','test')
+    assert record['result'] == 'PASS'
+
+
+def test_strict_preview_trace_and_locked_save_share_decision(fixture):
+    from kgmaker import verification
+    from kgmaker.task_status import project, render_text
+    from test_workflow import _files
+    f = strict_task(fixture)
+    root, _, _, _ = f
+    receipt = run(f)['verification']
+    task, ref = bound_review(f, reviewer='Implementer')
+    before = _files(root)
+    self_review = project(root, task['id'])
+    assert self_review['independent_review']['review_independence'] == 'SELF_REVIEW'
+    assert not self_review['independent_review']['review_gate_eligible']
+    assert self_review['approvals'][-1]['status'] == 'PENDING'
+    assert self_review['next_action']['action'] == 'REVIEW_APPROVALS'
+    assert not self_review['transitions'][0]['allowed']
+    row = next(r for r in provenance.trace(root, ref['key'])['references'] if r['key'] == ref['key'])
+    assert not row['approved'] and not row['review_gate_eligible']
+    assert _files(root) == before
+    assert_gate_rejects(root, task, 'distinct human reviewer confirmation')
+
+    task, ref = bound_review(f)
+    before = _files(root)
+    stable = project(root, task['id'])
+    assert stable['independent_review']['review_gate_eligible']
+    assert next(a for a in stable['approvals'] if a['reference'] == ref['key'])['status'] == 'APPROVED'
+    assert stable['next_action']['target'] == 'done'
+    assert stable['transitions'][0]['allowed']
+    assert 'Independent review:' in render_text(stable)
+    assert _files(root) == before
+
+    record = provenance.load(root)['references'][receipt['reference']]['payload']
+    report_file = root / '.kgmaker/build-runs' / record['run_id'] / 'snapshot/target/surefire-reports/TEST-suite.xml'
+    original = verification.freshness
+    calls = []
+
+    def observe_then_remove(*args, **kwargs):
+        value = original(*args, **kwargs)
+        calls.append(value)
+        if report_file.exists():
+            report_file.unlink()
+        return value
+
+    with patch.object(verification, 'freshness', side_effect=observe_then_remove):
+        observed = project(root, task['id'])
+    assert calls == ['CURRENT']
+    assert observed['verification']['status'] == 'VERIFIED'
+    assert observed['independent_review']['review_gate_eligible']
+    assert observed['transitions'][0]['allowed']
+    assert_gate_rejects(root, task, 'binding is stale')
+    stale = project(root, task['id'])
+    assert stale['verification']['status'] == 'STALE'
+    assert not stale['independent_review']['review_gate_eligible']
+    assert stale['independent_review']['review_freshness'] == 'STALE'
+    assert not stale['transitions'][0]['allowed']
+
+
+def test_strict_review_matches_npm_v3_plan_and_retains_selection(npm_fixture):
+    from kgmaker import review_bindings, review_commands
+    from kgmaker.task_status import project
+    from test_workflow_profiles import configure, artifact
+    root, _, npm, node = npm_fixture
+    # The runner fixture creates installed dependencies before Git initialization;
+    # strict review intentionally excludes generated ignored dependencies.
+    subprocess.run(['git', '-C', str(root), 'rm', '-rq', '--cached', 'node_modules'], check=True)
+    (root/'.gitignore').write_text('node_modules/\n.kgmaker/workflow/\n.kgmaker/build-runs/\n')
+    subprocess.run(['git', '-C', str(root), 'add', '.gitignore'], check=True)
+    subprocess.run(['git', '-C', str(root), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+                    'commit', '-qm', 'Ignore installed fixture dependencies'], check=True)
+    command = 'npm run test:ci -- --include=src/owner.spec.ts'
+    configure(root, validations=[{'label': 'unit', 'command': command}])
+    with provenance.transaction(root) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'implementer'}
+    task = add_task(root, 'Review selected Angular spec', workflow='team')
+    task = artifact(root, move(root, task, 'analyze'), 'analyze')
+    task = artifact(root, move(root, task, 'plan'), 'plan', steps=[
+        {'id': 'one', 'intent': 'Review code', 'paths': ['src/owner.ts'], 'tests': ['src/owner.spec.ts']}])
+    task = move(root, task, 'implement')
+    (root/'src/owner.ts').write_text('changed implementation')
+    task = artifact(root, task, 'implement', changed_paths=['src/owner.ts'])
+    task = move(root, task, 'test')
+    task = artifact(root, task, 'test', validations=[{'label':'unit','command':command,'status':'passed'}])
+    task = move(root, task, 'review')
+    f = (root, task, npm, node)
+    with provenance.transaction(root) as journal:
+        journal['identity'] = {'kind':'human','id':'runner-approver'}
+    receipt = npm_run(f)
+    assert receipt['verification']['result'] == 'PASS'
+    record = traced(f, receipt)['payload']
+    assert record['schema_version'] == 3 and 'jvm_plan_sha256' not in record
+    assert review_commands.captured(root, record) == review_commands.declared(command)
+    task, ref = bound_review(f)
+    observed = project(root, task['id'])
+    assert observed['independent_review']['review_gate_eligible']
+    assert observed['transitions'][0]['allowed']
+    assert move(root, task, 'done')['status'] == 'done'

@@ -181,7 +181,7 @@ kgmaker trace identity [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION
 ```
 
 ```text
-kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}]
+kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}] [--independent-review-before-done {on,off}]
 ```
 
 ```text
@@ -328,6 +328,14 @@ kgmaker workflow show [-h] [--root ROOT] name
 kgmaker workflow check [-h] [--root ROOT]
 ```
 
+```text
+kgmaker workflow recommend [-h] [--root ROOT] --input INPUT [--task TASK] [--workflow WORKFLOW] [--base BASE] [--observe-diff] [--format {json,text}]
+```
+
+Read-only, source-bound route advice before or during a task, including mandatory
+team profile and immutable active task context. See the [versioned input and
+routing guide](project-workflows.md#recommend-only-the-necessary-work).
+
 ## completion
 
 ```text
@@ -406,6 +414,12 @@ kgmaker task stop [-h] --reason REASON [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task review-binding [-h] --reviewer REVIEWER [--council COUNCIL] [--root ROOT] task_id
+```
+
+Read-only exact local review evidence; see [independent review](project-workflows.md#independent-review-of-the-actual-change).
+
+```text
 kgmaker task record [-h] --role {architect,implementation,test_expert,review,orchestrator} --artifact ARTIFACT [--root ROOT] task_id
 ```
 
@@ -430,6 +444,11 @@ kgmaker build [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [
 ```text
 kgmaker update [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
 ```
+
+Local `update` runs the full structural scanner. It retains eligible unchanged
+compiler evidence, marks stale evidence for explicit reinspection, and rolls
+back its own outputs on catchable publication interruption. See
+[filesystem mutation equivalence](stage-content-cache.md#filesystem-mutation-equivalence).
 
 ## status
 
