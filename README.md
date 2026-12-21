@@ -607,6 +607,12 @@ remain readable for history; prepare a new revision and regenerate its candidate
 when validation reports a fingerprint-version change.
 [Recovery steps](docs/feature-analysis.md#preparation-after-a-context-disappears) ·
 [Change record](docs/changes/275_guideFeatureContextRecovery.md).
+Use `feature revise` with the exact prior applied packet and explicit decision
+answers (optionally bind the patch with `packet_id`) for bounded selective
+re-evaluation. Independent receipt-bound decisions can retain their original
+source; unsupported or changed dependencies reopen. The candidate stays pending
+and must be validated and explicitly applied; no automatic approval/model call.
+[Selective revision contract](docs/feature-analysis.md#selective-revision-from-an-applied-packet).
 
 Run `kgmaker init` to install the `kgmaker-analyst` custom agent and JetBrains
 analysis command instructions. Reports expose independent Required/Existing/Missing/Derived/External/Unresolved facets,
@@ -1426,3 +1432,11 @@ See [recording a test run](docs/delivery-workflow.md#record-a-test-run) for evid
 The project PR reviewer and installed `kgmaker-review` task agent require whole-flow reasoning, purpose and removal checks, existing-functionality discovery, semantic duplication and structural consistency. Missing material evidence blocks approval; no change to artifact schema or merge permissions. Existing projects receive the managed task reviewer through `kgmaker upgrade` (local edits remain protected).
 
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/README.md)
+
+### Application release handoff
+
+`kgmaker release preview` / `release export` describe a current reviewed target
+application change, captured tests, evidence gaps, compatibility and rollout
+decisions using a revision-bound JSON/Markdown draft. An actionable readiness
+verdict does not authorize or certify deployment. See
+[the explicit local input and export contract](docs/delivery-workflow.md#application-release-handoff).

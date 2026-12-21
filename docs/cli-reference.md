@@ -127,6 +127,14 @@ kgmaker feature status [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {prod
 kgmaker feature revise [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --answers ANSWERS
 ```
 
+`ANSWERS` accepts the legacy nonempty `{"answers":[...]}` or a packet-bound
+`{"packet_id":"CURRENT_PACKET_ID","answers":[...]}` object. A bound empty
+array re-evaluates changed snapshots. Old-bound patches fail stale (exit 3).
+A revised payload reports retained/recomputed counts; inspect `feature status`
+or the audit packet's `revision_plan` for exact IDs/reasons and decision origins.
+The new candidate is pending, not automatically applied or approved.
+See [selective revision](feature-analysis.md#selective-revision-from-an-applied-packet).
+
 ```text
 kgmaker feature compare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --variant VARIANT
 ```
@@ -560,3 +568,13 @@ kgmaker schema diff [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--
 ```text
 kgmaker schema compatibility [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--context CONTEXT] [--config CONFIG] [--format {json,text}]
 ```
+
+## release
+
+```
+kgmaker release preview --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] [--root ROOT]
+kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] --output PATH [--root ROOT]
+```
+
+Read-only local revision-bound application handoff or explicit immutable
+local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).

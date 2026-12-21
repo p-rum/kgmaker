@@ -6,6 +6,10 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
+| [330](330_implementSelectiveFeatureRevision.md) | Implement bounded selective feature revision and exact decision lineage |
+| [329](329_recordReleaseHandoffMergeReceipt.md) | Record the actual merged application release handoff checkpoint and S02 readiness |
+| [328](328_exportRevisionBoundReleaseHandoff.md) | Export revision-bound application release handoff and explicit blocked drafts |
 | [327](327_recordSafeguardMergeReceipt.md) | Record the actual merged bounded safeguard evidence checkpoint |
 | [326](326_extractBoundedSafeguardEvidence.md) | Extract bounded server safeguard evidence from selected compiler context |
 | [325](325_recordIncomingLookupMergeReceipt.md) | Record the actual merged scoped compiler and mapped-contract lookup checkpoint |

@@ -62,7 +62,7 @@ def run(args) -> int:
                                      workspace=args.workspace, scope=args.scope or "all",
                                      context_id=args.context, target_ids=args.target_ids,
                                      max_depth=args.max_depth, max_nodes=args.max_nodes, max_edges=args.max_edges)
-            result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0)
+            result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0, root=root)
         elif command == "payload":
             result = feature.read_model_payload(root, args.analysis)
             if args.require_complete:
@@ -76,7 +76,7 @@ def run(args) -> int:
         elif command == "revise":
             packet = feature.revise(root, args.analysis, read_json(safe_path(root, args.answers)))
             if "payload_version" in packet:
-                result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0)
+                result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0, root=root)
             else:
                 # An unchanged answer on a legacy packet preserves its bytes,
                 # but cannot produce a new bounded model payload.

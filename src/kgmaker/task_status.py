@@ -22,23 +22,7 @@ def _identity(ref):
 
 
 def _scope(journal, task):
-    """Only direct explicit task links, never traversal through shared documents."""
-    known = p.known_task_reference_keys(task)
-    current = p.known_task_reference_keys(task, current_request_only=True)
-    refs = journal['references']
-    anchors = known & refs.keys()
-    connected = {key: 'CURRENT_REQUEST' if key in current else 'HISTORICAL_REQUEST'
-                 for key in anchors}
-    for link in journal['links']:
-        if link['relation'] == 'supersedes':
-            continue
-        for anchor, other in ((link['source'], link['target']), (link['target'], link['source'])):
-            if anchor not in anchors:
-                continue
-            status = 'CURRENT_REQUEST' if anchor in current else 'HISTORICAL_REQUEST'
-            if connected.get(other) != 'CURRENT_REQUEST':
-                connected[other] = status
-    return anchors, connected
+    return p.scoped_task_links(journal, task)
 
 
 def _selection(journal, connected, kind, identifier, revision=None, exact=False):
@@ -125,6 +109,32 @@ def _feature(root, task, journal, connected, identifier, revision, binding):
         result.update(status='MATCHED', packet_id=selected['packet_id'],
                       freshness=freshness, reuse='REVALIDATION_REQUIRED',
                       reason='Apply receipt matched; status does not refresh or prove graph/context freshness')
+        if 'revision_plan' in selected:
+            try:
+                feature.revision_plan_basis(root, selected)
+            except DATA_ERRORS as exc:
+                result.update(freshness='STALE', reason=str(exc))
+        # A pending selective revision can describe the exact selected prior
+        # apply receipt; it is not itself a selected/applied feature revision.
+        if current['revision'] != revision and current.get('revision_plan', {}).get('previous') == {
+                'packet_id': selected['packet_id'], 'revision': revision, 'candidate_hash': receipt['candidate_hash']}:
+            result['pending_revision'] = {'packet_id': current['packet_id'], 'revision': current['revision'],
+                'status': 'REVALIDATION_REQUIRED', 'selection': current['revision_plan']}
+        origins = {}
+        for origin in selected.get('revision_plan', {}).get('retained_decisions', []):
+            qid = origin['question_id']
+            try:
+                rows = [item for item in candidate['evidence'] if item['id'] == origin['evidence_id']]
+                if len(rows) != 1:
+                    raise AnalysisError('Retained decision evidence is not present in the selected candidate')
+                verified = feature.retained_decision_origin(root, selected, rows[0], candidate)
+                if verified != origin:
+                    raise AnalysisError('Retained decision source mismatch')
+                origins[qid] = {'status': 'MATCHED', **origin}
+            except DATA_ERRORS as exc:
+                origins[qid] = {'status': 'UNAVAILABLE', 'reason': str(exc)}
+        if origins:
+            result['retained_decision_sources'] = origins
         # Packet-proven decisions can inform projection; they cannot authorize
         # workflow changes or locally approve a reference.
         return result, (selected, candidate)
@@ -267,7 +277,14 @@ def _decision_projection(root, journal, state, selected, analysis, snapshot, sna
                 item = {**answer, 'id': answer['decision_id'], 'source': packet['packet_id'],
                         'origin': 'FEATURE_PACKET', 'source_freshness': analysis['freshness'],
                         'local_approval': False}
-                if answer['approval_status'] == 'APPROVED' and analysis['freshness'] != 'STALE':
+                origin = analysis.get('retained_decision_sources', {}).get(answer['question_id'])
+                if origin and origin['status'] == 'MATCHED':
+                    item.update(source=origin['packet_id'], binding_packet_id=packet['packet_id'],
+                                retained_decision_origin=origin)
+                if origin and origin['status'] != 'MATCHED':
+                    item.update(source_freshness='UNKNOWN', retained_decision_origin=origin)
+                if (answer['approval_status'] == 'APPROVED' and analysis['freshness'] != 'STALE'
+                        and (origin is None or origin['status'] == 'MATCHED')):
                     answers.append(item)
                     packet_accepted.add(answer['question_id'])
                 else:
@@ -394,6 +411,24 @@ def _action(root, task, journal, verification, independent_review=None):
         return transitions, {'action': 'RECORD_EVIDENCE', 'target': None, 'reason': reason,
                              'command': command('context', identifier, '--role', PHASE_ROLES[phase])}
     return transitions, {'action': 'HOLD', 'target': None, 'reason': reason, 'command': None}
+
+
+def release_projection(root, task, journal, *, observed_freshness=None):
+    """Observe current workflow facts for a release without a transition or write.
+
+    Callers must recheck the complete release scope before publication.
+    The returned values are internal observations, not a public release export.
+    """
+    from .verification import summary
+    from .review_bindings import POLICY, observe
+    binding = w.source_binding(root)
+    evidence, _ = _artifact_state(task, binding)
+    observations = {} if observed_freshness is None else observed_freshness
+    verification = summary(root, journal, task, observed_freshness=observations)
+    independent = observe(root, task, journal, observed_freshness=observations)
+    return {'binding': binding, 'evidence': evidence, 'verification': verification,
+            'independent_review': independent,
+            'approvals': _approvals(task, journal, evidence, independent if journal['policy'].get(POLICY, False) else None)}
 
 
 def project(root: Path, task_id: str, *, feature_id=None, feature_revision=None,

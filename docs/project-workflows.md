@@ -321,7 +321,13 @@ conflicting or unavailable selection is reported, not silently replaced.
 External snapshot statements are unverified data: an external approval is
 not a local authorization. A local amended answer wins over a duplicate
 external question. Owners from exact matching feature/snapshot questions
-include the source and its freshness.
+include the source and its freshness. When the exact selected prior feature
+receipt has a pending selective revision, the projection exposes its new packet
+ID and revalidation plan without selecting or approving that revision. Once a
+new applied feature is explicitly linked, a retained decision identifies its
+verified original receipt-bound packet and current binding separately. Missing
+original lineage is reported, not accepted; no approval is transferred to the
+workflow. See [selective revision](feature-analysis.md#selective-revision-from-an-applied-packet).
 
 Both views derive from the same projection: current request and revision,
 sourced answers, unresolved questions, reported decisions, plan-step
@@ -537,3 +543,16 @@ are not serialized by the KGMAKER journal lock. Reinspect stale evidence; no
 read-only operation updates the target. No Git write, checkout, test execution,
 installation, agent spawn, external request or merge is performed. Strict completed tasks cannot be rewritten through a direct save. The user or
 host remains responsible for authorization and any OS-level actor assurance.
+
+## Preview and export an application release handoff
+
+The completed task and an application release are separate: the exporter
+observes the current task revision, exact local Git scope and linked evidence,
+then checks declared compatibility, consumers, migration order, rollout,
+rollback or forward-fix decisions, and post-release observation. An old
+completion or generic review declaration is not a current release approval.
+Release readiness requires the exact independent review binding and actual
+captured required commands even when the optional task-completion review
+policy was off (older completions can still yield a blocked draft).
+Deployment remains UNKNOWN. See [release input and output contracts, local CLI
+examples and limits](delivery-workflow.md#application-release-handoff).
