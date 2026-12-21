@@ -403,7 +403,21 @@ the bounded checks are not a universal secret detector.
 
 Prepare an exact release export first, including its local task, requirement,
 plan and checkout identity. A canonical JSON or Markdown export for the same
-digest is one immutable local snapshot. Preview is read-only. Explicit import
+digest is one immutable local snapshot. Preview, import and lookup label
+the supplied release `LOCAL_DECLARED_HISTORICAL`. The digest checks content
+integrity only. The recorded readiness and changed paths are declarations
+about that snapshot. They do not authenticate the exporter, establish
+current readiness or confirm deployment.
+
+The checkout must match the recorded root and Git directory. Both original
+commits must be present locally with the recorded tree fingerprints, even
+when HEAD has advanced. A replacement checkout missing either commit cannot
+adopt the history. An identical clone at the same path with both objects
+remains indistinguishable. A shallow or pruned history can make the chain
+unavailable. The local Git metadata checks disable transport and replacement
+objects. They never fetch missing history.
+
+Preview is read-only. Explicit import
 uses the existing lineage journal revision (inspect `kgmaker trace show --format json`)
 and configured actor alias. Identical accepted input retries are idempotent even
 with the original expected revision; conflicting content under a stable ID,
@@ -457,8 +471,12 @@ requirement, corrective task, exact test revision, stored failing/passing
 references, current coverage and outstanding follow-up. Coverage and resolution
 are independent. A related task's bounded context recalls the sanitized lesson
 only in the same exact local checkout by direct task association or affected
-path/plan scope; generic connected-component evidence and an unrelated
-repository with matching text or paths do not select it. No raw assertions,
+path/plan scope. Only the latest active completed architect plan supplies
+current paths. A later incomplete plan withdraws earlier scope. The corrective
+test must be listed under `tests` in that plan. A release path can suggest a
+lesson only if a completed local implementation artifact for the same task
+revision also names it. A linked corrective plan supplies its own historical
+paths. Superseded plans cannot authorize new links. No raw assertions,
 reports, source or cause evidence is copied into that prompt.
 
 Exit 0 = success or read-only projection; 4 = blocked non-current follow-up
