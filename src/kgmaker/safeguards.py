@@ -108,6 +108,10 @@ def capture_edge_proof_compatible(proof, edge, context, kind):
     workspace-qualified records. Unrecognized or missing producer data cannot
     establish a current declaration.
     """
+    # Older supported producers omit mode. An explicit value cannot
+    # contradict the selected capture's build provenance.
+    if "mode" in proof and proof["mode"] != context.get("mode"):
+        return False
     if kind == "SYMBOL_RESOLVED":
         worker = (context.get("worker") or {}).get("worker")
         source_range = proof.get("source_range")

@@ -92,14 +92,17 @@ def test_actual_native_guards_budget_profile_isolation_and_stale(tmp_path):
     for relation, mutations in (
         ("contains", {"origin_trust": "SUPPLIED_EXPORT_UNVERIFIED",
                       "freshness": "CURRENT", "extractor": "foreign-producer",
-                      "source_range": {"start_line": 999}, "sha256": "0"*64}),
-        ("exposes_endpoint", {"framework_rules": {"spring": "foreign"}, "source_line": 999}),
+                      "source_range": {"start_line": 999}, "sha256": "0"*64,
+                      "mode": "BUILD_EXECUTE"}),
+        ("exposes_endpoint", {"framework_rules": {"spring": "foreign"}, "source_line": 999,
+                              "mode": "BUILD_EXECUTE"}),
     ):
         edge = next(e for e in graph.edges if e.kind == relation and e.evidence_kind in
                     {"SYMBOL_RESOLVED", "FRAMEWORK_DERIVED"} and len(e.evidence_ids) == 1 and e.source_line)
         original = replace(graph, edges=[edge])
         assert report(root, original, seed_ids=[edge.source], context_id=context)["impact_paths"]
         identity = edge.evidence_ids[0]
+        assert "mode" not in by_id[identity]  # actual producer omits optional mode
         for field, value in mutations.items():
             body = {k: v for k, v in by_id[identity].items() if k != "id"}
             body[field] = value
