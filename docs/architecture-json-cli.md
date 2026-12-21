@@ -57,7 +57,7 @@ path with overlapping owners keeps its ambiguity. A resolved static HTTP binding
 can be read, explained and exported from its exact production capture while
 runtime execution remains `NOT_OBSERVED`. The same method and route at another
 provider require a compatible explicit contract and release.
-[First native HTTP scenario](acceptance-inventory.md#t041--první-http-scénář-architektonické-přejímky). [Change note](changes/220_retainDisjointSourceOwners.md).
+[First native HTTP scenario](acceptance-inventory.md). [Change note](changes/220_retainDisjointSourceOwners.md).
 
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
 and topology. Every declared repository must already have a valid original

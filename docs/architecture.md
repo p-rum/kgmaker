@@ -148,7 +148,7 @@ needed to prepare that deletion packet. The live view can still project survivin
 citations, but durable revocation in this workflow requires preparation first.
 This covers local independent singleton alternatives. Composite AND groups and
 aggregate selective invalidation remain open.
-[T047-S03 specification](tasks/47_addReliableIncrementalContext.md#t047-s03--odvolání-podpory-a-zachování-sdílených-entit) ·
+[T047-S03 specification](tasks/47_addReliableIncrementalContext.md) ·
 [Change record](changes/287_supportIndependentSemanticCitations.md).
 
 ## Target-project Agent Skills (T050)
@@ -334,7 +334,6 @@ output bytes match the consumer classpath; deployment and environment
 compatibility remain UNKNOWN. This is a Python library API; no CLI command has
 been added. Workspace source inventory is repository-wide, so SOURCE_ONLY also
 leaves module-level coverage UNKNOWN.
-
 
 ## Compiler lifecycle provider
 

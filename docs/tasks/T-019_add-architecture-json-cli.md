@@ -1,152 +1,141 @@
-# T019 — Read-only CLI pro architektonické pohledy
+# T019 — Add architecture JSON CLI
 
 - Task ID: `T019`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline návrhu: `c39f8adf2e3004d201960a18575bc7659808ae94` na `main`; před implementací ověř aktuální HEAD a související otevřené PR.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
 - Depends on: [T010](T-010_catalog-http-providers.md); [T011](T-011_catalog-http-consumers.md); [T012](T-012_catalog-kafka-interfaces.md); [T013](T-013_attach-interface-contracts.md); [T017](T-017_filter-topology-scope.md); [T018](T-018_explain-view-elements.md).
-- Větev: `feat/t019-add-architecture-json-cli`
+- Branch: `feat/t019-add-architecture-json-cli`
 - PR title: `feat(t019): add architecture json cli`
-- Primární moduly: `cli.py`, `nový architecture_cli.py`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `cli.py`, `architecture_cli.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-Read-only CLI pro architektonické pohledy. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-## Podrobný rozsah a implementační kroky
+## Implementation steps
 
-1. **T019-S01:** Zaveď architecture interfaces/topology/explain podle společného CLI kontraktu hlavního zadání.
-2. **T019-S02:** Validuj root/workspace, context-selection a formát; stdout obsahuje pouze strojový dokument, diagnostics patří do modelu/stderr.
-3. **T019-S03:** Neprováděj implicitní scan/build; chybějící index vrací actionable error. Dosavadní graph view a flow render zachovej.
-4. **T019-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T019-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+1. **T019-S01:** Provide architecture interfaces, topology and explain under the shared CLI contract.
+2. **T019-S02:** Validate root, workspace, context selection and format. Keep stdout machine-readable with diagnostics in the model or stderr.
+3. **T019-S03:** Avoid implicit scans and builds. Give actionable errors for missing indexes. Preserve graph view and flow render.
+4. **T019-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T019-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-## Vstupy, výstupy a invariants
+## Inputs, outputs and invariants
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T019-AC01:** Každý podporovaný příkaz vrátí validní ViewDocument/ExplainDocument JSON.
-- **T019-AC02:** Strict PARTIAL vrací exit 4, invalid input 2 a úspěšný úplný výsledek 0.
-- **T019-AC03:** Příkazy ani chyby nezmění source/store a nespustí aplikaci či package manager.
-- **T019-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T019-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T019-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T019-AC01:** Each supported command returns valid ViewDocument or ExplainDocument JSON.
+- **T019-AC02:** Return 4 for strict PARTIAL, 2 for invalid input and 0 for complete success.
+- **T019-AC03:** Commands and errors preserve source and store without starting the application or package manager.
+- **T019-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T019-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T019-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **CLI subprocess harness; invalid context; missing index; strict partial; legacy CLI.**
+Test matrix: **CLI subprocess harness, invalid context, missing index, strict partial and legacy CLI.**
 
-- Navržený cílový soubor: `tests/test_t019_add_architecture_json_cli.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T019-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t019_add_architecture_json_cli.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T019-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t019-add-architecture-json-cli`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T019, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T019** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t019-add-architecture-json-cli` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T019, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T019 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize 2 — explicitní capture a snapshot-only JSON CLI
+## Revision 2 — snapshot JSON CLI
 
-Root schválil `/workspace/t019-architecture-brief.md` a konkrétní hranici:
-DEFAULT snapshot-only pure replay; optional --capture-local je explicitní local
-source/parser replay přes existing API, nikdy index/cache/store publication.
-Required original public indexes se preflightují PŘED parser/capture; missing/
-corrupt je fixed actionable error2, žádný scan/build/inspect fallback. Snapshot
-mode nevolá žádný scanner/projector/current-source loader. Explicitní stack je
-T0182992188 nad T017f22/T016806, finalcurrent dependency/full closure pending.
+The approved `/workspace/t019-architecture-brief.md` used T018 `2992188` over
+T017 `f22` and T016 `806`. Retain final dependency and full verification gates.
+This specification covers JSON. See [current commands](../architecture-json-cli.md)
+for later format, comparison and export additions.
 
-Příkazy mají jen --format json; Mermaid/Markdown/export/diff se nepřidávají.
-Root je coordinator/input path context, bez explicit workspace se service world
-nevymýšlí z folderu. Root-only snapshot replay je validní. CLI main směruje
-architecture před generic workspace handler, legacy graph view/flow render a
-ostatní argumenty zůstávají. Safe architecture parser errors neechojí rawtokens.
+Default to snapshot replay without scanner or current source access. For explicit
+`--capture-local` use existing local parser APIs, preflight required public indexes
+before capture and fail with actionable exit 2 on missing or corrupt indexes.
+Never fall back to scan, build or inspection. Root is a coordinator or input path.
+Do not infer a workspace from a directory. Route architecture before the generic
+workspace handler. Preserve legacy graph and flow commands. Hide raw parser tokens.
 
-interfaces --catalog http-providers|http-consumers|kafka použije buď
---interface-capture FILE nebo --workspace FILE --capture-local. W07 input bundle
-má PŘESNĚ {schema_version:1,rules_version:'architecture-interface-inputs-1',
-workspace,graph,captured}. Workspace je původní DECLARATIVNÍ/public manifest
-bez top-level/repository private '_' polí, graph je původní veřejný graph JSON,
-captured je existing W07 capture. Je to pouze transport explicitního tuple,
-ne nový store/katalog ani autentizace arbitrary replacementJSON. Pure W07 resolver
-ověří bindingGraph/workspace/selection/canonical docs před výběrem přesného role
-ViewDocument podle published view_id, ne arrayindex/labelguess. CLI jej nemění.
-Capture-local vezme jeden explicit workspace/snapshot/coverage tuple a W07
-canonical capture/T013attachments, no write; původní graph/manifestroot se nikdy
-nevyexportuje do stdout. Missing index brání parser replay i v tomto opt-in módu.
+### Interfaces
 
-Topology přijímá --capture-snapshot FILE (existingT016envelope) nebo explicit
---workspace FILE --capture-local. Reuse aggregate_service_topology a potom
-filter_topology. Výstup je CELÝ existingversioned T017 envelope {schema_version,
-rules_version,document,filtering}, nikoli bareViewDoc bez frontier/omittedIDs.
-AC01 proto připouští tento existující envelope vedle ViewDocument/ExplainDocument.
---focus je exactserviceNODEID; --direction/--max-hops/--max-nodes/--relations a
---filter-contexts používají původní T017semantics. Žádné CLI nové agregace či
-reconnect hrany; omitted sibling se nestává unikátníRESOLVED.
+Select http-providers, http-consumers or kafka with `--catalog`. Supply either
+`--interface-capture FILE` or `--workspace FILE --capture-local`. The exact W07
+bundle contains schema_version 1, rules_version architecture-interface-inputs-1,
+public declarative workspace without private root or repository fields, public
+graph and W07 captured object. It transports the tuple without authenticating it.
+Validate graph, workspace, selection and canonical documents with W07. Choose
+the unchanged role ViewDocument by published view_id. Local capture shares one
+workspace, snapshot and coverage tuple with W07 and T013. Never export the
+underlying graph or manifest root to stdout.
 
-Topologický explain vyžaduje --snapshot FILE + --capture-snapshot FILE + --element ID.
-Snapshot je původníT016ViewDoc nebo celýT017envelope. Reuse T018canonicalrederive;
-optional --graph-snapshot FILE musí být původní boundPUBLICgraph. Chybějícígraph
-zůstává locatorUNAVAILABLE, žádný privateLATEST/newerrepair. --source-status FILE
-je explicitní existující statuscapture; --check-source je samostatný opt-in přes
-T018 s --workspace a --graph-snapshot. Paths se neberou odcallerflags, referenceIDs
-se odvodí z původního reportu. DefaultNOT_CHECKED, nikdyCURRENT. --check-source
-neznamená novýsnapshot anileruntime/context freshnessupgrade.
+### Topology
 
-Procesní větev přijímá `--process-view FILE --element ID` pro kanonický
-exportovaný `ProcessView`. Ověřuje požadovaný otisk celého procesního
-snapshotu a vrací zachycenou evidenci výskytu se stavem zdroje `NOT_CHECKED`.
-Argumenty `--snapshot`, `--capture-snapshot`, `--graph-snapshot`,
-`--source-status`, `--check-source`, `--workspace` a
-`--context-selection` jsou v této větvi neplatné. `--scope` ověřuje
-scope dodaného pohledu. V režimu `--strict` vrátí příkaz kód 4 při
-zkrácení pohledu nebo vybraného výskytu a ve výstupu zachová oba
-příznaky. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+Accept a T016 envelope via `--capture-snapshot FILE` or explicit local workspace
+capture. Run aggregate_service_topology then filter_topology. AC01 permits
+the complete versioned T017 envelope including document, filtering, omitted IDs
+and frontier. Use an exact service node ID for focus. Preserve T017 semantics
+for direction, hop and node limits, relations and context filtering. Never reconnect
+omitted nodes or resolve a candidate by hiding siblings.
 
---scope a --context-selection FILE u topologického a interface snapshotu pouze ASSERTují zachycenývýběr,
-nevybírají jinýkontext ani nerewriteují doc. Scope default capture-local production,
-snapshot bezassertion zachová ownscope. Selectionfile má přesně {schema_version:1,
-contexts:[{service_id,repo_id,module,context_id}]}; duplicate tuple/unknownfield/type
-je error2. Převod na existingtuple-keydict je přesný. Empty contexts znamená žádné
-explicitpins, není to prázdnýT017displaycontextfilter. --contextshortcut se zatím
-nezavádí; více repo/module se nikdy nehádá. Context-selection musí souhlasit s
-W07/T016 requestedselection, actualinventoryselection zůstává independent.
+### Explanation
 
-BoundedJSONread předdecode, duplicatekeys/NaN/Unicode/depth/cycle/sharedlimits před
-modelcopy. Safe symlink/nonregular/URL inputfiles odmítnout; errors fixednonsecret,
-žádné rawpaths/credentialargs/traceback. Data se validují a serializují před prvním
-stdoutwrite, právě jeden JSON +newline, žádný progress/errorJSON na stdout.
-0 validní výsledek (i PARTIAL bezstrict),2invalid/schema/missingindex,
-3explicit expectedfingerprint/currentcapture conflict,4validní incomplete při
-strict (dataJSON se vrátí),130cancel; BrokenPipe controlledexit bez dalšíhoJSON.
---expected-fingerprint je explicitní assert finálního view contentfingerprintu
-(vexplain původního requestedview), ne aktuálního filesystemu. Stalehistorical
-explanation je validnímetadata; strict může vrátit4, nepřepisuje původníbaseline.
-Cancellation předemissionstdoutempty; přerušenýstdoutwrite může zanechatpartial
-stream, žádný outputfile/tempfile se kvůli tomu nevytváří. --output/cache/export
-jsou mimoT019. Read-only Git v explicitproviderfázi s optional locksdisabled je
-povolen; app/package/network/model/worker/build se nespustí. No persistentwrites.
+Require `--snapshot FILE --capture-snapshot FILE --element ID` for topology.
+Rederive T016 or the full T017 envelope through T018. Optional `--graph-snapshot`
+must match the original public graph. Missing graphs cannot supply locators.
+Accept an existing `--source-status` capture or explicitly use `--check-source`
+with workspace and graph snapshot. Derive reference IDs from the original report.
+Default to NOT_CHECKED. Source checks cannot refresh execution or compiler evidence.
 
-PublicRED a subprocessharness: interfaces/topology/explain JSON, strictpartial4/
-non-strict0/invalid2/expectedconflict3, safeparsercredentialerror, missing/corrupt
-index bezfallbacku, snapshotselectorsassert, explicitsourcecheck, cancellation/
-BrokenPipe, input/store/sentinelimmutability a legacyCLI. RelevantníT010–T018pure,
-poté independent sourceclosure a requiredfull na přesném finalcombinedSHA s ALL
-parentIDs/runtime/global/test/nativeclosure. Žádný novýnativebuild kvůliCLI.
+For canonical exported processes use `--process-view FILE --element ID`. Validate
+the requested whole-view fingerprint and return occurrence evidence with source
+NOT_CHECKED. Reject topology snapshot, graph, source-status, check-source, workspace
+and context-selection options. Scope asserts the supplied scope. Strict mode returns
+4 on view or occurrence truncation and preserves both flags.
+[Process checks](../changes/290_explainSuppliedProcessView.md).
+
+### Selection, errors and verification
+
+Snapshot scope and selection assert captured values. Local scope defaults to
+production. Selection JSON contains only schema_version 1 and contexts with
+service_id, repo_id, module and context_id. Reject duplicate tuples and unknown
+or mistyped fields. Empty contexts mean no explicit pins. Preserve the difference
+between requested and actual selections. Never guess a module or repository.
+
+Bound input before decoding and reject duplicate keys, NaN, invalid Unicode,
+excessive depth, cycles, sharing, links, nonregular files and URLs. Validate and
+serialize before emitting one JSON document and newline. Keep progress, errors,
+credentials, raw paths and tracebacks off stdout. Return 0 for valid non-strict
+results, 2 for invalid inputs or missing indexes, 3 for fingerprint or capture
+conflict, 4 with data for strict incompleteness and 130 on cancellation.
+Check expected fingerprint against final content or the original explained view.
+Preserve historical baselines. Cancellation before emission leaves stdout empty.
+Handle broken pipes without a second document. Mid-write interruption may leave
+a partial stream. No files or caches in this original contract. Only explicit
+provider reads may use read-only Git with optional locks disabled.
+
+Test public subprocesses across commands, statuses, privacy, missing indexes,
+snapshot assertions, source checks, cancellation, broken pipes, immutability and
+legacy CLI compatibility. Follow T010–T018 regressions with independent review
+and full checks on the combined SHA covering all parent IDs, runtime, global,
+test and native inputs. No separate native build solely for T019.

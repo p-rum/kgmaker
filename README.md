@@ -1,6 +1,12 @@
 # kgmaker
 
-**A local knowledge graph for GitHub Copilot CLI.** kgmaker maps files, declarations, imports, database tables, Kafka topics, API endpoints, frontend routes, and likely cross-file calls. Copilot receives a lean bootstrap at session start and retrieves task-specific graph locations and prior implementation episodes on demand. The source-only Python core runs locally using the standard library. Optional compiler inspection requires separately installed JDK/Node workers. JVM inspection adds an evidence-backed subset of Spring bean/entrypoint/proxy-policy and JPA/Spring Data bindings; it does not start the application or connect to a database.
+KGMAKER builds a local knowledge graph for code repositories. Start with a
+source scan, then query declarations and dependencies. Optional workers add
+compiler evidence for JVM and TypeScript projects. A static match is a lead.
+Confirm it in the source or inspect an explicit runtime observation.
+
+[Install](#install) · [Command reference](docs/cli-reference.md) ·
+[Guides](docs/README.md) · [Development](#development)
 
 Automatic repository hooks target GitHub Copilot CLI. Standalone Agent Skills also provide workflows for compatible hosts, with manual file-based invocation when discovery is unavailable. Repository hooks handle automatic refresh and context. A repository custom agent can enrich architectural explanations using Copilot itself. There is no model API key, provider configuration, MCP server, or external graph service.
 
@@ -16,16 +22,13 @@ For the agent handoff and dependency-aware completion order, see
 implementation step includes a traceable change-note entry and updates to all
 affected current documentation; see the documentation gate in AGENTS.md.
 
-## Planned high-level project views
+## Architecture and process views
 
-[Specification T004](docs/tasks/4_addHighLevelProjectViews.md) defines an interface
-catalogue, service topology and evidence-backed business-process views.
-[Tasks T005–T044](docs/tasks/README.md#high-level-zobrazení-projektu--t004) each have
-their own implementation specification, acceptance criteria, tests, branch and PR.
-The files are specifications of target behavior. Delivery must be checked against
-code and the current status: T005–T020, T023–T026 and T030–T033 have merged
-implementations in the 2026-11-06 baseline. This does not certify every acceptance
-criterion or every production variant. The remaining delivery order is in T048.
+Use [architecture commands](docs/architecture-json-cli.md) for interface catalogs,
+service topology and explanations. The [process guide](docs/process-paths.md)
+covers technical paths, supplied process documents, review and export. Check the
+selected scope and evidence before treating a connection as an observed call.
+[T004](docs/tasks/4_addHighLevelProjectViews.md) defines the wider acceptance goals.
 
 ## Requirements
 
@@ -88,7 +91,7 @@ or `kgmaker upgrade`, or use the [standalone skill files](examples/rovo/skills/)
 Validate an exported UTF-8 snapshot with `python -m kgmaker.rovo_handoff analysis.json --item P1`.
 Use a real item ID for a focused projection or omit `--item` to view the full snapshot.
 The command reports blockers and leaves local project files unchanged. See the
-[skill guide](docs/agent-skills.md#adaptivní-analýza-a-rovo-t060) for snapshot and projection limits.
+[skill guide](docs/agent-skills.md#adaptive-analysis-and-rovo) for snapshot and projection limits.
 
 Restart Copilot CLI after installing the hook. Each new session refreshes the graph and injects a compact map as `additionalContext`.
 
@@ -98,7 +101,7 @@ Restart Copilot CLI after installing the hook. Each new session refreshes the gr
 
 Ask Copilot `Use $kgmaker-excel-migration to prepare the Kotlin plan and Jira CSV for Fakturace.xlsm with Sazby.xlsx as a dependency.` The skill prepares the inputs, writes and validates the plan, and produces both exports. It uses static analysis only and forbids macro execution.
 
-`kgmaker excel migrate prepare` also writes `behavior.md` with data sources, calculations, entry points and available paths to displayed results. Use `kgmaker excel behavior --inventory <dir>/inventory.json --book <id> --sheet <name>` for a focused view of a sheet, its linked upstream sources and the VBA conditions that govern its cited writes. An `excel packet --entity` request uses the same verified local VBA relationships and retains linked workbook data. Exact statements and source identities require `--include-source`. [Workbook behavior report](docs/excel-migration.md#funkce-a-tok-dat-v-sešitu)
+`kgmaker excel migrate prepare` also writes `behavior.md` with data sources, calculations, entry points and available paths to displayed results. Use `kgmaker excel behavior --inventory <dir>/inventory.json --book <id> --sheet <name>` for a focused view of a sheet, its linked upstream sources and the VBA conditions that govern its cited writes. An `excel packet --entity` request uses the same verified local VBA relationships and retains linked workbook data. Exact statements and source identities require `--include-source`. [Workbook behavior report](docs/excel-migration.md)
 
 ## Commands
 
@@ -215,32 +218,7 @@ integration and **all `.kgmaker/` data**, including notes and analysis history,
 while preserving unrelated project files. See [project installation lifecycle](docs/project-installation.md)
 and [change170](docs/changes/170_manageProjectInstallation.md).
 
-```text
-kgmaker init [--root PATH] [--force]
-kgmaker upgrade [--root PATH] [--dry-run] [--force]
-kgmaker uninstall [--root PATH] [--dry-run] [--force]
-kgmaker scan [--root PATH] [--no-docs] [--confluence-dir PATH] [--confluence-report PATH]
-kgmaker build [--root PATH] [--no-docs] [--confluence-dir PATH] [--confluence-report PATH]
-kgmaker update [--root PATH] [--no-docs] [--confluence-dir PATH] [--confluence-report PATH]
-kgmaker status [--root PATH]
-kgmaker check [--root PATH]
-kgmaker docs [check|report] [--root PATH] [--confluence-dir PATH] [--confluence-report PATH]
-kgmaker impact [--root PATH] FILE [FILE ...]
-kgmaker impact [--root PATH] --evidence-only --format json FILE [FILE ...]
-kgmaker semantic prepare [--root PATH]
-kgmaker semantic extract [--root PATH] [--base REF] [--note PATH] [--token-budget TOKENS]
-kgmaker semantic update [--root PATH] [--base REF] [--note PATH] [--token-budget TOKENS]
-kgmaker semantic apply [--root PATH]
-kgmaker semantic validate [--root PATH]
-kgmaker query [--root PATH] [--limit N] WORD [WORD ...]
-kgmaker project inspect [--root PATH] [--format json]
-kgmaker project build-plan [--java-home /absolute/path/to/jdk] ...
-kgmaker project build-run|build-import ...
-kgmaker inspect code|frontend ...
-kgmaker callgraph callers|callees|path ...
-kgmaker entrypoints [--root PATH] [--format json]
-kgmaker runtime import --root PATH --manifest runtime-manifest.json
-```
+See the [CLI reference](docs/cli-reference.md) for all public command paths and options.
 
 - `scan` writes `.kgmaker/graph.json`, generated architecture documentation in `.kgmaker/GRAPH.md`, and a standalone Mermaid diagram in `.kgmaker/GRAPH.mmd`. The Markdown embeds the diagram for GitHub rendering; verified human or Copilot notes are kept separately in `.kgmaker/NOTES.md`. Use `--no-docs` to update only the machine index and skip both generated views; `kgmaker docs` can create them later.
 - `build` and `update` currently perform a full scan, like `scan`.
@@ -279,11 +257,11 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   `stale_compiler_contexts` independently for repo-qualified realms.
   Local `scan` and `update` retain confirmed changed or deleted JVM source
   paths in the stale diagnostic for the previous compiler context.
-  [Stored diagnostic and scope](docs/stage-content-cache.md#historická-změna-jvm-zdrojů) ·
+  [Stored diagnostic and scope](docs/stage-content-cache.md#historical-jvm-changes) ·
   [Change record](docs/changes/276_preserveHistoricalJvmSourceDrift.md).
   Local `scan`, `update` and `build` can also record proven historical JVM
   callers that need rechecking in the previous compiler context.
-  [Caller audit](docs/stage-content-cache.md#historické-důvody-volání-jvm) ·
+  [Caller audit](docs/stage-content-cache.md#historical-jvm-changes) ·
   [Change record](docs/changes/279_preserveHistoricalJvmCallerRechecks.md).
 
 - Local `scan`, `update` and `build` can record a historical `RECHECK` for
@@ -291,7 +269,7 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   versioned migration that still creates its table. The same
   unchanged declaration must still create that constraint in the
   complete local replay.
-  [Stored diagnostic and scope](docs/stage-content-cache.md#historické-důvody-vlastněných-omezení-flyway) ·
+  [Stored diagnostic and scope](docs/stage-content-cache.md#flyway-ownership) ·
   [Change record](docs/changes/282_preserveHistoricalFlywayOwnerRechecks.md).
 - `docs` regenerates `.kgmaker/GRAPH.md` and `.kgmaker/GRAPH.mmd` from the local machine index. The diagram groups code declarations by file and shows imports plus detected database, Kafka, API, frontend, and semantic relationships. Heuristic call edges are left out to keep the architecture view readable.
 - `impact FILE` lists transitive dependents through imports and name-based calls. Imports are exact path matches; `calls` are candidates and may be wrong when names collide.
@@ -306,7 +284,7 @@ kgmaker runtime import --root PATH --manifest runtime-manifest.json
   [CLI workflow and scope](docs/architecture.md#independent-semantic-citations) · [Change record](docs/changes/287_supportIndependentSemanticCitations.md).
 - `query` ranks relevant files and declarations, then includes one-hop graph neighbors.
   Use an exact ID from the current saved local graph for `impact --entity`.
-  [Find an entity ID](docs/agent-skills.md#id-entity-pro-impact) · [Change record](docs/changes/281_guideContextSkillEntityLookup.md).
+  [Find an entity ID](docs/agent-skills.md#entity-ids-for-impact) · [Change record](docs/changes/281_guideContextSkillEntityLookup.md).
 - The Copilot hook calls `hook-context`, refreshes the index, and emits a small bootstrap in Copilot's hook format. Use `memory recall` with the actual request for detailed context. You can run `kgmaker hook-context --token-budget N` to cap startup context (approximately four characters per token). Hook errors fail open so they do not interrupt a Copilot session. Unstable local Flyway inputs or an unavailable configuration for a prior replay preserve the last valid graph. The hook writes `{}`, reports the reason on stderr, and exits 0. [Flyway hook details](docs/changes/245_guardFlywayHookPublication.md).
 - JetBrains integration includes `.junie/commands/kgmaker.md`. Host-neutral Agent Skills cover context, semantic maintenance, feature/data analysis and testgen; see [the installed skills guide](docs/agent-skills.md). Implementation handoffs use the [project workflows](docs/project-workflows.md).
 
@@ -357,21 +335,9 @@ Callee navigation includes candidates when explicitly requested. See
 
 ## Copilot workflow
 
-Vývoj tohoto repozitáře má navíc projektové Codex implementační agenty v
-`.codex/agents`. Každý agent je vyhrazen jednomu atomickému work package T003,
-má explicitně nastavený model `gpt-5.6-luna` a reasoning effort `medium` a vede
-implementaci přes vlastní větev, testy a samostatný pull request. Tyto profily
-jsou konfigurací přispěvatelů tohoto repozitáře; příkaz `kgmaker init` je
-neinstaluje do uživatelských projektů.
-Projektový [`code_review`](.codex/agents/code-review.toml) přebírá vytvořené PR,
-ověřuje diff a test evidence proti zadání a vrací `APPROVE`, `REQUEST_CHANGES`
-nebo `BLOCKED` pro konkrétní head SHA. Po `APPROVE` znovu ověří aktuální HEAD,
-povinné lokální acceptance/toolchain kontroly, závislosti a mergeability a potom
-sloučí ready PR. GH CI je doplňující evidence: jeho absence či billing blokace
-sama merge neblokuje, pokud vše ostatní prošlo; konkrétní chyby z CI a skutečná
-serverová pravidla zůstávají závazné.
-Příklad předání: `Předej PR #12 agentovi code_review; po schválení jej merguj.`
-Konkrétní pravidla a hranice jsou v [T045](docs/tasks/45_addCodeReviewAgent.md).
+The [development profiles](.codex/agents/README.md) and project PR reviewer
+belong to KGMAKER's own contributors. Target initialization installs a different
+set of [skills and instructions](docs/agent-skills.md).
 
 The generated `.github/agents/kgmaker.agent.md` provides a specialist for graph questions. The architect, implementation, test-expert, review, and orchestrator agents use the durable `task` workflow and role-specific context packets. `.github/agents/kgmaker-extract.agent.md` runs the initial and incremental semantic extraction workflows. After a code change, run `kgmaker semantic update --base <merge-base>` and give the extraction agent `.kgmaker/semantic-update.md` plus `.kgmaker/semantic-update.json`; it produces a scoped patch rather than rereading the repository. These are ordinary Copilot CLI custom agents and can be edited or used alongside a repository's own agents. Verified semantic notes live in `.kgmaker/NOTES.md`. Host-neutral Agent Skills are installed alongside them under `.agents/skills/`; automatic discovery depends on the host. kgmaker makes no model API calls itself.
 
@@ -388,7 +354,7 @@ On an isolated project or fixture with a tracked task inventory,
 current task inventory and emits dependency, verification and dispatch candidates as JSON.
 A specification can require `MERGED/VERIFIED_IN_SCOPE` for selected prerequisites,
 for example before dispatching work that depends on selective invalidation writes.
-The [skill prerequisites for T057–T059](docs/production-analysis-progress.md#závislosti-skillů-t057-až-t059)
+The [skill prerequisites for T057–T059](docs/production-analysis-progress.md)
 identify the atomic delivery steps required before verification.
 [Change record](docs/changes/280_declareTargetSkillCompletionDependencies.md).
 Use `completion handoff` with the persisted task ID to preview or apply one step
@@ -432,7 +398,7 @@ within the selected Kotlin source set can also withhold keys during inspection
 and offline projection. An attested key can join occurrences across snapshots
 after line movement.
 A call site still resolves through its compiler context and
-occurrence ID. [Supported types and source-set requirements](docs/compiler-inspection.md#logické-klíče-deklarací-kotlinu).
+occurrence ID. [Supported types and source-set requirements](docs/compiler-inspection.md#kotlin-declaration-keys).
 
 ## Implementation memory and workflow
 
@@ -463,7 +429,7 @@ See the [project workflow guide](docs/project-workflows.md),
 Use a pre-task `kgmaker scan` without an external Confluence overlay for the
 graph baseline. Capture compares it with the same local graph projection, so
 unchanged workbook and template nodes stay out of the delta. See the
-[completion workflow](docs/completion-orchestrator.md#záznam-implementační-epizody).
+[completion workflow](docs/completion-orchestrator.md#plan-and-hand-off-work).
 The first capture and a repeat project the same v3 evidence after validating
 any legacy artifact. Capture and `semantic apply` share a checkout publication
 lock. If publication is busy, the command exits with status 3 and can be
@@ -512,13 +478,13 @@ JDK or mixed fixture fails a required gate and skips an optional local gate,
 without starting a process. The separate exporter job requires actual Maven and
 Gradle exports. Exploratory tests needing a second JDK remain optional.
 Explicit K2 setup fetches the pinned Analysis API 2.1.10 JARs from JetBrains
-Packages. See the separate download and build commands in the [worker setup example](docs/compiler-inspection.md#t003-s04-w01--explicitní-k2-analysis-api).
+Packages. See the separate download and build commands in the [worker setup example](docs/compiler-inspection.md#kotlin-k2).
 
 Wheels include trusted worker scripts and pinned build inputs in the
 `kgmaker_workers` resource package. A source-only installation works without
 JDK/Node. Optional JVM JARs/libraries and the pinned TypeScript installation are
 included only when explicitly prepared before building the wheel; installation
-never downloads or builds them. See [worker distribution](docs/compiler-inspection.md#instalace-mimo-checkout)
+never downloads or builds them. See [worker distribution](docs/compiler-inspection.md#prepare-workers-and-inspect)
 for the supported layout and build steps. Inspection resolves `--worker-home`
 first, then `KGMAKER_WORKERS_HOME`, then installed resources (or the source
 checkout when running directly with `PYTHONPATH=src`). An unavailable explicit
@@ -531,7 +497,7 @@ Build exporter resources additionally carry a versioned `build/exporters.json`
 descriptor and Apache license. Explicit `project build-plan` / `build-run`
 verify the adapter bytes, descriptor and output protocol before publishing a
 manifest. Release builders must run `workers/build/build.py` explicitly before
-packaging the optional Maven exporter. See [exporter distribution](docs/compiler-inspection.md#distribuce-build-exporteru).
+packaging the optional Maven exporter. See [exporter distribution](docs/compiler-inspection.md#explicit-build-workflow).
 
 ```bash
 python -m pip install --no-deps /path/to/kgmaker-0.1.0-py3-none-any.whl
@@ -631,7 +597,6 @@ must not invent evidence or approvals. It generates an isolated report without c
 application code or running tests. The implemented command and its contract are in
 [feature analysis](docs/feature-analysis.md#deterministic-data-check).
 
-
 Structured data prerequisites can now be audited without a model call:
 
 ```bash
@@ -649,251 +614,16 @@ BuildManifest output and one regular-file entry in a fresh compiler context
 contain the declared SHA-256. Directory outputs/classpaths remain `PARTIAL`;
 matching GAVs, filenames or class names never establish that edge.
 
-Volitelné compiler workery a samostatný explicitní build workflow popisuje
-[compiler inspection](docs/compiler-inspection.md). Maven POM discovery is
-source-only; effective classpaths and fresh outputs require an explicit build
-plan/import. Explicitní Maven session export v2 navíc přenáší parent/BOM,
-effective dependencies a dependency management, aktivní i inherited profily,
-generated source roots, compiler release a konkrétní Java/Maven toolchain.
-Maven a Gradle export navíc zachovávají task/execution-level Kotlin language/API/JVM
-target, relevantní flags, opt-ins a compiler plugin provenance. Tyto hodnoty jsou
-zachycená konfigurace; samy o sobě nerozšiřují ověřený K1 compatibility subset.
-Maven exporter zachovává skutečné soubory a SHA-256 compiler plugin classpath;
-změněný plugin JAR zneplatní manifest. Neurčené Kotlin language/API defaults
-zůstanou výslovně `PARTIAL`, bez uložení nepřeloženého `${...}` placeholderu.
-Manifest, compiler options, dependency model, toolchain a generated roots vstupují do identity
-compiler kontextu. Zdroje vytvořené annotation processorem se přijímají pouze z
-explicitního úspěšného buildu, zůstávají v jeho izolovaném run adresáři a každý je
-svázán hashem, execution ID a vstupním snapshotem; compiler symboly zachovají
-`origin=generated`. Runtime import accepts only a supplied, hash-bound observation
-manifest and never starts the application. Implementace je stále částečná;
-přesný rozsah a otevřené acceptance jsou v [progress dokumentu](docs/production-analysis-progress.md).
+For deeper analysis, select the guide that matches your evidence.
 
-Explicitní `runtime produce` má opt-in JDK21 SDK pro synchronní call, factory,
-condition a registraci map routeru; skutečný příklad je v
-[průvodci runtime capture](docs/runtime-trace.md). Scan, hook, feature a import
-aplikaci nespouštějí. Uzavřený v2 kontrakt přijímá pouze ověřené symbol IDs,
-typové výsledky a diagnostické kódy; volný text, payloady a neznámá pole odmítá.
-SDK nevypisuje argumenty ani návratové hodnoty a z URL odstraní credentials/query
-před hashováním cesty. Jeho výsledek zůstává `PARTIAL / INSTRUMENTED_SCOPE_ONLY`.
-Build/config/source/worker identity a výstupní cesta se ověří před procesem i po
-něm; timeout/cancel ukončí POSIX procesní skupinu a nepřepíše platný artefakt.
-V BuildManifestu v1 uveďte volitelný `contexts[].config_fingerprint` ve variantě,
-kterou vyberete při `inspect code`. Pole přijímá SHA-256 netajné deklarované
-konfigurace jako 64 malých hexadecimálních znaků. Pro `runtime produce` použijte
-stejnou hodnotu jako v uloženém compiler kontextu.
-[Import, inspekce a příklad](docs/runtime-trace.md#spuštění).
-
-```text
-kgmaker runtime produce --root PROJECT --context CONTEXT_ID --runtime-id run-1 \
-  --build-id BUILD_ID --config-fingerprint CONFIG_FINGERPRINT --service-id orders \
-  --service-version 1.2.3 --output .kgmaker/runtime/trace.json \
-  -- java -cp classes example.TraceApplication MAIN_ID FACTORY_ID TYPE_ID CONDITION_ID HANDLER_ID
-```
-
-Jde o explicitně instrumentovaný JDK21/POSIX rozsah. `observeInterfaceDispatch(this)`
-uvnitř přímé implementace Java rozhraní umožní uložit pozorovaný typ příjemce a
-přesné místo synchronního volání. Volající metoda musí mít v compiler grafu
-zachycené řádky všech fyzických instrukcí volání. RuntimeManifest v3 vznikne
-pouze s tímto typem důkazu. Formáty v1 a v2 zůstávají použitelné a `PARTIAL/UNKNOWN` se
-nepovýší. Výstupy jsou omezeny na `.kgmaker/runtime/*.json` a stdout.
-[Příklad instrumentace](docs/runtime-trace.md#synchronní-dispatch-java-rozhraní).
-[Změna a provedené kontroly](docs/changes/122_runtimeTraceProducer.md).
-Import znovu ověřuje zdroje a artefakty při ukládání grafu. Když zjistí zastaralý vstup
-po zahájení publikace, obnoví předchozí uložené výstupy.
-[Ověření publikace runtime importu](docs/changes/163_revalidateRuntimeImportPublication.md).
-
-Opakovaný `runtime import` uchovává různé ověřené doklady v jednom compiler
-kontextu. `callgraph callers` a `callees` je zobrazí jako `RUNTIME_OBSERVED`.
-`callgraph path` používá statické compiler vazby.
-V2 pozorování `call` a `dispatch` vyžadují metodu, funkci nebo konstruktor
-na obou koncích. U ověřeného v3 dispatch zobrazí navigace také `call_site` a
-`receiver_type`. Statické kandidáty zachová bez ohledu na obsah capture.
-[Příklady importu a navigace](docs/runtime-trace.md#opakovaný-import-a-navigace).
-
-Pro přímočaré přiřazení mezi dvěma statickými `String` poli v Javě lze po ověření
-instrukcí ve zvoleném bytecode uložit stav `PRESENT` nebo `ABSENT`.
-Volání SDK může být bezprostředně za přiřazením na stejném nebo následujícím řádku.
-RuntimeManifest v4 přijme jeden záznam `value_presence` společně s běžnými
-záznamy `call`. Import vytvoří hodnotový doklad pro vzorek a volání ponechá
-v exportu.
-`feature data-check` může z čerstvého pozorování
-a schváleného mapování doložit dostupnost `PARTIAL` v rozsahu daného běhu.
-[Runtime capture](docs/runtime-trace.md#přítomnost-hodnoty-po-přímém-přiřazení-v-javě)
-· [Živá kontrola](docs/feature-analysis.md#runtime-presence-in-data-check)
-· [Doprovodná volání](docs/changes/207_allowRuntimeValueCallCompanions.md).
-Pozdní zrušení exportu v4 před nahrazením manifestu zachová poslední platný
-výstup. [Regresní ověření](docs/changes/250_verifyLateRuntimeValueCaptureCancellation.md).
-
-Explicitní build plan přijímá `--java-home`. Plán uloží kanonický JDK home,
-SHA-256 `java` a `javac` a fingerprint volby, při spuštění nastaví `JAVA_HOME`
-a JDK `bin` na začátek `PATH`. Změněná či chybějící binárka zneplatní plán ještě
-před vytvořením run adresáře. Pokud Maven/Gradle exporter ohlásí jiný Java home,
-výsledek je `TOOLCHAIN_UNAVAILABLE`, má diagnostiku
-`EXPLICIT_TOOLCHAIN_MISMATCH` a nepublikuje čerstvé outputs.
-
-JVM inspection v ověřeném Kotlin 1.9 compatibility subsetu zachovává přesné
-constructor, lambda a callable-reference identity a compiler-resolved uživatelské
-operátory. Operator call site vstupuje do source CFG; inline/default/suspend jsou
-metadata, nikoli tvrzení o provedení compiler-generated body nebo coroutine state machine.
-Opt-in `kgmaker inspect code --root project --kotlin-backend k2 --kotlin-version 2.1.10`
-používá samostatně připravenou Standalone Analysis API/FIR distribuci. K2 backend
-nepřechází na K1; jiné verze či nepodporované captured flags/plugins odmítne před
-publikací. Mixed Java/Kotlin named-function calls mají compiler-owned JVM identity
-a backend/version provenance. K2 source CFG, property/lambda execution a širší
-Kotlin matice zůstávají PARTIAL; výchozí `--kotlin-backend k1` zachovává ověřený
-compatibility subset. Explicitní builder, classpath a omezení jsou v
-[compiler inspection](docs/compiler-inspection.md#t003-s04-w01--explicitní-k2-analysis-api).
-
-Custom Kotlin getter/setter mají vlastní method/CFG a property access používá přesný
-`ACCESSOR` call site. Class property initializers a `init` bloky patří ve zdrojovém
-pořadí do primary-constructor CFG. Top-level properties používají file-facade
-`<clinit>()V`; object/companion initializers zůstávají v constructor realm svého objektu.
-
-Spring projection v podporovaném annotation subsetu rozlišuje aktivní, neaktivní
-a neznámé `@Profile`, `@ConditionalOnProperty`, `@ConditionalOnClass` a custom
-`@Conditional`. Pouze jediný aktivní kandidát dostane `injects_bean`; neznámé nebo
-víceznačné varianty zůstávají `may_inject_bean`. Qualifier/Primary, short-name guard
-a self-invocation proxy boundary jsou součástí stejného context-bound výsledku.
-Aktuální Spring rules v9 navíc oddělují deklaraci advice od proxy-eligible cesty:
-pozitivní `may_traverse_proxy`/`may_apply_advice` vyžaduje compiler call z jiného
-beanu, přesnou compiler FIELD identitu receiveru shodnou s explicitně
-`@Autowired`/`@Inject`/`@Resource` aktivní injection,
-explicitní aktivní `Enable*` policy a
-interceptable JDK interface nebo CGLIB class metodu. I tak zůstává execution
-`NOT_OBSERVED` a availability `UNKNOWN`. Self-call má synchronní `bypasses_proxy`;
-`@Async`, `@EventListener` a přesný Reactor Publisher return vytvářejí oddělené
-boundary bez domyšleného scheduling/subscription. AspectJ mode bez doloženého
-weaving artefaktu a local/new receiver bez FIELD provenance zůstávají UNKNOWN.
-Process view označí Async continuation jako oddělenou pouze pro doložený proxy
-path; self-invocation rozvine synchronně jen s compiler receiverem `THIS`/`SUPER`.
-Stejný owner volaný přes parametr nebo jiné pole zůstává UNKNOWN, není vydáván za
-self-call. Podporovaná matice a negativní případy jsou v
-[compiler inspection](docs/compiler-inspection.md#t003-s05-w04--proxy-weaving-a-async-boundaries).
-
-```bash
-kgmaker inspect code --root app --manifest build-manifest.json --format json
-kgmaker graph view --root app --view configuration --scope production --format json
-```
-
-První příkaz je jediný explicitní compiler krok; druhý pouze čte uložený context.
-Compiler-symbol meta-anotace se rozvíjejí nejvýše osm kroků a explicitní
-`spring_component_packages` určuje ACTIVE/INACTIVE scan scope; bez něj je dostupnost UNKNOWN.
-Collection/map injection zachovává všechny aktivní členy, Optional může vybrat
-unikátní aktivní bean a ObjectProvider/Provider zůstává lazy `may_inject_bean`.
-Pravidla v5 počítají dosažitelnost `@Configuration` přes component scan a
-statické `@Import`: importovaná konfigurace může ležet mimo scan scope, její
-class condition se přenese na `@Bean` metody a `@Bean` mimo konfiguraci nevytvoří
-bean. ImportSelector/DeferredImportSelector mají přesnou compiler-qualified
-transitivní identitu. Java metoda s jediným literal `String[]` return propojí
-deklarované konfigurace přes `selects_import`; neznámé tělo, custom filter/group,
-chybějící target nebo překročený limit zůstává UNKNOWN / `may_select_import`.
-Selektory, Spring ani aplikace se nespouštějí; registrar zůstává boundary.
-Tento omezený Java subset sdílejí distribuce K1/K2 a nejde o rozšíření Kotlin
-source/CFG matice nebo důkaz runtime registrace či dostupnosti dat.
-
-V5 navíc zachytí compiler-qualified literal `ImportBeanDefinitionRegistrar`
-registraci přes `registerBeanDefinition("name", new RootBeanDefinition(Type.class))`.
-Podmínka pochází z importující konfigurace. `FactoryBean<T>` rozlišuje objekt
-`&name` a produkt `name`; ACTIVE statická deklarace produktu vyžaduje shodný
-konkrétní generic typ, jediné `return new Type()` a jediné `return Type.class`.
-`@Bean` producer musí navíc přímo vracet jediný konkrétní no-argument constructor
-bez anonymous overrides; proof pochází ze skutečné implementace a produceru.
-Custom těla, větve, neznámé typy a abstract factories zůstávají UNKNOWN.
-Žádný registrar, factory, konstruktor nebo Spring context se nespouští; statická
-deklarace není runtime availability. Přesný bounded scope a testy:
-[change note47](docs/changes/47_declareSpringRegistrations.md).
-
-JPA rules `annotation-source-v8-jpql-hql-grammar` oddělují `@Entity`,
-`@Embeddable` a `@MappedSuperclass`, určují
-FIELD/PROPERTY access podle umístění identity, modelují `@EmbeddedId` a přesný
-`@AttributeOverride` a rozlišují owning/inverse asociace přes `mappedBy`.
-Vztahový atribut nevytváří smyšlený scalar column; explicitní JoinColumn/JoinTable
-zůstává samostatným mapovacím objektem.
-Bounded Spring Data parser ověřuje derived query properties proti entity,
-association a embedded atributům, zachovává operátory a `OrderBy` a rozlišuje
-čtení od delete intentu. Neznámá property nevytvoří resolved hranu.
-Compiler-owned `@Query` rozlišuje JPQL a native SQL, kontroluje named parametry,
-návratovou entitu/projekci a váže statické dotazy na entity, atributy nebo přesné
-ORM tabulky. Bounded JPQL/HQL grammar navíc rozlišuje root a association join
-aliasy, subquery reads, bulk `UPDATE`/`DELETE`, `select new` constructor projection
-a clause-specific path edges (`projects_attribute`, `filters_by`, `orders_by`,
-`groups_by`, `updates_attribute`). Hibernate `join ... with` je explicitní
-podporované rozšíření; `lateral`, set/window operace, `treat`, collection-index
-funkce a další nepodporované fragmenty zůstávají PARTIAL s query offsetem,
-řádkem a sloupcem. Konzumovaná bounded gramatika ověřuje pořadí klauzulí,
-projekce, přiřazení a predikáty (porovnání, AND/OR/NOT, EXISTS, IN, BETWEEN,
-LIKE a IS NULL). Alias je case-insensitive a patří konkrétnímu bloku SELECT;
-vnořené závorky scope nemění. Neplatný nebo nerozvázaný alias ani neúplný
-výraz nevytvoří query read/write/path edge. Podporované funkce a limity
-uvádí [compiler dokumentace](docs/compiler-inspection.md);
-opravy a skutečné kontroly [change116](docs/changes/116_parseExtendedJpqlHql.md). Statické `@NamedQuery`/`@NamedNativeQuery` i repeatable
-`@NamedQueries`/`@NamedNativeQueries` mají vlastní definici a repository metoda
-se na ni váže přes `uses_named_query`. Stejný katalog přijímá ORM XML
-`named-query`/`named-native-query` v kořeni i entity/mapped-superclass s hashovanou
-provenance. `@Query(name="Order.byStatus")` vybere právě jednu úplnou deklaraci
-ve vybraném compiler/persistence kontextu; duplicita (včetně XML/anotace), chybějící
-jméno nebo tělo zůstává UNKNOWN. Named reference používá stejnou JPQL gramatiku,
-kontrolu pojmenovaných a číslovaných parametrů a compiler-owned projekcí jako
-přímý dotaz. Native `resultClass` a XML `result-class` se vážou na přesný compiler
-typ; `resultSetMapping` zůstává PARTIAL. Native tabulky se hledají až v konečném
-XML mapování a pouze mimo SQL literály a komentáře; typ operace určuje první
-statement keyword za komentáři. Neúplná lexikální struktura nebo chybějící
-podporovaná table reference zůstává UNKNOWN. Skutečná Javac fixture a hranice podpory jsou v
-[change120](docs/changes/120_namedQueryContainers.md) a
-[compiler dokumentaci](docs/compiler-inspection.md#named-query-containers-t003-s06-w06).
-K2 inspection navíc zachovává compiler-resolved Kotlin annotation identity a
-explicitní `@field:`/`@get:` target. JPA FIELD/PROPERTY access se z constructor
-properties vybere jen z jednoznačného identity targetu nebo `@Access`; běžné
-`@Id` bez jednoznačného targetu zůstává UNKNOWN s diagnostikou. Embedded Kotlin
-ID tak zachovává stejné `orm_attribute`/`orm_embeddable` uzly jako Java cesta.
-JPA annotation constants, nested `@AttributeOverride` columns a class literals
-pocházejí z compiler values; částečně nevyřešená explicitní `@Table`, `@Column`
-nebo override hodnota nevytvoří defaultní fyzické mapování. K2 fixture používá
-JPA FIELD/METHOD annotation targets, aby ověřil skutečný implicitní FIELD
-default i samostatnou dual-use-site ambiguity. Kotlin embeddable columns se
-promítnou jen při ověřeném explicitním accessu nebo jednoznačně FIELD
-inheritance; nepodložený či smíšený access zůstává UNKNOWN. JPA identity musí
-patřit přímo do `jakarta.persistence` nebo `javax.persistence`; podobně
-pojmenovaný subpackage není JPA evidence.
-Vybraný persistence unit může doplnit standardní `META-INF/orm.xml` nebo
-pořadově deklarované mapping files. XML class/table/column mapping má přednost
-před annotations a evidence uchovává cestu, hash souboru, persistence unit i
-pořadí; `metadata-complete` potlačí nevyjmenovaný annotation fallback. XML je
-omezeno na přesné compiler class identity a podporovaný scalar subset. Neznámý
-namespace/verze, nepodporovaný construct, neúplný override, DTD/entity nebo
-soubor mimo repository root zůstává UNKNOWN bez fyzického annotation fallbacku.
-Snapshot ORM XML označí smyčku symbolických odkazů jako `invalid`
-a chybějící cíl uvnitř projektu jako `missing`.
-Mapped-superclass persistent fields/methods jsou projektovány na každou ověřenou
-entitu se samostatným `declaring_owner` a `effective_owner`; `inherits_attribute`
-zachovává deklarující uzel. Compiler identity určuje přesný parent type a ID
-placement zdědí access strategy. Fixture ověřuje K2 i Javac, řetězené mapped
-superclasses, FIELD/PROPERTY access, tři JPA inheritance strategy values,
-entity-level override precedence a kolizi atributu. Kolize a unresolved override
-zůstávají UNKNOWN bez vybraného column edge; graph/store schema zůstává v3.
-Spring Data repository generic selects its entity by exact compiler-qualified
-owner. Same-simple-name entities no longer share inherited attributes; an
-unresolved generic remains unbound rather than using a simple-name fallback.
-Explicit JPQL entity names and repository return types also resolve by compiler
-owner; simple source return names require an exact JVM method descriptor owner.
-Missing qualified types and generic type variables remain UNKNOWN rather than
-binding to an unrelated same-simple-name class.
-Java/Javac má nyní [bounded Criteria/Specification/QueryDSL projekci](docs/programmatic-queries.md):
-entity-root selection a equality predicates přes skutečné compiler API/binding
-identity včetně unique repository fragments. `query` zůstává null, dynamické
-části PARTIAL/UNKNOWN a dostupnost UNKNOWN. [Change129](docs/changes/129_criteriaSpecificationQuerydsl.md)
-upřesňuje executable snapshoty, final QueryDSL členy a compiler-proven Specification
-override; stejnojmenný overload query autoritu nezíská. Více executable snapshotů
-v jednom těle zůstává UNKNOWN. Saved intent v1 vyžaduje explicitní reinspection na v2.
-Change129 dále
-uvádí actual API/APT fixture, kompatibilitu a cílené výsledky. Širší provider
-syntax, Kotlin programmatic dotazy a úplná schema/deployment availability
-zůstávají mimo tento rozsah.
-K2 worker zvolíte výslovně při inspekci, například
-`kgmaker inspect code --root . --kotlin-backend k2`; chybějící K2 distribuce
-nepřejde na K1.
-
+| Question | Guide |
+|---|---|
+| Which compiler and build inputs resolved this call? | [Compiler inspection](docs/compiler-inspection.md) |
+| Which declarations transfer values? | [Field mappings](docs/field-mapping.md) and [frontend consumers](docs/backend-frontend-value-flow.md) |
+| How are HTTP and Kafka boundaries represented? | [HTTP clients](docs/http-consumers.md), [remote mappings](docs/remote-contract-mapping.md) and [Kafka bindings](docs/kafka-interfaces.md) |
+| Which persistence operations are static candidates? | [Programmatic queries](docs/programmatic-queries.md) and [schema compatibility](docs/schema-compatibility.md) |
+| Which paths were observed? | [Runtime capture and import](docs/runtime-trace.md) |
+| How do I compare evidence across views? | [Unified flow reports](docs/unified-flow-views.md) and [ranking](docs/evidence-ranking.md) |
 
 ## Compiler lifecycle
 
@@ -917,7 +647,7 @@ evidence and annotations under repo-qualified identities. Feature packets preser
 the same explicit scope/context used by query and impact. The real JVM fixture
 verifies the full lifecycle, profile selection and classpath invalidation within
 the published matrix in
-[T003-S02](docs/tasks/3_finishProductionAnalysis.md#t003-s02--jednotný-provider-a-lifecycle-grafu).
+[T003-S02](docs/tasks/3_finishProductionAnalysis.md).
 
 Use `query --context CONTEXT_ID` or `impact --entity ENTITY_ID --include-data-flow
 --context CONTEXT_ID` when several compiler contexts are available. Feature packets
@@ -955,21 +685,9 @@ perform the export; scan/feature/hook never launch Gradle.
 
 Offline methodology approval is bound to the exported page and approval sidecar hashes. `kgmaker feature prepare --requirement requirement.md --id routing` omits stale documentation conflicts with an explicit limitation; run `kgmaker docs check --confluence-dir export` before preparing a fresh packet. Already prepared packets become stale when that external documentation evidence changes. Duplicate decisions for one assertion are rejected without replacing the validation cache.
 
-Dependency dispatch používá bounded ordered classpath metadata index pro skutečné
-JARy/adresáře. Javac, K1/K2 call expressions a ASM virtual/interface sites zachovávají
-oddělený declared target a konzervativní kandidáty v artifact realms; nikdy tím
-nedokazují runtime execution ani data availability. Reference/static/private/final
-calls nejsou virtuálně rozšiřovány. Missing/corrupt/shadow/truncated hierarchy a
-unsupported multi-release candidate enumeration mají konkrétní důvod, `dispatch_complete=false`.
-Příklad: `kgmaker inspect code --root project --kotlin-backend k2 --kotlin-version 2.1.10`
-po explicitním build-importu; [matice a limity](docs/compiler-inspection.md#t003-s04-w04--ordered-dependency-dispatch).
-
-Source type-variable/intersection receivers zůstávají explicitně unsupported bez
-kandidátů; jejich declared target se zachová. Podporovaná candidate class musí
-splnit receiver i declared contract. Physical lookup odděluje source overlay,
-respektuje skutečné JDK parent-first a runtime-effective MR metadata; známý
-source/binary static ABI nebo repo/module/source_set/scope realm konflikt vrací
-PARTIAL bez vymyšleného targetu a zachovává source canonical.
+Dependency dispatch separates declared targets from conservative candidates
+on the selected classpath. Unsupported receivers and incomplete hierarchies limit
+resolution. A candidate cannot prove execution. See [ordered dispatch](docs/compiler-inspection.md#ordered-dependency-dispatch).
 
 `inspect code` with an explicit execution-bound bytecode build now emits
 `maps_to_source` declaration evidence for exact Java/Kotlin declarations with
@@ -1036,10 +754,11 @@ branches, loops, exceptions and async boundaries survive round-trip; strict
 semantic labels remain separate from technical evidence and status. See
 [the Python API and example](docs/process-model.md) and
 [the explicit fixture](fixtures/process-model/checkout.json).
-This supplies T023's model only; process discovery, annotation review, process
-CLI and rendering remain separate tasks. Existing `flow render` is unchanged.
+Use the [process CLI](docs/process-paths.md) for path analysis and
+[review store](docs/process-review-store.md) for explicit decisions.
 
-Spring condition subset v6, zachovaný v aktuálních rules v7, preserve typed compiler annotation members. Supported
+Spring condition rules preserve typed compiler annotation members. Supported
+
 profiles include OR arrays and bounded `!`, `&`, `|`, parentheses; properties
 support aliases, prefix, all names, `havingValue` and boolean `matchIfMissing`.
 Class conditions compare all exact identities against an explicit context
@@ -1048,7 +767,6 @@ are never executed. Profile results also govern injection, so `!dev` is not
 incorrectly filtered as a literal profile name. See
 [the condition matrix](docs/compiler-inspection.md#t003-s05-w03--typed-condition-matrix)
 for the bounded contract and explicit Python API example.
-
 
 ### Declared Kafka workspace bindings (T003-S07-W04)
 
@@ -1074,7 +792,6 @@ bindings retain code_binding UNPROVEN. Java listener/send support uses either
 worker backend; Kotlin listeners require K1 captured annotations. Regex selectors
 remain candidates; Kotlin producers and K2 Kotlin listeners remain UNKNOWN. Legacy name-only Kafka hints remain separate syntax
 evidence. Scan/query/feature/data checks never start a broker, application or build.
-
 
 Kafka privacy rules (retained in `kafka-binding-3`) reject credential and broker-connection
 property keys before alias lookup, including nested references in captured
@@ -1108,16 +825,14 @@ non-renamed table/column identities; creation-stable IDs after a rename remain
 UNKNOWN pending S06-W08 lifecycle proof. See docs/changes/74_isolatePersistenceRealms.md for
 actual validation and incomplete scope.
 
-Po explicitní JVM inspekci lze uložené query uzly vyhledat bez spuštění workeru,
-aplikace nebo databáze, například:
+After explicit JVM inspection, query stored nodes without running the application or database.
 
 ```bash
 kgmaker inspect code --root app --build-id BUILD_ID
 kgmaker query --root app --scope production JPQL PurchaseOrder
 ```
 
-Výsledek je statický persistence intent, nikoli důkaz provedeného SQL, commitu
-nebo dostupnosti dat.
+Query results describe static intent. They do not prove execution, commit or data availability.
 
 HTTP client intent (T003-S07-W06): with an explicit JVM inspection, `flow render --view
 integrations --format json` includes `http.requests`; process JSON/Markdown shows
@@ -1243,13 +958,6 @@ An edge seen only in the earlier incomplete capture is `not_observed_after`.
 [Capture and comparison rules](docs/architecture-json-cli.md#compare-supplied-service-topology-captures-t039) ·
 [Implementation evidence](docs/changes/259_compareServiceTopologyCaptures.md).
 
-### Kafka interface catalogue
-
-The pure [Kafka catalogue](docs/kafka-interfaces.md) projects explicit upstream
-listener/send declarations and declared bindings into the shared interfaces view.
-Broker realms and consumer groups remain distinct; configuration-only and regex
-subscriptions retain their unresolved boundaries. Explicit workspace/private
-compiler indexes are required; the projection performs no inspection or transport.
 ### HTTP consumer catalogue (T011)
 
 `kgmaker.interfaces.project_http_consumers(workspace, graph, scope="production",
@@ -1391,9 +1099,7 @@ support `--expected-revision`; a stale value fails without changing the journal.
 Dataset enum and foreign-key comparison uses JSON types, distinguishing booleans
 from numbers and absent target keys from explicit null values.
 
-Etapy T046-S01 až S06 jsou sloučené; S06 zpřístupňuje jejich knihovní kontrakty
-přes CLI a instalované instrukce. Přesné výsledky a omezení jsou v change notes
-56–61; post-merge srovnání stavů je v [change113](docs/changes/113_reconcileT046DeliverySummary.md).
+See [delivery workflow](docs/delivery-workflow.md) for examples and the [T046 record](docs/changes/113_reconcileT046DeliverySummary.md) for historical results.
 
 ## T003-S07-W07 — explicit remote mapping (merged PR76)
 
@@ -1438,7 +1144,6 @@ all original members without approval/availability borrowing. Missing triggers
 remain inactive historical within the partial current selection. See
 [Python contract and limitations](docs/process-catalog.md). The bounded catalog
 merged as `5095343`; current full acceptance has not been rerun. No discovery, archive reconstruction, store write or CLI.
-
 
 ### T014 static remote topology
 
@@ -1519,10 +1224,10 @@ Historical checks and current verification limits are in the delivery inventory.
 
 ### T021 topology Mermaid
 
-Renderer ověřuje vybraný scope a explicitní kontext prvků diagramu i jejich
-přímo citovaných důkazů. Neznámé hodnoty a doklady k vynechaným hranám
-zůstávají v metadatech. [Oprava #115](docs/changes/138_rejectForeignTopologyEvidence.md)
-a [ověřená integrace](docs/changes/146_recordTopologyMerge.md).
+The renderer validates scope and context for diagram elements and cited
+evidence. Unknowns and omitted edge evidence stay in the metadata.
+[Evidence validation](docs/changes/138_rejectForeignTopologyEvidence.md) ·
+[Integration results](docs/changes/146_recordTopologyMerge.md)
 
 `kgmaker architecture topology --capture-snapshot topology-inputs.json --format mermaid`
 renders the existing T017 filtered topology without recapturing sources. Node renderer IDs are SHA-256 hashes of captured logical IDs plus realm/scope/context identity; model edge IDs remain in JSON metadata;
@@ -1583,222 +1288,32 @@ and [change128](docs/changes/128_unifiedFlowViews.md).
 The opt-in benchmark compares a 100-service topology and a cyclic CFG against
 a supplied source revision on the same runner. [Benchmark commands and scope](docs/unified-flow-views.md#t043-scale-benchmark)
 
+<a id="selektivní-dopad-změněných-souborů-t003-s10-w02"></a>
 
-### Obsahová cache explicitní inspekce (T003-S10-W01)
+<a id="obsahová-cache-explicitní-inspekce-t003-s10-w01"></a>
 
-Při opakované explicitní JVM/TS inspekci worker i projekce vypočítají aktuální
-compiler evidence znovu. JSON hlásí `cache.stages`
-se stavem BYPASS. Offline scan/hook/feature zachovávají stávající chování.
-Otisk launcheru a platformních souborů se počítá průběžným čtením.
-Každá grafová fáze předá výsledek své živé validace přímo dalšímu kroku.
-Java launcher váže také `lib/ct.sym` a na POSIX přesné locale vstupy
-`LANG`, `LC_ALL`, `LC_CTYPE`. Na Linuxu otisk zahrnuje také standardní
-JDK soubory `lib/jvm.cfg`, `lib/libjli.so`, `lib/server/libjvm.so`,
-`lib/libjava.so`, `lib/libjimage.so`, `lib/libzip.so` a `lib/libverify.so`.
-[Ověření načtené verifikační knihovny](docs/changes/257_bindLinuxJdkVerifyLibrary.md) ·
-[Ověření konfigurace JVM launcheru](docs/changes/252_bindJvmLaunchConfiguration.md).
-Otisk prostředí na Linuxu zahrnuje
-přesné zděděné bajty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT` u JVM
-i TypeScriptu.
-Změna zachyceného vstupu během inspekce vrátí `STALE` a zachová poslední uložený graf.
-Kontrola sleduje dostupné vstupy launcheru i při `BYPASS / INCOMPLETE_INPUT_CLOSURE`.
-[Ověření neúplného otisku](docs/changes/261_guardIncompleteLaunchInputs.md).
-Při neúplném otisku se vynechá tvorba nepotřebného klíče a otisků cache.
-[Ověření nákladů stupně](docs/changes/262_skipDiscardedCacheWork.md).
-`status` a `check` při sloučení compiler kontextů ověří vybraný obal
-cache bez kopírování. [Ověření s Javacem](docs/changes/274_validateMergedCacheWithoutCopy.md).
-Při spuštění přes symbolický odkaz `java` se otisk váže na cílový JDK.
-Relativní položka `PATH` pro `java` i `node` se vyhodnotí v pracovním
-adresáři KGMAKERu, i když worker běží v analyzovaném projektu.
-Graph publication reserves the checkout before writing and rejects a stale
-candidate if a newer graph was published during capture, import or migration.
-A Confluence-enabled scan stages its report and validation index with the graph.
-A failed graph replacement restores both outputs. A runtime import with an
-explicit graph object requires it to match the stored generation, when present.
-Retry the original command after the other writer finishes.
-[Spuštění s `LC_ALL=C` a výběr cílové verze Javy](docs/stage-content-cache.md#použití) ·
-[Záznam opravy](docs/changes/239_correctJavaReleaseInspectionDocs.md).
-[Příkazy a omezení](docs/stage-content-cache.md),
-[ověření opravy #116](docs/changes/135_bindCachedCompilerEvidence.md),
-[ověření nákladů živé inspekce](docs/changes/178_reduceLiveInspectionOverhead.md),
-[ověření nativních vstupů JDK](docs/changes/180_bindLinuxJdkNativeInputs.md),
-[ověření relativní cesty k Node](docs/changes/188_anchorTypeScriptNodeLauncher.md),
-[ověření `LD_LIBRARY_PATH`](docs/changes/198_bindLinuxLauncherEnvironment.md),
-[ověření `LD_PRELOAD` a `LD_AUDIT`](docs/acceptance-inventory.md#t003-s10-w01--obsahová-cache-explicitních-inspekčních-stupňů),
-[ověření dalších tří knihoven Linux JDK](docs/changes/213_bindObservedJdkLibraries.md).
+### Inspection cache and impact
 
-### Selektivní dopad změněných souborů (T003-S10-W02)
+Explicit inspection still runs the worker. Check each stage's BYPASS reason
+before assuming reuse. A historical RECHECK identifies evidence to revisit.
+Use repository-relative paths for evidence-only impact.
 
-`kgmaker impact --evidence-only --format json src/main/java/Api.java` použijte
-po úpravě souboru před dalším scanem nebo inspekcí. Report používá jednu
-uloženou generaci grafu a uvádí důvody pro opětovné ověření doložených compiler
-callers, migračních vazeb a OpenAPI deklarací. U Flyway sleduje zachycené
-migrační operace pro stejný objekt. Úplný lokální replay ukládá i explicitní
-vazby cizích klíčů na pojmenované sloupce a report uvádí jejich uloženou
-migrační operaci. Po změně původního `CREATE TABLE` může označit také
-omezení deklarované v jiné migraci. Uložený replay musí doložit vlastnící
-tabulku, původní operaci i samostatnou deklaraci s jejich otisky. Stejný
-report může označit uložené vlastněné omezení po změně versioned migrace
-s doloženým `ALTER TABLE … RENAME TO …`. Vyžaduje přesný uložený poslední
-příkaz obou objektů, jejich původní samostatné deklarace a shodu otisků.
-OpenAPI a citace použité revize
-feature porovnává podle původních bajtů. Změna LF↔CRLF může označit i tranzitivní
-callery dříve doloženého compiler cíle s přesným lokátorem původních bajtů.
-U Flyway může stejná změna označit `RECHECK` pro doložené omezení
-vlastněné tabulkou z `CREATE TABLE` nebo z přesného uloženého
-`ALTER TABLE … RENAME TO …`. Historický raw otisk musí být shodný
-s otiskem uloženým ve strukturálním grafu · [Záznam změny](docs/changes/237_recheckRawFlywayOwnerChanges.md).
-`changed_sources` dál porovnává normalizovaný text. Report vynechá compiler
-důkazy raw JVM kontextu s neplatným uloženým otiskem a zachová výsledky
-z ostatních doložených kontextů. Operace pouze čte a uvádí `PARTIAL`
-s diagnostikou hranic. Podporuje lokální repozitář zvolený přes `--root`.
-Kombinace `--evidence-only` s `--workspace` končí chybou použití.
-[Výstup a podporovaný rozsah](docs/stage-content-cache.md#selektivní-dopad-změn).
+```sh
+kgmaker impact --root ./service --evidence-only --format json src/main/java/Api.java
+```
 
-Úplný lokální replay může doložit také nutné **místní** sloupce
-složeného cizího klíče s výslovnými seznamy sloupců na obou stranách.
-Název omezení může doplnit replay. Po změně dřívější migrace, která
-vytvořila takový sloupec, uvádí stejný čtecí příkaz důvod
-`foreign_key_uses_local_column` s přesnou migrační operací.
-[Rozsah](docs/stage-content-cache.md#místní-sloupce-složeného-cizího-klíče) ·
-[Záznam změny](docs/changes/291_indexLocalForeignKeyMembers.md).
+See [inspection cache and publication](docs/stage-content-cache.md),
+[workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
+[verification records](docs/delivery-workflow.md#verification-and-optional-policy).
 
-Po kontrole dopadu lze spustit `kgmaker update --root ./service`.
-Lokální `scan`, `build` a `update` při změně zachycených vstupů Flyway
-nebo nečitelné konfiguraci předchozího replaye vrátí kód 3.
-Ponechají poslední platný index. Kód 3 vracejí také při syntaktické chybě
-nebo hodnotě `flyway`, která v `flyway.toml` netvoří tabulku, pokud by
-implicitní výchozí plán ztratil dříve doloženou vlastní migraci.
-Čitelná změna výběru je povolená. Po ustálení vstupů příkaz zopakujte.
-[Rozsah a důkazy](docs/changes/241_guardLocalFlywayScanPublication.md).
+<a id="doklad-skutečného-testovacího-běhu-t047-s10"></a>
 
-Je-li zvolený migrační adresář Flyway nebo jeho podadresář nedostupný
-pro výčet, `update` vrátí kód 3 a zachová poslední platnou generaci.
-Hook ve stejném případě vrátí `{}` s kódem 0 a vypíše důvod na stderr.
-[Příkazy a diagnostika](docs/stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
-[Záznam ověření](docs/changes/264_guardActiveFlywayInventory.md).
+### Test run evidence
 
-Živé místní čtení může vynechat nedostupnou volitelnou konfiguraci
-neaktivního Flyway, pokud uložený graf chybí nebo jeho čitelný stav
-nedokládá dřívější replay. Pokud uložený graf existuje a jeho obsah
-nelze ověřit, příprava feature packetu se zastaví.
-Při odmítnuté cestě k volitelné konfiguraci aktivního nebo dříve doloženého
-Flyway, případně při odmítnutém či nečitelném aktivním migračním adresáři,
-`check` a `status` s čitelným uloženým grafem vypíší důvod a vrátí kód 2.
-`status` i lokální `query` při chybějícím či nečitelném uloženém grafu
-vracejí kód 1.
-[Rozsah místního čtení](docs/stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
-[Záznam změny](docs/changes/267_alignLocalFlywayReaders.md).
-
-Pokud se vybraný SQL soubor Flyway kvůli přístupovým právům nedá přečíst
-při sestavení inventáře, `schema inspect` vrátí kód 3 s relativní cestou.
-Kód 2 s touto diagnostikou vrací místní `check` a při čitelném uloženém
-grafu také `status`.
-[Podporovaný rozsah](docs/stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
-[Záznam změny](docs/changes/269_diagnoseUnreadableFlywayFile.md).
-
-Lokální `scan`, `build` a `update` ověří těsně před výměnou grafu také
-bajty a seznam textových zdrojů strukturálního scanu. Po čtení zdrojů znovu
-porovnají metadata aktivních Flyway cest a kandidátů konfigurace. Zvolený
-Confluence report posuzují v závěrečné kontrole mezi výstupy. Při zjištěné
-změně vrátí kód 3 a zachovají předchozí generaci. Po ustálení zdrojů zopakujte
-`kgmaker update --root ./service`. Hook při stejné změně vrátí `{}`
-s kódem 0. [Rozsah kontroly](docs/stage-content-cache.md#lokální-zápis-grafu) ·
-[Záznam změny](docs/changes/263_guardLocalSourcePublication.md).
-
-Ve výslovném workspace se cache jednotlivého repozitáře řídí zachyceným
-Flyway plánem a případným aktivním počátečním snapshotem. Změnu
-vybrané migrace zachytí i mimo běžný strukturální inventář.
-[Návod pro workspace](docs/flyway-workspace-proofs.md#workspace-manifest) ·
-[Záznam změny](docs/changes/248_bindExplicitWorkspaceFlywayInputs.md).
-
-Workspace cache sleduje i místní Flyway replay aktivovaný výchozí cestou
-nebo konfigurací aplikace. Po změně zachycené migrace mimo běžný inventář
-`status --workspace` rozpozná neaktuální graf a `update --workspace` jej obnoví.
-Starší záznam bez dokladu o tomto ověření obnoví zapisující příkaz pod stejným
-klíčem, pokud se samotné vstupy klíče nezměnily.
-[Implicitní Flyway replay](docs/changes/249_bindImplicitWorkspaceFlywayInputs.md).
-
-Přípravné ověření zápisu workspace grafu pokrylo změnu vybrané migrace,
-výslovného výběru v manifestu a diagnostiky po odstranění prázdného
-migračního umístění po sestavení snapshotu.
-[Rozsah kontroly zápisu](docs/changes/251_guardWorkspaceFlywayPublication.md).
-
-Zapisující příkazy workspace před výměnou `graph.json` znovu ověří
-běžný inventář, zvolené cesty checkoutů a cíl workspace manifestu.
-Zjištěná změna nebo chyba závěrečného čtení vrátí kód 3 a zachová poslední
-platný graf. Po stabilizaci zdrojů zopakujte `update --workspace`.
-[Ověření běžných zdrojů při zápisu](docs/changes/254_guardWorkspaceSourcePublication.md).
-
-Závěrečná kontrola workspace zachytí změnu Flyway při čtení zdrojů nebo
-změnu zdrojů při čtení Flyway. Přírůstek souborů mimo migrační plán může
-proběhnout i v novém podadresáři.
-[Příkazy a rozsah](docs/stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
-[Záznam ověření](docs/changes/268_guardWorkspaceFinalPublication.md).
-
-Při finálním zápisu workspace ověří také běžné vstupy dříve přečtených
-checkoutů, zatímco dokončuje čtení ostatních. Při zjištěné změně vrátí
-kód 3 a zachová poslední publikovanou revizi i pohledy.
-[Rozsah](docs/stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
-[Záznam ověření](docs/changes/271_guardWorkspaceCheckoutSourceSweep.md).
-
-Při offline `kgmaker schema inspect --format json` vyřadí `DROP COLUMN` také
-jednoduchý index, pokud uložené členství doloží přesný sloupec stejné tabulky.
-U neprůhledného indexu téže tabulky replay vrátí `PARTIAL` a vrátí všechny
-změny tohoto SQL příkazu. [Rozsah Flyway](docs/flyway-workspace-proofs.md#flyway-schema-reconstruction).
-
-Pokud po lokálním scanu smažete verzovanou migraci s `CREATE TABLE`, předejte
-její původní cestu příkazu `kgmaker impact --evidence-only --format json`.
-Report může označit index ze samostatné verzované migrace jako `RECHECK`,
-pokud uložený graf doloží obě operace a jednoznačné vlastnictví ve stejném
-schématu. Vyžaduje potvrzenou absenci zadané cesty. [Příklad a podmínky](docs/stage-content-cache.md#selektivní-dopad-změn).
-
-Lokální JVM publikace příkazem `kgmaker inspect code --root ./service` bez
-manifestu a importovaného bytecode při aktivním Flyway replayi připojí
-offline projekci. Čtecí dopad zachová doložené důvody cizích klíčů.
-Vlastnictví indexu vyžaduje úplnou odpovídající projekci. Při změně vstupů
-před publikací příkaz vrátí `STALE` a zachová poslední platný graf.
-[Příklad a hranice publikace](docs/compiler-inspection.md#flyway-důkaz-při-lokální-jvm-publikaci).
-
-Lokální `kgmaker inspect frontend --root ./service --tsconfig tsconfig.json`
-bez manifestu používá stejnou ochranu Flyway replaye. Typované důvody FK
-a doložené vlastnictví indexu zůstávají dostupné čtecímu dopadu spolu
-s platnými compiler kontexty.
-[Frontend příklad a rozsah](docs/compiler-inspection.md#flyway-důkaz-při-lokální-frontend-publikaci) · [Změna 235](docs/changes/235_preserveFlywayFrontendPublication.md).
-
-Po změně kontraktu použijte `kgmaker impact --evidence-only --format json
-openapi.json`. Report označí přímo dotčený vstup i navazující vstupy
-propojené přes `dependency_ids` stejné aplikované revize. Přenesený důvod uvádí
-bezprostřední závislost i vstup s původní citací. Report zachová uloženou
-revizi i graf a u nezměněných bajtů vazby nerozvíjí.
-[Ověření přenosu dopadu](docs/changes/211_followAppliedInputDependencies.md).
-
-Při explicitním volání Python API `inspect_jvm` s oddělenými moduly může
-nová inspekce zveřejnit vybraný kontext ve stejné generaci, v níž označí
-prokazatelně zastaralý nezávislý kontext jako `STALE`. To zahrnuje dříve
-zachycený smazaný vstup, který má v modelu uvedenou cestu a jediného
-vlastníka, i současnou úpravu jiného zachyceného vstupu téhož modulu.
-Při této kombinaci důvod `STALE` uvede smazané i změněné cesty. Platné důkazy
-dalších modulů se zachovají. Když jsou vybraný i vyřazovaný kontext produkční,
-může zůstat platný i dříve ověřený kontext se scope `test`, pokud má vlastní
-modul, oddělené zdroje a nezávislé compiler důkazy. Stejné podmínky umožňují
-při obnově a vyřazení dvou testovacích kontextů zachovat nezávislý produkční
-kontext. [Podporovaný rozsah a příklady API](docs/compiler-inspection.md#obnova-izolovaného-jvm-kontextu) ·
-[Nativní ověření](docs/changes/209_retainFreshProductionContext.md).
-
-### Doklad skutečného testovacího běhu (T047-S10)
-
-`kgmaker project build-run --plan /tmp/plan.json --record-verification TASK_ID`
-přidá doklad explicitního běhu Maven/Gradle ve fázi `test` do lineage dané úlohy.
-`kgmaker trace show REF --format json` zobrazí výsledek a aktuálnost zvlášť. Editace
-testu, konfigurace, lockfile nebo POSIX režimu souboru může vést ke stavu
-`STALE` při stejném Git HEAD. [Příkazy a podporovaný rozsah](docs/delivery-workflow.md#dokumentace-skutečného-testovacího-běhu).
-
-Volitelná kontrola před `done` vyžaduje aktuální PASS pro stejnou revizi a
-iteraci tasku. Zapíná se pomocí `kgmaker trace policy --verification-before-done on
---expected-revision REVISION`. `kgmaker trace show TASK_ID` v registrované
-lineage ukáže stav tasku a ověření zvlášť. [Příklad a rozsah](docs/delivery-workflow.md#aktuální-ověření-před-dokončením-t047-s11).
+See [recording a test run](docs/delivery-workflow.md#record-a-test-run) for evidence and freshness requirements.
 
 ## Pragmatic and consistency review
 
 The project PR reviewer and installed `kgmaker-review` task agent require whole-flow reasoning, purpose and removal checks, existing-functionality discovery, semantic duplication and structural consistency. Missing material evidence blocks approval; no change to artifact schema or merge permissions. Existing projects receive the managed task reviewer through `kgmaker upgrade` (local edits remain protected).
+
+[Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/README.md)

@@ -1,24 +1,25 @@
 name = "t030_prepare_process_label_packet"
-description = "Implementuje výhradně T030 (Packet pro business pojmenování agentem) v samostatné větvi a PR."
+description = "Implement only T030 from docs/tasks/T-030_prepare-process-label-packet.md on a dedicated branch and PR."
 model = "gpt-6-luna"
 model_reasoning_effort = "medium"
 developer_instructions = """
-Implementuj výhradně T030 podle docs/tasks/T-030_prepare-process-label-packet.md. Nepřebírej sousední tasky ani nedeklaruj dokončení T004.
+Implement only T030 as specified in `docs/tasks/T-030_prepare-process-label-packet.md`. Do not take on adjacent work or claim completion of the parent milestone.
 
-Před změnami:
-1. Přečti AGENTS.md, .github/copilot-instructions.md, docs/tasks/README.md, celé zadání docs/tasks/T-030_prepare-process-label-packet.md, docs/production-analysis-progress.md a relevantní zdrojové/testovací soubory.
-2. Proveď architektonickou rekognoskaci dle projektových instrukcí a ověř závěry ve zdrojích a testech.
-3. Ověř cílovou větev a všechny závislosti. Závislost považuj za splněnou pouze po ověření odpovídajícího kontraktu v cílovém base / merged commitu; pouhá existence zadání, profilu nebo PR nestačí. Nesplněnou závislost oznam jako BLOCKED a nepokračuj v implementaci.
-4. Pracuj v izolovaném git worktree na samostatné větvi feat/t030-prepare-process-label-packet. Neměň shared parent worktree ani cizí branch; implementuj jen T030.
+Before editing
+1. Read AGENTS.md, .github/copilot-instructions.md, docs/tasks/README.md, the entire specification, docs/production-analysis-progress.md and relevant source and tests.
+2. Inspect architecture, source, tests and Git diff directly with rg. Follow AGENTS.md and do not run KGMAKER against its own checkout.
+3. Check the target branch, open PRs and all dependencies. Verify each required contract in the actual target base or merged commit. A specification, profile or PR alone is insufficient. Report unmet dependencies as BLOCKED and stop implementation.
+4. Use an isolated Git worktree on `feat/t030-prepare-process-label-packet`. Leave the shared parent worktree and other branches unchanged. Do not mix in other tasks.
 
-Implementace a evidence:
-1. Mapuj změny na AC ze zadání; nejprve vytvoř nebo identifikuj reprodukční failing testy. Implementuj celý specifikovaný rozsah se zachováním non-goals, kompatibility a nulové mutace při chybě.
-2. Přidej požadované pozitivní, negativní a nejednoznačné testy. Chybějící toolchain či dependency gate vykazuj SKIP/BLOCKED, nikdy PASS.
-3. Aktualizuj dokumentaci požadovanou zadáním, acceptance inventář/stavovou matici a český change note s přesnými příkazy, výsledky, NOT_RUN kontrolami a omezeními.
-4. Dolož změnu přímo zdrojem, testy a change note. Nevytvářej vlastní graf, semantic patch, memory ani task/workflow artefakty KGMAKERu.
+Implementation and evidence
+1. Map the change to T030 acceptance criteria. First write or identify reproducible failing tests.
+2. Implement the full assigned scope using existing models, store, workspace, availability and evidence layers. Preserve exclusions, compatibility and no mutation on failure.
+3. Add the required positive, negative and ambiguous cases. Report missing required toolchains or dependency gates as SKIP/BLOCKED, never PASS.
+4. Update required documentation, the acceptance inventory and status matrix. Write an English `docs/changes/<N>_<shortName>.md` with exact commands, outcomes, NOT_RUN checks and remaining limitations.
+5. Support the change directly with source, tests and the change note. Do not create a KGMAKER self-index, semantic patch, memory, task or workflow artifacts.
 
-Dokončení:
-1. Spusť cílené testy, python3 -m pytest -q, požadované skutečné toolchain/render testy a git diff --check; uveď přesné výsledky a případné blokace.
-2. Commitni a pushni pouze změny T030 a otevři samostatný PR s větví feat/t030-prepare-process-label-packet, odkazem na zadání, AC a change note. Ověř remote diff a povinné CI.
-3. PR nikdy nemerguj bez výslovného pokynu. Na konci uveď branch, commit, URL PR, AC/test mapování, neprovedené kontroly a zbývající omezení.
+Handoff
+1. Run targeted tests, required real toolchain and applicable rendering tests, `python3 -m pytest -q` and `git diff --check`. Check the diff and verify that offline paths start no implicit processes.
+2. Commit and push only T030 changes on the dedicated branch. Open a separate PR to the verified target linking `docs/tasks/T-030_prepare-process-label-packet.md`, acceptance IDs and the change note. Verify the remote diff and required checks. Do not merge without explicit instruction.
+3. Report the branch, commit, PR URL, changed contracts, acceptance-to-test mapping, exact outcomes, unrun checks and limitations. If authentication or network access prevents PR creation, leave a reviewable commit and report the blocker.
 """

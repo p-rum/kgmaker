@@ -1,77 +1,75 @@
-# T042 — End-to-end acceptance business procesů
+# T042 — Verify process acceptance
 
 - Task ID: `T042`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 1
-- Datum: 2026-10-20
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline návrhu: `c39f8adf2e3004d201960a18575bc7659808ae94` na `main`; před implementací ověř aktuální HEAD a související otevřené PR.
+- Date: 2026-10-20
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
 - Depends on: [T035](T-035_render-business-process-mermaid.md); [T036](T-036_render-business-process-report.md); [T038](T-038_publish-view-artifacts-atomically.md); [T040](T-040_add-agent-process-instructions.md).
-- Větev: `feat/t042-verify-process-acceptance`
+- Branch: `feat/t042-verify-process-acceptance`
 - PR title: `feat(t042): verify process acceptance`
-- Primární moduly: `tests/fixtures`, `tests`, `CI`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `tests/fixtures`, `tests`, `CI`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-End-to-end acceptance business procesů. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-## Podrobný rozsah a implementační kroky
+## Implementation steps
 
-1. **T042-S01:** Fixture kombinuje HTTP trigger, if/else, persistenci, HTTP call, Kafka fan-out, retry/DLT a nedostupnou externí hranici.
-2. **T042-S02:** Proveď prepare→validace návrhu→apply→explicit review→render a následnou změnu podkladu.
-3. **T042-S03:** Porovnávej modelové cesty, ne pouze text snapshotu; v cílové matici vyznač unsupported features.
-4. **T042-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T042-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+1. **T042-S01:** Combine an HTTP trigger, if/else, persistence, HTTP call, Kafka fan-out, retry, DLT and unavailable external boundary.
+2. **T042-S02:** Prepare, validate a proposal, apply, explicitly review, render and change an input.
+3. **T042-S03:** Compare model paths beyond text snapshots and identify unsupported features in the target matrix.
+4. **T042-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T042-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-Sloučený [#231](https://github.com/p-rum/kgmaker/pull/231) pokrývá dílčí
-nativní přejímku jedné skupiny s retry/DLT. Samostatný test procesního exportu
-ověřuje oba odběry Kafka ze skutečného zachycení T028, jejich vazbu na vlastní
-trigger, samostatné cesty a společný podklad tří formátů. [Záznam ověření](../changes/288_verifyNativeKafkaFanoutExport.md).
-Dílčí přejímka vysvětlení čte stejný exportovaný `ProcessView` a dohledá
-v něm konkrétní technický krok nebo přechod. [Doklad vysvětlení](../changes/290_explainSuppliedProcessView.md).
-Další dílčí fixture zachytí skutečný HTTP vstup, oddělené větve CFG,
-podmíněné HTTP volání a dva odběry Kafka v jednom pracovním prostoru.
-Výjimečný konec první skupiny vede k deklarovanému retry a DLT.
-Test ověří každý odběr zvlášť, statické stavy uzlů a hran a shodný
-JSON vysvětlení při návratových kódech 0 a 4.
-[Doklad společného výřezu](../changes/292_verifyHttpKafkaRetryFlow.md).
-Celá S01 fixture a ověření všech jejích hranic mají samostatný rozsah.
+Merged [PR #231](https://github.com/p-rum/kgmaker/pull/231) covers one native
+group with retry and DLT. A [separate export test](../changes/288_verifyNativeKafkaFanoutExport.md)
+uses both T028 subscriptions, their individual triggers and paths and a common
+model for all three formats. [Explanation checks](../changes/290_explainSuppliedProcessView.md)
+locate a technical step or transition in the same exported ProcessView.
 
-## Vstupy, výstupy a invariants
+The [combined fixture](../changes/292_verifyHttpKafkaRetryFlow.md) captures an
+HTTP entry, separate CFG branches, conditional HTTP and two Kafka subscriptions
+in one workspace. The first group's exceptional exit reaches a declared retry
+and DLT. Check each subscription separately, static node and edge status and
+identical explanation JSON for exit codes 0 and 4. Full S01 coverage remains separate.
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+## Inputs, outputs and invariants
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
+
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T042-AC01:** Nevznikne cesta mezi výlučnými větvemi ani globální pořadí consumerů.
-- **T042-AC02:** Změna zdroje zneplatní stale návrh/schválení bez ztráty historie.
-- **T042-AC03:** JSON/Markdown/Mermaid a explain referují stejnou baseline a všechny hranice.
-- **T042-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T042-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T042-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T042-AC01:** Exclusive branches remain disconnected and consumers have no global ordering.
+- **T042-AC02:** Source changes invalidate stale proposals and approvals without losing history.
+- **T042-AC03:** JSON, Markdown, Mermaid and explanations share a baseline and all boundaries.
+- **T042-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T042-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T042-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **Full lifecycle; forged proposal; source mutation; async fan-out; worker-backed CFG.**
+Test matrix: **Full lifecycle, forged proposal, source changes, asynchronous fan-out and worker-backed CFG.**
 
-- Navržený cílový soubor: `tests/test_t042_verify_process_acceptance.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T042-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t042_verify_process_acceptance.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T042-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t042-verify-process-acceptance`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T042, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T042** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t042-verify-process-acceptance` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T042, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T042 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.

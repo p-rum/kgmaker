@@ -1,124 +1,114 @@
-# T032 — Schválení a revizní historie procesů
+# T032 — Persist process review
 
 - Task ID: `T032`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline návrhu: `c39f8adf2e3004d201960a18575bc7659808ae94` na `main`; před implementací ověř aktuální HEAD a související otevřené PR.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
 - Depends on: [T031](T-031_validate-process-annotations.md).
-- Větev: `feat/t032-persist-process-review`
+- Branch: `feat/t032-persist-process-review`
 - PR title: `feat(t032): persist process review`
-- Primární moduly: `nový process_store.py`, `process_semantics.py`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `process_store.py`, `process_semantics.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Revize 2 — závazný bounded kontrakt
+## Revision 2 — bounded local review
 
-Implementační baseline je explicitně schválený stack T031
-`a3590aaca15a8caa53fb73671ce57f6970e2c6af` / T030 `3ae82b4` / main `c193748`.
-Upstream full je samostatný probíhající důkaz, nikoli hotová závislost.
-Architektura: `/workspace/t032-architecture-brief.md`, přijata koordinátorem.
-
-Veřejné API nového `kgmaker.process_store`:
+The approved baseline was T031 `a3590aaca15a8caa53fb73671ce57f6970e2c6af`,
+T030 `3ae82b4` and main `c193748` with `/workspace/t032-architecture-brief.md`.
+Upstream full checks were separate. Use kgmaker.process_store.
 
 - `prepare_process_review(process, packet, candidate, *, documents=(), conflicts=())`
-  je čisté. Znovu volá T031 nad aktuálními explicitními vstupy; invalidní návrh
-  vyvolá `ProcessReviewError` s pevným kódem bez hodnot/cest vstupu. Vrací verzi1,
-  normalizované návrhy (seřazené podle ID), payload hash, úplný baseline binding,
-  baseline hash, oddělené dokumentové bindings, technické nejistoty a review status.
-- `persist_process_review(root, process, packet, candidate, *, action, reviewer,
-  operation_id, expected_head, expected_payload_hash, expected_baseline_hash,
-  documents=(), conflicts=(), cancelled=None)` explicitně zapíše rozhodnutí
-  `APPROVE` nebo `REJECT`. `expected_head=None` znamená prázdnou historii.
-  Tokeny musí přesně souhlasit s novou lokální rederivací; operace není automaticky
-  rebased. Identifikátory zachovává přesně, známé credential formy odmítá genericky.
-  Reviewer je lokální deklarace, nikoli autentizovaná nebo technická evidence.
-- `read_process_reviews(root, process, *, documents=(), conflicts=())` vrací historii,
-  head a oddělené aktivní schválené návrhy; aktuální baseline přepočítá s uloženými
-  validovanými budgets. Při změně je effective status `NEEDS_REVALIDATION`, historie
-  původního APPROVE se nemění a aktivní návrhy se nepřenášejí do nové baseline.
-  Neexistující store vrací explicitní EMPTY. Poškozený/neschválený formát hard fail.
+  reruns T031 without I/O. Invalid proposals raise ProcessReviewError with a fixed
+  code and no input or path. Return version 1, ID-sorted proposals, payload hash,
+  complete baseline binding and hash, separate document bindings, technical
+  uncertainties and review status.
+- `persist_process_review(root, process, packet, candidate, *, action, reviewer, operation_id, expected_head, expected_payload_hash, expected_baseline_hash, documents=(), conflicts=(), cancelled=None)`
+  records explicit APPROVE or REJECT. None as expected_head requires empty history.
+  Match all tokens against fresh local derivation without rebasing. Preserve exact
+  IDs and reject known credentials generically. Reviewer identity is locally declared.
+- `read_process_reviews(root, process, *, documents=(), conflicts=())` returns
+  history, head and active approvals separately. Recompute baseline with stored
+  validated budgets. Drift yields NEEDS_REVALIDATION without altering prior
+  approval or carrying active labels forward. Return EMPTY for an absent store.
+  Reject corrupt or unsupported formats.
 
-APPROVE blokuje jak T031 field CONFLICT, tak captured doc/code CONFLICT; není
-acknowledgement bypass. REJECT smí zaznamenat strukturálně validní konfliktní návrh,
-ale nepublikuje nové aktivní labels a nevymaže starší schválenou revizi. Prázdný
-návrh je odmítnut (`EMPTY_PROPOSAL`). Každé nové rozhodnutí vytvoří monotónní
-semantic revision; `ProcessDefinition.revision`, technický ProcessView a graph
-zůstávají beze změny. Dokumentové citace jsou vlastní namespace bindings, nikdy
-falešná technical provenance nebo nové `known_sources`.
+Field and captured document conflicts block approval without bypass. Rejection
+can record a structurally valid conflicting proposal without activating labels
+or erasing previous approvals. Reject EMPTY_PROPOSAL. Advance semantic revision
+monotonically while preserving ProcessDefinition.revision, technical ProcessView
+and graph. Keep document citations outside technical provenance and known_sources.
 
-Jeden verzovaný JSON envelope pod `.kgmaker/process-reviews/<hash>.json` obsahuje
-úplnou immutable historii, hash chain a head; hash názvu váže exact process ID+scope.
-Žádný samostatně publikovaný receipt/head/history. Limity formátu1: nejvýše128
-rozhodnutí a 2MiB serializovaného envelope; před čtením/copy/serializací bounded
-vstupy, překročení hard fail bez pruning. Uložený JSON odmítá duplicate keys,
-nonfinite čísla, neznámá pole, neplatné typy/hash chain a symlinky.
+One envelope at `.kgmaker/process-reviews/<hash>.json` binds exact process ID
+and scope and contains immutable history, hash chain and head. Limit version 1
+to 128 decisions and 2 MiB. Bound inputs before read, copy and serialization.
+Reject overflow without pruning, duplicate keys, nonfinite numbers, unknown fields,
+wrong types, broken chains and symlinks.
 
-Podpora zápisu je POSIX stdlib `fcntl.flock` plus společný thread lock pro všechny
-spolupracující volající. Windows vrací řízené UNSUPPORTED, dokud není skutečně
-ověřen. Lock pokrývá read/CAS/write/fsync/replace. Persistent lock inode se nemaže;
-inicializace lock infrastruktury není semantic publication. Podpora není obranou
-proti hostile same-privilege změnám adresářů/symlinků během operace. Předem známé
-symlinky/confinement chyby jsou odmítnuty. Nepoužívá subprocess/network/model/Git.
+Use POSIX fcntl.flock plus a shared thread lock for cooperating writers. Return
+UNSUPPORTED on unverified Windows. Lock read, compare-and-swap, write, fsync and
+replace. Keep the lock inode. Lock setup does not publish decisions. Reject known
+confinement or symlink errors. Concurrent hostile directory replacement by a
+same-privilege actor is outside the guarantee. No subprocess, network, model or Git.
 
-Linearizační bod je jediný atomic replace sibling temp. Před replace cancellation
-nebo chyba zachová poslední JSON a uklidí temp. Po replace je výsledek COMMITTED
-nebo INDETERMINATE (např. directory fsync selže); nikdy nepravdivý rollback.
-Operation ID umožní recovery. Stejný operation ID + přesné akční/payload/baseline/
-reviewer/predecessor binding vrací původní receipt bez zápisu/změny mtime; po novějším
-head explicitně `is_current=false`. Jiný obsah stejného operation ID je konflikt.
-Atomic visibility a CAS nejsou slib power-loss durability libovolného filesystemu.
+Atomically replace a sibling temporary file. Before replacement, cancellation
+or failure preserves JSON and cleans up temporary files. After replacement report
+COMMITTED or INDETERMINATE, including directory fsync uncertainty. Recover using
+operation ID. Exact retries matching action, payload, baseline, reviewer and
+predecessor return the original receipt without changing mtime. If superseded,
+return is_current=false. Conflicting reuse fails. Atomic visibility cannot guarantee
+power-loss durability on every filesystem.
 
-Explicitní snapshots nejsou důkaz fyzické freshness nezávisle mutujícího checkoutu.
-Bounded immutable historie nenahrazuje graph catalog, autentizaci ani archivaci.
-T034 CLI, export/apply do technického modelu a implicitní discovery jsou non-goals.
+Explicit snapshots cannot guarantee physical freshness. History does not replace
+authentication, archival or the graph catalog. Exclude T034 CLI, changes to the
+technical model and implicit discovery.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-Schválení a revizní historie procesů. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-## Podrobný rozsah a implementační kroky
+## Implementation steps
 
-1. **T032-S01:** Ukládej immutable semantic revisions a explicitní approve/reject rozhodnutí svázaná s payload hash a baseline.
-2. **T032-S02:** Použij atomický zápis/CAS; při novější revizi odmítni přepsání stale base.
-3. **T032-S03:** Schválení je záznam rozhodnutí lokálního uživatele/hosta, nikoli kryptografický důkaz identity ani technické evidence.
-4. **T032-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T032-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+1. **T032-S01:** Store immutable semantic revisions and explicit approval or rejection decisions bound to payload hash and baseline.
+2. **T032-S02:** Publish atomically with compare-and-swap and reject writes based on stale revisions.
+3. **T032-S03:** Treat approval as a local user or host decision without claiming authenticated identity or technical proof.
+4. **T032-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T032-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-## Vstupy, výstupy a invariants
+## Inputs, outputs and invariants
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T032-AC01:** Opakované apply stejného payloadu je idempotentní.
-- **T032-AC02:** Dva soupeřící zápisy nepřepíší novější revizi ani nerozbijí JSON.
-- **T032-AC03:** Změna podkladů označí approval jako vyžadující revalidation; historie zůstane čitelná.
-- **T032-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T032-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T032-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T032-AC01:** Repeated application of the same payload is idempotent.
+- **T032-AC02:** Concurrent writes preserve newer revisions and valid JSON.
+- **T032-AC03:** Changed inputs require revalidation while keeping history readable.
+- **T032-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T032-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T032-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **Approve/reject; CAS conflict; cancelled write; idempotence; changed baseline.**
+Test matrix: **Approval, rejection, CAS conflict, cancellation, idempotence and changed baseline.**
 
-- Navržený cílový soubor: `tests/test_t032_persist_process_review.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T032-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t032_persist_process_review.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T032-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t032-persist-process-review`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T032, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T032** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t032-persist-process-review` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T032, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T032 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.

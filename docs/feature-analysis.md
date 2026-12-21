@@ -411,7 +411,7 @@ hook operands against the selected build artifacts. A fresh `PRESENT` can yield
 expired proof, missing bytecode proof or mismatched mapping leaves availability
 `UNKNOWN`. Use the result live in `feature data-check`. `feature apply`
 rejects candidates carrying a runtime-presence proof before
-writing any analysis files. [Runtime capture and import](runtime-trace.md#přítomnost-hodnoty-po-přímém-přiřazení-v-javě).
+writing any analysis files. [Runtime capture and import](runtime-trace.md#value-presence).
 
 For a v4 capture that also contains ordinary `call` facts, use the one
 value evidence ID that `runtime import` returns in `value_evidence_ids`.
@@ -495,13 +495,12 @@ export configuration continues to work for the existing offline export path;
 this new connection configuration supports JSON only. A live adapter and sandbox
 contract run remain deferred work, separate from existing fake boundary tests.
 
-## Test cases pro existující funkcionalitu a dohledatelnost
+## Regression tests and traceability
 
-`kgmaker testgen prepare --id regression --target <existing-id-or-file>` připravuje
-samostatný testovací packet bez implementačního diffu. `--analysis <id>` připojí
-pouze aktuální aplikovanou feature analýzu s platnou receipt. Návrh cases,
-syntetických dat a kódu vytváří host agent; validate/apply/export zůstávají offline.
-`trace sync-analysis --id <id>` zachová konkrétní revision/hash a propojí její
-požadavky. `trace link` přidává další explicitní vazby na tasky a změny. Nejde o
-semantic patch ani o nové runtime availability proof. Kontrakty, příklady a
-volitelné lokální schvalování: [delivery workflow](delivery-workflow.md).
+`kgmaker testgen prepare --id regression --target FILE_OR_ID` prepares a packet
+without an implementation diff. Add `--analysis ID` for a current applied
+analysis with a valid receipt. The host proposes cases, synthetic data and code.
+Validation, application and export work offline. `kgmaker trace sync-analysis --id ID`
+records the revision and hash. Add explicit links with `kgmaker trace link`.
+These links provide lineage and do not establish runtime availability.
+See [delivery workflow](delivery-workflow.md).

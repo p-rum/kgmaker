@@ -1,50 +1,50 @@
-# T003-S08-W02 — tsconfig paths a exclude
+# T003-S08-W02 — Tsconfig paths exclude
 
 - Work package ID: `T003-S08-W02`
-- Milník: `T003-S08`
+- Milestone: `T003-S08`
 - Revision: 1
-- Datum: 2026-10-16
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Závislosti: T003-S08-W01; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC08`.
+- Date: 2026-10-16
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
+- Depends on: T003-S08-W01; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC08`.
 
-## Cíl
+## Goal
 
-Respektovat extends, baseUrl/paths, include/exclude a relevantní compiler options ve freshness.
+Include extends, baseUrl, paths, include, exclude and relevant compiler options in freshness checks.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `workers/typescript, src/kgmaker/graph_provider.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `workers/typescript, src/kgmaker/graph_provider.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: varianty tsconfig a změna aliasu/exclude.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. tsconfig variants and changes to aliases and exclusions.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: varianty tsconfig a změna aliasu/exclude.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: tsconfig variants and changes to aliases and exclusions.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S08-W02-AC01:** Resolution odpovídá effective config a změna invaliduje dotčený context.
-- **T003-S08-W02-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S08-W02-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S08-W02-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S08-W02-AC01:** Respect the effective configuration and invalidate the affected context on change.
+- **T003-S08-W02-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S08-W02-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S08-W02-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s08-02-tsconfig-paths-exclude`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S08`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s08-02-tsconfig-paths-exclude`.
+- Open a separate PR against the verified target. Link this file, `T003-S08`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.

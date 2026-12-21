@@ -1,122 +1,108 @@
-# T020 — Markdown katalog integračních rozhraní
+# T020 — Render interface Markdown
 
 - Task ID: `T020`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline: explicitní schválený draft stack nad T019 `abad2e30c1a1e422392585e6073995568b82a564`; ready/merge čeká na T019 a jeho prerequisites.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Baseline: approved draft stack over T019 `abad2e30c1a1e422392585e6073995568b82a564`. Readiness and merge require T019 and its prerequisites.
 - Depends on: [T013](T-013_attach-interface-contracts.md); [T019](T-019_add-architecture-json-cli.md).
-- Větev: `feat/t020-render-interface-markdown`
+- Branch: `feat/t020-render-interface-markdown`
 - PR title: `feat(t020): render interface markdown`
-- Primární moduly: `nový architecture_render.py`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `architecture_render.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-Markdown katalog integračních rozhraní. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-## Podrobný rozsah a implementační kroky
+## Implementation steps
 
-1. **T020-S01:** Renderuj katalog z ViewDocument: poskytovaná/používaná rozhraní, kontrakty, vlastníci a unresolved seznam.
-2. **T020-S02:** Každý řádek obsahuje stabilní ID a odkaz do evidence sekce; neztrácej diagnostics při prázdném výsledku.
-3. **T020-S03:** Escapuj Markdown pipes, backticks a nové řádky; řaď dle service/direction/protocol/ID.
-4. **T020-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T020-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+1. **T020-S01:** Render provided and consumed interfaces, contracts, owners and unresolved items from ViewDocument.
+2. **T020-S02:** Include stable IDs and evidence links in each row. Keep diagnostics for empty results.
+3. **T020-S03:** Escape Markdown pipes, backticks and newlines. Sort by service, direction, protocol and ID.
+4. **T020-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T020-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-## Vstupy, výstupy a invariants
+## Inputs, outputs and invariants
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T020-AC01:** Všechny interface IDs z JSON jsou dohledatelné v Markdownu a nezmění status.
-- **T020-AC02:** Nestandardní label neporuší tabulku ani nevloží další Markdown blok.
-- **T020-AC03:** Prázdný katalog obsahuje scope a coverage důvod, nikoli tvrzení o absenci integrací.
-- **T020-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T020-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T020-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T020-AC01:** Every JSON interface ID remains traceable in Markdown with unchanged status.
+- **T020-AC02:** Unusual labels cannot corrupt tables or inject Markdown blocks.
+- **T020-AC03:** Empty catalogs explain scope and coverage without asserting there are no integrations.
+- **T020-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T020-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T020-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **Golden katalog; adversarial labels; unresolved; empty scope.**
+Test matrix: **Golden catalog, adversarial labels, unresolved items and empty scope.**
 
-- Navržený cílový soubor: `tests/test_t020_render_interface_markdown.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T020-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t020_render_interface_markdown.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T020-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t020-render-interface-markdown`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T020, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T020** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t020-render-interface-markdown` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T020, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T020 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Revize2 — schválený konkrétní renderer/CLI kontrakt
+## Revision 2 — renderer and CLI contract
 
-Tato revize zaznamenává Root APPROVE architektonického briefu a explicitního stacku,
-neprohlašuje implementaci nebo finální upstream validation. Veřejná čistá funkce
-`architecture_render.render_interface_markdown(document)` přijímá jediný přesný
-`interfaces` ViewDocument nebo jeho schema1 JSON mapping a vrací celý Markdown
-řetězec. Nečte zdroje ani soubory, nevolá provider/projector/scan/model/network/DB,
-nevytváří nové identity nebo autoritativní store. Bounded shape/occurrence/depth/
-scalar checks předcházejí modelové normalizaci, deepcopy a serializaci.
+Architecture approval covers the design and stack only.
+`architecture_render.render_interface_markdown(document)` accepts exactly one
+interfaces ViewDocument or schema 1 JSON mapping and returns a complete Markdown
+string. Perform bounded shape, occurrence, depth and scalar checks before model
+normalization, copying or serialization. No source or file reads, upstream
+projection, scans, model calls, networking, databases, new identities or stores.
 
-CLI přidává `--format markdown` pouze k T019 `architecture interfaces`. JSON je
-nadále default; topology/explain/flow se nemění. Zpracuje tentýž upstream validated
-snapshot a původní fingerprint, nikoli další capture nebo selection. T019 explicit
-capture hranice, safe errors, strict/exit/cancel/BrokenPipe a nulová store mutace
-platí beze změny. Render string je připraven před prvním stdout zápisem; export
-nebo output file není součástí T020. Nesoulad expected fingerprint zůstává exit3,
-validní partial0, strict incomplete4; invalid/schema/unsupported format2.
+T020 adds `--format markdown` to architecture interfaces only. Keep JSON as
+default. Use the same validated snapshot and fingerprint without reselection.
+Preserve T019 capture, privacy, cancellation, broken-pipe and no-write behavior.
+Finish rendering before stdout. File export is outside T020. Return 3 for
+fingerprint conflicts, 0 for valid non-strict partial results, 4 for strict
+incompleteness and 2 for malformed or unsupported inputs.
 
-Fixní headings/tabulky obsahují scope/context/baseline/rules/coverage, poskytovaná
-rozhraní, použitá rozhraní, povinnou generated/unclassified sekci se všemi ID,
-contract bindings, unresolved, evidence/origins a diagnostics/limits. Řazení je
-service/direction/protocol/ID s explicitním UNKNOWN, deterministicky i při různém
-pořadí vstupů. Owner se neodhaduje z názvu ani neparsuje z ID. Logical interface ID,
-contract revision fingerprint, release/context a Kafka realm/group zůstávají
-odlišné. Cold HTTP definition není execution; regex topic není exact topic; stale
-contract nezmizí, DTO jméno není compatibility. Evidence kind, polarity buckets,
-resolution/freshness/coverage a runtime/data/deployment stav se nepovyšují.
+Use fixed headings and tables for scope, context, baseline, rules, coverage,
+provided and consumed interfaces, generated and unclassified IDs, contract
+bindings, unresolved items, evidence, origins, diagnostics and limits. Sort
+by service, direction, protocol and ID. Show UNKNOWN explicitly. Never infer
+owners from names or IDs. Separate logical identity, contract revision, release,
+context, Kafka realm and group. Cold HTTP declarations cannot establish execution.
+Keep regex topics distinct, preserve stale contracts and never infer compatibility
+from DTO names. Preserve all technical evidence, polarity, resolution and status.
 
-Každý řádek uvádí původní ID a odkazuje na vygenerovaný interní SHA256 anchor
-v evidence sekci. Chybějící evidence má explicitní UNKNOWN sekci. Cizí paths/URLs
-nejsou automatické odkazy; T018 topology explain není interface resolver. Žádný
-raw attribute/schema/prose dump: pouze bounded známá public scalar/ref pole,
-případná opaque pole zůstávají explicitně mimo display kontrakt. Diagnostics a
-coverage důvody včetně prázdného katalogu se neztratí. Render limit odmítne vstup
-před outputem, nevrací potichu zkrácenou COMPLETE tabulku.
+Every row cites the original ID and a generated internal SHA-256 evidence anchor.
+Show unknown evidence explicitly. Avoid external links, raw attribute, schema and
+prose dumps. Display only bounded public fields and identify omitted opaque data.
+Preserve diagnostics for empty catalogs. Fail before output when limits are exceeded.
 
-Použije se existující T019 public privacy guard; unsafe identity se odmítá fixní
-bezpečnou chybou, nikdy nepřejmenuje. Escaped text v cells nesmí tvořit další
-řádky/bloky/HTML/linky/images/fences; pipes/backticks/backslashes/HTML a Unicode
-line separators mají konkrétní bezpečné inline kódování. Původní ID se ověřuje
-z dekódovaného skutečného Markdown AST, nikoli jen substringem escapovaného textu.
+Use T019 privacy checks. Reject unsafe identities without renaming them. Encode
+pipes, backticks, slashes, HTML and Unicode line separators so cells cannot insert
+blocks, HTML, links, images or fences. Recover and verify IDs from the parsed AST.
 
-Povinná testovací závislost je dev-only `markdown-it-py==3.0.0` a `mdurl==0.1.2`,
-published wheel SHA256 v `tests/requirements-markdown.txt`. Parser má výslovně
-enabled table rule. Příprava je explicitní mimo renderer/shared frozen inputs;
-žádná runtime dependency/installace. T020 testy ověřují AST table/heading/link
-strukturu i hand-labelled expected ID/status/refs. Real upstream source/contract
-captures jsou oddělené od jasně označených model/protocol fixtures.
-
-Veřejné RED před rendererem: golden provided/consumer+generated IDs/statusy,
-adversarial label parsed AST, empty diagnostics/coverage a nepodporovaný formát
-na actual CLI snapshot cestě. Následují unresolved/stale/buckets, realm/group/
-context/revision identity, malformed/huge/cyclic/shared inputs, fixed privacy errors
-na valid/invalid cestě a byte-identical input/store sentinel. Relevant pure upstream
-regressions a CLI JSON default zůstávají zachovány. Před stagingem vyžadováno
-nezávislé exact-source review; native/build/heavy/full zde zatím NOT_RUN a není
-kvůli samotnému rendereru autorizováno.
+Use dev-only markdown-it-py==3.0.0 and mdurl==0.1.2 with wheel hashes in
+`tests/requirements-markdown.txt`. Enable table parsing. Prepare dependencies
+outside rendering and frozen inputs. Test AST tables, headings and links, labeled
+IDs, statuses and references. Distinguish real captures from protocol fixtures.
+Begin with failing golden, adversarial label, empty coverage and unsupported
+CLI format cases. Cover stale and unresolved evidence, identities, malformed,
+oversized, cyclic and shared values, safe errors and byte-preserving failure.
+Retain upstream regressions and default JSON. Require independent source review
+before staging. Renderer approval alone does not authorize native or heavy runs.

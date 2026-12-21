@@ -345,7 +345,7 @@ Pravidla:
 
 ### 14.2 Povinný obsah
 
-Vyplň dokument česky a konkrétně podle skutečného diffu. Uveď:
+Vyplň dokument anglicky a konkrétně podle skutečného diffu. Uveď:
 
 - název/účel PR, větev, baseline a URL/číslo PR, jakmile existuje;
 - problém a výsledné chování;

@@ -22,7 +22,7 @@ candidate = {
     'schema_version': 1, 'packet_hash': packet['packet_hash'],
     'annotations': [{
         'id': 'proposal:label-1', 'target_id': target,
-        'label': 'Ověřit objednávku', 'source_refs': [target],
+        'label': 'Verify the order', 'source_refs': [target],
         'semantic_review_status': 'PROPOSED',
     }],
 }

@@ -1,0 +1,471 @@
+# CLI reference
+
+The following command paths and usage lines come from the installed parser in [cli.py](../src/kgmaker/cli.py) and its command modules. Use `kgmaker COMMAND --help` for descriptions and defaults. Square brackets mark optional arguments. Substitute actual paths and IDs for metavariables. The internal hook entry point is omitted.
+
+[Guides](README.md) · [Installation](../README.md#install)
+
+## excel
+
+```text
+kgmaker excel analyze [-h] --manifest MANIFEST --out OUT
+```
+
+```text
+kgmaker excel packet [-h] --inventory INVENTORY [--book BOOK] [--entity ENTITY] [--include-source] [--budget BUDGET]
+```
+
+```text
+kgmaker excel behavior [-h] --inventory INVENTORY [--book BOOK] [--sheet SHEET] [--include-source]
+```
+
+```text
+kgmaker excel migrate prepare [-h] (--workbook WORKBOOK | --manifest MANIFEST) [--dependency DEPENDENCY] --out-dir OUT_DIR [--include-source] [--budget BUDGET]
+```
+
+```text
+kgmaker excel migrate export [-h] (--workbook WORKBOOK | --manifest MANIFEST) [--dependency DEPENDENCY] --out-dir OUT_DIR [--candidate CANDIDATE] [--jira-template JIRA_TEMPLATE]
+```
+
+```text
+kgmaker excel jira-template [-h]
+```
+
+```text
+kgmaker excel plan validate [-h] --manifest MANIFEST --inventory INVENTORY --candidate CANDIDATE
+```
+
+```text
+kgmaker excel plan export [-h] --manifest MANIFEST --inventory INVENTORY --candidate CANDIDATE [--format {json,markdown,jira-csv}] --out OUT [--jira-template JIRA_TEMPLATE]
+```
+
+## architecture
+
+```text
+kgmaker architecture interfaces [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown}] [--context-selection CONTEXT_SELECTION] [--strict] [--format {json,markdown}] [--expected-fingerprint EXPECTED_FINGERPRINT] [--cancel-file CANCEL_FILE] --catalog {http-providers,http-consumers,kafka} (--interface-capture INTERFACE_CAPTURE | --capture-local)
+```
+
+```text
+kgmaker architecture topology [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown}] [--context-selection CONTEXT_SELECTION] [--strict] [--format {json,mermaid,markdown}] [--expected-fingerprint EXPECTED_FINGERPRINT] [--cancel-file CANCEL_FILE] (--capture-snapshot CAPTURE_SNAPSHOT | --capture-local) [--view-cache VIEW_CACHE] [--focus FOCUS] [--direction {incoming,outgoing,both}] [--max-hops MAX_HOPS] [--max-nodes MAX_NODES] [--relations [RELATIONS ...]] [--filter-contexts [FILTER_CONTEXTS ...]]
+```
+
+```text
+kgmaker architecture explain [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown}] [--context-selection CONTEXT_SELECTION] [--strict] [--format {json}] [--expected-fingerprint EXPECTED_FINGERPRINT] [--cancel-file CANCEL_FILE] (--snapshot SNAPSHOT | --process-view PROCESS_VIEW) [--capture-snapshot CAPTURE_SNAPSHOT] --element ELEMENT [--graph-snapshot GRAPH_SNAPSHOT] [--source-status SOURCE_STATUS | --check-source]
+```
+
+```text
+kgmaker architecture export [-h] [--root ROOT] --capture-snapshot CAPTURE_SNAPSHOT --output OUTPUT [--scope {production,test,test_fixture,development,unknown}] [--expected-fingerprint EXPECTED_FINGERPRINT] [--timeout TIMEOUT] [--cancel-file CANCEL_FILE] [--focus FOCUS] [--direction {incoming,outgoing,both}] [--max-hops MAX_HOPS] [--max-nodes MAX_NODES] [--relations [RELATIONS ...]] [--filter-contexts [FILTER_CONTEXTS ...]]
+```
+
+```text
+kgmaker architecture diff [-h] [--root ROOT] --before BEFORE --after AFTER [--format {json}]
+```
+
+## process
+
+```text
+kgmaker process list [-h] [--root ROOT] --workspace WORKSPACE [--scope {development,production,test,test_fixture,unknown}] [--context-selection CONTEXT_SELECTION] [--format {json}]
+```
+
+```text
+kgmaker process render [-h] [--root ROOT] --workspace WORKSPACE [--scope {development,production,test,test_fixture,unknown}] [--context-selection CONTEXT_SELECTION] (--entry ENTRY | --process PROCESS) [--process-view PROCESS_VIEW] [--format {json,mermaid}] [--expected-fingerprint EXPECTED_FINGERPRINT] [--strict]
+```
+
+```text
+kgmaker process prepare [-h] [--root ROOT] --process-view PROCESS_VIEW --process PROCESS [--token-budget TOKEN_BUDGET]
+```
+
+```text
+kgmaker process validate [-h] [--root ROOT] --process-view PROCESS_VIEW --packet PACKET --candidate CANDIDATE
+```
+
+```text
+kgmaker process apply [-h] [--root ROOT] --process-view PROCESS_VIEW --packet PACKET --candidate CANDIDATE --operation-id OPERATION_ID --payload-hash PAYLOAD_HASH --expected-baseline-hash EXPECTED_BASELINE_HASH --expected-revision EXPECTED_REVISION
+```
+
+```text
+kgmaker process review [-h] [--root ROOT] --process-view PROCESS_VIEW --packet PACKET --candidate CANDIDATE --operation-id OPERATION_ID --payload-hash PAYLOAD_HASH --expected-baseline-hash EXPECTED_BASELINE_HASH --decision {approve,reject} --reviewer REVIEWER (--expect-empty | --expected-head EXPECTED_HEAD)
+```
+
+```text
+kgmaker process export [-h] [--root ROOT] --snapshot SNAPSHOT --output OUTPUT [--expected-fingerprint EXPECTED_FINGERPRINT] [--timeout TIMEOUT] [--cancel-file CANCEL_FILE]
+```
+
+## feature
+
+```text
+kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --requirement REQUIREMENT --id ID [--token-budget TOKEN_BUDGET]
+```
+
+```text
+kgmaker feature validate [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --candidate CANDIDATE
+```
+
+```text
+kgmaker feature apply [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --candidate CANDIDATE
+```
+
+```text
+kgmaker feature report [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS [--output OUTPUT] [--format {markdown,json}]
+```
+
+```text
+kgmaker feature status [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS
+```
+
+```text
+kgmaker feature revise [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --answers ANSWERS
+```
+
+```text
+kgmaker feature compare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --variant VARIANT
+```
+
+```text
+kgmaker feature data-check [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --inputs INPUTS [--format {markdown,json}]
+```
+
+## template
+
+```text
+kgmaker template init [-h] [--root ROOT]
+```
+
+```text
+kgmaker template list [-h] [--root ROOT]
+```
+
+```text
+kgmaker template render [-h] [--root ROOT] --kind {analysis,filename,implementation_task,requirement,test_case,test_code,test_data} [--template TEMPLATE] --variables VARIABLES [--output-dir OUTPUT_DIR] [--filename FILENAME] [--filename-template FILENAME_TEMPLATE] [--filename-variables FILENAME_VARIABLES]
+```
+
+## testgen
+
+```text
+kgmaker testgen prepare [-h] [--root ROOT] --id ID --target TARGET [--scope SCOPE] [--context CONTEXT] [--workspace WORKSPACE] [--framework {jest,junit,playwright,pytest,unittest,vitest}] [--analysis ANALYSIS] [--token-budget TOKEN_BUDGET] [--template-filename TEMPLATE_FILENAME] [--template-case TEMPLATE_CASE] [--template-data TEMPLATE_DATA] [--template-code TEMPLATE_CODE] [--expected-revision EXPECTED_REVISION]
+```
+
+```text
+kgmaker testgen validate [-h] [--root ROOT] --id ID --candidate CANDIDATE
+```
+
+```text
+kgmaker testgen apply [-h] [--root ROOT] --id ID --candidate CANDIDATE
+```
+
+```text
+kgmaker testgen report [-h] [--root ROOT] --id ID [--format {json,markdown}]
+```
+
+```text
+kgmaker testgen export [-h] [--root ROOT] --id ID [--data-dir DATA_DIR] [--data-format {json,csv}]
+```
+
+## trace
+
+```text
+kgmaker trace identity [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --actor ACTOR [--kind {human,agent}]
+```
+
+```text
+kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}]
+```
+
+```text
+kgmaker trace register [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --kind {analysis,change,dataset,document,plan,requirement,review,task,test_case,test_run,test_suite} --id ID --revision REVISION --path PATH [--repo-id REPO_ID]
+```
+
+```text
+kgmaker trace link [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --source SOURCE --target TARGET --relation {analyzes,depends_on,implements,supersedes,uses_dataset,verifies}
+```
+
+```text
+kgmaker trace decide [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --subject SUBJECT --action {approved,rejected,requested,revoked,submitted} --reason REASON
+```
+
+```text
+kgmaker trace sync-task [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --id ID
+```
+
+```text
+kgmaker trace sync-analysis [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --id ID
+```
+
+```text
+kgmaker trace sync-testgen [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --id ID
+```
+
+```text
+kgmaker trace capture-change [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] --task TASK --base BASE [--head HEAD]
+```
+
+```text
+kgmaker trace show [-h] [--root ROOT] [--format {json,markdown}] [reference]
+```
+
+```text
+kgmaker trace check [-h] [--root ROOT]
+```
+
+## project
+
+```text
+kgmaker project build-import [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --manifest MANIFEST
+```
+
+```text
+kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle}] [--executable EXECUTABLE] [--profile PROFILE] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
+```
+
+```text
+kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--record-verification TASK_ID]
+```
+
+```text
+kgmaker project inspect [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--model MODEL] [--explain]
+```
+
+```text
+kgmaker project classify [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--model MODEL] [--explain]
+```
+
+## graph
+
+```text
+kgmaker graph migrate [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict]
+```
+
+```text
+kgmaker graph rank [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json,markdown}] [--strict] [--entry ENTRY] [--scope {all,development,production,test,test_fixture,unknown}] [--profile {execution,impact}] [--explain] [--context CONTEXT]
+```
+
+```text
+kgmaker graph view [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--scope {all,development,production,test,test_fixture,unknown}] [--view {architecture,calls,configuration,integrations}] [--context CONTEXT]
+```
+
+## coverage
+
+```text
+kgmaker coverage report [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--scope {all,development,production,test,test_fixture,unknown}] [--context CONTEXT]
+```
+
+## inspect
+
+```text
+kgmaker inspect code [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--worker-home WORKER_HOME] [--timeout TIMEOUT] [--cancel-file CANCEL_FILE] [--repo-id REPO_ID] [--module MODULE] [--source-set SOURCE_SET] [--manifest MANIFEST] [--format {json}] [--build-id BUILD_ID] [--classpath CLASSPATH] [--kotlin-backend {k1,k2}] [--kotlin-version KOTLIN_VERSION]
+```
+
+```text
+kgmaker inspect frontend [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--worker-home WORKER_HOME] [--timeout TIMEOUT] [--cancel-file CANCEL_FILE] [--repo-id REPO_ID] [--module MODULE] [--source-set SOURCE_SET] [--manifest MANIFEST] [--format {json}] [--tsconfig TSCONFIG] [--ui-framework {react,angular,vue}]
+```
+
+## callgraph
+
+```text
+kgmaker callgraph callers [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --symbol SYMBOL [--include-dispatch-candidates]
+```
+
+```text
+kgmaker callgraph callees [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --symbol SYMBOL [--include-dispatch-candidates]
+```
+
+```text
+kgmaker callgraph path [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --from FROM_SYMBOL --to TO_SYMBOL [--max-depth MAX_DEPTH] [--include-dispatch-candidates]
+```
+
+## entrypoints
+
+```text
+kgmaker entrypoints [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}]
+```
+
+## flow
+
+```text
+kgmaker flow render [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] --entry ENTRY [--view {control-flow,process,integrations,data-flow}] [--format {json,mermaid,markdown}] [--max-depth MAX_DEPTH] [--max-nodes MAX_NODES] [--output OUTPUT] [--timeout TIMEOUT] [--cancel-file CANCEL_FILE]
+```
+
+## runtime
+
+```text
+kgmaker runtime import [-h] [--root ROOT] --manifest MANIFEST [--format {json}]
+```
+
+```text
+kgmaker runtime produce [-h] [--root ROOT] --context CONTEXT --runtime-id RUNTIME_ID --build-id BUILD_ID --config-fingerprint CONFIG_FINGERPRINT --service-id SERVICE_ID --service-version SERVICE_VERSION [--timeout TIMEOUT] [--output OUTPUT] [--cancel-file CANCEL_FILE] producer_command [producer_command ...]
+```
+
+## confluence
+
+```text
+kgmaker confluence config [-h] [--root ROOT] [--config-file CONFIG_FILE]
+```
+
+## workflow
+
+```text
+kgmaker workflow list [-h] [--root ROOT]
+```
+
+```text
+kgmaker workflow show [-h] [--root ROOT] name
+```
+
+```text
+kgmaker workflow check [-h] [--root ROOT]
+```
+
+## completion
+
+```text
+kgmaker completion plan [-h] [--root ROOT] [--jobs JOBS]
+```
+
+```text
+kgmaker completion handoff [-h] [--root ROOT] [--apply] [--token-budget TOKEN_BUDGET] task_id
+```
+
+```text
+kgmaker completion attribute [-h] --actor ACTOR [--root ROOT] task_id artifact_id
+```
+
+## init
+
+```text
+kgmaker init [-h] [--root ROOT] [--force]
+```
+
+## upgrade
+
+```text
+kgmaker upgrade [-h] [--root ROOT] [--dry-run] [--force]
+```
+
+## uninstall
+
+```text
+kgmaker uninstall [-h] [--root ROOT] [--dry-run] [--force]
+```
+
+## memory
+
+```text
+kgmaker memory capture [-h] [--root ROOT] --base BASE [--validation LABEL=STATUS]
+```
+
+```text
+kgmaker memory recall [-h] [--root ROOT] [--limit LIMIT] [--token-budget TOKEN_BUDGET] terms [terms ...]
+```
+
+## task
+
+```text
+kgmaker task add [-h] [--title TITLE] [--workflow WORKFLOW] [--max-iterations MAX_ITERATIONS] [--root ROOT] request
+```
+
+```text
+kgmaker task list [-h] [--status {intake,analyze,plan,implement,test,review,done,failed,blocked}] [--root ROOT]
+```
+
+```text
+kgmaker task show [-h] [--root ROOT] task_id
+```
+
+```text
+kgmaker task advance [-h] [--root ROOT] task_id {intake,analyze,plan,implement,test,review,done,failed,blocked}
+```
+
+```text
+kgmaker task stop [-h] --reason REASON [--root ROOT] task_id
+```
+
+```text
+kgmaker task record [-h] --role {architect,implementation,test_expert,review,orchestrator} --artifact ARTIFACT [--root ROOT] task_id
+```
+
+```text
+kgmaker task context [-h] --role {architect,implementation,test_expert,review,orchestrator} [--token-budget TOKEN_BUDGET] [--root ROOT] task_id
+```
+
+## scan
+
+```text
+kgmaker scan [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
+```
+
+## build
+
+```text
+kgmaker build [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
+```
+
+## update
+
+```text
+kgmaker update [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
+```
+
+## status
+
+```text
+kgmaker status [-h] [--root ROOT] [--workspace WORKSPACE]
+```
+
+## check
+
+```text
+kgmaker check [-h] [--root ROOT]
+```
+
+## docs
+
+```text
+kgmaker docs [-h] [--root ROOT] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE] [{check,report}]
+```
+
+## semantic
+
+```text
+kgmaker semantic prepare [-h] [--root ROOT]
+```
+
+```text
+kgmaker semantic extract [-h] [--root ROOT] [--base BASE] [--note NOTE] [--token-budget TOKEN_BUDGET]
+```
+
+```text
+kgmaker semantic validate [-h] [--root ROOT]
+```
+
+```text
+kgmaker semantic update [-h] [--root ROOT] [--base BASE] [--note NOTE] [--token-budget TOKEN_BUDGET]
+```
+
+```text
+kgmaker semantic apply [-h] [--root ROOT]
+```
+
+## impact
+
+```text
+kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include-data-flow] [--format {text,json}] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--workspace WORKSPACE] [files ...]
+```
+
+## query
+
+```text
+kgmaker query [-h] [--root ROOT] [--limit LIMIT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--analysis ANALYSIS] [--workspace WORKSPACE] terms [terms ...]
+```
+
+## schema
+
+```text
+kgmaker schema inspect [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--config CONFIG] [--format {json,text}]
+```
+
+```text
+kgmaker schema diff [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--config CONFIG] [--format {json,text}] --from FROM_TARGET --to TO_TARGET
+```
+
+```text
+kgmaker schema compatibility [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--context CONTEXT] [--config CONFIG] [--format {json,text}]
+```

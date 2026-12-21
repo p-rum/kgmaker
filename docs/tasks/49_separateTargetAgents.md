@@ -107,7 +107,7 @@ Návrhy větví níže odpovídají jednotlivým předáním. Před zahájením 
 1. Před implementací přečti aktuální AGENTS.md, .github/copilot-instructions.md, registr, T049 a relevantní související zadání. Proveď architektonickou rekognoskaci přes kgmaker-architect nebo stejnou kontrolu přímo. Prověř zdroje, testy, existující caller API, platnost grafu a skutečné schopnosti verzí hostitelů. Zpracuj nové změny od baseline před rozpracováním.
 2. Výchozí regresní příkazy z kořene jsou `python -m unittest discover -s tests -p 'test_init.py'` a `python -m unittest discover -s tests -p 'test_workflow.py'` v prostředí s instalovaným KGMakerem. Doplň relevantní existující testy šablon, fixture pro role, migraci a CLI a sestavení i instalaci wheelu. Použij reálný Git a lokální bare remote. Testy nesmějí vyžadovat přihlašovací údaje produkčního repozitáře. Skutečný hostitelský test uveď zvlášť od testů rendereru.
 3. Zachovej pravidla pro memory recall/capture, relevantní validaci, sémantické změny a generované grafy podle aktuálních instrukcí repozitáře. Graf obnov příkazem. Nevytvářej sémantickou vazbu bez důkazu. Scan/hook nesmí implicitně spouštět build, instalaci balíčků, migrace, databázi ani projekt.
-4. Každý PR obsahuje český `docs/changes/<N>_<lowerCamelCase>.md`. Číslo vyber nezávisle jako max + 1 v registru, cílové větvi a otevřených PR a ověř je znovu před publikací. V change note má každý krok zvlášť ID, výchozí SHA, problém, skutečné soubory, dopad na kompatibilitu, příklad, příkazy a PASS/FAIL/SKIP/NOT_RUN, neověřené varianty a další práci.
+4. Každý PR obsahuje anglický `docs/changes/<N>_<lowerCamelCase>.md`. Číslo vyber nezávisle jako max + 1 v registru, cílové větvi a otevřených PR a ověř je znovu před publikací. V change note má každý krok zvlášť ID, výchozí SHA, problém, skutečné soubory, dopad na kompatibilitu, příklad, příkazy a PASS/FAIL/SKIP/NOT_RUN, neověřené varianty a další práci.
 5. Ve stejném PR aktualizuj README, dotčenou capability/API/CLI dokumentaci a příklady, docs/production-analysis-progress.md a docs/acceptance-inventory.md. Změny identity, revize, závislostí a odkazů patří také do registru. U plochy bez dopadu uveď konkrétní důvod. Veřejné instrukce a jejich zdroje musejí odpovídat instalovanému výsledku.
 6. Před ready ověř čistý diff, závislosti a skutečně provedené testy nad příslušným base/head. Implementační agent předá PR s odkazy na zadání, change note a důkazy. Merge provádí pouze oprávněný reviewer podle aktuálních pravidel projektu. Platí nezávislé APPROVE nad aktuálním HEAD a skutečné serverové ochrany. GH CI vykazuj podle skutečnosti dle revize AGENTS.md z 2026-11-03.
 
@@ -137,7 +137,7 @@ Návrhy větví níže odpovídají jednotlivým předáním. Před zahájením 
   `.kgmaker/` jsou ignorována a nejsou autoritou. Staré otevřené větve při
   integraci nesmějí znovu přidat odstraněné hooky/grafy/skills. Již běžící host
   může držet staré instrukce do nové session; nový uživatelský pokyn má přednost.
-- DoD: oba AC ověřené, český záznam kroku, aktualizované návody, matice,
+- DoD: oba AC ověřené, anglický záznam kroku, aktualizované návody, matice,
   acceptance a registry. Předat reviewovatelný diff/PR bez self-use nástrojů.
 - Zbývající omezení: žádný runtime zákaz manuálního použití CLI; obecná funkce
   init nad libovolnou explicitní cestou zůstává veřejně kompatibilní.

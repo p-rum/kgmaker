@@ -1,68 +1,53 @@
-# T051 — Propojené projektové workflows
+# T051 — Connected project workflows
 
-- Task ID: T051; Revision: 1; datum: 2026-11-15; stav: SPECIFICATION.
-- Baseline: `6790b0e0a930089924c61c3f8a6b3aef1d44121c`.
-- Závislosti: existující task/context/store, T046 delivery a T050 skills.
-  T049 hostitelské profily a vynucování oprávnění zůstávají samostatným cílem.
-- Číslování: lokální registr, main a otevřené PR #4/#97; maximum T050,
-  change117 (PR #97 rezervuje change116). Nová čísla T051/change118.
+- Task ID: T051
+- Revision: 1
+- Date: 2026-11-15
+- Status: SPECIFICATION
+- Baseline: `6790b0e0a930089924c61c3f8a6b3aef1d44121c`
+- Depends on: existing task, context and store components, T046 delivery and T050 skills. T049 covers host profiles and permission enforcement separately.
+- Numbering at allocation used the local registry, main and open PRs #4 and #97. The prior maxima were T050 and change117. PR #97 reserved change116. This task received T051 and change118.
 
-## Rozsah a návrh
+## Scope
 
-Propojit analýzu, návrh, implementaci, testy a review přes stávající runtime task.
-Verzovatelná `.kgmaker/workflows.json` konfiguruje datové profily; každý nový
-profilovaný task nese neměnný snapshot a jeho hash se účastní identity tasku.
-Výchozí profily `greenfield`, `existing-feature`, `bugfix` používají stejnou
-posloupnost intake → analyze → plan → implement → test → review → done.
-Samostatné read-only analýzy dál používají feature/data-check, testování existujícího
-kódu testgen. Není nutné předstírat implementaci pro dokončení takového auditu.
+Connect analysis, design, implementation, testing and review through a runtime task. Configure data profiles in version-controlled `.kgmaker/workflows.json`. Store an immutable profile snapshot on each profiled task and include its hash in task identity.
 
-Non-goals: libovolný DAG, automatický runner/LLM, build, instalace závislostí,
-DB, runtime availability, automatické schválení, Git operace nebo nový katalog.
-Konfigurace neuděluje oprávnění. Artefakty jsou lokální deklarovaná evidence.
+The built-in `greenfield`, `existing-feature` and `bugfix` profiles follow intake → analyze → plan → implement → test → review → done. Use feature or data-check for standalone read-only analysis and testgen for existing code. These audits require no implementation stage.
 
-## Kontrakty a kroky
+Exclude arbitrary DAGs, automatic runners or models, builds, dependency installation, database access, runtime availability, automatic approval, Git operations and a new catalog. Configuration grants no permissions. Artifacts represent locally declared evidence.
 
-| Požadavek / krok | Dodávka | Acceptance |
+## Contracts
+
+| Requirement and step | Deliverable | Acceptance |
 |---|---|---|
-| T051-R01 / T051-S01 | `workflow_profiles.py`: striktní v1 JSON, builtins, vlastní profily s explicitním extends, default, role instructions, label/command validace, limity; read-only CLI list/show/check | T051-AC01: chyby verze/polí/duplicit/typů/cest bez mutace; konfigurace nic nespouští |
-| T051-R02 / T051-S02 | `workflow.py`, `context.py`, `cli.py`: `task add --workflow`, snapshot ve v3, role packet, obsahové vazby a artefaktové gates | T051-AC02: stabilní v1/v2 ID a chování; v3 izolované identity a immutable snapshot; změna konfigurace nemění rozpracovaný task |
-| T051-R03 / T051-S02 | Forward gates vyžadují dokončený artefakt příslušné role; test potřebuje passed povinné label/command; done aktuální test/review bez otevřeného major/blocker | T051-AC03: žádné přeskočení gates přes save_task, stale evidence/SKIP/unknown bez PASS, retry/stop funkční |
-| T051-R04 / T051-S03 | Instructions/templates, spravované kopie, příklady a uživatelský průchod novým i existujícím projektem | T051-AC04: init parity a ochrana úprav; CLI příklady ověřené v lokálních fixtures |
-| T051-R05 / T051-S03 | Stavová matice, acceptance a change note po krocích | T051-AC05: relevantní regrese a skutečné limity, oddělené dodání a ověření |
+| T051-R01 / T051-S01 | `workflow_profiles.py` supports strict v1 JSON, built-ins, explicit `extends` for custom profiles, defaults, role instructions, label and command validation, limits and read-only list/show/check commands. | T051-AC01. Reject incorrect versions, fields, duplicates, types and paths without mutation. Execute nothing from configuration. |
+| T051-R02 / T051-S02 | Implement `task add --workflow`, v3 snapshots, role packets, content bindings and artifact gates in `workflow.py`, `context.py` and `cli.py`. | T051-AC02. Preserve v1/v2 identities and behavior. Isolate v3 identities and retain snapshots when configuration changes. |
+| T051-R03 / T051-S02 | Require the completed role artifact before advancing. Require passing mandatory test labels and commands. Require current tests and review with no open major or blocker findings for done. | T051-AC03. Prevent bypass through `save_task`. Stale, skipped or unknown evidence cannot pass. Support retry and stop. |
+| T051-R04 / T051-S03 | Supply instructions, templates, managed copies, examples and walkthroughs for new and existing projects. | T051-AC04. Verify init parity, protection of edits and CLI examples in local fixtures. |
+| T051-R05 / T051-S03 | Maintain a status matrix, acceptance evidence and a change note per step. | T051-AC05. Record regressions and limits. Separate delivery from verification. |
 
-### T051-S01 — Konfigurovatelné profily
+### T051-S01 — Configurable profiles
 
-- Závislosti: pouze baseline.
+- Depends on: baseline.
 
-Kontrakt profilu a jeho read-only CLI používají stávající primitives projektu.
+Use existing project components for the profile contract and read-only CLI.
 
-### T051-S02 — Snapshot, kontext a předání rolí
+### T051-S02 — Snapshots, context and role handoff
 
-- Závislosti: T051-S01, T046-S01 a T046-S05.
+- Depends on: T051-S01, T046-S01 and T046-S05.
 
-Runtime v3 vybírá a ukládá profil S01. Při ukládání a předávání úlohy používá
-trace journal a obsahové vazby [T046-S01](../changes/56_addDeliveryReferences.md)
-i stávající schvalovací brány [T046-S05](../changes/60_enforceOptionalLocalApprovals.md).
+Select and store the S01 profile in runtime v3. Use the [trace journal and content bindings](../changes/56_addDeliveryReferences.md) and [approval gates](../changes/60_enforceOptionalLocalApprovals.md) when saving and handing off tasks.
 
-### T051-S03 — Instrukce, příručka a distribuce
+### T051-S03 — Instructions, guide and distribution
 
-- Závislosti: T051-S02, T046-S06 a T050-S01.
+- Depends on: T051-S02, T046-S06 and T050-S01.
 
-Cílové instrukce popisují runtime a předání S02. Rozšiřují sdílený blok
-[T046-S06](../changes/61_integrateDeliveryWorkflow.md) a instalovaný katalog
-skillů [T050-S01](../changes/117_addTargetProjectSkills.md).
-[Záznam kroků T051](../changes/278_recordCanonicalT051Steps.md).
+Describe S02 in target instructions. Extend the [shared block](../changes/61_integrateDeliveryWorkflow.md) and [installed catalog](../changes/117_addTargetProjectSkills.md). See the [T051 step record](../changes/278_recordCanonicalT051Steps.md).
 
-## Ověření a migrace
+## Verification and migration
 
-Použít pytest nad novými profile tests a existujícími workflow, delivery, init,
-skills a provenance tests. Negativní scénáře porovnají obsah před/po chybě.
-Packet nesmí zahodit workflow instrukce kvůli budgetu: při nedostatku místa chyba
-před zápisem. Konfigurace leží mimo ignorovaný runtime `.kgmaker/workflow/`.
-Staré tasky zůstávají v1/v2; bez konfigurace a bez --workflow zachovat legacy API.
-Profilované tasky jsou v3 a starší verze nástroje je nepřečte; downgrade není podporován.
+Run profile, workflow, delivery, init, skill and provenance tests with pytest. Compare files before and after errors. If the packet budget cannot accommodate workflow instructions, fail before writing. Keep configuration outside the ignored `.kgmaker/workflow/` runtime directory.
 
-DoD: kontrakty, aktuální příručka, testy a záznam každého kroku souhlasí.
-Zbývající omezení: skutečné hostitelské chování, compiler/toolchain produkční matice,
-automatická orchestrace a T049 se tímto nedokládají. Před publikací znovu ověřit ID.
+Preserve v1/v2 tasks and the legacy API without configuration or `--workflow`. Older releases cannot read profiled v3 tasks. Downgrade is unsupported.
+
+Align contracts, guides, tests and step records. Verify host behavior, production compiler and toolchain coverage, automatic orchestration and T049 separately. Recheck numbering before publication.

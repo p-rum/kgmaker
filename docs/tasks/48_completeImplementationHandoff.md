@@ -313,7 +313,7 @@ poslední validní generace a odmítnutím nepodporovaného readeru. Rollback ne
 destruktivně převádět novější důkazy nebo zahazovat uživatelské review.
 
 Dokumentační předání T048 je dodané, když je plán registrovaný, pravidlo je v AGENTS
-a host instrukcích/templates, odkazy jsou validní a změna má český change note.
+a host instrukcích/templates, odkazy jsou validní a změna má anglický change note.
 To **není** splnění programu S01–S08. Program je hotový až po AC01–AC10 a původních
 AC povinného scope; volitelné/odložené položky zůstávají explicitně oddělené.
 

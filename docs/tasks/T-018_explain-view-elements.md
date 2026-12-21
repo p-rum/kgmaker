@@ -1,137 +1,118 @@
-# T018 — Dohledání zdrojů high-level objektů
+# T018 — Explain view elements
 
 - Task ID: `T018`
-- Parent: [T004 — High-level zobrazení projektu](4_addHighLevelProjectViews.md)
+- Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION — cílové chování, žádná implementace se tímto dokumentem neprohlašuje za hotovou.
-- Baseline návrhu: `c39f8adf2e3004d201960a18575bc7659808ae94` na `main`; před implementací ověř aktuální HEAD a související otevřené PR.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
+- Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
 - Depends on: [T009](T-009_propagate-view-evidence.md); [T016](T-016_aggregate-service-topology.md).
-- Větev: `feat/t018-explain-view-elements`
+- Branch: `feat/t018-explain-view-elements`
 - PR title: `feat(t018): explain view elements`
-- Primární moduly: `nový architecture.py`, `graph_provider.py`. Názvy nových modulů jsou návrh; při existujícím ekvivalentu jej rozšiř a odůvodni umístění v PR.
+- Primary modules: `architecture.py`, `graph_provider.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
 
-## Cíl a hranice samostatné dodávky
+## Independent delivery scope
 
-Dohledání zdrojů high-level objektů. Výstupem tohoto úkolu je jediný otestovatelný kontrakt popsaný níže. Lze jej sloučit samostatně po splnění deklarovaných závislostí; není nutné dokončit celý T004. Závislosti neimplementuj skrytě v tomto PR. Při chybějícím upstream kontraktu zapiš BLOCKED a odkaz na konkrétní chybějící AC; fallback je povolen pouze jako přiznaný PARTIAL/UNKNOWN, pokud splní všechna zdejší kritéria.
+Deliver the single testable contract below independently after its dependencies are satisfied. Keep upstream implementation out of this PR. If a contract is missing, report BLOCKED with the specific missing acceptance criterion. A PARTIAL or UNKNOWN fallback must still meet all criteria here.
 
-## Podrobný rozsah a implementační kroky
+## Implementation steps
 
-1. **T018-S01:** Implementuj explain(view_id, element_id) přes original_ids a evidence_refs až na repo/path/range/hash.
-2. **T018-S02:** Přidej seznam kontextů, aggregation rule version a důvody UNKNOWN/PARTIAL.
-3. **T018-S03:** Přístup je read-only; stale nebo nedostupný zdroj se označí, neotvírej externí systémy a nevydávej jiný snapshot za původní.
-4. **T018-S04:** Přidej níže uvedené pozitivní i negativní testy na veřejném kontraktu. Zachovej konkrétní reprodukční vstupy; test nesmí pouze porovnávat hodnotu se stejnou implementační funkcí.
-5. **T018-S05:** Aktualizuj dotčené CLI/capability příklady, stavovou a acceptance matici a český change note skutečnými výsledky. Připrav samostatný PR.
+1. **T018-S01:** Implement explain(view_id, element_id) through original_ids and evidence_refs down to repository, path, range and hash.
+2. **T018-S02:** Include contexts, aggregation rule version and reasons for UNKNOWN or PARTIAL.
+3. **T018-S03:** Keep reads local and immutable. Flag unavailable or stale sources without substituting a different snapshot.
+4. **T018-S04:** Add the positive and negative tests below against the public contract. Retain concrete reproductions. Do not compute expected results using the same function under test.
+5. **T018-S05:** Update CLI and capability examples, delivery and acceptance matrices and an English change note with actual results. Prepare a separate PR.
 
-## Vstupy, výstupy a invariants
+## Inputs, outputs and invariants
 
-Vstupy jsou content-bound graph/provider/workspace snapshoty nebo explicitní dokumenty uvedené v krocích. Výstup musí zachovat vybraný scope a kontext, logical IDs a provenance. Platí společné schéma a stavové definice T004; nepřidávej vlastní význam pro COMPLETE, UNKNOWN ani RUNTIME_OBSERVED. Čisté projekce a renderery nevykonávají procesy ani I/O mimo čtení explicitních podkladů. Zápis je přípustný jen v úkolech s výslovným apply/review/export/cache kontraktem a s atomickým publikováním.
+Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
 
-Non-goals: implementace dalších úkolů T004, nový graph store nebo resolver paralelní k T003, live discovery infrastruktury, automatické schvalování business významu, implicitní build/test aplikace a důkaz dostupnosti dat z pouhé statické cesty.
+Non-goals include other T004 tasks, parallel stores or resolvers duplicating T003, live infrastructure discovery, automated approval of business meaning, implicit application builds or tests and claims of data availability from static paths alone.
 
 ## Acceptance criteria
 
-- **T018-AC01:** Každá neprázdná agregovaná hrana má dohledatelné podkladové IDs nebo explicitní unavailable boundary.
-- **T018-AC02:** Chybějící source range nevede k vymyšlenému číslu řádku.
-- **T018-AC03:** Explain na stale snapshotu zachová původní fingerprint a upozorní na neaktuálnost.
-- **T018-AC04:** Invalidní vstup a chyba v podporované cestě nezmění zdrojový checkout ani poslední validní uložený artefakt. U čisté funkce test porovná vstup před/po; u zapisující funkce také filesystem/store před/po.
-- **T018-AC05:** Výsledek nezvýší druh evidence, nepřimíchá jiný scope/kontext a přizná všechny relevantní unresolved/truncated hranice. Ověř negativním testem z níže uvedené matice.
-- **T018-AC06:** PR obsahuje implementaci, konkrétní testy, výsledky běhů, dokumentaci a nový český change note; nedodané části jsou explicitně uvedeny. Žádná assertion „hotovo“ pouze na základě existence souboru nebo mocku.
+- **T018-AC01:** Each nonempty aggregate edge exposes underlying IDs or an explicit unavailable boundary.
+- **T018-AC02:** Missing ranges produce no invented line numbers.
+- **T018-AC03:** Stale explanations retain the original fingerprint and a freshness warning.
+- **T018-AC04:** Invalid inputs and supported-path failures preserve the checkout and last valid artifact. Compare inputs before and after pure calls. Also compare the filesystem and store for writers.
+- **T018-AC05:** Preserve evidence strength, scope and context. Expose relevant unresolved and truncated boundaries. Include a negative test from the matrix below.
+- **T018-AC06:** Include implementation, concrete tests and outcomes, documentation and a new English change note in the PR. List omissions. A file or mock alone cannot prove completion.
 
-## Povinné testy a způsob ověření
+## Required tests and verification
 
-Specifická testovací matice: **Multi-repo provenance; smazaný soubor; unknown element; agregovaná hrana.**
+Test matrix: **Multiple repositories, deleted file, unknown element and aggregate edge.**
 
-- Navržený cílový soubor: `tests/test_t018_explain_view_elements.py`; pokud je vhodnější rozšířit existující test, uveď jeho přesný název a mapování AC v PR.
-- Nejprve test pro každý T018-AC01–03 a negativní případ, poté regresní testy dotčených modulů. Každé AC má v change note konkrétní test, nikoli jen „suite green“.
-- Spusť `python3 -m pytest -q` a `git diff --check`. Pro compiler/framework změny navíc skutečný podporovaný worker fixture; pro Mermaid skutečný parser/render job, nikoli jen substring assertion.
-- V offline cestě ověř žádné neautorizované subprocess/network/DB/model API volání. Read-only Git pro baseline je povolen podle existujícího workspace kontraktu; není povolen implicitní worker/build.
-- Reálný runtime observation test je oddělený od statické fixture. Chybějící toolchain uváděj SKIP/BLOCKED s důvodem, nikdy PASS. Pokud povinný gate nelze provést, PR může být pouze draft a nesmí být označen ready.
-- Dokumentační příklady musí odpovídat implementovaným argumentům. Nepřidávej test, který pouze opisuje text tohoto zadání.
+- Suggested test file: `tests/test_t018_explain_view_elements.py`. If extending another test, give its name and acceptance mapping in the PR.
+- First test each of T018-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
+- Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
+- Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
+- Separate runtime observation from static fixtures. Report missing tools as SKIP or BLOCKED with a reason. Keep the PR in draft while any mandatory gate cannot run.
+- Match examples to implemented arguments. Avoid tests that simply repeat the specification.
 
-## Kompatibilita, migrace a omezení
+## Compatibility, migration and limitations
 
-Zachovej čtení graph v1/v2/v3, původní IDs, existující `graph view` a `flow render` chování. Nové serializované pole je aditivní nebo má explicitní verzi a test migrace; nepřepisuj cizí manifesty. Stará nebo neznámá evidence se nepromění na čerstvou. Pokud úkol nový persistent formát nevytváří, migrace je „není potřeba“ s uvedením ověřeného kontraktu. Neúplný parser/framework rozsah je součástí coverage, ne důvod k domýšlení faktů.
+Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` behavior. Add serialized fields compatibly or version and test migration. Preserve foreign manifests and the freshness limits of old or unknown evidence. If no persistent format changes, identify the verified contract and record that migration is unnecessary. Report parser and framework gaps in coverage.
 
-## Větev, samostatný PR a Definition of Done
+## Branch, separate PR and definition of done
 
-1. Přečti AGENTS, registr a T004; proveď rekognoskaci source/testů dle kgmaker-architect. Zaznamenej HEAD a skutečné upstream dependency commits. Použij projektový task/memory workflow, pokud je v checkoutu dostupný.
-2. Z aktuálního `main` vytvoř izolovaný worktree a větev `feat/t018-explain-view-elements`. Pokud dependency PR ještě není merged, počkej; stacked PR je přípustný jen s výslovně uvedeným base/dependency PR a pozdějším retargetem. Nemíchej jiné úkoly do stejné větve.
-3. Po implementaci a kontrolách přidej `docs/changes/<N>_<lowerCamelCase>.md`; N je max+1 přes main i otevřené PR. Odkazuj T018, jeho AC, skutečné změny, kompatibilitu, příkazy/výsledky a NOT_RUN kontroly.
-4. Podle projektových pravidel aktualizuj memory/semantic vrstvu pouze doloženými změnami; generované grafy obnov příkazem. Nevytvářej smyšlený semantic patch. Zaznamenej případný blocker.
-5. Commitni a pushni tuto větev, otevři **jeden samostatný PR pro T018** do aktuálního main (nebo deklarované dependency base). Použij výše uvedený PR title. Body obsahuje problém, řešení, odkazy na zadání/change note, tabulku AC → test → výsledek, dependencies a zbývající omezení.
-6. Ověř remote PR diff a povinné CI. DoD = všechna AC splněna v deklarovaném scope, reviewovatelný PR s doloženými výsledky, žádné cizí změny. PR **nemerguj** bez explicitního pokynu. V závěru předej URL PR; pouhý lokální commit nestačí.
+1. Read AGENTS.md, the registry and T004. Inspect source and tests directly. Record HEAD and actual upstream dependency commits. Follow T049-S08 for development without self-indexing.
+2. Create an isolated worktree on branch `feat/t018-explain-view-elements` from current `main`. Wait for dependencies unless a stacked PR explicitly identifies the base and dependency PR and is retargeted later. Keep other tasks separate.
+3. Add `docs/changes/<N>_<lowerCamelCase>.md` after checking main and open PRs for the next maximum plus one. Include T018, acceptance IDs, changes, compatibility, commands, results and NOT_RUN checks.
+4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
+5. Commit and push this branch. Open one PR for T018 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
+6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
 
 
-## Dílčí vysvětlení dodaného procesního pohledu
+## Supplied process explanations
 
-`explain_process_element(view, element_id)` dohledá přesný krok nebo přechod
-v dodaném typovaném `ProcessView`. Zachová jeho identitu, revizi, otisky,
-scope, kontexty, pokrytí a zachycené doklady výskytu. Lokátor pochází ze
-stejných zachycených dat jako Markdown. Aktuální zdrojový stav je
-`NOT_CHECKED`. Topologická větev revize 2 má vlastní kontrakt původní
-derivace a volitelného zdrojového ověření. [Dílčí ověření](../changes/290_explainSuppliedProcessView.md).
+`explain_process_element(view, element_id)` finds an exact step or transition in
+a supplied ProcessView. Preserve identity, revision, fingerprints, scope, contexts,
+coverage and occurrence evidence. Use the same captured locator as Markdown.
+Source status stays NOT_CHECKED. [Verification](../changes/290_explainSuppliedProcessView.md).
 
-## Revize 2 — explicitní snapshot explanation a confined source status
+## Revision 2 — snapshot explanation and confined source checks
 
-Root schválil `/workspace/t018-architecture-brief.md` a zvolil implementaci
-optional explicit source-status capture pro skutečné deleted/stale AC.
-Výslovný stack T017f22a698 (T016806/T01409), T009/T016 a optional T017filtering;
-final current T012/T013/W07 integration/actual/full zůstává dependencygate.
-Žádná readiness ani nový compiler/runtime proof z této revize neplyne.
+The approved `/workspace/t018-architecture-brief.md` includes optional explicit
+source checks for stale and deleted inputs. Baseline T017 `f22a698` over T016
+and T014, with T009/T016 and optional filtering. Keep current T012/T013/W07
+integration and actual/full checks separate from architecture approval.
 
-`explain_view_element(view, element_id, *, captured, graph=None,
-filtering=None, source_status=None) -> report` je pure. Reuse pure T016 aggregate
-pro přesnou rederivaci origin topology; optional T017 celý filtering envelope
-se přes jeho canonical criteria rederivuje původní filter API a musí přesně
-odpovídat view+filtering. View ID i element ID patří tomuto snapshotu, nikdy
-fallback novějšího graphu/LATEST. Unknown element má UNKNOWN_ELEMENT bez
-hledání stejného jména jinde. Frontier není rendered element a nemá implicitní
-nový technický target.
+`explain_view_element(view, element_id, *, captured, graph=None, filtering=None, source_status=None)`
+is pure. Rederive topology with T016. Reapply canonical T017 criteria and require
+the entire filtered envelope to match. Resolve both IDs only within this snapshot.
+Return UNKNOWN_ELEMENT for missing elements. Frontier metadata creates no target.
 
-Přes origin interface/mapping/release/input-edge/binding inventories a evidence_refs
-expanduj přesné immutable IDs. Původní SUPPORTING/CONTRADICTING/UNKNOWN partitions,
-evidence kind/freshness, scope/context tuple, realm/group a aggregation/filter
-versions zůstávají. Omitted candidates, incomplete/truncated boundaries ani
-conflicts se nesmějí stát unikátním/current/observed proof. Raw source/config/
-SQL/schema/proof text se neexportuje, jen safe refs/typedmetadata/hash omission.
+Expand immutable interface, mapping, release, input-edge, binding and evidence IDs.
+Preserve SUPPORTING, CONTRADICTING and UNKNOWN partitions, evidence kind, freshness,
+scope, context tuple, realm, group and rule versions. Omissions, truncation and
+conflicts cannot establish unique, current or observed facts. Export safe references
+and typed metadata without raw source, configuration, SQL, schema or proof text.
 
-Optional PUBLIC KnowledgeGraph musí přesně odpovídat captured.input_binding.graph_fingerprint.
-Sanitizované topology payload hashes nemají zpětně path/range: bez původního grafu
-nebo podpory exact canonical locator contract je explicit SOURCE_LOCATOR_UNAVAILABLE.
-Nečti private stores ani současný graph pro opravu chybějících originů. Přímý
-compiler locator musí mít exact canonical node+symbol/site, selected context,
-scope, repo/path a graph.files==context.source_files==captured SHA. Graph1/2/legacy
-bez této vazby zůstávají ref-onlyUNKNOWN. Source-only declaration není novýcompilerproof.
-Chybějící range/start/end/column zůstává null, nevymýšlej line1/end z jiné informace.
+Match the public graph to captured.input_binding.graph_fingerprint. Without a
+canonical locator return SOURCE_LOCATOR_UNAVAILABLE. Never repair missing origins
+from private or newer stores. Require matching node, symbol or site, context,
+scope, repository and path, with identical graph, context and captured source
+hashes. Unbound legacy data remains reference-only UNKNOWN. Missing range, line
+or column fields remain null.
 
 `capture_explanation_source_status(workspace, graph, *, captured, reference_ids)`
-je oddělená explicitní I/O fáze. Každé requested reference ID se nejdříve odvodí
-z bound public graphu/selected context/source hash; caller neposílá volné path/range.
-Loaded declared workspace/rawmanifest a fingerprint musí odpovídat capture,
-repo musí patřit deklarovaným roots. Teprve potom bounded confined reads přes
-shared safe_path; symlink/traversal/absolute/foreign refs odmítnout bez echo.
-Žádné externí URL/model/build/worker/sourceexcerpt. Capture vrací jen původní
-locator inventory/hash a current hash/status, bound na original graph/capture.
+performs separate explicit I/O. Derive references from the bound graph, context
+and hashes. Verify the declared workspace, manifest, fingerprint and repository
+roots before bounded safe_path reads. Reject symlinks, traversal, absolute and
+foreign paths without echoing them. Return original locators, hashes and current
+status bound to the capture. Never export excerpts or launch external services.
 
-Pure explanation bez source-status má NOT_CHECKED, nikdy CURRENT. Status capture
-CONTENT_MATCH platí jen pro přesně přečtený soubor, nepovýší stale compilercontext
-ani remote mapping UNKNOWN/CAPTURE_TIME_ONLY. SOURCE_STALE obsahuje captured a
-currenthash odděleně; SOURCE_MISSING/UNAVAILABLE neznamená codeabsence/žádnýservice.
-Původní view/graph/baseline/content fingerprints zůstávají původní. Invalidní
-inputs/failure nic nemění a source-status se nepublikuje automaticky.
+Without checks report NOT_CHECKED. CONTENT_MATCH applies only to the file read.
+Preserve stale compiler state and UNKNOWN/CAPTURE_TIME_ONLY remote mappings.
+SOURCE_STALE separates original and current hashes. Missing or unavailable sources
+do not establish absence. Preserve all original fingerprints. Never auto-publish.
 
-Strict version/schema, cycle/depth/shared/per-occurrence/string/fanout limits
-před copies/JSON a hard reportinventory limit; žádná tichá truncation reference
-chain. Fixednonsecret diagnostics, unsafe credential/control/userinfo requiredIDs
-odmítnout, nikoli přejmenovat. ValidUnicode/pathspaces se zachovají. Optional
-source adapter načte jen bezpečné deklarované soubory, nikdy application/network/DB.
-
-Public RED před API: multi-repo aggregateedge expansion, missingrange, unknown
-ID, unsupported/missinggraph, actualfile match/change/delete a originalfingerprint.
-Negatives poisonedgraph/filter/view/source-status, foreignpath/repo/context/
-realm, stalecompiler/proofbuckets, symlinks/traversal, bounds/secret/noI/O pure
-část + deepinput/sentinel equality. Source-backed captures jsou read-onlyreprojection,
-ne nový compiler run. Relevantní T016/T017/T014/W07/View/T009 pure potom independent
-source closure; heavy/full až Rootapproval, případný descendantfull jen s ALLparent
-collected IDs a exactruntime/global/test/native/receipt proof.
+Enforce version, schema, cycle, depth, sharing, occurrence, string and fan-out
+limits before copies. Reject report overflow without truncating references.
+Use fixed safe errors, preserve Unicode and spaces and reject unsafe required IDs.
+Test cross-repository expansion, missing ranges, unknown IDs, missing graphs,
+actual file changes and deletion, input tampering, foreign paths and contexts,
+proof buckets, symlinks, limits, privacy, no implicit I/O and immutability.
+Run T016/T017/T014/W07/View/T009 regressions before independent review. Heavy
+runs require approval and complete parent IDs, runtime, global, native and test
+receipts. Reprojection alone cannot establish a fresh compiler run.

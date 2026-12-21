@@ -1,12 +1,8 @@
-# Production scope a evidence v2
+# Production scope and evidence
 
-Tato stránka popisuje offline klasifikaci a pohledy z původního [PR #4](https://github.com/p-rum/kgmaker/pull/4), které jsou v `main`.
-V `main` jsou také navazující explicitní compiler workery, build exportéry a CFG
-v omezené matici; viz [compiler inspection](compiler-inspection.md).
-Úplné dokončení řeší [T003](tasks/3_finishProductionAnalysis.md). Přehled požadavků a stav milníků je v
-[progress dokumentu](production-analysis-progress.md).
-
-## Použití
+Inspect classification before relying on search results. The following example
+uses a target repository. The scan writes a graph. Run the final migration
+command only when upgrading a legacy index.
 
 ```bash
 kgmaker project inspect --root . --format json
@@ -19,31 +15,23 @@ kgmaker coverage report --root . --format json
 kgmaker graph migrate --root .
 ```
 
-Offline `project inspect/classify` pracují se zdroji/modely bez spuštění buildu.
-`graph view/rank` a `coverage report` mohou využít validní compiler index;
-bez něj poskytují syntaktický pohled. Samy compiler/build nespouštějí. Freshness reportu
-rozlišuje `MISSING_INDEX`, `STALE` a `FRESH`; `analysis_source` výslovně označuje
-aktuální in-memory výsledek. `graph migrate` jako jediný nový příkaz zapisuje
-uložený index; migrace nečte nový compiler model a scope zůstává unknown.
+Project inspection and classification read files offline. Graph views, ranking
+and coverage can use a valid compiler index or fall back to syntax. Check
+`analysis_source` and freshness (MISSING_INDEX, STALE or FRESH). A SOURCE_ONLY
+report can be PARTIAL with exit 0. Invalid input returns 2, a mixed snapshot 3
+and unsatisfied strict coverage 4.
 
-Výsledek SOURCE_ONLY má `status: PARTIAL`. Úspěšné vytvoření částečného reportu
-vrací exit 0, neplatný vstup 2, nesplněná strict coverage 4. Detekce mixed snapshotu
-vrací 3. Offline klasifikační příkazy nic nevykonávají; explicitní build/inspect workflow má samostatnou execution a stale diagnostiku.
-Stará `build`/`scan`/`feature`/hook workflow nespouštějí Maven, Gradle, npm,
-aplikaci, migrace ani DB spojení.
+## Classification
 
-## Nezávislé osy a overrides
+Scope, role, origin, build membership and classification evidence are independent.
+For example, a Kotlin bean factory is executable code. A configuration property
+does not establish execution. Conventional application and test paths provide
+fallbacks. Fixtures have a separate scope. Unknown files stay outside production.
+Use `--scope all` to examine the inventory.
 
-Soubor a zdrojový symbol nesou `scope`, `role`, `origin`, `build_membership` a
-`classification_evidence`. Konvence `src/main`, `src`, `app`, `pages`, `lib`
-jsou production fallback; `test`, `tests`, `integrationTest`, colocated `.test.`/
-`.spec.` a `test_` jsou test fallback. Fixtures mají samostatný scope.
-Soubory bez doloženého pravidla zůstávají unknown. Role rozlišuje executable
-code, konfiguraci, migraci, kontrakt, dokumentaci a resource. Kotlin soubor
-s `@Bean` metodou zůstává executable code; YAML property není execution krok.
-Fallback nemá úplnou znalost framework anotací nebo symbolových DTO rolí.
-
-Explicitní overrides v `.kgmaker/classification.json` používají verzovaný JSON:
+Save overrides in `.kgmaker/classification.json`. Paths match files or directory
+prefixes. Later rules override the axes they specify. Include a reason and keep
+paths inside the root without symlinks.
 
 ```json
 {
@@ -55,11 +43,7 @@ Explicitní overrides v `.kgmaker/classification.json` používají verzovaný J
 }
 ```
 
-Path je přesný soubor nebo prefix adresáře. Pravidla se vyhodnocují v zadaném
-pořadí; pozdější explicitní pravidlo přepisuje uvedené osy. Každé má povinný
-důvod. Symlinky a cesty mimo root jsou odmítnuté.
-
-`project classify --model source-sets.json` přijímá explicitně dodaný model:
+Pass an explicit source model with `kgmaker project classify --model source-sets.json`.
 
 ```json
 {
@@ -71,49 +55,19 @@ důvod. Symlinky a cesty mimo root jsou odmítnuté.
 }
 ```
 
-Pole `files` umožňuje uvést přesné vstupy. Jeden soubor může mít více memberships;
-rozpor scopes je viditelný a bez výběru varianty dává unknown. Model má trust
-`SUPPLIED_MODEL_UNVERIFIED`: není ověřeným exportem skutečného buildu nebo TS
-Program. Neprokazuje effective classpath, profily, compiler verzi ani úplnost
-tsconfig exclude. Podezřelý test v production source setu zůstává ve skutečně
-zadaném production pohledu s `BUILD_SCOPE_CONFLICT`; override/build rozpor
-se zachová jako `OVERRIDE_BUILD_CONFLICT`. Strict konflikt odmítne.
+Use `files` for exact inputs. Conflicting memberships without variant selection
+produce unknown scope. A suspicious test in a production set can carry
+`BUILD_SCOPE_CONFLICT`. A supplied model is SUPPLIED_MODEL_UNVERIFIED and cannot
+establish an effective classpath or TypeScript program.
 
-## Projekce, ranking a kompatibilita
+## Ranking and migration
 
-Scanner odděluje scope před name-match indexem, persistence/dataflow extrakcí a
-slučováním sdílených doménových uzlů. Produkční import nemůže vybrat testovací
-soubor. Testovací index v tomto inkrementu neřeší test-to-production call targets;
-test overlay zatím není samostatné CLI. Sdílené doménové uzly neprodukčních
-scope mají scope-qualified IDs. Path-owned dataflow IDs zůstávají stejné.
+[Ranking](evidence-ranking.md) separates execution from impact. Legacy calls,
+type references and containment alone contribute no execution score. A compiler
+call site can make an enum method relevant. Syntax candidates remain candidates
+regardless of confidence. Classification changes affect contexts, feature
+fingerprints, workspace reuse and semantic packet validity. Migration preserves
+unambiguous IDs and reports unknown legacy scope and freshness. Duplicate IDs
+are rejected. See [project scope](project-scope.md) and [compiler inspection](compiler-inspection.md).
 
-Výchozí query, architecture Markdown/Mermaid a hook používají production.
-Neznámé soubory se nepovažují za production. `query --scope all` a `graph view
---scope all` zpřístupní inventory. Python renderer umí explicitní `scope="all"`.
-Diagram je architektura, nikoli control-flow nebo pořadí vykonání.
-
-Profily `execution-2` a `impact-2` mají stabilní ID tie-break, score breakdown,
-konkrétní contributions/path a lokalizované penalty za neúplnost.
-`kgmaker graph rank --profile impact --format markdown` vykreslí stejnou evidenci
-jako výchozí JSON. Podrobný kontrakt a omezení: [evidence ranking](evidence-ranking.md),
-[change126](changes/126_evidenceRanking.md).
-Execution profile používá explicitní call-site/dispatch rodiny; legacy `calls`,
-typové reference, konstanty, contains, testy a dokumentace mají nulový execution
-příspěvek. Side effects a shared type references jsou samostatné dimenze. Enum
-ani DTO nejsou automaticky schované; enum metoda v doložené cestě může být
-viditelná. SOURCE_ONLY zatím takovou compiler cestu nedokládá.
-
-Schema v2 přidává contexts, diagnostics, evidence inventory, klasifikaci a
-nezávislý `evidence_kind`. Každá scanner hrana má evidence ID, scope context,
-zdrojový hash a dostupnou lokaci. Syntaktické nálezy zůstávají SYNTAX_CANDIDATE,
-bez ohledu na staré confidence score. V1 reader nepřebírá tvrzení o scope.
-`graph migrate` zachová jednoznačné legacy IDs a old→new map, scope unknown,
-trust LEGACY_UNKNOWN a freshness UNKNOWN; duplicitní IDs odmítne.
-
-Serializer před atomickým zápisem validuje ID, evidence reference, klasifikaci
-a typ důkazu. Snapshot se ověří před publikací. Změna classification config
-invaliduje context, feature fingerprint a workspace cache. Semantic update
-packet nese contexts a po jejich změně se starý patch odmítne. Agent annotations
-stále nedodávají resolved calls nebo availability. Feature v1 path proof formát
-a jeho availability kontrakt se zachovávají.
-
+[Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/production-scope.md)

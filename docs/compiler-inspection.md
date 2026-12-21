@@ -1,201 +1,31 @@
-# Compiler inspection a explicitní build workflow
+# Compiler inspection and explicit builds
 
-Tato stránka popisuje implementaci PR #5, nikoli dokončení T002/T003 ani úplný
-model Spring aplikace. Historické P aliasy jsou mapované v [registru](tasks/README.md). Python scan/build/hook/feature prepare
-nadále nevyžadují JDK/Node a nespouštějí projekt, npm, databázi ani migrace.
+Start with a source scan in the target project. Use explicit inspection when you
+need resolved symbols. Import a matching build manifest when classpaths, generated
+sources or bytecode matter. Compiler resolution, observed execution and data
+availability are separate claims.
 
-`kgmaker status` vykazuje freshness source grafu a uložených compiler kontextů
-odděleně. I když scan již publikoval aktuální source graf se stale compiler markerem,
-status vrátí 2 a vytiskne přesný `inspect code`/`inspect frontend` příkaz. `check`
-používá stejný stale gate. Tyto offline kontroly nespouštějí worker ani projektový
-proces. Workspace JSON status navíc vrací oddělené `source_graph_current`,
-`compiler_contexts_current` a repo-qualified `stale_compiler_contexts`.
+## Worker requirements
 
-## Ověřená matice a technologická volba
-
-| Komponenta | Verze | Skutečně ověřený rozsah |
+| Component | Reference configuration | Scope |
 |---|---|---|
-| Python | 3.12.14, pytest 8.3.4 | Regrese a bounded worker transport |
-| JDK / javac | Temurin 21.0.6+7 | JavacTask/Trees, overload a mixed Java/Kotlin |
-| Kotlin compiler | 2.1.10 distribuce, K1 frontend v language 1.9 compatibility; Gradle export ověřen i s pluginem 2.2.20 | BindingContext, KotlinTypeMapper, overload, constructors, lambda callers, callable references, source-defined operators, extension/default/inline/suspend metadata a volání do Java; build konfigurace zůstává oddělená provenance |
-| Kotlin K2 (opt-in) | Standalone Analysis API / FIR 2.1.10, backend `k2-analysis-api-2.1.10-v1` | Mixed Java/Kotlin named-function calls, compiler PSI light-method JVM descriptors, explicit unresolved/ambiguous boundaries; source CFG/property/lambda semantics remain PARTIAL |
-| Bytecode | ASM přibalené v Kotlin 2.1.10 | Deskriptory, invokes, základní CFG, ordered selected-classpath CHA (open world) |
-| Maven | 3.9.9 | EventSpy effective session export v2, parent/BOM, effective dependencies, profily, generated roots, toolchain, ordered classpath, explicitní test build |
-| Gradle | 8.12.1 a lokálně 8.13 | Skutečný source-set export/test build PASS v GitHub Actions run 38703831737; lokální explicitní Gradle 8.13 build ověřuje Kotlin task options a čerstvý class output |
-| TypeScript / Node | 5.7.3 / 24.19.0 | Program/TypeChecker, call signatures, overloads, React JSX event binding |
-| React typings | React 18.3.1, @types/react 18.3.18 | Intrinsic JSX onClick v malé fixture |
+| Java | Full JDK 21, Temurin 21.0.6+7 | Javac trees, overloads and mixed sources |
+| Kotlin | 2.1.10, default K1 compatibility mode | Language 1.9 subset, JVM descriptors and call bindings |
+| Kotlin K2 | Standalone Analysis API 2.1.10 | Explicit selection, partial property, lambda and source CFG support |
+| Bytecode | ASM from Kotlin distribution | Invocations, descriptors and bounded open-world hierarchy analysis |
+| Maven | 3.9.9 | Effective session, dependencies, profiles, toolchain and ordered classpath |
+| Gradle | 8.12.1 and 8.13 | Selected source sets, variants and build outputs |
+| TypeScript | 5.7.3 with Node 24.19.0 | Program, checker, overloads and selected JSX events |
 
-Výchozí backend zůstává explicitně omezený `k1-compat-1`. Opt-in K2 používá skutečnou
-Standalone Analysis API/FIR 2.1.10; nejde o přejmenování BindingContext backendu.
-Podporovaná K2 matice není tvrzením úplné podpory Kotlin language 2.1. Java release request je explicitní,
-Maven import přenáší získaný release. V integrační fixture byl ověřen pouze release 21.
-Kotlin options v manifestu nesou vlastní schema/status a vstupují do content-bound
-identity compiler kontextu. Změna flagu proto zneplatní dotčený kontext, ale
-nezmění ostatní module/source-set kontexty. Zachycený language/API target ani plugin
-není tvrzením, že jej současný K1 frontend umí analyzovat.
-Maven export zapisuje resolved plugin classpath jako soubory s SHA-256; import
-nebo offline kontrola odmítne změněný JAR před publikací. Maven default
-`${kotlin.compiler.*}` bez určené hodnoty se nezapisuje jako compiler option:
-context má `PARTIAL` a konkrétní diagnostiku. Pro explicitní ověření použij
-`kgmaker project build-plan --root . --build-system maven --offline --output /tmp/kotlin-plan.json`,
-pak `kgmaker project build-run --plan /tmp/kotlin-plan.json` a
-`kgmaker project build-import --root . --manifest /path/from/build-run/manifest.json`.
-TypeScript worker v3 (project references od v2) podporuje solution-style project references uvnitř zvoleného
-repo rootu. `kgmaker inspect frontend --root /repo --tsconfig tsconfig.json`
-rekurzivně načte nejvýše 128 configů, vytvoří skutečné Program/TypeChecker pro
-projekty a použije compiler source redirects bez `emit`, `tsc -b` či instalace.
-`context.project.project_graph` v1 uchovává repo/config identity, reference,
-root files, effective options a source/reference content fingerprints, které se
-propagují po reference hranách. Symboly nesou `project_id`; stejnojmenné funkce
-v různých projektech se nesloučí. Starý single-project vstup zachovává tvar IDs;
-graph/store v1/v2/v3 a worker protocol v1 se nemění.
-Identita a deklarovaný typ source targetu pocházejí vždy z AST/TypeCheckeru jeho
-vlastnícího projektu, i když má consumer jiné compiler options. Call-site
-signature zůstává pohledem consumeru. Reference s nastavením
-`disableSourceOfProjectReferenceRedirect: true` jsou v tomto source-only
-inspection kontraktu odmítnuty diagnostikou `TS_PROJECT_REFERENCE_REDIRECT_DISABLED`
-před publikací; emitted declaration se nevydává za aktuální source target.
-Python porovnává úplné preflight/analyze mapy compiler input path → SHA-256,
-nejen obsah souborů známých před spuštěním. Nový či odebraný dependency vstup
-vrací STALE před publikací grafu. Konstrukce a provider replay sdílejí jeden
-selection-key helper: Kotlin backend/version patří pouze do JVM klíčů.
-Původní frontend klíče, staré záznamy bez klíče i dočasné TS klíče s dvěma
-irelevantními Kotlin None poli se při reinspection sloučí do jednoho slotu;
-neznámé opaque klíče a odlišné K1/K2 varianty se nepřejmenovávají.
+These are fixture configurations. Check [Windows limitations](windows-install.md)
+separately. A core installation alone cannot supply an external toolchain.
 
-`tests/test_typescript_project_references.py` ověřuje dva konkrétní přeshraniční
-targety i při neexistujících/stale `.d.ts` výstupech, transitive input freshness
-bez worker procesu a chybějící/cyklickou/outside-root reference či nejednoznačné
-vlastnictví zdroje. Invalidní reference graph selže s cestou configu před zápisem
-store; nezvyšuje neúplný výsledek na COMPLETE. Celý T003-S08 zůstává PARTIAL:
-rozšířená paths/exclude acceptance, generics/callbacks a BE–FE value flow jsou
-samostatná zadání. Více repo rootů a diskový incremental compilation cache
-nejsou tímto kontraktem implementovány.
+<a id="instalace-mimo-checkout"></a>
 
-Zvolený bytecode engine je přibalené ASM, nikoli SootUp. Pilot nepotřebuje jeho
-whole-program režim: deskriptory a instrukce zůstávají oddělené od source grafu,
-CHA kandidáti jsou konzervativní a jejich úplnost je vždy false. JAR závislosti
-jsou kontrolovány pomocí `workers/jvm/dependencies.lock.json`. Kotlin compiler
-je Apache-2.0 s notices distribuce; ASM je BSD-3-Clause, Jackson Apache-2.0,
-TypeScript Apache-2.0. Offline builder kopíruje Kotlin distribution licenses.
-Kotlin ZIP byl obsahově připnut, jeho publisher checksum nebyl v pilotu ověřen;
-obsahová kontrola není důkaz autenticity.
+## Prepare workers and inspect
 
-## Reprodukovatelné explicitní kroky
-
-### Selected tsconfig freshness (T003-S08-W02)
-
-Worker3 přidává `project.input_discovery` v1 a context marker
-`typescript-input-discovery-1`. TypeScript sám respektuje extends/baseUrl/paths/
-include/exclude; Python replayuje zachycené content hashes, existence/realpath
-pozorování a directory membership. Root/project package metadata a lockfiles
-jsou obsahově svázané. Změna nepoužitého sibling configu nebo excluded-unused
-obsahu nestaluje selected context; relevantní input či dříve missing dependency
-ano. Negativní/mixed snapshot nepublikuje graf, offline status/hook nespustí Node.
-Legacy snapshot, TS selector sloty a JVM politika zůstávají beze změny.
-Discovery membership je konzervativní a má explicitní limity; nejde o persistent
-incremental compilation cache. [Freshness guide](typescript-freshness.md) a
-[note45](changes/45_scopeTypeScriptConfigFreshness.md) uvádějí přesnou matici.
-
-### Bounded TypeScript callbacks (T003-S08-W03)
-
-Worker4 keeps compiler-selected generic/overload signatures and canonical owner
-parameter IDs through barrel aliases. Named and inline callback arguments bind to
-local higher-order parameters. Parameter invocations and unions use incomplete
-`dispatch_candidates`; mutable/any values never promote an arbitrary initializer
-or signature to a concrete target. Ambient declared callable contracts remain
-compiler evidence, separate from runtime implementation proof. Protocol1/model
-schemas are unchanged; existing candidate navigation is reused.
-[Callback guide](typescript-callbacks.md) documents limits, non-goals and CLI examples;
-[note53](changes/53_resolveBoundedTypeScriptCallbacks.md) records exact local proof,
-remaining full validation and blocked CI. This does not complete all of T003-S08.
-
-### Windows user-space ověření (T003-S11-W03)
-
-Transport používá omezené souběžné čtení pipe bez POSIX selectorů. Explicitní
-buildery používají nativní JDK `.exe`, platformní classpath separator a přímý Java
-compiler entrypoint místo `.bat` launcheru. JVM inspection vyžaduje plný JDK21+;
-JRE-only a známý starší JDK končí `TOOLCHAIN_UNAVAILABLE` před procesem.
-SOURCE_ONLY tyto runtimy nepotřebuje a nic neinstaluje/buildí.
-
-Skutečný Windows restricted-user smoke ověřil core, Java, existující K1 Kotlin
-subset a TypeScript v cestách s mezerami: run40351407076/job121672139333,
-43 PASS / 2 scoped SKIP, 50.23s (Windows Server2025/Python3.12.10/JDK21.0.6).
-K2 Windows se netvrdí; SKIP zahrnuje jeho nepřipravený artefakt a POSIX-only test. [Windows guide](windows-install.md) uvádí prerequisite kontrakt a
-[change note40](changes/40_supportWindowsUserInstall.md) přesné provedené kontroly.
-Windows `project build-plan/build-run` vrací explicitní `UNSUPPORTED_PLATFORM`
-před procesem či zápisem run/store; pro ověřené lokální artefakty zůstává BUILD_IMPORT.
-
-### Distribuce build exporteru
-
-T003-S11-W02 přidává `build/exporters.json` (schema/protocol 1) a `build/LICENSE`
-do resource package. Záznam obsahuje relativní cestu, SHA-256, očekávané exporter
-ID (`maven-session-2` / `gradle-composite-1`) a cestu licence. JAR obsahuje pouze
-projektový EventSpy; Maven/Gradle/JDK ani jejich závislosti se nedistribuují.
-Checksum zajišťuje vazbu obsahu, nikoli autenticitu vydavatele. Při přípravě wheelu musí aktuální trusted JAR a descriptor pocházet ze stejného explicitního běhu `workers/build/build.py`; starý lokální JAR nelze kombinovat s novým descriptor-em. Lokální oprava prostředí a hash refresh pro Maven3.9.9 /Gradle8.13 /JDK21.0.13 jsou doloženy v [change116](changes/116_parseExtendedJpqlHql.md).
-
-`project build-plan` ověří dostupný descriptor a adapter bez spuštění procesu.
-Nový plán aditivně nese `exporter_contract`, který váže také descriptor a licenci;
-`build-run` odmítne změnu před vytvořením execution directory. Očekávané schema a
-exporter ID kontroluje před publikací BuildManifestu. Chyba nepublikuje silnější
-evidence a nemění graph store. Starý plán nebo explicitní legacy workers home bez
-descriptoru zachovává původní content-bound režim; nejde o nově ověřenou distribuci.
-
-```bash
-# Explicitní příprava trusted artefaktu a descriptoru před sestavením wheelu:
-python workers/build/build.py --maven-home /path/to/apache-maven-3.9.9 --java-home /path/to/jdk21
-python -m pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/kgmaker-dist .
-# V čistém cílovém venv mimo checkout; nástroje musí být připravené na PATH:
-python -m pip install --no-index --no-deps /tmp/kgmaker-dist/kgmaker-0.1.0-py3-none-any.whl
-kgmaker project build-plan --root /path/to/maven-or-gradle-project --phase compile --output /tmp/plan.json
-kgmaker project build-run --plan /tmp/plan.json
-```
-
-`tests/test_exporter_distribution.py` skutečně sestaví sdist/wheel, instaluje jej
-offline mimo checkout a provede Maven i Gradle export; negativní varianty ověří
-hash/protocol mismatch bez mutace posledního grafu. Build aplikace se spouští
-výhradně explicitním `build-run`, ne během instalace, scan, hook nebo feature.
-Windows, immutable publikace a úplná release/benchmark matice zůstávají otevřené.
-
-### Instalace mimo checkout
-
-Od T003-S11-W01 obsahuje wheel balíček `kgmaker_workers`. Jeho adresář má stejný
-layout jako `workers/` v checkoutu. Resolver používá v pořadí explicitní
-`--worker-home`, `KGMAKER_WORKERS_HOME`, instalovaný balíček a při přímém běhu ze
-zdrojů checkout. Explicitní chybějící či neúplný adresář nikdy nenahradí jiným
-workerem. Missing runtime/artifact a nejednoznačný versioned JVM JAR vracejí
-`TOOLCHAIN_UNAVAILABLE`; poslední index se nepřepíše.
-
-Core wheel obsahuje skripty, lockfiles a zdroje trusted builderů. JDK/Node,
-Maven/Kotlin ani npm samotné nejsou součástí wheelu. Runtime JARs s knihovnami a
-TypeScript 5.7.3 se zabalí pouze tehdy, když je release builder předem explicitně
-připraví níže uvedenými příkazy. Stejné artefakty jsou zahrnuty i do sdist.
-Wheel sestavte z čisté kopie zdrojů, například z úplného Git archivu. Kořenový
-`build/` je výstup setuptools a čistý archiv ho neobsahuje. V použitém pracovním
-adresáři může starý `build/lib` ovlivnit obsah wheelu. Zdroje exporterů v
-`workers/build/` jsou součástí distribuce. Sestavení ani instalace
-nespouštějí npm či compiler builder.
-[Ověření sestavení wheelu](changes/283_buildWheelFromCurrentSources.md).
-
-```bash
-# V čisté kopii zdrojů; nejprve explicitně připravte volitelné workery níže.
-python -m pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/kgmaker-dist .
-# Cílový venv mimo checkout:
-python -m pip install --no-index --no-deps /tmp/kgmaker-dist/kgmaker-0.1.0-py3-none-any.whl
-kgmaker scan --root /path/to/project
-kgmaker inspect frontend --root /path/to/project
-# Alternativa s vlastní kompletní distribucí, bez fallbacku:
-KGMAKER_WORKERS_HOME=/opt/trusted/workers kgmaker inspect code --root /path/to/project
-kgmaker inspect frontend --root /path/to/project --worker-home /opt/trusted/workers
-```
-
-Linux acceptance v `tests/test_worker_install.py` skutečně sestaví wheel,
-nainstaluje jej offline do čistého venv, odstraní vstupy a analyzuje Java i
-TypeScript mimo checkout. Samostatná source-only varianta ověřuje sdist → wheel
-bez runtime artefaktů a scan bez JDK/Node nebo child procesů. Windows transport,
-immutable publication a úplná release matice zůstávají samostatnou prací.
-
-Závislosti workerů se instalují samostatně, nikdy při scan nebo hooku:
+In the package checkout, prepare the required worker resources. Package installation
+and fixture commands below are explicit setup steps. Replace example paths.
 
 ```bash
 python workers/jvm/build.py --kotlin-home /path/to/kotlinc \
@@ -206,11 +36,26 @@ npm ci --ignore-scripts --prefix workers/typescript
 npm ci --ignore-scripts --prefix fixtures/build-inspection/frontend
 ```
 
-JVM builder požaduje Jackson 2.18.2 a přesné dependency hashes. Maven `pom.xml`
-workeru je alternativní distribuční popis; jeho Maven package zde nebyl ověřen.
-Ověřeným buildem workeru je uvedený offline Python builder. Worker rebuild
-neprovádějte současně s inspection: distribuce není zatím publikována pomocí
-immutable versioned directories. Změna distribuce během analysis je odmítnuta.
+For a wheel, prepare workers before packaging and use a separate target environment.
+
+```bash
+
+python -m pip wheel --no-deps --no-build-isolation --wheel-dir /tmp/kgmaker-dist .
+
+python -m pip install --no-index --no-deps /tmp/kgmaker-dist/kgmaker-0.1.0-py3-none-any.whl
+kgmaker scan --root /path/to/project
+kgmaker inspect frontend --root /path/to/project
+
+KGMAKER_WORKERS_HOME=/opt/trusted/workers kgmaker inspect code --root /path/to/project
+kgmaker inspect frontend --root /path/to/project --worker-home /opt/trusted/workers
+```
+
+<a id="explicitní-lokální-build"></a>
+
+### Explicit build workflow
+
+Review the plan, selected project, tools, network settings and side effects before
+execution. A build can run project code. Use an isolated, trusted fixture.
 
 ```bash
 kgmaker project build-plan --root fixtures/build-inspection/maven \
@@ -231,315 +76,46 @@ kgmaker entrypoints --root fixtures/build-inspection/maven --format json
 kgmaker runtime import --root fixtures/build-inspection/maven --manifest runtime-manifest.json
 ```
 
-BuildManifest v1 přijímá volitelný `contexts[].config_fingerprint` jako SHA-256
-deklarované netajné konfigurace, přesně 64 malých hexadecimálních znaků.
-`inspect code` převezme hodnotu pouze ze zvolené varianty a uloží ji do jejího
-compiler kontextu vedle `manifest_hash` a původu exportu. Manifesty bez pole lze
-nadále importovat a použít k inspekci. Runtime v2 a v3 používají uloženou hodnotu pro
-kontrolu před spuštěním. [Příklad](runtime-trace.md#spuštění).
+Offline readers check stored hashes and report stale contexts. A normal scan
+does not run Maven, Gradle, Node or the application. Use explicit inspection to
+refresh compiler evidence. Check [TypeScript freshness](typescript-freshness.md),
+[callback evidence](typescript-callbacks.md) and [inspection cache](stage-content-cache.md).
 
-BuildPlan obsahuje přesné argv, executable/exporter checksum, úplný inventář
-včetně dirty/untracked souborů, hash povoleného prostředí, timeout a policy
-`LOCAL_TRUSTED`. Ta dovoluje vykonání důvěryhodného projektového kódu podle
-hostitelské policy; kopie do `.kgmaker/build-runs/ID/snapshot` není sandbox.
-Žádný shell řetězec se nesestavuje. Dřívější target/build nejsou kopírovány.
-Plán je jednorázový, změna obsahu nebo povoleného prostředí jej zneplatní.
-Volitelné `--java-home` vybírá externí JDK explicitně. BuildPlan obsahově váže
-kanonický home, `java` a `javac`; build dostane přesné `JAVA_HOME` a jeho `bin`
-má přednost v `PATH`. Exporter musí ohlásit tentýž Java home. Chybějící nebo
-změněný JDK je `TOOLCHAIN_UNAVAILABLE`/`STALE_PLAN` před buildem, odlišný runtime
-JDK je `EXPLICIT_TOOLCHAIN_MISMATCH` bez čerstvých outputs. Bez přepínače zůstává
-kompatibilní host-default chování starších plánů.
-Gradle vyžaduje hostitelský režim s možností JVM socket/IPC; bez něj build
-vrací FAILED a zachová log, bez čerstvých outputs.
+## Persistence and named queries
 
-Maven adaptér čte reálný `MavenProject` v execution session, nikoli pouze pom.xml.
-Export `maven-session-2` přenáší effective parent, resolved dependencies,
-dependency management, importované BOM z parent chain, aktivní i injected profily,
-compiler release, generated source roots a Java/Maven toolchain. Tyto položky se
-validují a jejich hash je součástí výběru compiler kontextu. Reálná Maven fixture
-ověřuje, že profil a BOM změní manifest a že aktuální reactor output má přednost
-před starým JAR v repository.
-
-Gradle exporter čte skutečné `SourceSetContainer`; Kotlin DSL se neparsuje regexem
-a export označuje roots pod `build/generated`. Pokud source set obsahuje Kotlin compile
-task, exporter čte jeho finalizované `compilerOptions`: compiler/language/API/JVM
-verzi, relevantní booleany, opt-ins a free args. Pluginy jsou content-bound SHA-256
-identity a `-P` volby z compiler argumentů; nedostupné hodnoty zůstávají `PARTIAL`
-s diagnostikou. Maven EventSpy stejným způsobem zachytí effective konfiguraci
-úspěšného `compile`/`test-compile` mojo. Obsah vytvořený annotation processorem
-se přijímá jen z explicitního úspěšného buildu: zůstává pod konkrétním build runem,
-manifest ukládá SHA-256, execution ID a snapshot hash a jakákoli následná změna
-import zneplatní. Reálná fixture provede následnou JVM inspection a ověřuje
-`origin=generated`; scan ani běžná inspection processor nespouštějí. Gradle
-custom varianty/included builds a
-cross-repo artefakty vyžadují další fixture. Tyto mezery drží T003-S03 v PARTIAL.
-
-Test result rozlišuje NOT_RUN, ZERO_TESTS, SKIPPED, PASSED, FAILED a počty z
-čerstvých Surefire/Gradle XML reportů. Chybějící report neznamená TEST_PASS.
-BUILD_IMPORT ověřuje obsah, ale supplied export má trust UNVERIFIED. Build
-success ani call path nemění availability verdict.
-
-## JSON, resolution, CFG a omezení
-
-Graph v3 je kompatibilní rozšíření v2 o symbols, call_sites, cfgs a oddělené
-analysis_annotations. V1/v2 se stále čtou; historické calls se nepovyšují na
-SYMBOL_RESOLVED. [JSON schema](schemas/graph-v3.schema.json) doplňuje runtime
-foreign-key validátor před atomickým zápisem. LLM annotations nemohou vložit
-technické fields, neexistující evidence ani cílové ID.
-
-Workers mluví protocol v1, handshake uvádí compiler/capabilities. Stdout obsahuje
-jediný JSON, logy patří stderr. Transport používá bounded vstup 16 MiB, výstup
-64 MiB, stderr 256 KiB, timeout a cancel-file. Duplicitní JSON keys a nefinite
-hodnoty se odmítají. Javac má `-proc:none` a `-implicit:none`; analysis nespouští
-annotation processors ani inicializaci projektových tříd.
-
-Explicitní compiler inspection vytváří BUILD_IMPORT kontext lokálně načtených
-compiler vstupů (LOCAL_COMPILER_INPUTS), s CONTENT_VERIFIED obsahem. Není to
-BUILD_EXECUTE ani tvrzení BUILD_PASS/TEST_PASS; SOURCE_ONLY fallback zůstává
-syntaktický scan. Při skutečném manifest importu je původ dodaného exportu zvlášť
-UNVERIFIED.
-
-`project inspect` čte Maven reactor deklarace bez spuštění Maven a vrací
-`SOURCE_ONLY_DECLARED_MODEL`; profily, BOM mediation a effective classpath
-zůstávají nevyřešené do explicitního build exportu. Po JVM inspection se nad
-compiler symboly provádí deterministická frameworková projekce. Spring
-stereotype/`@Bean`, injection podle typu s `@Qualifier`/`@Primary`, profile
-boundary, HTTP/listener/scheduler entrypoint, advice a self-invocation proxy
-boundary jsou `FRAMEWORK_DERIVED`. Spring pravidla v6 vyhodnocují dodané profiles,
-properties a available-class scope jako ACTIVE/INACTIVE/UNKNOWN. Jen unikátní ACTIVE
-bean dostane `injects_bean`; UNKNOWN/ambiguous kandidáti mají `may_inject_bean` a
-diagnostiku. Custom Condition se nespouští. Meta-stereotype chain se rozvíjí pouze
-přes compiler annotation-type symboly s bounded hloubkou; cizí shodné krátké jméno
-není Spring anotace. `spring_component_packages` dává package/subpackage scan scope
-a je součástí context fingerprintu. List/Set/Collection/Iterable a Map<String,T>
-injection přenáší všechny ACTIVE členy; Optional používá unikátní výběr a
-ObjectProvider/Provider je konzervativní lazy kandidát. Statický `@Import`
-rozšiřuje dosažitelný konfigurační graf i mimo component scan; stav podmínek
-konfigurace se skládá se stavem její `@Bean` metody. Obyčejná importovaná třída
-je bean. ImportSelector/DeferredImportSelector používají níže popsaný bounded
-compiler subset; registrar se neprovádí a hlásí explicitní boundary.
-`@Bean` mimo compiler-resolved `@Configuration` je odmítnut. JPA
-`@Entity`/`@Table`/`@Column`, Spring Data
-repository/query a přesné názvy tabulek/sloupců se vážou na source-only schema
-nodes, pokud jsou ve stejném snapshotu. Chybějící aktivní profil, naming
-strategy, dynamic query, custom registrar, proxy execution nebo deployment/data
-availability zůstávají diagnostikou či UNKNOWN.
-
-JPA pravidla `annotation-source-v4` používají compiler identity pro oddělené
-entity, embeddable a mapped-superclass deklarace. Umístění `@Id`/`@EmbeddedId`
-volí FIELD nebo PROPERTY access; embedded atributy a explicitní override mají
-vlastní uzly. Asociace nesou cílovou entitu a roli OWNING/INVERSE, přičemž
-`mappedBy` se váže na konkrétní protistranu. JoinColumn/JoinTable se nemíchá se
-scalar `@Column` a neověřený target či `mappedBy` zůstává diagnostikou.
-Při explicitním `--kotlin-backend k2` se pro constructor properties zachová
-K2 annotation identity a use-site target. `@field:Id`/`@field:EmbeddedId`
-vybere FIELD a `@get:Id` vybere PROPERTY; `@Access` má přednost, ale jeho
-nesoulad s identity targetem je diagnostikován a nevytvoří silnější atribut.
-Kotlin `@Id` bez explicitního FIELD/GET targetu zůstává nejednoznačný. Embedded
-Kotlin ID reuseuje stávající entity/embeddable uzly a nevyžaduje nový graph typ.
-Compiler values zachovají nested `@AttributeOverride` column a class literals;
-nevyřešená explicitní table/column/override hodnota zůstává UNKNOWN a nevytváří
-náhradní fyzické jméno. Testovací JPA API deklaruje skutečné FIELD/METHOD cíle,
-takže implicitní FIELD default i dual-use-site nejednoznačnost odpovídají API.
-Kotlin embeddable member annotations se filtrují podle Jakarta/Javax identity.
-Bez vlastního embeddable `@Access` se column metadata zachová jen pro
-jednoznačné FIELD inheritance; PROPERTY, mixed nebo neznámý container access
-zůstává UNKNOWN bez fyzického defaultu. JPA annotation identity se omezuje na
-známé názvy přímo v `jakarta.persistence`/`javax.persistence`; odpovídající
-subpackage se nepovažuje za compiler-resolved JPA API.
-Mapped-superclass atributy dostanou deklarující `orm_attribute` a zvláštní
-effective projekci pro každou ověřenou entitu. `declaring_owner` a
-`effective_owner` jsou exact compiler class identities; `inherits_attribute`
-váže projection na zdrojový uzel. Zděděné FIELD/PROPERTY access určuje ID v celé
-mapped-superclass hierarchii. K2 property annotations a Java field/getter facts
-zůstávají v jejich skutečném use-site/access scope. Entity-level
-`@AttributeOverride` přebije mapped-superclass hodnotu podle nejbližší deklarace;
-stejně pojmenované fieldy ani unresolved override nevytvoří vybraný column edge.
-Při entity inheritance se SINGLE_TABLE/JOINED projekce váže na root table a
-TABLE_PER_CLASS na konkrétní entity table. Tento výsledek je statická projekce,
-ne deployment/schema compatibility proof; nevyřešený access, type identity,
-inheritance strategy nebo class override zůstává UNKNOWN.
-Vybraný `persistence-unit` z `META-INF/persistence.xml` určuje mapping files v
-deklarovaném pořadí; bez explicitního seznamu se hledá `META-INF/orm.xml`.
-Podporovaný ORM XML subset používá přesné compiler-resolved class identity,
-tabulku a scalar ID/basic/version sloupce. XML mapping má přednost před
-annotations a `metadata-complete` skutečně potlačí annotation-only bindings.
-Hrany a uzly nesou cestu a SHA-256 mappingu, persistence unit a pořadí zdroje.
-Neznámý namespace/verze, neúplný nebo nepodporovaný construct, nevyřešená
-class/attribute reference a nebezpečný nebo root-escaping XML soubor zůstávají
-UNKNOWN bez odvození fyzického názvu z annotation fallbacku. Parser odmítá
-DOCTYPE/external entities a nic nestahuje ani nespouští; graph schema zůstává v3.
-
-Spring Data repository model se vybírá z compiler-resolved generic supertype a
-přesného entity owneru. Entity atributy se indexují podle canonical owner
-identity, nikoli podle prostého class name; derived predicate zůstane unresolved,
-když compiler facts neprokáží jediného ownera.
-Explicit JPQL uses the declared `@Entity(name)` (or its default class name) and
-requires exactly one compiler-owned entity; the repository domain type never
-substitutes for an ambiguous query entity. Compiler return type identity likewise
-selects an exact entity/projection node. A source-level simple return name is
-accepted only when the JVM method descriptor proves its canonical owner; a
-missing qualified owner, erased generic type variable, or duplicate simple name
-without that proof remains unresolved.
-Derived query parser pokrývá podporované find/read/get/query/search/stream/count/
-exists/delete/remove prefixy, Top/First/Distinct, běžné operátory, And/Or a
-OrderBy. Property path se musí vyřešit proti přímému, embedded nebo association
-atributu; teprve pak vznikne `filters_by`/`orders_by`. Query nese `query_reads`
-nebo statický `query_deletes` intent, nikdy tvrzení o provedeném SQL či commitu.
-Explicitní `@Query` je vlastněno přesným compiler method symbolem. JPA rules
-`annotation-source-v9-named-query-containers` tokenizují omezený statický JPQL/HQL
-subset: root a association join aliasy, subquery roots, bulk `UPDATE`/`DELETE`,
-`select new` s přesným compiler-owned DTO a clause-specific path expressions.
-Vznikají oddělené `query_reads`/`query_writes`/`query_deletes`, `joins_by`,
-`projects_attribute`, `filters_by`, `orders_by`, `groups_by` a
-`updates_attribute`; implicitní association traversal přidá read pouze pro
-jediný přesný entity owner. Hibernate `join ... with` je podporovaný bounded
-provider extension. `lateral`, set/window operace, `treat`, collection-index
-funkce a direct entity join mimo association grammar jsou PARTIAL s přesným
-query offset/line/column locatorem. Bounded parser konzumuje celé klauzule a
-výrazy; porovnání, AND/OR/NOT, EXISTS, IN (seznam/poddotaz), BETWEEN, LIKE
-(s volitelným ESCAPE), IS [NOT] NULL a základní aritmetika mají oddělenou
-predikátovou a skalární syntaxi. Alias lookup je case-insensitive; každý
-poddotaz má vlastní scope a lexical parent, běžné závorky zachovají scope.
-Sourozenecké poddotazy mohou znovu použít alias, vnější alias lze korelovat,
-vnitřní alias nesmí uniknout ven. Malformed input, neúplné klauzule,
-neočekávané tokeny a nerozvázané aliasy jsou UNKNOWN bez read/write/path hran.
-Podporované funkce jsou count/sum/avg/min/max, lower/upper/length/abs/sqrt,
-mod, concat, substring, coalesce a nullif s kontrolou arity. Další funkce
-jsou PARTIAL s locatorem; CASE, enum konstanty, select-result aliasy,
-collection operators a složitější provider gramatika nejsou garantované.
-DML poddotaz s GROUP/ORDER BY zůstává mimo tento omezený scope.
-[Opravy po review a testy](changes/116_parseExtendedJpqlHql.md). Native SQL nadále váže pouze
-explicitní názvy tabulek v aktuální ORM projekci a při kolizi zůstává ambiguous.
-Statické JPA named queries mají oddělenou definici a repository reference; SpEL,
-`${...}` a jiné dynamické části se nerozvíjejí.
-
-### Named query containers (T003-S06-W06)
-
-Named-query kontrakt zavedený v `annotation-source-v9-named-query-containers`
-zachovává schema grafu 3; aktuální JPA rule je `annotation-source-v10-programmatic-queries`
-a W07 doplňuje optional typed IR. Jednotlivé `@NamedQuery`/`@NamedNativeQuery`,
-opakované anotace a `@NamedQueries`/`@NamedNativeQueries` používají jeden katalog
-v právě vybraném compiler kontextu a persistence unit. Javac nested annotation
-mirrors a strukturované compiler hodnoty mají stejnou normalizaci. JPA identity
-musí být z `jakarta.persistence` nebo `javax.persistence`. Katalog nepřebírá
-deklarace z jiného kontextu; `exclude-unlisted-classes` a `metadata-complete`
-potlačí příslušné annotation definice. XML podporuje deklarace v kořeni mappingu
-i přímo v entity/mapped-superclass; jejich provenance obsahuje hash mappingu a
-persistence descriptoru. Chybné nebo duplicitní jméno se nikdy znovu nezařadí
-jako jednoznačné jen proto, že po něm následuje další platná deklarace.
-
-`@Query(name="Order.byStatus")` vytvoří `uses_named_query` pouze pro jedinou
-úplnou definici. Tělo prochází stejnou omezenou JPQL/HQL analýzou jako přímé
-`@Query`; vlastník anotace není automaticky čtená entita. Metadata `parameters`,
-`positional_parameters`, `method_parameters` a `unbound_parameters` dokládají
-statickou kontrolu názvů compiler parametrů nebo pozic `?1`, `?2`, …; literály a
-komentáře se za parametry nepovažují. Alias přes Spring `@Param` se zde
-nevyhodnocuje, odlišný název zůstává nevyřešený. Konstruktorová projekce,
-repository návratový typ a native `resultClass`/XML `result-class` vyžadují
-přesný compiler typ. SQL result-set mapping má lokalizovanou diagnostiku a
-PARTIAL, bez předstírání provider interpretace. Native názvy tabulek se hledají
-v konečné ORM projekci po XML overrides; nerozlišené jméno je UNKNOWN.
-Společná lexikální vrstva named i přímých native queries maskuje standardní
-SQL quoted spans (včetně zdvojených uvozovek) a `--`/`/* ... */` komentáře.
-Text `from orders` uvnitř literálu/komentáře není table reference. První skutečný
-statement keyword za komentáři rozlišuje SELECT/UPDATE/INSERT/DELETE; například
-`/* audit */ update orders set status='x'` vytváří statický write intent.
-Quoted token na začátku dotazu nemůže zpřístupnit pozdější klíčové slovo jako
-začátek statementu. Neuzavřený literál/komentář, dialect-dependent quoting,
-nepodporovaný první token a dotaz bez podporované unquoted table reference
-vrací `NATIVE_QUERY_STRUCTURE_UNRESOLVED`, `validated=false` a UNKNOWN bez
-read/write/delete hran. Týká se to i scalar-only SELECT; nejde o SQL grammar
-validator. Plná syntaxe, dialect-specific string escapes a quoted table names
-nejsou tímto lexikálním kontraktem interpretovány.
-
-Například po explicitní inspekci projektu s uvedenou deklarací:
+Inspect the target before querying. Use captured annotations, XML and exact query
+identities. Distinguish source intent from executed SQL. Ambiguity, dynamic query
+construction and incomplete realm selection limit the result.
 
 ```bash
-kgmaker inspect jvm --root app
+kgmaker inspect code --root app
 kgmaker query --root app --scope production Order.byStatus
 ```
 
-Vybraný persistence unit se přebírá ze stejného build/context kontraktu jako
-ostatní ORM mapping; nový přepínač ani paralelní store nevzniká. `scan` a `hook`
-nevolají worker. Starší v1/v2/v3 grafy zůstávají čitelné; stará framework rule
-vyžaduje čerstvou explicitní inspekci, nikoliv automatické povýšení evidence.
-Skutečná Javac 21 fixture je `fixtures/named-queries/Model.java` a `orm.xml`;
-`tests/test_named_query_containers.py` kontroluje veřejný graf, realm izolaci,
-chyby a neměnnost store. API stubs jsou compiler fixture, nikoli běžící JPA
-provider. Samostatný actual Kotlin container corpus, EntityManager dynamická
-volání, implicitní repository naming convention a runtime dostupnost nejsou
-ověřeny tímto balíkem. [Přesné výsledky a kompatibilita](changes/120_namedQueryContainers.md).
+### Named query containers (T003-S06-W06)
 
-Source CFG vzniká deterministicky z compiler AST IR. Zachovává podmínky,
-protilehlé větve, return/throw, loops, finally abrupt continuations a await/resume.
-Kotlin frontend navíc zachovává when bez fallthrough, Elvis, safe-call,
-short-circuit, konstruktory, lambda caller identity a compiler-resolved uživatelské
-operátory; operator call site je součástí odpovídajícího CFG bloku. Callable
-reference zůstává referencí a není vydávána za provedené volání. Custom property
-getter/setter mají přesný method symbol, vlastní CFG a čtení/zápis odkazuje na
-`ACCESSOR` call site; backing-field `field` nevytváří rekurzivní accessor hranu.
-Property initializers a `init` bloky běžné třídy se řadí podle zdroje do přesného
-primary-constructor method/CFG a jejich calls používají constructor caller. Top-level
-properties mají samostatný file-facade `<clinit>()V`; object/companion property a
-`init` bloky používají constructor daného objektu, takže se realms neslučují.
-Exceptional edges jsou konzervativní, nikoli řešení exception/path feasibility.
-Try-with-resources close, neznámé konstrukce a scheduling mají explicitní boundary.
-Interprocedural process view používá tyto CFG; recursion, neúplný dispatch,
-limity hloubky/počtu uzlů a nerozlišené cíle zůstávají hranicí, nikoli jistou sekvencí.
+JPA named queries share a catalog within the selected compiler context and
+persistence unit. Single, repeatable and container annotations use the same
+normalization for Jakarta and javax persistence identities. XML declarations
+can appear at the root or within an entity or mapped superclass. Respect
+metadata-complete and exclude-unlisted-classes. Conflicting definitions stay
+ambiguous. A Spring Data named query requires a unique supported target.
 
-Běžné source-only name-match hrany zůstávají v legacy části grafu jako kandidáti.
-Compiler call sites jsou samostatné, cíle používají vlastníka a descriptor/signaturu.
-Application-only CHA není úplný dependency dispatch; bytecode instruction_index
-není bytecode offset. Kotlin inline/suspend/default argument metadata jsou zachována,
-jejich compiler-generated bodies a coroutine state machine se však nevydávají za
-source CFG. Framework proxy, generated default/coroutine bodies a plný def-use ještě
-nejsou pokryty.
-Source mapping bez debug metadata nevymýšlí řádky.
+<a id="klasifikace-vstupů-orm-xml"></a>
 
-Spring conditions/custom registrars, rozšířený Hibernate model a query grammar,
-Kafka cluster/retry/DLT, Feign/WebClient/RestClient, service mapping a BE/FE
-value-flow nejsou tímto inkrementem dokončeny. Stávající Flyway/workspace/
-availability implementace zůstává zachovaná. Data/integration view poskytuje
-JSON/Markdown/Mermaid ze společného modelu jako RELATIONSHIP_ONLY; netvrdí CFG
-execution pořadí. Viz [W09 kontrakt](unified-flow-views.md). Runtime import je
-samostatný důkaz konkrétního běhu; nepřítomnost pozorování nic nevyvrací.
+### ORM XML inputs
 
+Inspect `context.jpa_xml_inputs.inputs`. An absent in-project file or a link
+to a missing in-project target is missing. A loop, resolution failure or
+out-of-project target is invalid. Classification drift makes the affected
+compiler context STALE. See [XML checks](changes/153_classifyLoopedJpaXmlInputs.md).
 
-## Integrace s běžným workflow
+### Record a test build
 
-Build context může explicitně nést `database_id`, `schema_stream_id`,
-`persistence_unit` a `naming_strategy`. ORM binding filtruje podle databázového a
-stream realm; shodné tabulky v několika realms zůstávají ambiguous. Bez explicitního
-`@Table` se fyzická tabulka neodvozuje univerzálním camelCase→snake_case pravidlem.
-Skutečný reactor test `test_mv02_real_reactor_output_precedes_stale_repository_jar`
-ověřuje čerstvý sibling output proti starému JAR ve file repository.
+For an explicit test-phase plan in a single Git checkout use
+`project build-run --record-verification TASK_ID` with the plan. Inspect the
+[verification record](delivery-workflow.md#record-a-test-run) before relying on it.
 
-`scan`, `hook-context` a single-root `feature.current_graph` nyní používají
-`graph_provider.retain_compiler_layer`. Ověří zdroje (včetně nových souborů),
-konfiguraci, classpath a worker distribuci a zachovají compiler symboly, call sites,
-CFG a evidence. Žádný worker/build se při tom nespustí. Stale vstup odstraní pouze
-fakta dotčeného compiler kontextu; kontext zůstane s `freshness=STALE`, důvodem a
-přesným příkazem `inspect code` / `inspect frontend`. Ostatní čerstvé kontexty
-zůstávají použitelné a hook předá stale diagnostiku v bootstrapu.
-Pokud hook kvůli nestabilním vstupům nebo nedostupné konfiguraci Flyway
-přeskočí obnovu grafu, vrátí `{}` a diagnostiku na stderr s kódem 0.
-[Ochrana zápisu při startu](changes/245_guardFlywayHookPublication.md).
-
-Nová inspection začne ze scan baseline a před atomickým zápisem sloučí nový
-module/profile selection s ostatními validními kontexty. Worker symbol IDs obsahují
-context ID, takže varianty nesplynou; stejný selection se při opakování nahradí.
-Workspace snapshot zachová compiler collections v graph schema v3 a kvalifikuje
-jejich symbol, context, evidence, call-site i CFG identity repository namespace.
-Jednotný výběr contextu používají query, impact, feature i report. Reálný
-`test_ac02_real_end_to_end_context_profile_and_classpath_lifecycle` ověřuje celý
-veřejný sled, dvě profilové varianty, packet revision a classpath invalidaci.
-Contextová projekce zachovává společné source/dataflow hrany a filtruje pouze
-konkurenční compiler vrstvy. T003-S02/AC02 je VERIFIED_IN_SCOPE pro výše uvedenou
-matici; rozšíření build/framework/jazykových variant patří do S03–S10.
-
-Explicitní `--java-home` vybírá launcher JDK (reálná Maven matice JDK21+22). Samostatný fork/toolchain compiler pluginu tento kontrakt nedokazuje; odlišný exportovaný Java home runner odmítne. Fixture dvou skutečných JDK přijímá `KGMAKER_TEST_OTHER_JAVA_HOME`; bez druhého JDK hlásí SKIP.
 ## T003-S03-W02: explicit custom source sets
 
 Gradle exporter `gradle-source-sets-2` reads `SourceSetContainer` rather than
@@ -605,10 +181,10 @@ artifacts with the same coordinates. The runner preserves Gradle order, records
 content hashes and retains the included repo identity. Jar ownership comes from
 actual Gradle archive tasks; conflicting output ownership yields
 AMBIGUOUS_BUILD_OUTPUT_REALM without choosing either repo.
-Při importu je `classpath.realm` uznáno jen při jediném stejně hashovaném,
-execution-bound outputu odpovídajícího producenta. Samotný Jar task model
-neprokazuje existenci výstupu; chybějící nebo kolidující producer realm je
-odmítnut před publikací manifestu.
+
+A classpath realm requires one matching, execution-bound producer output
+with the same hash. A Jar task declaration cannot prove the artifact exists.
+Conflicting or missing producer realms block manifest publication.
 
 ```bash
 kgmaker project build-plan --root . --build-system gradle --offline --output /tmp/composite-plan.json
@@ -627,18 +203,12 @@ never evidence of complete source coverage. Non-Java model aggregators retain
 UNSUPPORTED_GRADLE_VARIANT diagnostics. No implicit process is added to offline
 analysis commands.
 
-## T003-S04-W01 — explicitní K2 Analysis API
+<a id="t003-s04-w01--explicitní-k2-analysis-api"></a>
 
-Samostatný backend `k2-analysis-api-2.1.10-v1` používá FIR `analyze` a
-`resolveToCall` ze skutečné Standalone Analysis API. JVM identity vycházejí
-z jednoznačné compiler light-method signatury, nikoli z textového odhadu typu.
-Java zůstává JavacTask/Trees. Worker protocol v1 a graph v1/v2/v3 se nemění;
-backend/verze a SHA-256 distribuce vstupují do context identity a evidence.
-K1 a K2 mají oddělené selection keys a target adresáře. Offline refresh zachová
-čerstvý K2 kontext a jeho stale diagnostika nabízí opět `--kotlin-backend k2`.
+## Kotlin K2
 
-Explicitní příprava pro release builder/developera (nic z toho nevolá instalace
-ani `scan`/`inspect`):
+Prepare the separate backend before selecting it. Missing resources fail explicitly
+without a silent switch to K1.
 
 ```bash
 python workers/jvm/fetch_k2.py --output /tmp/kgmaker-k2-api
@@ -650,119 +220,14 @@ kgmaker inspect code --root project --kotlin-backend k2 --kotlin-version 2.1.10 
   --classpath /opt/kgmaker/workers/jvm/target-k2/lib/kotlin-stdlib.jar
 ```
 
-`fetch_k2.py` je explicitní síťový příkaz. Stahuje sedm Analysis API JARů 2.1.10
-z [JetBrains Packages](https://packages.jetbrains.team/maven/p/kt/kotlin-ide-plugin-dependencies) a Caffeine 2.9.3 z Maven Central.
-Před zápisem ověří SHA-256 z `dependencies-k2.lock.json` a limit 32 MiB na
-stažený JAR. Vadná data ponechají původní soubor. Offline builder ověřuje
-compiler/API/Jackson a používá již připravený JDK a compiler. Volitelný `target-k2`
-se balí po explicitní přípravě. Core wheel zůstává bez runtime. [Change 156](changes/156_restorePinnedK2Download.md).
+## Ordered dependency dispatch
 
-Podporovaná konfigurace je compiler 2.1.10, language/API 2.1 a JVM target 21.
-Importovaná jiná compiler/language/API/JVM verze nebo flags/plugins/opt-ins
-se odmítnou před spuštěním workeru. Tím se neignoruje zachycená konfigurace
-T003-S03-W04. Chybějící K2 distribuce nevyvolá fallback na K1.
-
-Mixed fixture, dvě obsahově shodná spuštění, přesné caller/target JVM identity,
-missing/ambiguous call, oddělení test scope, backend/version evidence,
-strict no-publication, offline refresh a instalace mimo checkout jsou v
-`tests/test_k2_backend.py` a `tests/test_worker_install.py`.
-
-K2 nyní dodává omezená Kotlin type/property annotation fakta pro JPA use-site
-projection a bounded Spring conditions, ale nedodává obecný source CFG, constructor ABI, runtime Spring activation, property/operator/reference/initializer call sites ani local/lambda
-execution. Omezené default-body source mapping popisuje W02 a bounded coroutine
-source/async boundaries W03 níže. Širší default-body coverage a obecné coroutine
-state-machine CFG/runtime scheduling zůstávají mimo podporovanou matici.
-Tyto hranice mají diagnostiky a stav PARTIAL;
-nepodporovaná či nejednoznačná signatura nemá resolved target. Výchozí K1
-compatibility cesta zachovává svou dřívější podporu. T003-S04 zůstává PARTIAL;
-konkrétní běhy a AC mapování uvádí [change note35](changes/35_addK2AnalysisBackend.md).
-
-V tomto omezeném JPA subsetu K2 zachovává compiler-resolved annotation identity,
-use-site placement a konstantní či vnořené hodnoty. Explicitní nevyřešený
-`@Table`, `@Column`, override nebo access nevytvoří náhradní fyzické mapování;
-neznámý annotation subpackage není Jakarta/Javax JPA evidence. FIELD/PROPERTY
-výběr vyžaduje doložený identity target nebo `@Access`, včetně ověření přístupu
-pro embedded atributy.
-
-## T003-S04-W04 — Ordered dependency dispatch
-
-Javac a K1/K2 2.1.10 předávají u podporovaných virtuálních/interface call expressions
-compiler-proven erased receiver. ASM používá stejný hierarchy index pro bytecode
-`invokevirtual`/`invokeinterface`. Metadata selected JARů a adresářů se čtou bez
-class loadingu, inicializace, buildů či aplikace. První classpath entry pro daný
-binary class name vyhrává; pozdější kopie se nesjednocují. Explicitní artifact realm
-zůstává zachovaný, bez mapování se používá stávající SHA-256 dependency realm.
-
-`declared_target` je compiler/JVM declaration; `dispatch_candidates` jsou oddělené
-`DISPATCH_CANDIDATE` důkazy. `dispatch_algorithm=CHA_ORDERED_SELECTED_CLASSPATH`,
-`dispatch_classpath` a `dispatch_completeness_reason` jsou součástí provenance.
-Candidate class musí být subtype compiler-erased receiveru **i** owneru skutečného
-`declared_target`. Source type-variable/intersection receiver je konzervativně
-unsupported: úplné upper bounds se zde nereprezentují, proto se kandidáti nevydají
-a declared target i konkrétní compiler diagnostic zůstanou zachované.
-Defining owner zděděného implementation body sám tyto dva vztahy splňovat nemusí.
-Cache klíč obsahuje receiver, declared contract, method name a descriptor.
-`dispatch_complete` zůstává false kvůli otevřenému runtime světu. Výsledek není
-runtime observation, call-path feasibility ani dostupnost dat. Reference a
-invokedynamic creation nejsou provedení; static/private/final/super targety
-nedostávají virtuální enrichment.
-
-Index má limity 10000 classes, 100000 archive/filesystem entries, 16 MiB/class a
-128 MiB souhrnně čtených class bytes; hierarchy lookup nejvýše 256 visited types. Chybějící parent, corrupt archive/class,
-shadow, duplicate entry či truncation mají lokalizovanou diagnostiku. Multi-release
-JAR candidate enumeration je explicitně unsupported; physical declared lookup
-používá bounded runtime-effective JarFile metadata včetně version-only classes,
-aby je nenahradila pozdější plain kopie. Chybějící hierarchy nepřidává domnělou
-implementaci. Package-private override access zůstává konzervativní hranicí.
-K2 property/operator/local/lambda semantics zůstávají v dosavadním PARTIAL subsetu.
-K2 source owner bez type-hierarchy proof nepřebírá subtype vazby ze staré compiled kopie.
-Source overlay a physical hierarchy mají oddělené lookup/cache. Skutečné JDK
-platform resources mají parent-first přednost a toolchain realm; metadata
-`module-info.class` nejsou candidate classes. Compiler-proven `jvm_static`
-kontradikce source/physical canonical vrací `SOURCE_BINARY_ABI_CONFLICT`, unresolved
-site/PARTIAL a generated body bez nekompatibilního source locator/mapping.
-Před physical canonical bindingem se ověřuje také úplný realm tuple
-repo_id/module/source_set/scope: mismatch dává `SOURCE_BINARY_REALM_CONFLICT`,
-source declaration zůstává zachovaná.
-
-Příklad: po explicitním získání a importu content-bound ordered classpath spusť
-`kgmaker inspect code --root project --kotlin-backend k2 --kotlin-version 2.1.10`;
-`kgmaker callgraph callees --help` popisuje přepnutí dispatch kandidátů při navigaci.
-Fixture `tests/test_dependency_dispatch.py` skutečně sestaví JDK21 API/base JAR a
-dva implementation JARy v odlišných realms. Protocol v1 ani graph/store v1/v2/v3
-se nemění; nová provenance pole jsou aditivní a staré vstupy zůstávají čitelné.
-## T003-S05-W01 — bounded Spring import selectors
-
-`annotation-source-v4` zachovává statický `@Import` a rozlišuje běžný importovaný
-typ od přesných `org.springframework.context.annotation.ImportSelector` a
-`DeferredImportSelector` v compiler-resolved transitivní hierarchii. Stejné krátké
-jméno v cizím package není selector. Zdrojové Java compiler facts používají obě
-JVM distribuce K1/K2; nejde o rozšíření nepodporovaných Kotlin annotation metadata.
-
-| Vstup | Výsledek v tomto scope |
-|---|---|
-| Přesná selector identita a jediný `return new String[]{"app.Configuration"};` | `spring_import_selector`, `uses_import_selector`, `selects_import`; deklarovaná konfigurace pokračuje existujícím condition/reachability modelem |
-| Zdrojový zděděný selector / default DeferredImportSelector | Stejná bounded literal cesta, konkrétní owner metody; deferred phase je metadata, nikoli provedený ordering |
-| Custom exclusion filter nebo deferred Group | UNKNOWN; známé literal targets mají pouze `may_select_import` a UNKNOWN condition |
-| Neznámé/komplexní tělo, chybějící metoda/target, vnořený selector target, neúplná hierarchie nebo legacy fakta | Explicitní `SPRING_DYNAMIC_IMPORT_BOUNDARY`; žádný odhadnutý ACTIVE selector bean |
-| Registrar/factory, Spring context nebo runtime registrace | Nespouští se; další samostatné work packages |
-
-Hierarchy i literal target array mají limit 128 položek; literal FQN nejvýše
-512 znaků. Nekonstantní výrazy, field reads, concatenation, `Class.getName()` ani
-jiné volání se nevyhodnocují. Libovolné return strings se nepublikují jako data.
-Selector třída se nepovažuje za běžný bean jen proto, že je v `@Import`.
-Evidence je `FRAMEWORK_DERIVED` se source method ID/hash, selected context a rule
-version; nejde o `SYMBOL_RESOLVED` invocation ani runtime/data availability proof.
-Statická selection proto nikdy sama nezpůsobí AVAILABLE nebo CONFIRMED_MISSING.
-
-Graph/store v1/v2/v3 a worker protocol v1 zůstávají čitelné. Aditivní symbol fields
-`type_hierarchy`, `import_selector` a `static_import_return` mají vlastní schema1;
-legacy worker bez nich zůstává pro selector selection UNKNOWN. Chybná nová facts
-se odmítnou před publikací. Rule v4 i obsah distribuce jsou ve fingerprintu nového
-inspection contextu; scan/feature/audit žádný worker ani selector nespustí.
-Nové Spring v4 metadata platí pouze pro JVM; TypeScript/React metadata a selection
-key se touto změnou nemigrují. Dva čisté regresní testy v
-`tests/test_spring_imports_context.py` porovnávají celé context hodnoty s baseline.
+Javac, Kotlin and ASM distinguish declared targets from candidates on the selected
+ordered classpath. Private, static and final calls do not expand virtually.
+Missing, truncated, corrupt or shadowed hierarchies limit dispatch completeness.
+Receiver and declared contract must both match. Type-variable and intersection
+receivers can retain only the declared target. Check the selected artifact realm
+and source overlay before drawing conclusions.
 
 ```bash
 kgmaker inspect code --root project --manifest /approved/build-manifest.json \
@@ -770,14 +235,17 @@ kgmaker inspect code --root project --manifest /approved/build-manifest.json \
 kgmaker query --root project --context ANALYSIS_CONTEXT_ID app.DirectSelector
 ```
 
-Classpath musí obsahovat skutečná schválená Spring API; profiles/properties a
-component packages musí mít dodaný scope, jinak jejich stav zůstává UNKNOWN.
-Pro reprodukovatelné testování se explicitně spouští
-`mvn -B -ntp -f fixtures/spring-imports/pom.xml compile`. Fixture pinne Spring6.2.2,
-Maven resources3.3.1/compiler3.13.0 a SHA-256/license entries šesti API JARů.
-Core ani test fixture nic implicitně nestahují. Mandatory CI vyžaduje skutečné API
-a oba skutečné JVM workery; chybějící vstup je FAIL, ne PASS. Viz
-[change note42](changes/42_resolveBoundedSpringImports.md).
+## Spring import selectors and registrars
+
+Resolve only supported statically identifiable imports. Dynamic selectors,
+registrars and FactoryBean declarations can leave unknown targets. Registration
+intent does not prove a live bean. Do not execute user configuration during
+analysis.
+
+```bash
+kgmaker inspect code --root project --build-id BUILD_ID --context CONTEXT_ID
+
+```
 
 ## Required CI prerequisites (T003-S11-W04)
 
@@ -840,7 +308,6 @@ This is an additive worker-v1 payload extension; graph v1/v2/v3 readers and exis
 IDs/store format remain unchanged. It does not map statement-level lines, default
 argument masks, coroutine state machines, arbitrary bridges/dependency bodies or
 prove runtime dispatch/availability. Source-only mode has no new process path.
-
 
 Direct source mappings additionally require a compiler-proven `jvm_static` flag
 matching the physical method. Javac, K1 descriptor/codegen API and K2 light methods
@@ -997,55 +464,6 @@ and offline retention use the existing model/provider pipeline. The prerequisite
 stack is explicitly documented in change62; this is bounded static acceptance,
 not a complete JVM program, runtime scheduling or availability proof.
 
-## T003-S05-W02 — registrar a FactoryBean declaration facts
-
-Spring `annotation-source-v5` přidává bounded Java/Javac compiler facts pro
-`ImportBeanDefinitionRegistrar` a `FactoryBean<T>`; metadata sdílejí oba JVM
-backends. Není to Kotlin metadata rozšíření, execution ani Spring bootstrap.
-
-| Podporovaný vstup | Výsledek |
-|---|---|
-| Exact/transitive registrar a2-parameter API method, přímé `registry.registerBeanDefinition("name", new RootBeanDefinition(Type.class))` statements | `spring_registrar`/`registers_bean`, source symbol/hash/context evidence; bean condition z importující konfigurace |
-| Custom3-parameter overload, branches/alias/helper/fake receiver, více než128 statements, chybějící/nepodporovaný target | Explicitní UNKNOWN boundary; žádný odhadnutý ACTIVE bean |
-| Concrete indexed FactoryBean<T>, sole zero-argument `return new T()` a `return T.class`, typy souhlasí | Samostatný `&name` factory object a `name` product, `produces_bean`, static condition z bean declaration |
-| Raw/inherited unresolved/custom/mismatched factory body, abstract factory, @Bean bez prokázané konkrétní literal implementation | UNKNOWN product; žádné volání getObject/getObjectType, žádný falešný product availability |
-
-Product type je kompilátorový typ včetně inherited generic substitution; fake
-FactoryBean nebo Registry stejného simple name nepředstavují Spring API. Literal
-bean name je nejvýše512 znaků, registry body128 statements. Aditivní symbol fields
-`bean_registrar`, `bean_registrations`, `factory_bean`, `factory_bean_return` a
-`factory_return` mají schema1; worker protocol1 a graph/store v1/v2/v3 zůstávají
-čitelné. Aditivní `factory_producer` fact určuje skutečný literal constructor
-vrácený @Bean metodou; anonymous/complex producer nepřebírá proof base class.
-Producer i getter method hashes jsou součástí evidence. Factory object type je
-přesný component owner nebo validovaná skutečná literal producer implementation;
-custom method object assignability zůstává UNKNOWN. Nové product/registrar
-selection používá compiler-qualified field assignability a známé supertypes;
-foreign short-name shoda není resolved injection. Chybějící legacy evidence
-nepromuje registrace. Invalid facts/context
-se odmítnou před store publikací. Rule v5 je JVM-only a vstupuje do context
-fingerprintu, TypeScript/React selection key se nemění. Evidence zůstává
-FRAMEWORK_DERIVED, nezvyšuje compiler-call confidence ani availability.
-
-```bash
-kgmaker inspect code --root project --manifest /approved/build-manifest.json \
-  --context BUILD_CONTEXT_ID --kotlin-backend k2 --worker-home /approved/workers
-kgmaker query --root project --context ANALYSIS_CONTEXT_ID registeredProduct
-```
-
-Skutečné Spring6.2.2 API se explicitně připravuje existujícím pinned fixture POM;
-SHA/license lock a mandatory CI guard z W01 zůstávají. Fixture nic nestahuje a
-source/app code se nespouští. XML, BeanDefinition builders/properties/suppliers,
-post-processors a Spring/Boot factories metadata nejsou tímto scope interpretovány.
-Viz [change note47](changes/47_declareSpringRegistrations.md) pro testy a aktuální
-externě blokované Actions; lokální zelené testy nenahrazují nové CI ani review.
-
-
-S05-W02 injection fixture používá imported simple field types a samostatné
-annotated declaration lines. Existující bounded textual injection projection
-nepokrývá více deklarací na jednom řádku ani obecnou lowercase-leading FQN
-source grammar. Nové qualified hierarchy guards jsou compiler-backed v tomto
-podporovaném subsetu; nejde o nový úplný Java annotation parser.
 ## Data resource projection (T015)
 
 The public pure Python API consumes an already captured workspace:
@@ -1193,60 +611,11 @@ missing tools/APIs are SKIP unless required. See
 [change note50](changes/50_expandSpringConditions.md) for final test results and
 remaining unsupported cases; this does not complete all of T003-S05.
 
-## T003-S05-W04 — proxy, weaving a async boundaries
+## Spring proxies and asynchronous boundaries
 
-Spring rules `annotation-source-v9-proxy-provenance` zachovávají graph/store schéma
-v1/v2/v3 a přidávají pouze framework nodes/edges a metadata. Deklarace
-`spring_advice` má vždy `DECLARATION_ONLY`, `execution=NOT_OBSERVED` a
-`availability=UNKNOWN`; samotná `@Transactional`, `@Async`, cache nebo method
-security anotace nikdy nedokládá aplikaci advice.
-
-Pozitivní proxy-eligible cesta vyžaduje současně compiler-resolved externí call,
-compiler FIELD receiver binding shodný s jedinou explicitně anotovanou
-`@Autowired`/`@Inject`/`@Resource` ACTIVE injection do ACTIVE Spring beanu,
-explicitní ACTIVE policy
-(`EnableTransactionManagement`, `EnableAsync`, `EnableCaching` nebo
-`EnableMethodSecurity`) a podporovanou interceptable deklaraci. JDK dynamic cesta
-vyžaduje přesně určený injected compiler interface a public metodu. CGLIB cesta
-vyžaduje konkrétní injected non-final bean a public/protected non-final,
-non-private, non-static class metodu. Výstup je záměrně jen
-`may_traverse_proxy` → `may_apply_advice`; runtime dispatch ani advice execution
-se z něj nestává. `EnableAspectJAutoProxy` se eviduje jako obecná policy, ale
-neaktivuje specializované Transaction/Async/Cache/Security advice.
-
-`AdviceMode.ASPECTJ` bez compiler/load-time weaving artefaktu má status UNKNOWN a
-diagnostiku `SPRING_WEAVING_UNVERIFIED`; nevytvoří pozitivní proxy path. Nejednoznačná
-injection, prosté nebo ručně inicializované pole, local/new receiver, konfliktní
-policy, neinterceptable metoda a chybějící receiver proof
-končí `spring_proxy_boundary`/`proxy_resolution_unknown`. Same-owner call používá
-`bypasses_proxy`, `continuation=SYNCHRONOUS`; self-call na `@Async` tedy netvrdí
-naplánování tasku.
-
-`@Async`, `@EventListener` a přesný `Mono`/`Flux`/`Publisher` return na Spring
-beanu mají samostatné declaration boundaries. Process view se na Async targetu
-zastaví s `continuation=SEPARATE` jen přes doložený `may_traverse_proxy` a
-`crosses_async_boundary`; self-invocation s `bypasses_proxy` rozvine synchronně
-jen při compiler receiver kind `THIS`/`SUPER`. Stejný method owner přes parametr,
-jinou instanci nebo pole bez proxy evidence zůstává UNKNOWN.
-Coroutine/reactive target zůstává samostatnou boundary s `continuation=SEPARATE`,
-`execution=NOT_OBSERVED`; event listener neprodukuje přímou call edge a default
-caller-thread delivery není vydávána za pozorovaný běh. Configuration view umí
-nové policy/path/boundary vztahy zobrazit, execution ranking je nepovyšuje.
-
-Přímá matice je `tests/test_spring_proxy_async.py`: JDK/CGLIB, self-invocation,
-Async, EventListener, reactive declaration, AspectJ bez weaving proof,
-ambiguous injection a flow boundary. Dva actual-javac parametry jsou povinné jen
-v připraveném worker prostředí (`KGMAKER_REQUIRE_WORKERS=1`); lokálně chybějící
-worker je explicitní SKIP, nikdy PASS. Žádný scan/hook/view nespouští worker,
-build, Spring context, task executor, event publisher ani reactive subscription.
-
-```bash
-kgmaker inspect code --root app --manifest build-manifest.json --format json
-kgmaker graph view --root app --view configuration --scope production --format json
-```
-
-`graph view` je nad uloženým explicitním contextem read-only; varianty vyžadují
-existující `--context` výběr stejně jako ostatní compiler-backed pohledy.
+Keep proxy, weaving and async declarations distinct from executed advice.
+A source call alone supplies no proof of interception, transaction propagation,
+executor selection or thread identity. Check the selected context and diagnostics.
 
 ## Explicit persistence realms (T003-S06-W04, verified bounded subset)
 
@@ -1270,8 +639,6 @@ returns UNKNOWN after rename; it never guesses from previous/display names.
 S06-W08 owns the creation-identity metadata/parser-cache follow-up, not this PR.
 See change note74 for actual validation and remaining acceptance; no complete
 production/provider/schema-lifecycle support is claimed.
-
-
 
 ## T003-S07-W04 — declared Kafka binding identity
 
@@ -1325,7 +692,6 @@ atomicity, secret exclusion and no-process offline checks. Actual K1/K2 contexts
 verify property provenance and stale-source refusal; no Kafka toolchain is needed.
 See change note54 for exact commands/results.
 
-
 ### Kafka property privacy (`kafka-binding-2`)
 
 Every destination/binder lookup checks its property key before fetching the
@@ -1360,7 +726,6 @@ absence of the synthetic secret, source/index/cache immutability, original
 context validation and unchanged non-JVM selection identity. See note54 for the
 independently reproduced prior defect and current validation evidence.
 
-
 Redacted public contexts remain selectable by T006 with an explicit repository
 checkout. `workspace.validate_projected_context` reads the existing private
 graph store, requires exactly one matching original context, and compares the
@@ -1372,25 +737,11 @@ forged identity/marker/body/hash, and changed original bytes fail closed. Only
 the unchanged public redacted context continues through selection; private
 properties are never returned or substituted into the public graph/cache.
 Unprojected context validation retains its previous path.
-## T003-S09-W03 — statické Thymeleaf fragmenty
 
-`thymeleaf-bindings-2` zachovává dosavadní literal model-key/template-return vazby a
-přidává pouze statické `th:fragment`, `th:replace` a `th:insert`. Cíl musí být
-jedinečný ve stejném source scope a počet argumentů se musí přesně shodovat s
-parametry deklarace. Literal `${model.path}` se vede přes scoped parametr fragmentu;
-stejně pojmenované proměnné mimo fragment se proto nesloučí. Nejednoznačné,
-dynamické a špatně aritní odkazy mají lokalizovanou diagnostiku bez resolved
-include edge. Podmínky jsou PARTIAL a nepodporované výrazy UNKNOWN; nic se
-nevyhodnocuje ani nevykonává. `th:each`, `th:with` a jejich `data-th-*` aliasy
-zavádějí lokální jména, která tato verze nemodeluje; obsah těchto scope ani
-vnořené fragmentové argumenty se nevážou na globální model a dostávají UNKNOWN
-diagnostiku. Hrany zůstávají SOURCE_ONLY `SYNTAX_CANDIDATE`.
+## Thymeleaf fragments
 
-To nedokazuje Spring MVC handler resolution, renderovaný výstup ani runtime
-availability. Jiné template dialecty, podmínková logika a PDF rendering nejsou
-implementovány; explicitní PDF service zůstává externí boundary. Viz
-[change note55](changes/55_expandThymeleafFragments.md) a
-[acceptance inventory](acceptance-inventory.md#t003-s09-w03--thymeleaf-fragment-provenance).
+Static fragment references support navigation. Dynamic template selection,
+runtime model values and rendered browser behavior require separate evidence.
 
 ## HTTP client intent
 
@@ -1440,7 +791,7 @@ Explicit API preparation (never triggered by scan/inspection):
 
 ```sh
 mvn -B -ntp -f fixtures/http-client-execution/pom.xml compile
-kgmaker inspect jvm --help
+kgmaker inspect code --help
 kgmaker flow render --view integrations --entry '<canonical-method-id>' --format json
 ```
 
@@ -1457,7 +808,7 @@ realm/target's offline replay using
 See [schema compatibility scope](schema-compatibility.md). W04 dependency PR62 is merged and current main is integrated; it does not run an inspection/build or DB implicitly. Missing,
 stale, legacy or unsupported proof is UNKNOWN, not compatible by omission.
 Schema COMPATIBLE is separate from populated data and deployment evidence.
-### Explicit Kafka code declarations (`kafka-code-1`, revision2 draft)
+### Explicit Kafka code declarations (`kafka-code-1`, revision 2)
 
 Explicit JVM inspection can attach canonical listener declarations from captured
 method annotations: Java in either worker backend and Kotlin K1. An explicit
@@ -1504,7 +855,7 @@ from executable CFG transitions. See [contract](kafka-retry-dlt.md) and
 is NOT_RUN pending the final frozen integration gate. Independent source+focus closure is
 recorded, but final ready review is pending; Kotlin K2 annotation gaps remain.
 
-## Remote service/contract declarations (W07 draft)
+## Remote service/contract declarations (W07)
 
 See [remote mapping contract](remote-contract-mapping.md)
 and [note91](changes/91_planRemoteContractMapping.md).
@@ -1540,31 +891,10 @@ The [supported matrix and CLI example](field-mapping.md),
 [actual manual/generated fixture](../fixtures/field-mapping/README.md) and
 [change124](changes/124_fieldAndMappingFlow.md) describe the bounded verification.
 
+### Programmatic query intent
 
-### Programmatic query intent (T003-S06-W07)
-
-Explicitní JVM inspection používá bounded Java/Javac Criteria `select(root)` +
-`where(equal(root.get("attribute"), value))`, přímo typovanou Specification a
-QueryDSL `selectFrom(root).where(root.field.eq(value)).fetch()`. Skutečný dependency
-původ API, class/generic identity, source binding a QueryDSL member factory
-jsou povinné. Žádný SQL text se nesyntetizuje. Pouze spotřebovaný predicate
-vytvoří `filters_by`; unused selector/projection-only jej nevytvoří. Criteria
-where reset/clear a QueryDSL accumulation jsou odlišené. Custom fragment je
-potenciální deklarovaná kompozice, nikoli Spring runtime dispatch.
-Executable Criteria snapshot vzniká při `EntityManager.createQuery`; pozdější
-změny builderu jej nepřepisují. Opakované snapshoty jsou oddělené UNKNOWN intent.
-QueryDSL attribute evidence vyžaduje final source field; mutable/reassigned člen
-ji nedostane. Direct Specification implementation musí mít Javac `Elements.overrides`
-důkaz pro dependency `toPredicate` a matching descriptor; overload ani chybějící
-contract tuto autoritu nezíská. Saved intent používá `programmatic-query-2`;
-v1 replay je odmítnut a vyžaduje explicitní reinspection, schema grafu se nemění.
-
-[Úplná ověřená matice a CLI příklad](programmatic-queries.md) ·
-[actual Javac/APT fixture](../fixtures/criteria-queries/README.md) ·
-[change129, výsledky a omezení](changes/129_criteriaSpecificationQuerydsl.md).
-Graph/store v1/v2/v3 i staré workery bez additive fields zůstávají čitelné.
-Scan/hook nikdy nespouští worker, APT, package installation, DB ani aplikaci;
-source/context/classpath freshness zůstává oddělená od runtime dostupnosti.
+See [programmatic queries](programmatic-queries.md) for the supported Java
+criteria subset and unresolved cases.
 
 ## Unified flow presentation (T003-S07-W09)
 
@@ -1574,84 +904,23 @@ views do not establish execution order. Missing CFG is UNKNOWN, with strict exit
 See [public contract](unified-flow-views.md) and [change128](changes/128_unifiedFlowViews.md)
 for context/proof guards, atomic output and exact bounded native verification.
 
+<a id="obsahová-cache-inspekčních-stupňů-t003-s10-w01"></a>
 
-## Obsahová cache inspekčních stupňů (T003-S10-W01)
+<a id="flyway-důkaz-při-lokální-jvm-publikaci"></a>
 
-Explicitní JVM/TS inspekce vrací `cache.stages` s důvodem BYPASS.
-Každá fáze používá aktuální výpočet a znovu ověří zdroj/worker před publikací.
-Grafová fáze vrací svůj validovaný objekt a otisk launcheru čte soubory
-průběžně při každé kontrole.
-Otisk spuštění Java zahrnuje `lib/ct.sym`, který Javac na JDK 21 používá pro
-starší cílovou verzi. V Python API ji zvolíte například voláním
-`inspect_jvm(root, java_release=17)`. Příkaz `inspect code` převezme
-`compiler_options.release` vybrané varianty z build manifestu zadaného přes
-`--manifest` nebo `--build-id`. Bez deklarované cílové verze použije release 21.
-[Záznam opravy](changes/239_correctJavaReleaseInspectionDocs.md).
-Na POSIX otisk zahrnuje přesné hodnoty `LANG`, `LC_ALL` a `LC_CTYPE`.
-Na Linuxu zachytí také obsah `lib/jvm.cfg`, `lib/libjli.so`,
-`lib/server/libjvm.so`, `lib/libjava.so`, `lib/libjimage.so`, `lib/libzip.so` a
-`lib/libverify.so` ve standardním rozložení JDK.
-[Ověření verifikační knihovny](changes/257_bindLinuxJdkVerifyLibrary.md). [Ověření konfigurace launcheru](changes/252_bindJvmLaunchConfiguration.md). [Ověření prvních dvou nativních vstupů](changes/180_bindLinuxJdkNativeInputs.md) ·
-[Ověření dalších tří knihoven](changes/213_bindObservedJdkLibraries.md).
-Pro JVM i TypeScript se na Linuxu do souhrnného SHA-256 prostředí
-zahrnují zděděné hodnoty `LD_LIBRARY_PATH`, `LD_PRELOAD` a `LD_AUDIT`
-v původních bajtech. Kontrola je porovnává od zachycení po publikaci
-a odlišuje chybějící proměnné od prázdných.
-[Otisk prostředí zavaděče](stage-content-cache.md#klíč-a-kontrola-odvozených-údajů).
-Při výběru přes `bin/java` jako symbolický odkaz vychází otisk z cílové
-binárky a platformních souborů jejího JDK.
-Relativní položku `PATH` ukotví KGMAKER při výběru `java` nebo `node`.
-Worker použije stejnou cestu i po přechodu do adresáře projektu.
-Příklad spuštění s Node dostupným přes `./tools/node` je v [kontraktu cache](stage-content-cache.md#použití).
-[Ověření na skutečném TypeScript workeru](changes/188_anchorTypeScriptNodeLauncher.md).
-Chybějící nebo nečitelný vstup otisku ponechá případný živý výsledek v režimu
-`BYPASS/INCOMPLETE_INPUT_CLOSURE`. Kontrola dál sleduje dostupné bajty
-launcheru a platformních souborů i zachycené hodnoty prostředí. Zjištěná
-změna vrátí `STALE` a zachová předchozí generaci.
-[Ověření neúplného otisku](changes/261_guardIncompleteLaunchInputs.md).
-Graph/store v1/v2/v3 a interní envelope v1 zůstávají čitelné.
-A competing graph publication or intervening generation yields `STALE`
-and exit 3. The next explicit inspection can read the newly committed graph
-without mixing contexts from stale candidates. A runtime import with an explicit
-schema 3 object compares its persisted content to the authoritative stored graph
-and rejects a mismatch as `STALE`. An explicit graph remains a valid seed when
-there is no store. A Confluence-enabled scan keeps the report and validation index
-in the graph publication rollback scope.
-[Detaily, příklady a hranice souběhu](stage-content-cache.md),
-[ověření #116](changes/135_bindCachedCompilerEvidence.md),
-[regrese locale a platformních symbolů](changes/164_bindJavaLaunchInputs.md),
-[ověření nákladů živé inspekce](changes/178_reduceLiveInspectionOverhead.md).
+<a id="flyway-důkaz-při-lokální-frontend-publikaci"></a>
 
-Runtime import ověří obálku před publikací. Pod zámkem store hlídá
-očekávanou generaci a import před každým nahrazením výstupu znovu kontroluje
-zdroje a distribuci workeru z vybraného kontextu. U v2 opakuje i validaci
-zachycených vstupů compiler kontextu včetně classpath a bytecode. Zjištěná
-změna zastaví publikaci a store obnoví již nahrazené výstupy.
-[Regrese runtime importu](changes/163_revalidateRuntimeImportPublication.md).
+## Inspection stages
 
-## Klasifikace vstupů ORM XML
-
-Snapshot `jpa_xml_inputs` zachycuje chybějící soubor i symbolický odkaz na
-chybějící cíl uvnitř projektu jako `missing` s rozlišenou cestou. Smyčku
-odkazů, chybu rozlišení nebo cíl mimo projekt zachytí jako `invalid`.
-Stejná pravidla platí pro Python 3.12 a 3.13. Změna uložené klasifikace
-označí odpovídající compiler kontext jako `STALE` při kontrole čerstvosti.
-[Ověřovací matice](changes/153_classifyLoopedJpaXmlInputs.md).
+See [stage keys, publication and impact](stage-content-cache.md). Select a
+different target Java release in the inspection API or build manifest. JVM
+and frontend publication recheck local Flyway inputs. Classify mapping XML in
+the selected source set and preserve its content identity.
 
 ```bash
 kgmaker inspect code --root ./service --scope production --format json
 kgmaker status --root ./service
 ```
-
-Výsledek inspekce obsahuje jednotlivé záznamy v `context.jpa_xml_inputs.inputs`.
-
-## Explicitní lokální build
-
-Při plánované fázi `test` lze požádat o navázání výsledku na existující task v
-kořeni Git checkoutu. Přidejte `--record-verification TASK_ID` k `project build-run`.
-Funkce používá jeho existující snapshot a reporty Maven/Gradle. Vypočtený výsledek
-a freshness se čtou pomocí `trace show`.
-[Příklad a omezení dokladu](delivery-workflow.md#dokumentace-skutečného-testovacího-běhu).
 
 ## JVM source byte fingerprints
 
@@ -1681,99 +950,12 @@ input list. Kotlin files excluded from that list can remain in the source-set
 inventory for freshness checks.
 [Exact verification and scope](changes/160_bindJvmSourceBytes.md).
 
-### Flyway důkaz při lokální JVM publikaci
+<a id="obnova-izolovaného-jvm-kontextu"></a>
 
-`kgmaker inspect code` při lokální JVM publikaci bez manifestu a importovaného
-bytecode připojí offline projekci jako `scan`, pokud je Flyway replay aktivní.
-Generace spojí compiler důkazy s typovanými FK vazbami doloženými projekcí.
-Pro vlastnictví indexu je nutná úplná odpovídající projekce. Migrační vstupy
-se čtou lokálně. Změna plánu, konfigurace, dostupnosti nebo raw inventáře
-během inspekce vede k `STALE` a poslední platný graf zůstává uložený.
-Doklady se vztahují k deklaracím a statickému dopadu.
+### Isolated JVM contexts
 
-Projekt bez aktivního Flyway může publikovat compiler graf i s nesouvisející
-konfigurací Spring nebo Maven v jiném kódování nebo s `flyway = false`
-v TOML. V projektu bez Flyway zůstává nepovinný symbolický odkaz bez
-dereference. Nedostupná konfigurace aktivního replaye nebo nejednoznačná
-konfigurace s již uloženým lokálním schématem vede k `STALE`. Čitelná
-změna odstraňující vlastní Flyway nastavení publikuje novou generaci.
-Syntaxe XML nebo TOML, kterou parser nedokáže zpracovat, a NUL bajty
-nepotvrzují vypnutí Flyway. Při jinak doložené aktivaci zůstávají
-čitelné syntaktické chyby v diagnostice částečné (`PARTIAL`) evidence.
-
-```bash
-kgmaker inspect code --root ./service --format json
-# Po úpravě nebo smazání původní migrace
-kgmaker impact --root ./service --evidence-only --format json \
-  src/main/resources/db/migration/V1__account.sql
-```
-
-Rozsah této kontroly je lokální JVM zápis.
-[Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) ·
-[Čtecí dopad](stage-content-cache.md#selektivní-dopad-změn).
-
-### Flyway důkaz při lokální frontend publikaci
-
-`kgmaker inspect frontend` bez manifestu při lokálním zápisu zahrne
-aktivní Flyway replay do jedné generace compiler grafu. Typované FK
-vazby a při úplné odpovídající deklaraci také vlastnictví indexu jsou
-dostupné spolu s compiler důkazy. Inspekce zachovává vybraný
-TypeScript kontext a platné dříve uložené JVM kontexty.
-
-Před každou výměnou výstupu ověřuje plán a dostupnost Flyway vstupů.
-Změna bajtů migrace, nejednoznačná konfigurace dříve aktivního
-schématu nebo nedostupná aktivní konfigurace vrátí `STALE` a zachová
-poslední platnou generaci. Čitelné odebrání vlastní deklarace
-publikaci umožní. Stejná ochrana je součástí lokálního JVM zápisu.
-
-```bash
-kgmaker inspect frontend --root ./service --tsconfig tsconfig.json --format json
-# Po změně nebo smazání uložené migrace
-kgmaker impact --root ./service --evidence-only --format json \
-  src/main/resources/db/migration/V1__account.sql
-```
-
-Rozsah se týká běžné lokální frontend inspekce se zápisem. Manifestová
-inspekce, workspaces a čtecí Python volání s `publish=False` mají
-vlastní kontrakty. [Meze Flyway replaye](flyway-workspace-proofs.md#flyway-schema-reconstruction) · [Změna 235](changes/235_preserveFlywayFrontendPublication.md).
-
-### Obnova izolovaného JVM kontextu
-
-Python API `inspect_jvm` s explicitním `project_model` může publikovat nový
-vybraný modul i tehdy, když jinému modulu už při začátku inspekce nesedí
-bajty zachyceného `.java` nebo `.kt` souboru. Model musí doložit výhradní
-vlastnictví všech zachycených souborů bez překryvu. Původní compiler vstupy
-téhož modulu mohou mít nové bajty, mohou fyzicky chybět nebo mohou nastat oba
-případy. Seznam cest může zůstat stejný nebo se zmenšit. U smazané cesty
-vyjmenované v `files` nezměněného modelu musí uložená generace doložit její
-otisk a stejného jediného vlastníka. Přežívající změněný compiler vstup musí
-aktuální scanner načíst se shodným vlastnictvím a otiskem nových bajtů.
-Podporovaný případ používá
-stejnou distribuci workeru a classpath omezený na její obsahově ověřené
-knihovny. Stará compiler evidence dotčeného modulu se vyřadí a v grafu
-zůstane záznam `STALE_COMPILER_CONTEXT` s důvodem. Vybraný a ostatní platné
-kontexty se ověří před atomickou publikací. Při souběhu obou změn diagnostika
-uvádí smazané i změněné cesty. Opětovná kontrola bajtů navíc
-pokrývá vstupy kontextu označeného v této publikaci jako `STALE` a u smazaného
-vstupu vyžaduje jeho fyzickou nepřítomnost. Pozdní změna bajtů nebo návrat
-souboru, nejasné vlastnictví nebo propletené důkazy zachovají
-předchozí generaci a vrátí `STALE`.
-
-Kontrola vlastnictví zahrnuje odkazy v uloženém CFG, odkazy framework důkazů
-na compiler symboly, místa volání a zdroje i dvojici `call_site` a `receiver_type` v runtime
-důkazu v3. Porušený tvar nebo vazba na vyřazovaný kontext v zachovávaném
-důkazu vrátí `STALE` před zápisem. Ověřené nezávislé odkazy se zachovají.
-
-Vybraný a vyřazovaný kontext mají stejný scope. Při obnově produkčního
-kontextu a vyřazení druhého lze zachovat dříve ověřený kontext ve scope
-`test`. Při obnově testovacího kontextu a vyřazení druhého lze stejně
-zachovat kontext ve scope `production`. Tato vrstva má vlastní modul a
-zdroje i typované compiler důkazy oddělené od vyřazované a původní i nové
-vybrané vrstvy. Všechny kontexty mají stejný `project_model` a distribuci
-workeru. Každá classpath se ověřuje zvlášť a smí odkazovat jen na
-obsahově ověřené knihovny této distribuce. Při neúplné identitě,
-překryvu důkazů nebo změně vstupu vrátí inspekce `STALE` a zachová
-poslední platnou generaci.
+Supply the same project model used for the original capture. If changed inputs
+overlap another context, recheck freshness before relying on its results.
 
 ```python
 from pathlib import Path
@@ -1790,108 +972,29 @@ project_model = {"source_sets": [
 inspect_jvm(Path("./service"), module="shipping", project_model=project_model)
 ```
 
-Příklad předpokládá, že jste kontexty zachytili před změnami se stejným
-modelem. Modul `qa` zachyťte s `module="qa", scope="test", source_set="test"`.
-Po změně `Orders.java` aktualizuje uvedené volání `shipping` a může vyřadit
-starý kontext `orders` při zachování `qa`.
+<a id="pozorované-hrany-a-statické-cesty"></a>
 
-Při obnově testovacího modulu použijte jeho deklarovaný scope i source set.
-Následující varianta předpokládá tři dříve zachycené kontexty se stejným
-modelem. Po úpravě `edited/src/test/java/Api.java` obnoví `selected`
-a může zachovat platný produkční kontext `control`.
+## Observed edges and static paths
 
-```python
-from pathlib import Path
-from kgmaker.inspection import inspect_jvm
-
-test_model = {"source_sets": [
-    {"module": "edited", "id": "test", "scope": "test",
-     "files": ["edited/src/test/java/Api.java", "edited/src/test/java/Caller.java"]},
-    {"module": "selected", "id": "test", "scope": "test",
-     "files": ["selected/src/test/java/Entry.java"]},
-    {"module": "control", "id": "main", "scope": "production",
-     "files": ["control/src/main/java/Control.java"]},
-]}
-inspect_jvm(
-    Path("./service"), module="selected", scope="test", source_set="test",
-    project_model=test_model,
-)
-```
-
-Při samostatné editaci uvádí vyřazený kontext obecný důvod `STALE_INDEX`.
-Čtecí report před inspekcí určí konkrétní soubor, dříve doloženého
-volajícího a jeho compiler kontext.
-
-Tento rozsah platí pro publikující volání bez `build_context`, explicitního
-výběru `sources` a bytecode výstupů. CLI s manifestem, frontend a sdílené
-moduly mají vlastní omezení. [Ověření změny bajtů](changes/185_publishIsolatedJvmContext.md) ·
-[Ověření odstranění vstupu](changes/194_retireDeletedCompilerPeer.md) ·
-[Ověření kombinované změny](changes/200_retireMixedOwnedCompilerInputs.md) ·
-[Ověření nezávislého testovacího kontextu](changes/205_retainFreshTestContext.md) ·
-[Ověření nezávislého produkčního kontextu](changes/209_retainFreshProductionContext.md).
-
-## Pozorované hrany a statické cesty
-
-`callgraph callers` a `callees` zobrazí doložené importované hrany jako
-`RUNTIME_OBSERVED`. `callgraph path` a statické cykly používají compiler
-call sites. V2 pozorování `call` a `dispatch` vyžadují volatelné symboly
-obou konců ve vybraném compiler kontextu. V3 `interface_dispatch` přidává
-`call_site` a `receiver_type`, když skutečný Java stack frame označí jedinou
-instrukci `INTERFACE` a cíl odpovídá statickému kandidátovi stejného kontextu.
-Každá fyzická instrukce volání volající metody musí mít řádek svázaný s jejím
-bytecode. Chybějící pozice omezuje v3 pozorování pro danou metodu.
-Pozorování zachová všechny statické kandidáty. Import ověří čerstvost také
-při publikaci grafu. Původ dokladů opakovaného importu uvádí
-[kontrakt runtime importu](runtime-trace.md#opakovaný-import-a-navigace).
+A path query does not prove execution. Compare [runtime observations](runtime-trace.md)
+against the same compiler context.
 
 ```bash
 kgmaker callgraph callers --root PROJECT --context CONTEXT_ID --symbol TARGET_ID
 kgmaker callgraph path --root PROJECT --context CONTEXT_ID --from CALLER_ID --to TARGET_ID
 ```
 
-## Logické klíče deklarací Kotlinu
+<a id="logické-klíče-deklarací-kotlinu"></a>
 
-Výstup `graph.symbols` může obsahovat `logical_key` s prefixem
-`logical:kotlin-function-v1:`. Klíč spojuje výskyty mezi snapshoty a zahrnuje
-repozitář, jazyk, modul, source set, scope, Kotlin package, druh deklarace,
-jméno, typy parametrů a návratový typ. Pro volání a evidenci používejte konkrétní
-`id` a `context_id`, které označují výskyt v jeho snapshotu.
+## Kotlin declaration keys
 
-Podporovaný rozsah vyžaduje dohledatelný ručně psaný `.kt` zdroj ve výslovně
-vybraném produkčním nebo testovacím source setu. Workery K1 a K2 ověřují
-veřejnou pojmenovanou funkci na úrovni souboru v package s konkrétní JVM deklarací a
-s konkrétními ne-null typy `Int`, `String` nebo `Boolean`. Verze 1 vyžaduje
-explicitní návratový typ a aktuální lokální compiler kontext nebo kontext z
-doloženého buildu. Výběr musí být bez specifického build nebo Spring profilu.
-Kompilátor musí dostat všechny zachycené Kotlin soubory zvoleného source setu
-včetně zachycených vstupů jeho generované varianty. Členství každé deklarace
-se ověřuje proti samostatným hodnotám modulu, source setu a scope z modelu
-buildu. Při částečném výběru souborů nebo nejednoznačném členství graf dál
-poskytuje výskyt a jeho compiler doklad.
-Při `SOURCE_NOT_ANALYZED` u vybraného souboru `.kt` nelze doložit úplnost
-source setu. Klíče se zadrží pro jeho Kotlin kontext včetně deklarované
-generované varianty. Inspekce znovu nečte soubor odmítnutý kvůli limitu.
-Offline graf i workspace odeberou pouze volitelný klíč dříve uloženého
-výskytu, pokud je zbytek compiler snímku nadále aktuální. Ostatní
-repozitáře a source sety si doložené klíče ponechají.
-Oba workery kontrolují kolize zdrojových deklarací ve stejném běhu analýzy.
-Při konfliktu klíč nevzniká ani v případě, kdy kompilátor pro druhou deklaraci
-nevydá JVM symbol. Při neověřeném podpisu stejnojmenné deklarace v témže
-package zůstávají k dispozici výskyty. Chyby v těle nesouvisející funkce
-samostatně doložený klíč nezablokují.
-Další typy, generické, anotované, lokální, anonymní a nejednoznačné deklarace
-vracejí původní informace o výskytu bez logického klíče. SOURCE_ONLY grafy
-dodávají pouze syntaktické výskyty. Workspace klíč přebírá od compiler kontextu se
-stejným repozitářem jako v manifestu; náhradní repo označení stačí pro kvalifikaci
-výskytu, ale neposkytuje důkaz jeho logické identity.
-Ověření kolizí vyžaduje doklad `kotlin_declaration.schema_version` 2.
-Dřívější vývojové snapshoty s verzí 1 poskytují výskyt; pro doložení klíče
-znovu spusťte inspekci s aktuálním workerem. Formát a hash ověřeného klíče se
-zachovávají.
+Use repository, module, source set and declaration signature to disambiguate
+matching names. A call site additionally requires its compiler context and
+occurrence ID. Recheck ambiguous and stale matches before reuse.
 
 ```bash
 kgmaker inspect code --root ./service --build-id BUILD_ID --context CONTEXT_ID \
   --scope production --format json
 ```
 
-[Přesný rozsah a skutečná ověření](changes/166_addKotlinLogicalSymbolKeys.md).
+[Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/compiler-inspection.md)

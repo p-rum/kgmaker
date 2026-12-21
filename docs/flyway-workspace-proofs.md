@@ -34,7 +34,7 @@ Workspace publication preserves the prior graph and disk cache in both
 explicit and implicit Flyway configurations. Restore access before retrying
 the command. A readable empty directory is a valid empty input and a missing
 or non-directory location produces `Missing migration location`.
-[Local publication diagnostics](stage-content-cache.md#nedostupný-migrační-adresář-flyway) ·
+[Local publication diagnostics](stage-content-cache.md#flyway-ownership) ·
 [Change note](changes/264_guardActiveFlywayInventory.md).
 
 If permissions prevent reading a selected migration file during inventory,
@@ -44,7 +44,7 @@ inventory encounters the permission error, for example under
 `target/migrations` outside structural source inventory. A read failure in
 workspace structural source inventory returns exit 1. Both failures
 preserve the prior graph and disk cache.
-[Local reader and publication behavior](stage-content-cache.md#nečitelný-migrační-soubor-flyway) ·
+[Local reader and publication behavior](stage-content-cache.md#flyway-ownership) ·
 [Change record](changes/269_diagnoseUnreadableFlywayFile.md).
 
 Versions use numeric dotted/underscore ordering with trailing-zero equivalence.
@@ -75,7 +75,7 @@ the historical structural hash. The existing dependency path and table
 identity limit the recheck. `changed_sources` continues to use normalized
 text. An original mismatch or a path outside the captured structural
 inventory lacks the evidence required for this recheck.
-[Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change note](changes/237_recheckRawFlywayOwnerChanges.md).
+[Impact command](stage-content-cache.md#selective-change-impact) · [Change note](changes/237_recheckRawFlywayOwnerChanges.md).
 
 Ordinary local `scan`, `build` and `update` replay the captured plan.
 Publication rechecks the plan and the captured migration bytes under the
@@ -101,7 +101,7 @@ Local `status` and `check` report the path and return exit 2 when an optional
 configuration path is rejected for active or previously captured Flyway, or
 when the active migration directory is rejected or cannot be listed. A local feature packet with
 active Flyway uses the same captured replay as its graph projection.
-[Commands and diagnostics](stage-content-cache.md#místní-čtení-s-volitelnou-konfigurací-flyway) ·
+[Commands and diagnostics](stage-content-cache.md#flyway-ownership) ·
 [Change record](changes/267_alignLocalFlywayReaders.md).
 
 The local `hook-context` used by Copilot `sessionStart` shares those Flyway
@@ -128,7 +128,7 @@ in separate selected versioned migrations, one `contains_index` relation,
 matching original source hashes, and the same schema and replay scope. This
 optional graph evidence comes from a complete clean-install replay. The
 read-only report retains `PARTIAL` coverage and identifies the original table
-operation and the index declaration. [Impact command](stage-content-cache.md#selektivní-dopad-změn) · [Change 235](changes/235_preserveFlywayFrontendPublication.md).
+operation and the index declaration. [Impact command](stage-content-cache.md#selective-change-impact) · [Change 235](changes/235_preserveFlywayFrontendPublication.md).
 
 Results are MIGRATION_DERIVED, never DEPLOYMENT_VERIFIED. COMPLETE means complete
 within the supported offline declaration plan, not an actual deployed database.
@@ -263,7 +263,7 @@ When a migration directory changes, it checks the entries that the active
 plans may use. An ordinary file outside those plans can be added in an
 existing or a new nested directory during the write. An observed input change returns exit 3 and preserves the prior graph revision
 and view bytes. Retry the original command after the inputs settle.
-[Publication scope](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Publication scope](stage-content-cache.md#workspace-publication) ·
 [Change note](changes/268_guardWorkspaceFinalPublication.md).
 
 After the last checkout's ordinary inventory read, the coordinator
@@ -274,7 +274,7 @@ that overlap this read. The final metadata comparison can confirm the
 lexically eligible names in changed directories before a final metadata
 check across all checkouts. A changed input or a need for more reads returns exit 3 and
 preserves the previous graph revision and views.
-[Publication scope](stage-content-cache.md#závěrečná-kontrola-zápisu-workspace) ·
+[Publication scope](stage-content-cache.md#workspace-publication) ·
 [Change note](changes/271_guardWorkspaceCheckoutSourceSweep.md).
 
 For a stable edit that changes evidenced Flyway graph data in a declared

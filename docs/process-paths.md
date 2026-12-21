@@ -173,7 +173,7 @@ from `packet.json`. For the checkout example, a proposal is:
 {
   "id": "proposal:card",
   "target_id": "card",
-  "label": "Ověřit objednávku",
+  "label": "Verify the order",
   "source_refs": ["ev:card"],
   "semantic_review_status": "PROPOSED"
 }
@@ -228,7 +228,7 @@ preconditions.
 ```bash
 kgmaker process apply --root . --process-view process.json \
   --packet packet.json --candidate candidate.json \
-  --expected-revision 0 --operation-id 'proposal:první' \
+  --expected-revision 0 --operation-id 'proposal:first' \
   --payload-hash "$PAYLOAD_HASH" --expected-baseline-hash "$BASELINE_HASH"
 ```
 
@@ -276,7 +276,7 @@ For the first local decision, supply `--expect-empty` and choose `approve` or
 ```bash
 kgmaker process review --root . --process-view process.json \
   --packet packet.json --candidate candidate.json \
-  --decision approve --reviewer 'local:reviewer' --operation-id 'review:první' \
+  --decision approve --reviewer 'local:reviewer' --operation-id 'review:first' \
   --expect-empty --payload-hash "$PAYLOAD_HASH" \
   --expected-baseline-hash "$BASELINE_HASH"
 ```
@@ -726,7 +726,6 @@ CLI or persistent format is introduced. See
 [T027](tasks/T-027_cross-http-process-boundary.md) and
 [change123](changes/123_crossHttpProcessBoundary.md).
 
-
 Review corrections (see [change123](changes/123_crossHttpProcessBoundary.md)):
 
 - Only the supported T014 `rules_version` is admitted. Expansion requires a
@@ -838,7 +837,6 @@ worker protocol change is introduced. Actual positive fixture uses Javac 21 on
 prepared K1/K2 worker configurations; upstream Kotlin/unsupported annotation/CFG
 limits remain boundaries, not new language support claims. See
 [change127](changes/127_crossAsyncProcessBoundary.md) for exact AC tests and results.
-
 
 T028 provenance and selector review corrections ([change127, steps 7–8](changes/127_crossAsyncProcessBoundary.md)):
 endpoint summary UNKNOWN does not hide referenced STALE, contradictory or foreign

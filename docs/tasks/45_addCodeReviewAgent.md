@@ -1,85 +1,49 @@
-# T045 — Projektový code-review agent pro PR
+# T045 — Project pull request reviewer
 
-- Task ID: `T045`
+- Task ID: T045
 - Revision: 3
-- Datum: 2026-12-08
-- Stav: SPECIFICATION; popisuje cílový proces, nikoli důkaz, že již proběhlo review nebo merge všech PR.
-- Baseline: `feat/impl` na commitu `b947fc3201161eacf71aaae050bcab0ba5f752eb`; cílová větev při publikaci `a39a24dde36ab104cf3d3f7dd07ef3a19f9d04cf`. T004–T044 jsou již obsazeny na `main`, proto má toto dosud nepublikované zadání T045.
-- Závislosti: registr a profily 60 work packages z T003; jednotlivé PR musí splnit vlastní zadání a acceptance.
+- Date: 2026-12-08
+- Status: SPECIFICATION
+- Baseline: `b947fc3201161eacf71aaae050bcab0ba5f752eb`
+- Original branch: `feat/impl`. Target revision at publication: `a39a24dde36ab104cf3d3f7dd07ef3a19f9d04cf`. T004–T044 were already assigned on `main`.
+- Depends on: the T003 registry and 60 work package profiles. Each PR must meet its own specification and acceptance criteria.
 
-## Problém, rozsah a hranice
+## Scope
 
-Implementační agenti vytvářejí samostatná PR, ale chybí trvalý agent, který by
-zrevidoval aktuální PR diff, vrátil opravy a po schválení jej bezpečně sloučil.
-T045 přidává projektový Codex profil `.codex/agents/code-review.toml` a proces
-předání z implementačních profilů. Reuse existující GitHub PR a kontrol; nevytváří
-nový store, automatický daemon ani paralelní implementační katalog.
+Use `.codex/agents/code-review.toml` to review the current diff, return findings to implementing agents and integrate approved changes safely. Reuse GitHub PRs and checks. The profile does not install or run the project. Exclude new stores, background daemons, parallel task catalogs and changes to `kgmaker task review`.
 
-Non-goals: obejití branch protection, merge draftu či stale HEAD, nahrazení
-testů review verdiktem, přepsání interního `kgmaker task review` a automatické
-vyhlášení T003 za dokončené. Profil sám nespouští ani neinstaluje projekt.
+The specification defines a process. It cannot certify reviews, merges or T003 completion. Preserve branch protection and required tests. Never merge drafts or stale heads.
 
-## Kontrakt a kroky
+## Review and merge contract
 
-- `T045-R01`: Review čte skutečné PR, aktuální base/head SHA, zadání, change note,
-  zdroj, testy, kontroly, závislosti a platné review. Nález uvádí konkrétní
-  reprodukci a prioritu.
-- `T045-R02`: Verdikt `APPROVE`, `REQUEST_CHANGES` nebo `BLOCKED` je vázaný na
-  přesnou base/head SHA dvojici. Změna kterékoli SHA vyžaduje nové review a
-  potřebné testy proti aktuální integraci.
-- `T045-R03`: Merge smí následovat pouze po `APPROVE`, úspěchu všech ostatních povinných
-  kontrol včetně lokálních acceptance/toolchain testů pro tentýž SHA, vyřešení blokujících review, splnění závislostí,
-  ready stavu a ověření mergeability. Draft může přepnout jen autor,
-  implementační workflow nebo samostatný explicitní pokyn. Merge používá
-  `expected_head_sha` a před zápisem znovu ověří obě SHA. GH CI není povinný
-  merge gate, pokud všechny ostatní kontroly prošly. Stav GH CI a důvod jeho
-  neprovedení či selhání zůstává zveřejněný; konkrétní nález správnosti z CI
-  nadále blokuje merge, dokud není vyřešen. Serverová pravidla se neobcházejí.
-- `T045-R04`: Agent zveřejní review a po merge znovu ověří PR i cílovou větev;
-  při nedostupné autorizaci nebo odmítnutí GitHubem uvede důvod a nic neobchází.
+- `T045-R01` Inspect the actual PR, current base and head SHAs, task, change note, source, tests, checks, dependencies and applicable reviews. Provide reproduction steps and priority for each finding.
+- `T045-R02` Bind `APPROVE`, `REQUEST_CHANGES` or `BLOCKED` to the exact base and head pair. If either changes, review again and rerun required tests against the new integration.
+- `T045-R03` Require `APPROVE`, passing mandatory local acceptance and toolchain checks for that revision, resolved blocking reviews, satisfied dependencies, readiness and mergeability. Only the author, implementation workflow or separate explicit instruction can take a draft out of draft status. Recheck both SHAs immediately before merging with `expected_head_sha`. Apply revision 2 below and respect server rules.
+- `T045-R04` Publish the review and verify both PR and target branch after merge. Report authorization failures and GitHub rejections without bypassing them.
 
-1. `T045-S01`: Přidat profil oddělený od implementačních a od interního
-   `.github/agents/kgmaker-review.agent.md`.
-2. `T045-S02`: Zapsat pravidla review/merge a použití do registru agentů,
-   AGENTS a uživatelské dokumentace.
-3. `T045-S03`: Ověřit syntaxi profilu, registr, odkazy a reálný read-only stav
-   otevřených PR; spustit relevantní testy a kontrolu diffu.
+## Steps and acceptance
 
-## Akceptace a ověření
+1. `T045-S01` Separate the profile from implementation agents and the internal `.github/agents/kgmaker-review.agent.md` reviewer.
+2. `T045-S02` Document review, merge and usage rules in the agent registry, AGENTS.md and user guides.
+3. `T045-S03` Check profile syntax, registry, links and live open PRs read-only. Run relevant tests and diff checks.
 
-- `T045-AC01`: Codex načte jedinečný profil `code_review`; implementační
-  profily dál vytvářejí vlastní PR bez vlastního merge.
-- `T045-AC02`: Profil vrací blokující nálezy s konkrétní evidencí a nevyhodnotí
-  změněnou base/head dvojici jako dříve schválenou.
-- `T045-AC03`: Merge je omezený na schválený, ready, aktuální HEAD s úspěšnými ostatními povinnými
-  lokálními kontrolami pro aktuální integraci a splněnými závislostmi; výsledek je
-  ověřený z PR stavu. Draft zůstává blokovaný.
-- `T045-AC04`: Dokumentace rozlišuje připravenou konfiguraci od skutečně
-  provedeného review/merge a uvádí případné nedostupné kontroly.
+- `T045-AC01` Codex loads a unique `code_review` profile. Implementers create their own PRs without merging them.
+- `T045-AC02` Give concrete evidence for blocking findings. Discard approvals for changed revision pairs.
+- `T045-AC03` Verify merge results from PR state. Only integrate approved, ready and current heads with all required local checks and dependencies satisfied. Block drafts.
+- `T045-AC04` Distinguish configuration from performed reviews and merges. List unavailable checks.
 
-Ověř `tomllib`, `codex debug prompt-input`, aktuální read-only PR stav,
-relevantní testy, `git diff --check`, odkazy, semantic/memory/scan. Živý merge
-ověř až na skutečně schváleném PR; nevytvářej testovací PR jen kvůli demonstraci.
+Verify with `tomllib`, `codex debug prompt-input`, current PR state, relevant tests, `git diff --check` and link checks. [T049-S08](49_separateTargetAgents.md#t049-s08--vývoj-bez-vlastního-kgmakeru) supersedes the original semantic, memory and scan self-checks. Use isolated fixtures. Verify live merging only on a real approved PR. Avoid demonstration PRs.
 
-## Kompatibilita, DoD a zbývající práce
+## Compatibility and completion
 
-Změna nezasahuje Python CLI, API, worker protocol ani graph/store v1/v2/v3.
-Projektový profil se neinstaluje přes `kgmaker init`. DoD je validní profil,
-aktualizované instrukce a český change note s přesnou evidencí, samostatná
-větev a reviewovatelný PR do ověřené cílové větve. Dokud nejsou nové PR
-publikovány a schváleny, jejich merge zůstává samostatnou následující prací.
+Preserve the Python CLI, API, worker protocol and graph/store v1–v3. Keep the project profile out of `kgmaker init`. Require a valid profile, updated instructions, an English change note with precise evidence, a separate branch and a reviewable PR against a verified target. Integration follows publication and approval.
 
-## Uživatelská změna revize 2
+## Revision 2 — GitHub CI
 
-Dne 2026-11-03 uživatel výslovně požádal, aby GH CI nebylo povinné, pokud projde
-vše ostatní. Tato revize mění procesní merge gate; nemaže existující workflows,
-nesnižuje acceptance ani požadavky na skutečný toolchain a nedovoluje zatajit
-chybu z CI. Starší CI-only BLOCKED/CI_PENDING poznámky jsou historický stav
-kontrol, nikoli samostatný důvod blokovat jinak ověřený merge. T045-R01–R04 a
-AC01–AC04 zůstávají ve stejném zadání; nejde o nový Task ID.
+On 2026-11-03 the user made GitHub CI supplementary when all other checks pass. Preserve existing workflows, acceptance criteria, actual toolchain checks and mandatory server rules. Disclose CI status and reasons for failures or missing runs. Concrete correctness findings from CI block integration until resolved. Historical CI-only BLOCKED or CI_PENDING notes alone cannot block an otherwise verified merge. Retain T045-R01 through R04 and AC01 through AC04.
 
-## Revize 3 — smysluplnost a konzistence
+## Revision 3 — Purpose and consistency
 
-- `T045-R05`: Povinná kontrola celého dotčeného toku, účelu, nezbytnosti, opětovného využití existujících kompatibilních metod, sémantické duplicity, odpovědností a přiměřeného členění. Doložené materiální vady blokují schválení; chybějící materiální kontext znamená BLOCKED.
-- `T045-S04`: Rozšířit profil PR review i interní reviewer a jeho instalační šablonu; neměnit merge oprávnění ani formát artefaktu.
-- `T045-AC05`: Reviewer odhalí zbytečné operace a duplicitní pravidla, doloží existující alternativu, zachová legitimní framework side effects a odmítne mechanické DRY či nevyžádaný refaktoring. Při chybějícím kontextu neschválí. Ověřit shodu šablony s instalací a scénáře nad skutečným zdrojem.
+- `T045-R05` Review the entire affected flow for purpose, necessity, reuse of compatible methods, duplicated behavior, responsibilities and appropriate structure. Substantiated material defects prevent approval. Return BLOCKED for missing material context.
+- `T045-S04` Extend the PR profile, internal reviewer and installation template without changing merge permissions or artifact format.
+- `T045-AC05` Identify unnecessary operations and duplicated rules. Cite existing alternatives, preserve legitimate framework side effects and avoid mechanical deduplication or unsolicited refactoring. Withhold approval if context is missing. Verify installed template parity and scenarios against real source.

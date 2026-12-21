@@ -1,80 +1,79 @@
-# T003-S07-W05 — Kafka retry, DLT a subscription hranice
+# T003-S07-W05 — Kafka retry DLT
 
 - Work package ID: `T003-S07-W05`
-- Milník: `T003-S07`
+- Milestone: `T003-S07`
 - Revision: 2
-- Datum: 2026-11-03
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Závislosti: T003-S07-W04; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC07`.
+- Date: 2026-11-03
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
+- Depends on: T003-S07-W04; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC07`.
 
-## Cíl
+## Goal
 
-Modelovat retry/DLT a subscription boundary podle ověřené framework verze.
+Model retry, DLT and subscription boundaries for verified framework versions.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `src/kgmaker/framework.py, src/kgmaker/flow.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `src/kgmaker/framework.py, src/kgmaker/flow.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: Spring Kafka version matrix s retryable topic a custom error handler.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. Spring Kafka versions with retryable topics and a custom error handler.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: Spring Kafka version matrix s retryable topic a custom error handler.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: Spring Kafka versions with retryable topics and a custom error handler.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S07-W05-AC01:** Asynchronní/retry hrany jsou označené; unsupported konfigurace nevytvoří jistou execution cestu.
-- **T003-S07-W05-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S07-W05-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S07-W05-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S07-W05-AC01:** Label asynchronous and retry edges. Unsupported configuration cannot establish a definite execution path.
+- **T003-S07-W05-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S07-W05-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S07-W05-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s07-05-kafka-retry-dlt`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S07`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s07-05-kafka-retry-dlt`.
+- Open a separate PR against the verified target. Link this file, `T003-S07`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
 
-## Revize 2 — explicitní bounded framework-policy deklarace
+## Revision 2 — explicit framework policy declarations
 
-Implementační draft parent je Kafka revize2 `19b0594795ac1f9167916178907b77bb0f070f51`;
-ready/merge až po schválení závislosti W04 a integraci aktuálního main.
-Podporovaná pozitivní matice: skutečný Java a K1 method listener nad vybraným
-oficiálním Spring Kafka3.3.2 annotation resource a hashem, explicitní literal
-RetryableTopic attempts/retryTopicSuffix/dltTopicSuffix a jednoznačný DltHandler
-ve stejném compiler owner/context/scope. Nested annotations/defaults se nepředpokládají:
-nejprve se ověří actual capture, unsupported shapes dostanou UNKNOWN reason.
-Spring Kafka3.2.0 je skutečný odlišný API vstup pro nepodporovanou version matrix,
-ne metadata přeznačeného3.3.2. K2 annotation capture zůstává explicitně UNKNOWN.
+The original draft used Kafka revision 2 parent `19b0594795ac1f9167916178907b77bb0f070f51`.
+Verify W04 approval and current main integration before readiness or merge.
 
-Deklarovaná policy má FRAMEWORK_DERIVED evidence a označenou async hranici,
-execution/delivery NOT_OBSERVED, activation/runtime/data availability UNKNOWN.
-Nesmí vzniknout synchronní call nebo konkrétní runtime retry destination z názvu.
-Custom errorHandler/containerFactory/template, SpEL, dynamické hodnoty,
-ambiguous DLT handlers a source-shadowed/unknown API zůstávají viditelně UNKNOWN.
-Původní listener IDs a W04 fakta se zachovávají; vlastní rule/cache verze je aditivní.
-Reuse kafka_code canonical compiler proof guards, model/evidence/workspace a flow;
-žádný nový store/resolver, implicitní build, app ani broker.
+Use actual Java and K1 listeners with an official Spring Kafka 3.3.2 annotation
+resource and hash, literal RetryableTopic attempts, retryTopicSuffix and
+dltTopicSuffix and one DltHandler sharing compiler owner, context and scope.
+Inspect the actual capture before relying on nested annotations or defaults.
+Use real 3.2.0 API resources as negative controls. K2 annotation capture remains UNKNOWN.
 
-AC01 vyžaduje actual Java/K1 explicit retry/DLT positive + customhandler negative
-+ skutečnou3.3.2/3.2.0 API matrix. AC02 legacy inputs bez nové verze nezískají policy,
-unknown verze fail closed. AC03 source/context/scope/owner/annotation/proof/API hash
-mutace, dva groups a unsupported values nesmějí povýšit evidence; nulová mutace
-checkout/store a offline no-process/no-network. AC04 capability matrix uvede přesný
-backend/API/rule a zbývající UNKNOWN. Nejprve bounded RED/capture, poté source
-freeze+focused a jedna FIFO full sada s pre/post input receipts a nezávislým review.
+Mark declared policy FRAMEWORK_DERIVED with an asynchronous boundary. Execution
+and delivery are NOT_OBSERVED. Activation and runtime or data availability are
+UNKNOWN. A name cannot establish a synchronous call or runtime retry destination.
+Custom errorHandler, containerFactory or template, SpEL, dynamic values, ambiguous
+handlers and shadowed or unknown APIs remain UNKNOWN. Preserve listener IDs and W04
+facts. Version rules and caches additively. Reuse kafka_code proof guards, model,
+evidence, workspace and flow. No new store or resolver, build, application or broker.
+
+AC01 requires real Java and K1 positives, a custom handler negative and both API
+versions. AC02 preserves legacy inputs without policy and rejects unknown versions.
+AC03 covers mutation of source, context, scope, owner, annotation, proof and API
+hash, two groups and unsupported values. Do not promote evidence or mutate the
+checkout or store. Offline paths perform no subprocess or network access.
+AC04 records backend, API, rule and remaining uncertainty. Capture a failing case,
+freeze source, run focused checks and one queued full suite with before/after
+input receipts and independent review.

@@ -1,219 +1,179 @@
-# T003-S07-W07 — Cross-service contract/release mapping
+# T003-S07-W07 — Cross service contract mapping
 
 - Work package ID: `T003-S07-W07`
-- Milník: `T003-S07`
+- Milestone: `T003-S07`
 - Revision: 2
-- Datum: 2026-11-05
-- Stav: SPECIFICATION; tento soubor popisuje cílové chování, nikoli hotovou implementaci.
-- Baseline: pracovní větev nad `8ac80ca30f6f680539deb7fb3590519d3a5c1460`; před zahájením ověř aktuální cílovou větev a otevřené PR.
-- Baseline revize2: main `deb3691c23de19064a9e9c0484cf6a62ab295592`; explicitní draft stack T013 `f43c9e08096887ca216df4a4d1ebceee1ca0e98e`, obsahující T012 `8f76e5e` a common context roles `a65c195`. Tyto drafty nejsou potvrzením full/merge readiness. T014 je downstream spotřebitel W07, nikoli jeho závislost.
-- Závislosti: T003-S03-W05, T003-S07-W04 a T003-S07-W06; průřezové požadavky `T003-R01–R10`.
-- Nadřazená acceptance: `T003-AC07`.
+- Date: 2026-11-05
+- Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
+- Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
+- Revision 2 baseline: main `deb3691c23de19064a9e9c0484cf6a62ab295592` and approved draft stack T013 `f43c9e08096887ca216df4a4d1ebceee1ca0e98e` including T012 `8f76e5e` and common context roles `a65c195`. Verify full readiness separately. T014 consumes W07 downstream.
+- Depends on: T003-S03-W05, T003-S07-W04 and T003-S07-W06; shared requirements `T003-R01–R10`.
+- Parent acceptance: `T003-AC07`.
 
-## Cíl
+## Goal
 
-Propojit HTTP/Kafka služby pouze přes explicitní service, contract a release mapping.
+Connect HTTP and Kafka services through explicit service, contract and release mappings only.
 
-## Rozsah a konkrétní kontrakty
+## Scope and contracts
 
-- Primární místa změny: `src/kgmaker/workspace.py, src/kgmaker/domain.py, src/kgmaker/dataflow.py`.
-- Reuse existující model/store/provider/workspace/evidence vrstvy; nevytvářej paralelní katalog ani odlišnou identitu entity.
-- Zachovej SOURCE_ONLY, nulové implicitní spouštění buildů, instalací, migrací a aplikace a atomickou publikaci poslední validní generace.
-- Výsledek s neúplnou evidencí musí být PARTIAL/UNKNOWN s konkrétním důvodem; confidence nesmí nahrazovat chybějící důkaz.
-- Veřejnou změnu současně promítni do README, capability dokumentace, CLI příkladů a stavové/acceptance matice.
+- Primary files: `src/kgmaker/workspace.py, src/kgmaker/domain.py, src/kgmaker/dataflow.py`.
+- Reuse the model, store, provider, workspace and evidence layers. Keep a single catalog and entity identity.
+- Preserve SOURCE_ONLY behavior and atomic publication of a valid generation. Never start a build, installation, migration or application implicitly.
+- Report incomplete evidence as PARTIAL or UNKNOWN with a reason. Confidence cannot substitute for missing proof.
+- Update the README, capability guides, CLI examples, delivery and acceptance matrices with every public change.
 
-## Implementační kroky
+## Implementation steps
 
-1. Před kódem ověř současný kontrakt ve zdroji, testech a knowledge graphu; zapiš přesnou podporovanou matici a failing acceptance.
-2. Rozšiř stávající datový model a versioned protocol pouze o pole nutná pro tento work package; popiš migraci a kompatibilitu v1/v2/v3.
-3. Implementuj pozitivní cestu, lokalizovanou diagnostiku a nulovou mutaci při invalidním vstupu, timeoutu nebo zrušení.
-4. Přidej produkčně věrnou fixture a negativní/ambiguous variantu: více verzí kontraktu a shodné URL v různých service realms.
-5. Aktualizuj acceptance inventář, `docs/production-analysis-progress.md` a nový český `docs/changes/<N>_<shortName>.md` skutečnými výsledky.
+1. Check the existing source and tests directly under AGENTS.md. Record the supported matrix and failing acceptance cases. Use isolated targets for product tests.
+2. Extend the existing model and versioned protocol only as needed. Document migration and compatibility with v1/v2/v3.
+3. Implement the supported path and specific diagnostics. Preserve state on invalid input, timeout and cancellation.
+4. Add a realistic fixture and a negative or ambiguous variant covering the following cases. multiple contract versions and identical URLs in distinct service realms.
+5. Record actual results in the acceptance inventory, `docs/production-analysis-progress.md` and a new English `docs/changes/<N>_<shortName>.md`.
 
-## Požadavky na testování
+## Required tests
 
-- Test musí ověřit: více verzí kontraktu a shodné URL v různých service realms.
-- Spusť nejmenší relevantní testy, potom celý `python3 -m pytest -q`; worker/build task navíc spustí příslušný skutečný toolchain test.
-- Ověř `git diff --check`, nulové implicitní procesy v offline cestách a nulovou mutaci store při chybě.
-- Chybějící povinný toolchain je FAIL/BLOCKED/SKIP dle matice, nikdy PASS. Do change note napiš přesné příkazy, výsledky a neprovedené kontroly.
+- Required coverage: multiple contract versions and identical URLs in distinct service realms.
+- Run focused tests followed by `python3 -m pytest -q`. Worker and build tasks also require tests with the real toolchain.
+- Run `git diff --check`. Verify no implicit processes offline and no store mutation on error.
+- Report unavailable mandatory tools as FAIL, BLOCKED or SKIP according to the matrix. Record exact commands, outcomes and unrun checks in the change note.
 
-## Akceptační kritéria
+## Acceptance criteria
 
-- **T003-S07-W07-AC01:** Vzdálený přechod není JVM call a vznikne jen při kompatibilním explicitním mappingu.
-- **T003-S07-W07-AC02:** Staré podporované vstupy a graph/store schema zůstávají čitelné nebo mají výslovně otestovanou migraci.
-- **T003-S07-W07-AC03:** Negativní a nejednoznačný případ nevytvoří silnější evidence ani dostupnost, než dovolují vstupy.
-- **T003-S07-W07-AC04:** Stavová matice odkazuje na konkrétní test/fixture/verzi a nepovýší celý milník nad skutečně ověřený scope.
+- **T003-S07-W07-AC01:** Require compatible explicit mapping for remote transitions and keep them distinct from JVM calls.
+- **T003-S07-W07-AC02:** Existing supported inputs and graph/store schemas remain readable or have an explicitly tested migration.
+- **T003-S07-W07-AC03:** Negative and ambiguous cases cannot imply stronger evidence or availability than their inputs support.
+- **T003-S07-W07-AC04:** Link specific tests, fixtures and versions from the status matrix. Limit verification to the demonstrated scope.
 
-## Větev, PR a Definition of Done
+## Branch, PR and definition of done
 
-- Implementuj výhradně v samostatné větvi, doporučeně `feat/t003-s07-07-cross-service-contract-mapping`; do stejné větve nepřidávej jiný work package.
-- Na konci vytvoř samostatný pull request do aktuálně určené cílové větve. PR musí odkázat na tento soubor, `T003-S07`, nadřazenou acceptance a nový change note; bez explicitního pokynu jej nemerguj.
-- Hotovo znamená implementovaný omezený kontrakt, zelené požadované kontroly, aktualizované docs, validní sémantický patch/scan podle projektových instrukcí a zdokumentované zbývající hranice.
+- Use a separate branch for this package only. Suggested name: `feat/t003-s07-07-cross-service-contract-mapping`.
+- Open a separate PR against the verified target. Link this file, `T003-S07`, parent acceptance and the new change note. Do not merge without explicit instruction.
+- Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
 
-## Revize2 — konkrétní plán před runtime implementací
+## Revision 2 — remote contract mapping specification
 
-Následující API/formát je SPECIFICATION. Zachovává AC01–04 a reuse skutečných
-S03-W05/S07-W04/S07-W06 producerů plus explicitní T012/T013 draft stack. T014,
-payload type resolver a runtime discovery se zde neimplementují.
+Retain AC01–04 and reuse S03-W05, S07-W04 and S07-W06 producers with the explicit
+T012/T013 stack. Exclude T014 projection, payload resolution and runtime discovery.
 
-### Explicitní manifest authority
+### Manifest
 
-Původní `release_mapping` v1 znamená nadále obsahové mapování build output →
-classpath, nikoli API/deployment kompatibilitu. Nové volitelné pole workspace je
-`remote_mapping` s přesnými top-level poli `{schema_version:1,releases:[],
-compatibilities:[],mappings:[]}`. Všechna pole/container/enum/ID se strict validují,
-unknown keys a duplicate IDs jsou controlled error. Seznamy mají konečné limity.
+Keep release_mapping v1 for build output to classpath content. It does not assert
+API or deployment compatibility. Optional remote_mapping accepts exactly
+schema_version 1 and bounded releases, compatibilities and mappings lists.
+Reject unknown keys, duplicate IDs and invalid types, references or enum values.
 
-Release record má přesně `{id,service_id,interface_id,context_id,scope,release,
-contract:{repo_id,path,sha256,pointer}}`. Reference míří na existující service,
-interface variant a selected qualified context. Scope je konkrétní podporovaný
-workspace/view scope, nikoli `all`. Contract je explicitně deklarovaný repo/path,
-raw lowercase SHA256 a existující operation/schema JSON pointer. HTTP pointer
-odpovídá T013 operation_pointer; Kafka má kořen `""` nebo již zachycenou schema
-reference. Žádné nové external `$ref` řešení. Release je netajná deklarace, nikoli
-runtime/deployment zjištění. Manifest není autentizace libovolných public faktů.
+- Each release contains exactly id, service_id, interface_id, context_id, scope,
+  release and contract. Require an existing service, variant, selected qualified
+  context and concrete supported scope excluding all. Contract contains repo_id,
+  path, lowercase raw sha256 and pointer. Match HTTP to the T013 operation_pointer.
+  Kafka accepts the empty root pointer or an already captured schema reference.
+  Never resolve new external $ref values. Releases are nonsecret declarations.
+- Each compatibility contains id, source_release_id, target_release_id and
+  assertion. Version 1 accepts DECLARED_OPERATION_COMPATIBILITY only. Bind both
+  complete release records directionally. No wildcards, semver ranges or general
+  payload equivalence.
+- Each mapping contains id, transport, source_release_id, target_release_id and
+  compatibility_id. Accept HTTP or KAFKA. A null compatibility_id requires exact
+  contract SHA, pointer and release selector equality. Differences require an
+  explicit compatibility for the exact ordered pair. URLs, hosts, DTO names,
+  short types, coordinates, filenames and candidate order cannot substitute.
 
-Compatibility record má přesně `{id,source_release_id,target_release_id,
-assertion}`. Podporovaná assertion v1 je `DECLARED_OPERATION_COMPATIBILITY`.
-Směrová reference váže konkrétní obě service/interface/context/scope/hash/pointer/
-release records, bez wildcards, semver ranges nebo obecné payload ekvivalence.
+HTTP connects CONSUMER to PROVIDED or PROVIDER. Kafka connects PRODUCER to
+CONSUMER. Require distinct explicit service realms and preserve all candidates.
 
-Mapping record má přesně `{id,transport,source_release_id,target_release_id,
-compatibility_id}`. Transport je HTTP nebo KAFKA, compatibility_id null nebo exact
-record ID. Default null vyžaduje shodu raw contract SHA, pointer a release selectoru.
-Rozdílné hashes/pointers/releases jsou možné jen přes konkrétní explicitní paired
-compatibility record pro přesně tuto dvojici. Shoda URL/hostname/DTO/short-type,
-GAV, názvu souboru či pořadí kandidátů není authority.
+### Capture and resolution
 
-HTTP source je existující CONSUMER, target PROVIDED/PROVIDER; Kafka source PRODUCER,
-target CONSUMER. Strany patří odlišným explicitním service realms. Více mappings
-pro stejnou source je dovolený candidate set, nikoli arbitrary winner.
+`capture_remote_mapping_inputs(workspace, graph, *, scope="production", selected_contexts=None, source_coverage=None)`
+performs bounded explicit I/O. Run canonical HTTP provider, consumer and Kafka
+projections, saved-source and private-index replay and T013 contract attachment
+here only. Do not start workers, builds or models or create contexts, stores
+or caches. Coverage cannot replace canonical proof.
 
-### Dvě fáze / navržená veřejná API
+`resolve_remote_mappings(workspace, graph, interfaces, *, captured, scope, selected_contexts=None)`
+is pure. Match supplied protocol-specific ViewDocuments against canonical captures.
+No upstream projection, attachment, source validator or filesystem read. Use the
+full graph for integrity and selected inventory for eligibility. Verify manifest,
+capture, canonical nodes, raw symbols, sites, edge and proof tuples, context,
+scope, path, SHA, range, captured freshness, contract authority, pointer, revision
+and release pair. Never promote a claim using only a public hash, version,
+private LATEST or unselected context.
 
-- `capture_remote_mapping_inputs(workspace, graph, *, scope="production",
-  selected_contexts=None, source_coverage=None)` je explicitní bounded I/O fáze.
-  ZDE běží existující HTTP provider/consumer a Kafka canonical projekce, jejich
-  saved-source/private-index replay a T013 capture/contract attachment. Tyto funkce
-  mohou číst filesystem a čistý resolver je NEVOLÁ. Žádný worker/build/model ani
-  nová graph context/store/cache; source_coverage nesmí nahradit canonical proof.
-- `resolve_remote_mappings(workspace, graph, interfaces, *, captured, scope,
-  selected_contexts=None)` je pure funkce nad explicitně dodanými transportově
-  rozlišenými ViewDocuments. Porovnává je s canonical captured projekcemi a ověřuje
-  pouze in-memory tuple/content consistency. Nesmí volat upstream projectors,
-  contract attachment/capture, saved-source validators ani filesystem. Full graph
-  je pro integritu; selected inventory pro eligibility. Freshness je evidence
-  capture-time, nikoli nové ověření fyzického checkoutu v pure resolveru.
-- Pure resolver kontroluje manifest/capture binding, skutečný canonical Node/raw
-  symbol/site/edge+proof tuple, context/scope/path/SHA/range, source freshness,
-  contract authority/pointer/revision a explicitní release pair. Public self-hash
-  či version marker bez původních upstream důkazů nesmí přinést pozitivní claim.
-  Nepoužít private LATEST nebo nevybraný context k povýšení selected public faktu.
-- Výstup je bounded versioned report `{schema_version,rule_version,input_hash,
-  bindings,diagnostics,coverage}`. Binding zachovává source interface a celé target
-  candidates, původní mapping/release/contract/evidence refs, scope/context a reasons.
-  Reuse resolution statuses RESOLVED (jediný oprávněný deklarovaný kandidát),
-  AMBIGUOUS (více), UNRESOLVED (žádný). Žádná nová `calls`/JVM dispatch hrana ani
-  automatické pokračování process CFG. T014 je samostatná následná view projekce.
+Return schema_version, rule_version, input_hash, bindings, diagnostics and
+coverage. Preserve source, target candidates, mapping, release, contract and
+evidence references, scope, context and reasons. A single supported declared
+candidate may be RESOLVED. Multiple candidates remain AMBIGUOUS and none
+UNRESOLVED. Never add JVM dispatch, calls or process CFG continuation.
 
-Capture v1 má přesně `{schema_version,rule_version,workspace_id,
-workspace_manifest_sha256,workspace_fingerprint,graph_fingerprint,selection,
-remote_declarations,contract_capture,canonical_interfaces,diagnostics,capture_id}`.
-Selection má `{scope,selected_contexts,source_coverage_fingerprint}` s přesně
-normalizovaným explicitním výběrem. Workspace fingerprint váže deklarativní
-workspace bez privátních/absolutních repo roots, graph fingerprint celý dodaný graf
-bez nezávislých generation timestamps. Canonical_interfaces jsou serialized
-upstream ViewDocuments v pořadí HTTP provider, HTTP consumer, Kafka s contract
-attachments. Contract_capture je ref-only summary původní T013 capture: source_capture_id,
-file repo/path/raw/source hashes/status/indexed, bounded pointer inventory a
-declarations; raw JSON examples/descriptions se po attachment neexportují. Není to
-další store ani druhý contract parser.
-Capture_id je digest celého envelope bez sebe sama. Výstup neobsahuje private index,
-raw secret properties ani source bodies; graph/workspace fingerprints pouze vážou
-externě dodané inputs. Cesty/timestamps nejsou autentizace. Očekávaný canonical
-ViewDocument musí přesně odpovídat dodanému interfaces včetně provenance/selection.
-Reordered semantically unordered collections se canonicalizují existujícím modelem;
-ordered occurrences/candidate varianty se nezahazují.
+Capture v1 contains exactly schema_version, rule_version, workspace_id,
+workspace_manifest_sha256, workspace_fingerprint, graph_fingerprint, selection,
+remote_declarations, contract_capture, canonical_interfaces, diagnostics and
+capture_id. Selection contains scope, normalized selected_contexts and
+source_coverage_fingerprint. Fingerprint declarative workspace without private
+or absolute repository roots and the entire graph except generation timestamps.
+Serialize canonical attached HTTP provider, HTTP consumer and Kafka documents
+in that order. Summarize T013 using source_capture_id, repository and path,
+raw and source hashes, status, indexed flag, bounded pointers and declarations.
+Omit raw JSON examples, descriptions, private indexes, secret properties and bodies.
 
-Tato capture je explicitní handoff mezi důvěryhodnou lokální capture fází a pure
-consumerem, NENÍ kryptografické potvrzení původu libovolného neověřeného JSON. Při
-neexistenci takové capture authority není positive remote claim dovolený; self-hash
-nesmí být vydáván za autentizaci. Tamper testy mění graph/workspace/selection/
-interfaces samostatně při původní capture a musí selhat. Koherentní útočník schopný
-přepsat všechny vstupy včetně capture není touto lokální datovou smlouvou ověřen.
+Hash the envelope excluding capture_id itself. Require exact provenance and
+selection. Normalize unordered collections through the model while preserving
+ordered occurrences and variants. A trusted local capture authorizes resolution.
+The digest checks consistency only. Test independent alteration of workspace,
+graph, selection and interfaces. Replacement of all inputs lies outside this guarantee.
 
-RESOLVED znamená pouze statický declared remote mapping. HTTP request/response a
-Kafka async publish/subscribe zůstávají oddělené významy. HTTP request definition,
-execution intent a runtime jsou nezávislé: unsubscribed request může mít mapping
-operace, ale nikoli vykonaný remote transition. Payload request/response/message
-reference/kompatibilita zůstávají UNKNOWN bez skutečného versioned typed produceru.
-Kafka vyžaduje explicit broker realm a exact topic, contract/release + origin proof;
-groups jsou oddělené candidates. Regex/dynamic/config-only nepovyšuje code/delivery
-proof. Runtime/delivery/deployment/availability zůstává UNKNOWN/NOT_OBSERVED.
+### Evidence limits
 
-### Chyby, budget, kompatibilita
+RESOLVED denotes static mapping only. Separate HTTP request, response, execution
+intent and runtime from asynchronous Kafka delivery. Even an unsubscribed request
+may map to an operation. Without a versioned typed producer, payload references
+and compatibility remain UNKNOWN. Kafka requires explicit broker realm, exact
+topic, contract, release and origin proof. Keep groups separate. Regex, dynamic
+and configuration-only records cannot establish code or delivery. Preserve
+UNKNOWN or NOT_OBSERVED runtime, deployment and availability.
 
-Malformed schema/container/reference je controlled error před publikací. Validní,
-ale absent/stale/unsupported důkaz znamená localized UNRESOLVED/UNKNOWN; nezneplatnit
-nezávislý validní source. Multiple targets ani partial coverage nesmí dokazovat
-endpoint absence. Bounds na depth/cycles/shared occurrences/fanout před deepcopy;
-truncation uchová candidate neúplnost a omitted IDs/counts, nesmí tvrdit unikátnost.
-Žádný raw payload/property/credential/URL secret do output/errors. Pure vstup/store
-se nemění. Absence remote_mapping ve starém workspace/Graph1/2/3 je čitelná bez
-auto-binding. Rule/capture identity patří do existující případné cache, ne nového
-store. Žádná fyzická freshness kontrola se nesmí předstírat čistým self-hashem.
+Reject malformed data before publication. Localize missing, stale or unsupported
+proof as UNRESOLVED or UNKNOWN without invalidating independent sources. A partial
+catalog cannot prove absence. Bound depth, cycles, shared occurrences and fan-out
+before copying. Retain omitted IDs, counts and incomplete candidate status.
+Never expose raw payloads, properties, credentials or sensitive URLs. Preserve
+inputs, store and legacy workspace and graph reads without automatic binding.
+Include rule and capture identities in existing cache conventions.
 
-### Předimplementační RED a acceptance matice
+### Acceptance matrix
 
-Nejprve public pure RED: chybějící capture/resolver API nad konkrétní hand-labelled
-service/operation/release fixture, nikoli porovnání se stejným helperem. Potom jeden
-FIFO actual RED/capture reuse W04/W06 fixtures pro Java/K1 HTTP client/provider a
-Kafka producer/consumer. Pokud typed kontrakty postačí, žádný native producer/build.
+Start with failing public tests on hand-labeled services, operations and releases.
+Reuse W04/W06 Java and K1 fixtures in one queued capture. Avoid a new native
+build where existing typed contracts suffice.
 
-| AC | Povinný skutečný nebo public negative důkaz |
+| Criterion | Required checks |
 |---|---|
-| AC01 | HTTP i Kafka explicitní service+contract+release positive, původní refs; žádná JVM calls hrana; HTTP request/response a execution intent proti async publish/subscribe |
-| AC02 | Legacy Graph1/2/3 a absent field; artifact release_mapping beze změny; version/container validation, roundtrip/qualification/cache identity |
-| AC03 | Stejná URL ve dvou services; více contract verzí; wrong release/hash/pointer; paired compatibility positive a wrong-pair negative; dva candidates bez winneru |
-| AC03 | Foreign Node/symbol/site/edge/proof/context/scope/path/SHA/range; unselected/private newer fact; config-only/regex/dynamic/unsupported; HTTP unsubscribed; Kafka rozdílné realms/groups |
-| AC03 | Capture symlink/oversize/race/ref; secrets; no IO/process/network/model; deep/shared/cyclic/bounded fanout a omitted IDs; input/store unchanged na chybě |
-| AC04 | Přesná backend/rule/API/fixture matice v docs; honest RED/focus/full, semantic/memory/scan; T014 a payload/runtime nepředstírat hotové |
+| AC01 | Explicit HTTP and Kafka mappings, original references, distinct execution and async semantics, no JVM calls |
+| AC02 | Legacy graphs 1–3, absent mapping, unchanged artifact mapping, versions, containers, round trip, qualification and cache |
+| AC03 | Duplicate URLs, contract versions, wrong release, hash or pointer, correct and incorrect paired compatibility, multiple targets |
+| AC03 | Foreign nodes, symbols, sites, edges, evidence, contexts, scopes, paths, hashes and ranges. Include unselected newer data, configuration, regex, dynamic values, unsupported cases, cold HTTP and Kafka realm and group differences |
+| AC03 | Symlinks, size limits, races, references, secrets, no implicit operations, deep, shared or cyclic structures, fan-out, omissions and unchanged state on errors |
+| AC04 | Exact backend, rule, API and fixture matrix with actual failing, focused and full results under AGENTS.md. Keep T014, payload and runtime scope separate |
 
-Final full až po nezávislé source closure a green actual focus nad frozen vstupy,
-FIFO lock a připraveným toolchain. GH CI doplňující dle AGENTS/T045 user revize,
-ne náhrada chybějícího jiného povinného důkazu.
+Require independent source review, passing real focused tests on frozen inputs,
+a queued lock and prepared toolchain before full validation. Apply T045 CI policy.
+Ordinary HTTP clients without T013 generated-client binding carry manifest
+EXPECTATION only. Known HTTP method and path must match the operation pointer.
+Require current T013 target binding. Kotlin K1/K2 typed HTTP bodies remain UNKNOWN.
 
+### Rule v2 freshness
 
-Implementační upřesnění prvního source checkpointu: běžný HTTP client bez T013
-generated-client vazby získává pouze explicitní manifest contract EXPECTATION.
-Známý HTTP method/path musí odpovídat vybrané operation pointer; target nadále
-vyžaduje skutečný current T013 binding. K1/K2 Kotlin HTTP typed-body je upstream
-UNKNOWN, nikoli pozitivní W07 execution proof. Původní T013/common source se nemění.
+The actual Kafka catalog can have RESOLVED nodes with VERIFIED_STATIC code,
+a current selected context and bound contract but UNKNOWN aggregate freshness.
+Only Kafka may retain UNKNOWN under remote-contract-mapping-2 when trusted
+canonical replay and all original context, code, contract, broker, topic and
+group guards succeed. Reject STALE and unproven code or contracts. HTTP requires
+CURRENT. Preserve source_interface_freshness and target_interface_freshness exactly.
+Require fresh explicit capture for rule version 2 without upgrading old v1 hashes.
+T014 and T016 must preserve this uncertainty.
 
-### Actual-matrix freshness clarification — rule v2
-
-Actual5b Kafka catalog nodes mají resolution RESOLVED a canonical VERIFIED_STATIC
-code/current selected context/BOUND contract, ale jejich agregovaná interface
-freshness zůstává UNKNOWN. Freshness summary není totéž co statický declared
-mapping resolution. Rule `remote-contract-mapping-2` smí přijmout UNKNOWN summary
-POUZE pro Kafka, pokud existující trusted capture canonical replay a všechny
-původní context/code/contract/broker/topic/group guards uspějí. Explicitní STALE
-je vždy odmítnuto, stejně jako unproven source či contract. HTTP nadále vyžaduje
-CURRENT summary; žádný zdejší nový actual důkaz jeho změnu nepovoluje.
-
-Output uchová source_interface_freshness a target_interface_freshness přesně,
-UNKNOWN se nezmění na CURRENT ani runtime proof. Manifest/capture schema v1 je
-aditivní; rule_version v2 vyžaduje novou explicitní capture, starý v1 self-hash
-se neopravuje ani nepovýší. T014/T016 downstream musí tuto nejistotu zachovat.
-
-Stejný Kafka-only exception se vztahuje také na canonical
-`declares_kafka_interface` aggregate edge: musí mířit ze skutečného katalogového
-`service:<release.service_id>` na přesný interface variant, mít UNKNOWN freshness,
-bez AMBIGUOUS/STALE/contradicting stavu a projít všemi ostatními code/context/
-contract/realm/topic/group guardy. Původní UNRESOLVED edge summary se nepovýší ani
-nepřepíše. Chybějící či jiná declaration edge tuto výjimku nezíská.
-
-Jedna release reference označuje jeden konkrétní interface variant a smí být
-použita pouze s jediným transportem. Reuse stejného release ID zároveň pro HTTP
- a KAFKA je logicky neplatná deklarace: REMOTE_TRANSPORT_CONFLICT před capture či
-materializací, bez smíchání protokolových rows/candidates.
+Apply the same exception only to canonical declares_kafka_interface from
+`service:<release.service_id>` to the exact variant with UNKNOWN freshness,
+no ambiguity, staleness or contradiction and all other guards satisfied.
+Preserve the UNRESOLVED summary. Missing or different edges cannot qualify.
+Each release identifies one variant and transport. Reject HTTP and Kafka reuse
+of a release ID with REMOTE_TRANSPORT_CONFLICT before capture or materialization.
