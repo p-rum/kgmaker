@@ -227,11 +227,11 @@ kgmaker project build-import [-h] [--root ROOT] [--workspace WORKSPACE] [--repo 
 ```
 
 ```text
-kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle}] [--executable EXECUTABLE] [--profile PROFILE] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
+kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle,npm}] [--executable EXECUTABLE] [--profile PROFILE] [--script SCRIPT] [--test-file TEST_FILE] [--node NODE] [--node-version NODE_VERSION] [--request-approval] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
 ```
 
 ```text
-kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--record-verification TASK_ID]
+kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--consent-reference CONSENT_REFERENCE] [--record-verification TASK_ID]
 ```
 
 ```text
@@ -383,6 +383,13 @@ kgmaker task list [-h] [--status {intake,analyze,plan,implement,test,review,done
 ```text
 kgmaker task show [-h] [--root ROOT] task_id
 ```
+
+```text
+kgmaker task status [-h] [--root ROOT] [--format {text,json}] [--feature FEATURE] [--feature-revision FEATURE_REVISION] [--test-suite TEST_SUITE] [--test-suite-revision TEST_SUITE_REVISION] [--trace TRACE] [--snapshot SNAPSHOT] task_id
+```
+
+See [one current task and next legal action](project-workflows.md#resume-one-current-task).
+
 
 ```text
 kgmaker task amend [-h] [--amendment AMENDMENT | --follow-up FOLLOW_UP] [--apply] [--expected-revision EXPECTED_REVISION] [--expected-journal-revision EXPECTED_JOURNAL_REVISION] [--root ROOT] task_id
