@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [327](327_recordSafeguardMergeReceipt.md) | Record the actual merged bounded safeguard evidence checkpoint |
 | [326](326_extractBoundedSafeguardEvidence.md) | Extract bounded server safeguard evidence from selected compiler context |
 | [325](325_recordIncomingLookupMergeReceipt.md) | Record the actual merged scoped compiler and mapped-contract lookup checkpoint |
 | [324](324_qualifyIncomingLookupRechecks.md) | Qualify historical compiler and mapped-contract lookup rechecks |
