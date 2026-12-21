@@ -150,16 +150,27 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
             from .graph_provider import dependency_publication, observe_dependency_publication
             previous = load_graph_generation(root)
             if previous is not None:
-                history, observations = dependency_publication(root, previous, graph)
+                history, observations, scope_guard = dependency_publication(root, previous, graph)
                 graph = replace(graph, dependency_publication=history)
-                if observations:
+                if observations or scope_guard is not None:
                     original_guard = before_final_replace if before_final_replace is not None else before_replace
 
+                    def check_scope():
+                        if scope_guard is not None:
+                            from .worker_protocol import WorkerError
+
+                            try:
+                                scope_guard()
+                            except (OSError, ValueError):
+                                raise WorkerError("Negative search inventory changed before publication", "STALE") from None
+
                     def check_final():
+                        check_scope()
                         unchanged = observe_dependency_publication(root, observations)
                         if original_guard is not None:
                             original_guard()
                         unchanged()
+                        check_scope()
 
                     before_final_replace = check_final
             else:

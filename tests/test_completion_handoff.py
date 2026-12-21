@@ -648,7 +648,7 @@ def test_resume_preserves_missing_implementation_reason(tmp_path, monkeypatch):
     task = _reach(tmp_path, 'implement')
     with monkeypatch.context() as legacy:
         # Model a stored task that reached test without an implementation artifact.
-        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_, **__: None)
         task = advance_task(tmp_path, task['id'], 'test')
     applied = coordinator.handoff(tmp_path, task['id'], apply=True)
     assert applied['action'] == 'retry' and applied['feedback'] is None
@@ -798,7 +798,7 @@ def test_legacy_review_with_current_test_retries_stale_implementation(tmp_path, 
     task = _record(tmp_path, task)
     with monkeypatch.context() as legacy:
         # A previous release allowed entry into review with this historic implementation.
-        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+        legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_, **__: None)
         task = advance_task(tmp_path, task['id'], 'review')
     response = coordinator.handoff(tmp_path, task['id'], apply=True)
     assert (response['phase'], response['action'], response['iteration']) == ('implement', 'retry', 1)

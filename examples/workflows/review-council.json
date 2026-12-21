@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "binding_sha256": "REPLACE_WITH_EXACT_PREVIEW_BINDING_SHA256",
+  "rounds": [
+    {
+      "round": 1,
+      "reviewer": "declared-reviewer",
+      "overall": "approve",
+      "findings": [],
+      "evidence": "REPLACE_WITH_ACTUAL_REVIEW_EVIDENCE"
+    }
+  ]
+}

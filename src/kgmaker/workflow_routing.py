@@ -7,12 +7,11 @@ absence of external consumers. Target instructions and existing gates prevail.
 from __future__ import annotations
 
 import hashlib
-import os
 from pathlib import Path, PurePosixPath
 import re
-import subprocess
 
 from .analysis_model import decode_json, digest, read_regular_bytes, safe_path
+from .git_observation import GitMetadataError, read_local_git, unsupported_git_config
 from .memory import is_sensitive_path
 from .workflow import WorkflowError, load_task, task_path, TERMINAL_STATUSES
 from .workflow_profiles import catalog, profile_snapshot
@@ -21,27 +20,6 @@ _FIELDS = {'schema_version', 'intent', 'requested_paths', 'scope_complete', 'imp
 _IMPACT = ('api', 'database', 'messaging')
 _HEX64 = re.compile(r'[0-9a-f]{64}\Z')
 _HEX40 = re.compile(r'[0-9a-f]{40}\Z')
-_MAX_GIT_METADATA = 16_000_000
-
-
-def _local_git(root, *args, allow_no_match=False):
-    # This advice must not use ambient Git settings, refresh the index, run a
-    # filesystem monitor, or access a remote (including implicit lazy fetch).
-    env = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
-    env.update(GIT_OPTIONAL_LOCKS='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1',
-               GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
-    try:
-        run = subprocess.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
-                              '-C', str(root), *args], env=env, capture_output=True,
-                             check=False, timeout=30)
-    except (OSError, subprocess.SubprocessError) as error:
-        raise WorkflowError('Routing Git metadata unavailable') from error
-    if run.returncode != 0 and not (allow_no_match and run.returncode == 1 and not run.stdout and not run.stderr):
-        raise WorkflowError('Routing Git metadata unavailable')
-    if len(run.stdout) > _MAX_GIT_METADATA:
-        raise WorkflowError('Routing Git metadata exceeds bound')
-    return run.stdout
 
 
 def _has_gitlink(raw):
@@ -146,8 +124,8 @@ def _diff_paths(root, base):
     if not isinstance(base, str) or not _HEX40.fullmatch(base):
         return {'status': 'BASELINE_REQUIRED', 'base_commit': None, 'paths': [], 'excluded_count': 0}
     try:
-        def git(*args, **kwargs):
-            return _local_git(root, *args, **kwargs)
+        def git(*args):
+            return read_local_git(root, *args)
         actual_root = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip()).resolve()
         if actual_root != root.resolve():
             raise WorkflowError('Diff observation requires exact repository root')
@@ -156,9 +134,7 @@ def _diff_paths(root, base):
         # reading objects. Worktree diff may apply configured clean/process
         # filters despite --no-ext-diff/--no-textconv; reject those settings
         # as well (name only, no command or remote URL in the output).
-        if git('config', '--includes', '--name-only', '--get-regexp',
-               r'^(extensions\.partialclone|remote\..*\.promisor|filter\..*\.(clean|smudge|process))$',
-               allow_no_match=True):
+        if unsupported_git_config(root, worktree_diff=True):
             return {'status': 'UNSUPPORTED_GIT_SCOPE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
         resolved = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').decode('ascii').strip()
         if resolved != base:
@@ -185,7 +161,7 @@ def _diff_paths(root, base):
             except WorkflowError:
                 excluded += 1
         return {'status': 'OBSERVED', 'base_commit': base, 'paths': included, 'excluded_count': excluded}
-    except (OSError, UnicodeError, WorkflowError):
+    except (OSError, UnicodeError, WorkflowError, GitMetadataError):
         return {'status': 'BASELINE_UNAVAILABLE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
 
 

@@ -312,7 +312,7 @@ def _artifact_state(task, binding):
     return evidence, plan_items
 
 
-def _approvals(task, journal, evidence):
+def _approvals(task, journal, evidence, independent_review=None):
     active_refs = p.task_references(task)
     req = active_refs[0]
     statuses = {row['id']: row['freshness'] for row in evidence}
@@ -337,6 +337,10 @@ def _approvals(task, journal, evidence):
     result = [row(req, 'requirement', policy['before_implement'] or policy['before_done']),
               row(latest_plan, 'plan', policy['before_implement'] or policy['before_done']),
               row(latest_review, 'review', policy['before_done'])]
+    if independent_review is not None:
+        result[-1]['status'] = ('APPROVED' if independent_review['review_gate_eligible']
+                                else 'STALE' if independent_review['review_freshness'] == 'STALE'
+                                else 'PENDING')
     current_keys = {item['reference'] for item in result}
     historical = [r for r in p.artifact_references(task, current_only=False)
                   if r['kind'] in {'plan', 'review'} and r['key'] not in current_keys
@@ -345,7 +349,7 @@ def _approvals(task, journal, evidence):
     return result
 
 
-def _action(root, task, journal, verification):
+def _action(root, task, journal, verification, independent_review=None):
     phase, identifier = task['status'], task['id']
     if phase in w.TERMINAL_STATUSES:
         return [], {'action': 'NONE', 'target': None, 'reason': task['stop_reason'] or 'Task is terminal',
@@ -354,7 +358,7 @@ def _action(root, task, journal, verification):
     for target in w.legal_transitions(task):
         try:
             w.check_transition(root, task, target, journal,
-                               verification_observation=verification)
+                               verification_observation=verification, review_observation=independent_review)
             transitions.append({'target': target, 'allowed': True, 'reason': None})
         except (w.WorkflowError, AnalysisError, OSError) as exc:
             transitions.append({'target': target, 'allowed': False, 'reason': str(exc)})
@@ -381,9 +385,10 @@ def _action(root, task, journal, verification):
         if any(t['target'] == 'implement' and t['allowed'] for t in transitions):
             return transitions, {'action': 'RETRY', 'target': 'implement', 'reason': reason,
                                  'command': command('advance', identifier, 'implement')}
-    if reason.startswith('Verification gate:'):
+    if reason.startswith(('Verification gate:', 'Independent review requires current captured validations')):
         return transitions, {'action': 'VERIFY', 'target': None, 'reason': reason, 'command': None}
-    if 'Approval gate' in reason or 'approval gate' in reason:
+    if ('Approval gate' in reason or 'approval gate' in reason
+            or 'distinct human reviewer confirmation' in reason):
         return transitions, {'action': 'REVIEW_APPROVALS', 'target': None, 'reason': reason, 'command': None}
     if phase in PHASE_ROLES:
         return transitions, {'action': 'RECORD_EVIDENCE', 'target': None, 'reason': reason,
@@ -426,8 +431,12 @@ def project(root: Path, task_id: str, *, feature_id=None, feature_revision=None,
     from .verification import summary
     # The displayed receipt and preview gate must describe one observation,
     # even if external report files disappear while this projection is built.
-    verification = summary(root, journal, task)
-    transitions, action = _action(root, task, journal, verification)
+    observations = {}
+    verification = summary(root, journal, task, observed_freshness=observations)
+    from .review_bindings import POLICY, observe
+    independent_review = (observe(root, task, journal, observed_freshness=observations)
+                          if journal['policy'].get(POLICY, False) else None)
+    transitions, action = _action(root, task, journal, verification, independent_review)
     # Detect observed drift rather than claiming an atomic cross-store snapshot.
     if (digest(w.load_task(root, task['id'])) != digest(task)
             or p.load(root) != journal or w.source_binding(root) != binding):
@@ -439,7 +448,8 @@ def project(root: Path, task_id: str, *, feature_id=None, feature_revision=None,
             'requirements': state['requirements'], 'answers': answers, 'open_questions': questions,
             'conflicts': conflicts, 'reported_decisions': reported, 'plan_items': plan_items, 'evidence': evidence,
             'feature': analysis, 'test_suite': suite, 'trace': trace, 'snapshot': snapshot,
-            'verification': verification, 'approvals': _approvals(task, journal, evidence),
+            'verification': verification, 'approvals': _approvals(task, journal, evidence, independent_review),
+            **({'independent_review': independent_review} if independent_review is not None else {}),
             'transitions': transitions, 'next_action': action}
 
 
@@ -450,7 +460,9 @@ def render_text(report):
              f"Plan revision: {report['plan_revision']}; iteration: {report['iteration']}",
              'Effective request: ' + json.dumps(report['effective_request'], ensure_ascii=True)]
     for key in ('answers', 'open_questions', 'conflicts', 'reported_decisions', 'plan_items', 'evidence', 'feature',
-                'test_suite', 'trace', 'snapshot', 'verification', 'approvals', 'transitions'):
+                'test_suite', 'trace', 'snapshot', 'verification', 'independent_review', 'approvals', 'transitions'):
+        if key not in report:
+            continue
         lines.append(key.replace('_', ' ').capitalize() + ':')
         value = report[key]
         for row in value if isinstance(value, list) else [value]:

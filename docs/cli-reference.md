@@ -181,7 +181,7 @@ kgmaker trace identity [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION
 ```
 
 ```text
-kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}]
+kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}] [--independent-review-before-done {on,off}]
 ```
 
 ```text
@@ -414,6 +414,12 @@ kgmaker task stop [-h] --reason REASON [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task review-binding [-h] --reviewer REVIEWER [--council COUNCIL] [--root ROOT] task_id
+```
+
+Read-only exact local review evidence; see [independent review](project-workflows.md#independent-review-of-the-actual-change).
+
+```text
 kgmaker task record [-h] --role {architect,implementation,test_expert,review,orchestrator} --artifact ARTIFACT [--root ROOT] task_id
 ```
 
@@ -486,8 +492,18 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 ```
 
 With `--evidence-only --format json`, use local file paths. The optional
-`last_publication` field describes the saved historical positive invalidation
-record, separate from current path-scoped `affected` results. See
+`last_publication` field describes the saved historical invalidation record,
+separate from current path-scoped `affected` results. If a requested path was
+newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
+inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
+`reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
+not proof that the new file supplies the missing symbol or value.
+
+```sh
+kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
+```
+
+See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
 ## query

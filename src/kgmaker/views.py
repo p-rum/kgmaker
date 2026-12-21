@@ -6,12 +6,12 @@ contribute to execution centrality, even for heavily reused DTOs and enums.
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
-from dataclasses import asdict, replace
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Mapping
 
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest
-from .model import KnowledgeGraph
+from .model import KnowledgeGraph, edge_record
 from .architecture_model import EVIDENCE_KINDS, EVIDENCE_POLARITIES, FRESHNESS_STATUSES, aggregate_view_edges
 
 EXECUTION_EDGES = {"resolves_to", "may_dispatch_to", "declares_call", "observed_dispatch_to"}
@@ -1221,7 +1221,7 @@ def rank(graph: KnowledgeGraph, entry: str | None = None, profile: str = "execut
     # contribution. Retain a deterministic representative of duplicate records.
     witness_records = {}
     for edge in graph.edges:
-        record = asdict(edge)
+        record = edge_record(edge)
         record['context_ids'] = sorted(record['context_ids'])
         record['evidence_ids'] = sorted(record['evidence_ids'])
         key = canonical([record[k] for k in ('source', 'target', 'kind', 'evidence_kind', 'context_ids', 'evidence_ids')])

@@ -1789,8 +1789,8 @@ def _raw_dependency_seeds(index, path, raw_after):
             if item["target_raw_sha256"] is not None and item["target_raw_sha256"] != raw_after}
 
 
-def _affected_from_observations(index, seeds, observed, citations, input_revisions):
-    """Apply the same exact positive witnesses to captured before/after bytes."""
+def _affected_from_observations(index, seeds, observed, citations, input_revisions, negative_reasons):
+    """Apply captured positive witnesses and negative inventory membership reasons."""
     from .feature import inherited_input_dependency_citations
 
     affected = {}
@@ -1811,6 +1811,8 @@ def _affected_from_observations(index, seeds, observed, citations, input_revisio
     for item in changed_citations:
         add("FEATURE_CONCLUSION", None, item["conclusion_id"], "STALE",
             {**item, "after_sha256": observed[item["path"]]})
+    for reason in negative_reasons:
+        add("FEATURE_CONCLUSION", None, reason["conclusion_id"], "STALE", reason)
     return _affected_dependency_records(affected), dependency_diagnostics
 
 
@@ -1832,17 +1834,6 @@ def _observe_dependency_input(root: Path, path: str):
     if hashes is None:
         raise OSError("Expected stable regular file")
     return hashes
-
-
-def _ordinary_receipt_input(path: str) -> bool:
-    # Old receipt bytes are not permission to read newly excluded/sensitive
-    # routes. Use the ordinary feature inventory admission rules.
-    from .feature import _generated_inventory_path, _inventory_directory_name, _inventory_file_name
-
-    parts = Path(path).parts
-    return (bool(parts) and not _generated_inventory_path(path)
-            and _inventory_file_name(parts[-1])
-            and all(_inventory_directory_name(part) for part in parts[:-1]))
 
 
 def observe_dependency_publication(root: Path, observations: dict[str, str | None]):
@@ -1881,13 +1872,13 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
     control the final replacement. Historical reasons never become graph facts.
     """
     from .analysis_model import digest
-    from .feature import applied_dependency_citations
+    from .feature import applied_dependency_citations, negative_scope_additions, _ordinary_inventory_input
     from .scanner import EXTENSIONS
 
     old, old_sha = previous
     if candidate.raw_file_hashes is None or '@workspace/manifest.json' in old.files:
         # A loaded or workspace graph is not a local source observation.
-        return {}, {}
+        return {}, {}, None
     index = _stored_dependency_index(old)
     observed, changed, seeds, deleted = {}, [], set(), set()
     diagnostics = _dependency_coverage_diagnostics(old)
@@ -1910,10 +1901,11 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
             seeds.update(_raw_dependency_seeds(index, path, raw))
     # Applied receipts are a separate historical authority: their file bytes
     # can change without an indexed structural delta (CRLF, non-indexed text,
-    # workbook, etc.). Observe only their exact admitted cited local paths;
-    # do not rescan the feature inventory or rewrite receipts.
+    # workbook, etc.). For positive citations observe only their exact
+    # admitted paths. Negative scopes separately qualify inventory membership;
+    # neither path rewrites receipts.
     changed_paths = {path for path, _ in seeds}
-    citations, citation_gaps, revisions = applied_dependency_citations(root, None)
+    citations, citation_gaps, revisions, scopes = applied_dependency_citations(root, None)
     diagnostics.extend(citation_gaps)
     separate, unavailable_receipts = {}, set()
     for path in sorted({item["path"] for item in citations}):
@@ -1923,7 +1915,7 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
             # Guard the confirmed absence even if no receipt was stale at
             # capture time: its reappearance could change classification.
             separate[path] = None
-        elif _ordinary_receipt_input(path):
+        elif _ordinary_inventory_input(path):
             try:
                 raw, _ = _observe_dependency_input(root, path)
             except (OSError, ValueError):
@@ -1943,10 +1935,22 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
     citations = [item for item in citations if item["path"] not in unavailable_receipts]
     receipt_paths = {item["path"] for item in citations
                      if item["path"] in observed and item["before_sha256"] != observed[item["path"]]}
-    affected, gaps = _affected_from_observations(index, seeds, observed, citations, revisions)
+    try:
+        negative_reasons, scope_guard = negative_scope_additions(root, scopes)
+    except (OSError, ValueError):
+        raise WorkerError("Negative search inventory unavailable before publication", "STALE") from None
+    negative_paths = {}
+    for reason in negative_reasons:
+        path, raw = reason["path"], reason["after_sha256"]
+        if ((path in observed and observed[path] != raw)
+                or (path in candidate.files and candidate.raw_file_hashes.get(path, candidate.files[path]) != raw)):
+            raise WorkerError("Negative search inventory changed during source projection", "STALE")
+        negative_paths[path] = raw
+    affected, gaps = _affected_from_observations(index, seeds, observed, citations, revisions, negative_reasons)
+    observed.update(negative_paths)
     diagnostics.extend(gaps)
     if not affected:
-        return old.dependency_publication, separate
+        return old.dependency_publication, separate, scope_guard
 
     active_evidence = {item["id"] for item in candidate.evidence}
     active_nodes = {item.id: item for item in candidate.nodes}
@@ -1988,18 +1992,19 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
             outcome = "REPROJECTED" if fresh is not None else "REMOVED_FROM_PROJECTION"
         row["publication_outcome"] = outcome
     # A receipt remains stale until explicitly revised. A retry with only
-    # already-recorded receipt reasons is not a new positive transition.
+    # already-recorded receipt reasons is not a new historical transition.
     recorded = old.dependency_publication.get("affected", [])
     if all(row["kind"] == "FEATURE_CONCLUSION" and row in recorded for row in affected):
-        return old.dependency_publication, separate
+        return old.dependency_publication, separate, scope_guard
     # The logical path delta is normalized; keep raw observations and the
-    # exact captured raw witnesses separately (including LF/CRLF-only changes).
+    # exact captured raw witnesses separately (including LF/CRLF-only changes
+    # and additions to a searched inventory which need no old file hash).
     observations = [
         {"path": path, "after_raw_sha256": observed[path],
          "before_raw_sha256": sorted({item["target_raw_sha256"] for item in index.get(path, ())
                                      if item["target_raw_sha256"] is not None}
                                     | {item["before_sha256"] for item in citations if item["path"] == path})}
-        for path in sorted(changed_paths | receipt_paths)]
+        for path in sorted(changed_paths | receipt_paths | negative_paths.keys())]
     result = {"schema_version": 1, "previous_graph_sha256": old_sha,
               "published_graph_fingerprint": candidate.fingerprint(), "coverage": "PARTIAL",
               "changed_sources": changed, "source_observations": observations,
@@ -2010,12 +2015,12 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
     used = {reason.get("dependency_path", reason.get("path"))
             for row in affected for reason in row["reasons"]}
     separate.update(dict.fromkeys(deleted & used))
-    return {**result, "record_sha256": digest(result)}, separate
+    return {**result, "record_sha256": digest(result)}, separate, scope_guard
 
 
 def _dependency_coverage_diagnostics(graph: KnowledgeGraph) -> list[dict]:
-    diagnostics = [{"code": "POSITIVE_HISTORICAL_EVIDENCE_ONLY",
-                    "reason": "Negative lookups, uncaptured relationships and cross-workspace bindings are outside this index."}]
+    diagnostics = [{"code": "HISTORICAL_DEPENDENCY_COVERAGE_PARTIAL",
+                    "reason": "Only captured positive relations and complete applied local negative search inventories are covered; uncaptured and cross-workspace bindings are outside this index."}]
     if graph.schema_version < 3:
         diagnostics.append({"code": "LEGACY_COMPILER_INDEX_UNAVAILABLE", "graph_schema_version": graph.schema_version})
     elif not any(c.get("freshness") == "CONTENT_VERIFIED" for c in _compiler_contexts(graph)):
@@ -2026,7 +2031,7 @@ def _dependency_coverage_diagnostics(graph: KnowledgeGraph) -> list[dict]:
 def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     """Plan revalidation of evidenced dependents, without modifying a store or running workers."""
     from .analysis_model import AnalysisError, safe_path
-    from .feature import applied_dependency_citations
+    from .feature import applied_dependency_citations, negative_scope_additions
     root = root.resolve()
     targets = {safe_path(root, value).relative_to(root).as_posix() for value in changed_files}
     if not targets or "." in targets:
@@ -2036,13 +2041,15 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
         raise AnalysisError("No readable graph found. Run kgmaker scan before recording the changed files.", 1)
     graph, fingerprint = generation
     index = _reverse_dependency_index(graph)
-    citations, diagnostics, input_revisions = applied_dependency_citations(root, targets)
+    citations, diagnostics, input_revisions, scopes = applied_dependency_citations(root, targets)
+    if scopes and "@workspace/manifest.json" in graph.files:
+        scopes = []
+        diagnostics.append({"code": "WORKSPACE_NEGATIVE_SCOPE_NOT_INDEXED"})
     citation_paths = {item["path"] for item in citations}
     diagnostics.extend(_dependency_coverage_diagnostics(graph))
     observed, changed, seeds = {}, [], set()
     for path in sorted(targets):
         if path not in graph.files and path not in citation_paths:
-            diagnostics.append({"code": "DEPENDENCY_PATH_NOT_CAPTURED", "path": path})
             continue
         try:
             raw_after, graph_after = _observe_dependency_input(root, path)
@@ -2058,7 +2065,21 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
             # A matching compiler locator or migration witness proves historical raw bytes.
             seeds.update(_raw_dependency_seeds(index, path, raw_after))
 
-    affected, dependency_diagnostics = _affected_from_observations(index, seeds, observed, citations, input_revisions)
+    try:
+        negative_reasons, scope_guard = negative_scope_additions(root, scopes, targets)
+        if scope_guard is not None:
+            scope_guard()
+        if any(reason["path"] in observed and observed[reason["path"]] != reason["after_sha256"]
+               for reason in negative_reasons):
+            raise OSError("Negative search inventory changed")
+    except (OSError, ValueError):
+        negative_reasons = []
+        diagnostics.append({"code": "NEGATIVE_SCOPE_INVENTORY_UNAVAILABLE"})
+    witnessed_paths = {reason["path"] for reason in negative_reasons}
+    diagnostics.extend({"code": "DEPENDENCY_PATH_NOT_CAPTURED", "path": path}
+                       for path in sorted(targets - graph.files.keys() - citation_paths - witnessed_paths))
+    affected, dependency_diagnostics = _affected_from_observations(
+        index, seeds, observed, citations, input_revisions, negative_reasons)
     diagnostics.extend(dependency_diagnostics)
     return {"schema_version": 1, "graph_sha256": fingerprint, "coverage": "PARTIAL",
             "changed_sources": changed, "affected": affected, "diagnostics": diagnostics,
