@@ -284,3 +284,59 @@ def test_w05_changed_requirement_quote_and_missing_original_approval_are_not_car
     newest = feature.revise(tmp_path, 'quote', {'packet_id': revised['packet_id'], 'answers': []})
     assert not newest['answers'] and not newest['revision_plan']['retained_decisions']
     assert _W05_PREFIX+'input:age' not in newest['revision_plan']['retained']
+
+
+def test_w05_plain_prepare_preserves_same_requirement_explicit_answers_only(tmp_path):
+    from kgmaker import feature
+    root = tmp_path/'explicit'
+    packet, _, directory = _w05_applied(root)
+    (root/'format.py').write_text('DECIMALS = 3\n', encoding='utf-8')
+    refreshed = feature.prepare(root, 'requirement.md', 'quote', 100000)
+    assert refreshed['answers'] == packet['answers']
+    assert refreshed['requirement_hash'] == packet['requirement_hash']
+    assert refreshed['revision'] == packet['revision'] + 1 and not refreshed.get('revision_plan')
+    assert read_json(directory/'history/packet-2.json') == packet
+    requirement = root/'requirement.md'
+    requirement.write_text(requirement.read_text()+' Another requirement.\n', encoding='utf-8')
+    next_packet = feature.prepare(root, 'requirement.md', 'quote', 100000)
+    assert not next_packet['answers'] and next_packet['requirement_hash'] != refreshed['requirement_hash']
+    # A selectively retained decision has an older receipt origin. Ordinary
+    # refresh cannot detach it from that origin and present new approval.
+    retained_root = tmp_path/'retained'
+    prior, _, directory = _w05_applied(retained_root)
+    revised = feature.revise(retained_root, 'quote', {'packet_id': prior['packet_id'],
+        'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+    assert revised['revision_plan']['retained_decisions'][0]['decision_id'] == 'format-decision'
+    assert feature.apply(retained_root, 'quote', read_json(directory/'candidate-template.json'))['valid']
+    (retained_root/'format.py').write_text('DECIMALS = 3\n', encoding='utf-8')
+    fresh = feature.prepare(retained_root, 'requirement.md', 'quote', 100000)
+    assert {row['decision_id'] for row in fresh['answers']} == {'age-decision'}
+    assert read_json(directory/'history/packet-3.json') == revised
+
+
+import pytest
+
+
+@pytest.mark.parametrize("variant", ["question", "evidence", "requirement"])
+def test_w05_retained_decision_cannot_be_rebound_to_other_question_or_evidence(tmp_path, variant):
+    from kgmaker import feature
+    packet, _, directory = _w05_applied(tmp_path)
+    revised = feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'],
+        'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+    template = read_json(directory/'candidate-template.json')
+    assert feature.validate(tmp_path, 'quote', template)['valid']
+    before = _w05_tree(tmp_path)
+    changed = copy.deepcopy(template)
+    if variant == 'question':
+        next(row for row in changed['questions'] if row['id'].endswith(':format'))['text'] = 'Choose three decimals instead of two'
+    elif variant == 'evidence':
+        replacement = next(row for row in changed['evidence'] if row['id'] == _W05_PREFIX+'code:format').copy()
+        replacement['id'] = _W05_PREFIX+'evidence:format'
+        changed['evidence'] = [replacement if row['id'] == replacement['id'] else row for row in changed['evidence']]
+    else:
+        requirement = next(row for row in changed['requirements'] if row['id'].endswith(':format'))
+        requirement['text'] = requirement['source_quote'] = _W05_QUOTES['age']
+    result = feature.validate(tmp_path, 'quote', changed)
+    assert not result['valid'], (variant, result)
+    assert not feature.apply(tmp_path, 'quote', changed)['valid']
+    assert _w05_tree(tmp_path) == before

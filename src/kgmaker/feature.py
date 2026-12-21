@@ -739,7 +739,9 @@ def _allocate_payload(packet, sources, role_entries, role_stats, ranked):
 
 def load_packet(root: Path, analysis_id: str) -> dict:
     packet = read_json(analysis_dir(root, analysis_id) / "packet.json", regular_only=True)
-    if not isinstance(packet, dict) or packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id:
+    if (not isinstance(packet, dict) or type(packet.get("schema_version")) is not int
+            or packet["schema_version"] != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id
+            or type(packet.get("revision")) is not int or packet["revision"] < 1):
         raise AnalysisError("Unsupported or inconsistent analysis packet")
     verify_packet(packet)
     return packet
@@ -943,10 +945,17 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
             except (KeyError, AttributeError, TypeError, RecursionError, ValueError) as exc:
                 raise AnalysisError(f"Applied dependency lineage cannot be reconciled: {exc}", 3) from exc
         elif packet["answers"]:
-            # Plain prepare is an inventory operation, not a selective
-            # approval carry-forward. The old answers remain in history.
-            packet["answers"] = []
-            packet["requirement_hash"] = digest({"text": text, "answers": []})
+            # Ordinary source-only refresh with the same requirement/answer
+            # hash preserves existing explicit answers, not a new approval.
+            # Existing scoped proof validation still rechecks source evidence.
+            # Changed requirement identity, or a retained decision whose
+            # origin would otherwise be lost, requires selective revise.
+            origins = {row["question_id"] for row in old.get("revision_plan", {}).get("retained_decisions", [])}
+            if old["requirement"] != text or old["requirement_path"] != requirement:
+                packet["answers"] = []
+            elif origins:
+                packet["answers"] = [row for row in packet["answers"] if row["question_id"] not in origins]
+            packet["requirement_hash"] = digest({"text": text, "answers": packet["answers"]})
         packet["coverage"] = deepcopy(original_coverage)
         packet.pop("packet_id")
         _allocate_payload(packet, sources, role_entries, role_stats, ranked)
@@ -983,6 +992,8 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
                 changes, _ = _assess_freshness(root, packet)
                 if changes:
                     raise AnalysisError("Snapshot changed during model payload publication: " + changes[0], 3)
+                if selected is not None:
+                    verify_retained_decisions(root, packet, selected)
         outputs = []
         if old:
             outputs.append((Path(f"history/packet-{old['revision']}.json"), old, True))
@@ -1064,6 +1075,12 @@ def apply(root: Path, analysis_id: str, candidate: dict) -> dict:
         previous = _publication_candidate(root, analysis_id) if target.exists() else None
         if previous is not None:
             if previous[1] == candidate:
+                from .availability import observation_staleness
+                if freshness(root, packet) or observation_staleness(candidate):
+                    raise AnalysisError("Feature evidence changed before apply retry", 3)
+                if "revision_plan" in packet:
+                    revision_plan_basis(root, packet)
+                    verify_retained_decisions(root, packet, candidate)
                 return result
             if previous[1]["revision"] >= candidate["revision"]:
                 raise AnalysisError("Applied revision is immutable; revise before replacing it")
@@ -1074,10 +1091,11 @@ def apply(root: Path, analysis_id: str, candidate: dict) -> dict:
                 raise AnalysisError("Applied feature lineage changed during publication", 3)
             if destination is None or destination == Path("analysis.json"):
                 from .availability import observation_staleness
-                if "revision_plan" in packet:
-                    revision_plan_basis(root, packet)
                 if freshness(root, packet) or observation_staleness(candidate):
                     raise AnalysisError("Feature evidence changed before apply publication", 3)
+                if "revision_plan" in packet:
+                    revision_plan_basis(root, packet)
+                    verify_retained_decisions(root, packet, candidate)
         outputs = []
         if previous is not None:
             outputs.append((Path(f"history/analysis-{previous[1]['revision']}.json"), previous[1], True))
@@ -1251,13 +1269,15 @@ def _applied_revision(root: Path, analysis_id: str, revision: int | None = None)
     revision = candidate["revision"]
     receipt = read_json(safe_path(root, f"{base}/receipts/{revision}.json"), regular_only=True)
     expected = {"candidate_hash": digest(candidate), "packet_id": candidate["packet_id"], "revision": revision}
-    if receipt != expected or candidate["analysis_id"] != analysis_id:
+    if (not isinstance(receipt, dict) or type(receipt.get("revision")) is not int
+            or receipt != expected or candidate["analysis_id"] != analysis_id):
         raise AnalysisError("Candidate receipt mismatch", 3)
     old_packet = safe_path(root, f"{base}/history/packet-{revision}.json")
     packet = read_json(old_packet if old_packet.exists() else safe_path(root, f"{base}/packet.json"),
                        regular_only=True)
-    if (packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id
-            or packet.get("revision") != revision or packet.get("packet_id") != candidate["packet_id"]
+    if (not isinstance(packet, dict) or type(packet.get("schema_version")) is not int
+            or packet["schema_version"] != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id
+            or type(packet.get("revision")) is not int or packet["revision"] != revision or packet.get("packet_id") != candidate["packet_id"]
             or any(candidate[key] != packet[key] for key in ("baseline", "requirement_hash"))):
         raise AnalysisError("Candidate packet mismatch", 3)
     verify_packet(packet)
@@ -1285,8 +1305,30 @@ def revision_plan_basis(root: Path, packet: dict) -> None:
         raise AnalysisError(f"Previous selective revision lineage unavailable: {exc}", 3) from exc
 
 
-def retained_decision_origin(root: Path, packet: dict, evidence: dict) -> dict | None:
-    """Verify a retained decision's original receipt and exact evidence row.
+def _decision_question_binding(candidate: dict, packet: dict, question_id: str) -> tuple[dict, list[dict]]:
+    """Semantic identity of an exact question and its attached requirements.
+
+    Processing status may change (reopen/address) but not the decision's
+    meaning, owner, blocking rule or exact requirement/source-quote binding.
+    """
+    questions = [row for row in candidate["questions"] if row["id"] == question_id]
+    if len(questions) != 1:
+        raise AnalysisError("Retained decision question is missing or ambiguous", 3)
+    question = questions[0]
+    requirement_ids = question["requirement_ids"]
+    if not isinstance(requirement_ids, list) or not requirement_ids or len(set(requirement_ids)) != len(requirement_ids):
+        raise AnalysisError("Retained decision requirement binding is ambiguous", 3)
+    requirements = []
+    for identity in requirement_ids:
+        rows = [row for row in candidate["requirements"] if row["id"] == identity]
+        if len(rows) != 1 or not rows[0]["source_quote"] or packet["requirement"].count(rows[0]["source_quote"]) != 1:
+            raise AnalysisError("Retained decision requirement quote is missing or ambiguous", 3)
+        requirements.append({key: value for key, value in rows[0].items() if key != "status"})
+    return {key: value for key, value in question.items() if key != "status"}, requirements
+
+
+def retained_decision_origin(root: Path, packet: dict, evidence: dict, current_candidate: dict) -> dict | None:
+    """Verify exact original receipt, evidence and semantic question binding.
 
     Return None only when this evidence was not selected as retained. A
     missing/changed origin for an advertised retained ID fails closed.
@@ -1299,21 +1341,46 @@ def retained_decision_origin(root: Path, packet: dict, evidence: dict) -> dict |
         raise AnalysisError("Retained decision origin is ambiguous", 3)
     origin = matches[0]
     try:
-        old, candidate, receipt = _applied_revision(root, packet["analysis_id"], origin["analysis_revision"])
+        old, original_candidate, receipt = _applied_revision(root, packet["analysis_id"], origin["analysis_revision"])
         if old["packet_id"] != origin["packet_id"] or receipt["candidate_hash"] != origin["candidate_hash"]:
             raise AnalysisError("Retained decision receipt mismatch", 3)
-        original = [row for row in candidate["evidence"] if row["id"] == evidence["id"]]
-        if original != [evidence]:
-            raise AnalysisError("Retained decision evidence differs from original", 3)
+        original = [row for row in original_candidate["evidence"] if row["id"] == evidence["id"]]
+        if (original != [evidence] or evidence["kind"] != "HUMAN_DECISION"
+                or evidence["validity"] != "VALID"):
+            raise AnalysisError("Retained decision evidence differs from original HUMAN_DECISION", 3)
         previous = [answer for answer in old["answers"] if answer["question_id"] == origin["question_id"]]
         current = [answer for answer in packet["answers"] if answer["question_id"] == origin["question_id"]]
         if (len(previous) != 1 or previous != current or previous[0]["decision_id"] != origin["decision_id"]
                 or previous[0]["revision"] != origin["decision_revision"]
-                or previous[0]["approval_status"] != "APPROVED"):
+                or previous[0]["approval_status"] != "APPROVED"
+                or any(evidence.get(key) != previous[0][key] for key in ("decision_id", "answer", "revision", "approval_status"))
+                or evidence.get("question_id", origin["question_id"]) != origin["question_id"]):
             raise AnalysisError("Retained decision no longer matches original approval", 3)
+        if (_decision_question_binding(original_candidate, old, origin["question_id"])
+                != _decision_question_binding(current_candidate, packet, origin["question_id"])):
+            raise AnalysisError("Retained decision semantic question or requirement binding differs from original", 3)
     except (OSError, KeyError, AttributeError, TypeError, ValueError) as exc:
         raise AnalysisError(f"Retained decision origin unavailable: {exc}", 3) from exc
     return origin
+
+
+def verify_retained_decisions(root: Path, packet: dict, candidate: dict) -> None:
+    """Fail closed on missing, replaced or rebound retained decision evidence.
+
+    Called by validation and the authoritative publication guards, not merely
+    while preparing a candidate. The original source may be withdrawn after
+    preliminary validation or an earlier derived artifact is renamed.
+    """
+    origins = packet.get("revision_plan", {}).get("retained_decisions", [])
+    for origin in origins:
+        rows = [row for row in candidate["evidence"] if row["id"] == origin["evidence_id"]]
+        if len(rows) != 1 or retained_decision_origin(root, packet, rows[0], candidate) != origin:
+            raise AnalysisError("Retained decision requires exact original evidence and receipt", 3)
+    origin_ids = {row["decision_id"]: row["evidence_id"] for row in origins}
+    for row in candidate["evidence"]:
+        if (row.get("kind") == "HUMAN_DECISION" and row.get("decision_id") in origin_ids
+                and row["id"] != origin_ids[row["decision_id"]]):
+            raise AnalysisError("Retained decision cannot be relabeled under a different evidence ID", 3)
 
 
 def applied_dependency_citations(root: Path, paths: set[str] | None):
@@ -1442,7 +1509,7 @@ def revise(root: Path, analysis_id: str, answers: dict) -> dict:
             continue  # An exact new explicitly supplied decision has its own revision.
         try:
             evidence = [row for row in candidate["evidence"] if row["id"] == origin["evidence_id"]]
-            if len(evidence) != 1 or retained_decision_origin(root, packet, evidence[0]) != origin:
+            if len(evidence) != 1 or retained_decision_origin(root, packet, evidence[0], candidate) != origin:
                 raise AnalysisError("Retained decision source unavailable", 3)
         except AnalysisError:
             del updated[qid]

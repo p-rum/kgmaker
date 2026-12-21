@@ -93,8 +93,11 @@ receipt. It preserves the old applied analysis and prepares the next packet,
 including the bounded selection described below. A newly created answers file
 is included in the refreshed baseline. Retrying identical answers on the same
 unchanged packet is idempotent. Ordinary `prepare` on changed inputs returns
-a fresh inventory, not automatic approval carry-forward; use `revise` for
-receipt-bound selective decisions.
+a fresh inventory. A source-only refresh with the exact same requirement and
+answer binding preserves explicit existing answers; their scoped source proofs
+are still revalidated. Changed requirement identity clears prior answers, and
+previously retained decisions whose original source would be lost need `revise`
+to preserve their exact lineage. This does not grant automatic approval.
 
 `compare` returns the chosen stored alternative alongside proposed changes and
 questions; it never synthesizes an absent variant. Plain query remains AS_IS only.
@@ -343,16 +346,22 @@ recomputed, not promoted by confidence. Source evidence must validate its exact
 hash and locator; graph-supported rows require unchanged graph binding. Old
 requirement-file evidence is never silently rehashed when wording changes.
 An unchanged approved decision can survive only with the exact original
-receipt-bound human decision evidence and its question binding. Changed or
-missing lineage never grants approval. The existing candidate validator checks
-retained claims again before apply; there is no automatic model call, semantic
+receipt-bound HUMAN_DECISION evidence, semantic question text/identity and
+attached requirement IDs, text and unique exact source quotes. Replacing the
+evidence with source code or changing the semantic question under the same ID
+is rejected. Processing status may change but the prior decision meaning may
+not. Changed or missing lineage never grants approval. The existing candidate
+validator checks retained claims again before apply; there is no automatic model call, semantic
 approval, test execution or guarantee that arbitrary prose is true.
 
 Packet, requirement copy, template and history publication use the existing
 store's guarded batch with the packet authoritative last. Apply publishes
 history and receipt before the authoritative candidate. Concurrent stale
-writers are rejected; an interrupted in-process transaction restores its owned
-outputs and preserves independently changed files. This is not power-loss or
+writers are rejected; the final authoritative guard rechecks retained original
+receipts (including older origins through multiple revisions) and semantic
+bindings. Withdrawal during publication rejects the transaction and restores
+its owned outputs without undoing the independently withdrawn receipt.
+An interrupted in-process transaction likewise preserves independently changed files. This is not power-loss or
 process-crash durability, and does not guarantee atomic reads of separate files.
 
 ## Context budget and known limits

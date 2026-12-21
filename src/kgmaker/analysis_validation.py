@@ -233,12 +233,6 @@ def _validate_candidate(root: Path, packet: dict, data: object) -> list[str]:
             errors.append(f"{item.get('id')}: confidence must be between 0 and 1")
         try:
             _location(root, item, packet)
-            if item.get("kind") == "HUMAN_DECISION":
-                from .feature import retained_decision_origin
-                origins = [origin for origin in packet.get("revision_plan", {}).get("retained_decisions", [])
-                           if origin['decision_id'] == item.get('decision_id')]
-                if origins and (len(origins) != 1 or retained_decision_origin(root, packet, item) != origins[0]):
-                    raise AnalysisError("Retained decision must preserve its exact original evidence and receipt")
         except (AnalysisError, OSError, UnicodeError, KeyError, IndexError, TypeError, ValueError) as exc:
             errors.append(f"{item.get('id')}: {exc}")
     requirements = by_collection["requirements"]
@@ -260,12 +254,14 @@ def _validate_candidate(root: Path, packet: dict, data: object) -> list[str]:
             strings(item, "blocker_kind", {"BUSINESS", "TOOL", "UNCLASSIFIED"})
         if type(item.get("blocking")) is not bool:
             errors.append("question.blocking must be boolean")
-        if item.get("status") == "ANSWERED":
-            if not any(a["question_id"] == item.get("id") for a in packet["answers"]):
-                errors.append("Answered question has no explicit packet answer")
-            for origin in packet.get("revision_plan", {}).get("retained_decisions", []):
-                if origin['question_id'] == item.get('id') and origin['evidence_id'] not in evidence:
-                    errors.append("Retained answered question requires its exact original evidence")
+        if item.get("status") == "ANSWERED" and not any(a["question_id"] == item.get("id") for a in packet["answers"]):
+            errors.append("Answered question has no explicit packet answer")
+    if packet.get("revision_plan", {}).get("retained_decisions"):
+        from .feature import verify_retained_decisions
+        try:
+            verify_retained_decisions(root, packet, candidate)
+        except AnalysisError as exc:
+            errors.append(str(exc))
     for item in candidate["input_requirements"]:
         strings(item, "name")
         refs(item, "requirement_ids", requirements, True)
@@ -499,7 +495,7 @@ def revision_selection(root: Path, previous: dict, candidate: dict, packet: dict
                     else:
                         from .feature import retained_decision_origin
                         try:
-                            origin = retained_decision_origin(root, previous, item)
+                            origin = retained_decision_origin(root, previous, item, candidate)
                             decision_origins[identity] = ({key: value for key, value in origin.items() if key != 'evidence_id'} if origin else
                                 {'question_id': qid, 'decision_id': answer['decision_id'],
                                  'decision_revision': answer['revision'], 'packet_id': previous['packet_id'],

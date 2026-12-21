@@ -876,3 +876,45 @@ def test_w05_revision_and_apply_cancel_rollback_real_rename(tmp_path, monkeypatc
     assert feature.load_packet(tmp_path, 'quote') == revised
     assert feature.apply(tmp_path, 'quote', template)['valid']
     assert read_json(directory/'history/analysis-2.json') == candidate
+
+
+import pytest
+
+
+@pytest.mark.parametrize("operation", ["prepare", "apply"])
+def test_w05_original_receipt_withdrawal_during_final_publication_rolls_back(tmp_path, monkeypatch, operation):
+    from test_feature_fixture import _w05_applied, _w05_tree
+    from kgmaker import store
+    root = tmp_path/operation
+    packet, _, directory = _w05_applied(root)
+    requirement = root/'requirement.md'
+    requirement.write_text(requirement.read_text()+' Clarification one.\n', encoding='utf-8')
+    third = feature.revise(root, 'quote', {'packet_id': packet['packet_id'], 'answers': []})
+    assert feature.apply(root, 'quote', read_json(directory/'candidate-template.json'))['valid']
+    requirement.write_text(requirement.read_text()+' Clarification two.\n', encoding='utf-8')
+    if operation == 'apply':
+        fourth = feature.revise(root, 'quote', {'packet_id': third['packet_id'], 'answers': []})
+        assert {row['analysis_revision'] for row in fourth['revision_plan']['retained_decisions']} == {2}
+        template = read_json(directory/'candidate-template.json')
+        action = lambda: feature.apply(root, 'quote', template)
+        destination = directory/'receipts/4.json'
+    else:
+        action = lambda: feature.revise(root, 'quote', {'packet_id': third['packet_id'], 'answers': []})
+        destination = directory/'candidate-template.json'
+    before = _w05_tree(root)
+    original_replace = store.os.replace
+    withdrawn = directory/'receipts/2.json'
+    triggered = []
+    def withdraw_after_rename(source, target):
+        original_replace(source, target)
+        if target == destination and not triggered:
+            triggered.append(target)
+            withdrawn.unlink()
+    with monkeypatch.context() as context:
+        context.setattr(store.os, 'replace', withdraw_after_rename)
+        with pytest.raises(AnalysisError, match='Retained decision') as error:
+            action()
+        assert error.value.code == 3
+    assert triggered == [destination]
+    del before[withdrawn.relative_to(root).as_posix()]
+    assert _w05_tree(root) == before

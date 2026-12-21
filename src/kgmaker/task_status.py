@@ -143,7 +143,7 @@ def _feature(root, task, journal, connected, identifier, revision, binding):
                 rows = [item for item in candidate['evidence'] if item['id'] == origin['evidence_id']]
                 if len(rows) != 1:
                     raise AnalysisError('Retained decision evidence is not present in the selected candidate')
-                verified = feature.retained_decision_origin(root, selected, rows[0])
+                verified = feature.retained_decision_origin(root, selected, rows[0], candidate)
                 if verified != origin:
                     raise AnalysisError('Retained decision source mismatch')
                 origins[qid] = {'status': 'MATCHED', **origin}
