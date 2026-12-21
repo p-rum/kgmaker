@@ -341,7 +341,7 @@ into UI/assertion value paths. Runtime availability and payload equivalence stay
 UNKNOWN. See [the supported workflow and limits](docs/backend-frontend-value-flow.md)
 and [change125](docs/changes/125_backendFrontendValueFlow.md).
 
-`imports` are parsed from source. `calls` are heuristic and can be wrong when names collide. The default scanner uses pattern-based SQL, YAML, Kotlin and TypeScript extraction. Separate opt-in JVM/TypeScript workers use compiler APIs; they are not invoked by scan/hook/feature. Explicit JVM inspection can project imported Spring/JPA annotations into `FRAMEWORK_DERIVED` nodes and edges, including bean candidates, HTTP/listener entrypoints, proxy boundaries, entity/table/column bindings, and simple Spring Data repository/query declarations. Dynamic URLs, custom frameworks, indirect Kafka topic names, jOOQ-generated schemas, and complex OpenAPI YAML may not resolve. The graph is a navigation aid; inspect source before relying on it. Raw file contents are not copied into the graph. `.kgmaker/graph.json` is intended to stay local; the human-readable map can be committed if the repository wants a shared snapshot.
+`imports` are parsed from source. `calls` are heuristic and can be wrong when names collide. The default scanner uses pattern-based SQL, YAML, Kotlin and TypeScript extraction. Separate opt-in JVM/TypeScript workers use compiler APIs; they are not invoked by scan/hook/feature. Explicit JVM inspection can project imported Spring/JPA annotations into `FRAMEWORK_DERIVED` nodes and edges, including bean candidates, HTTP/listener entrypoints, proxy boundaries, entity/table/column bindings, and simple Spring Data repository/query declarations. Dynamic URLs, custom frameworks, indirect Kafka topic names, jOOQ-generated schemas, and complex OpenAPI YAML may not resolve. The graph is a navigation aid; inspect source before relying on it. The read-only `kgmaker safeguards` command projects bounded static authorization and input-validation assignments from one current compiler context, with explicit conditional/unknown limits and user-declared mappings. It does not certify runtime security; see [safeguard evidence](docs/compiler-inspection.md#bounded-static-safeguard-evidence). Raw file contents are not copied into the graph. `.kgmaker/graph.json` is intended to stay local; the human-readable map can be committed if the repository wants a shared snapshot.
 
 Explicit `kgmaker inspect frontend --root /path/to/repo --tsconfig tsconfig.json`
 also analyzes solution-style TypeScript project references within that root.
@@ -1405,6 +1405,18 @@ not a new symbol resolution or availability proof. For example, after adding
 a provider, run `kgmaker impact --root ./service --evidence-only --format json src/main/provider.py`.
 Receipt bytes and global feature validity rules are unchanged.
 
+A `COMPILER_LOOKUP / RECHECK` identifies historical unresolved compiler
+requests whose captured JVM/TypeScript inputs changed. It binds the old caller,
+resolver realm and conditions; an attributable Javac member or TypeScript
+relative named-import request may supply an additional exact request key.
+Neither an input change nor the key proves that the new file supplies the
+target. Offline publication withdraws the affected proof, and only explicit
+inspection may resolve it again. A workspace scan can also retain historical
+`CONTRACT_LOOKUP / RECHECK` for an unchanged static HTTP request mapped by an
+unchanged explicit service declaration to changed OpenAPI 3 JSON contract
+bytes. This is a declared contract candidate, not runtime availability.
+Workspace history is graph metadata, not local evidence-only impact.
+
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
 [verification records](docs/delivery-workflow.md#verification-and-optional-policy).
@@ -1420,3 +1432,11 @@ See [recording a test run](docs/delivery-workflow.md#record-a-test-run) for evid
 The project PR reviewer and installed `kgmaker-review` task agent require whole-flow reasoning, purpose and removal checks, existing-functionality discovery, semantic duplication and structural consistency. Missing material evidence blocks approval; no change to artifact schema or merge permissions. Existing projects receive the managed task reviewer through `kgmaker upgrade` (local edits remain protected).
 
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/README.md)
+
+### Application release handoff
+
+`kgmaker release preview` / `release export` describe a current reviewed target
+application change, captured tests, evidence gaps, compatibility and rollout
+decisions using a revision-bound JSON/Markdown draft. An actionable readiness
+verdict does not authorize or certify deployment. See
+[the explicit local input and export contract](docs/delivery-workflow.md#application-release-handoff).

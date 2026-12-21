@@ -6,6 +6,12 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [329](329_recordReleaseHandoffMergeReceipt.md) | Record the actual merged application release handoff checkpoint and S02 readiness |
+| [328](328_exportRevisionBoundReleaseHandoff.md) | Export revision-bound application release handoff and explicit blocked drafts |
+| [327](327_recordSafeguardMergeReceipt.md) | Record the actual merged bounded safeguard evidence checkpoint |
+| [326](326_extractBoundedSafeguardEvidence.md) | Extract bounded server safeguard evidence from selected compiler context |
+| [325](325_recordIncomingLookupMergeReceipt.md) | Record the actual merged scoped compiler and mapped-contract lookup checkpoint |
+| [324](324_qualifyIncomingLookupRechecks.md) | Qualify historical compiler and mapped-contract lookup rechecks |
 | [323](323_recordFilesystemMutationMergeReceipt.md) | Record the actual merged filesystem mutation parity checkpoint and W05 readiness |
 | [322](322_verifyFilesystemMutationEquivalence.md) | Verify independent filesystem mutation parity, receipt rechecks and atomic rollback |
 | [321](321_recordProportionateWorkflowMergeReceipt.md) | Record the actual merged proportionate workflow checkpoint |

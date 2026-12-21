@@ -22,23 +22,7 @@ def _identity(ref):
 
 
 def _scope(journal, task):
-    """Only direct explicit task links, never traversal through shared documents."""
-    known = p.known_task_reference_keys(task)
-    current = p.known_task_reference_keys(task, current_request_only=True)
-    refs = journal['references']
-    anchors = known & refs.keys()
-    connected = {key: 'CURRENT_REQUEST' if key in current else 'HISTORICAL_REQUEST'
-                 for key in anchors}
-    for link in journal['links']:
-        if link['relation'] == 'supersedes':
-            continue
-        for anchor, other in ((link['source'], link['target']), (link['target'], link['source'])):
-            if anchor not in anchors:
-                continue
-            status = 'CURRENT_REQUEST' if anchor in current else 'HISTORICAL_REQUEST'
-            if connected.get(other) != 'CURRENT_REQUEST':
-                connected[other] = status
-    return anchors, connected
+    return p.scoped_task_links(journal, task)
 
 
 def _selection(journal, connected, kind, identifier, revision=None, exact=False):
@@ -427,6 +411,24 @@ def _action(root, task, journal, verification, independent_review=None):
         return transitions, {'action': 'RECORD_EVIDENCE', 'target': None, 'reason': reason,
                              'command': command('context', identifier, '--role', PHASE_ROLES[phase])}
     return transitions, {'action': 'HOLD', 'target': None, 'reason': reason, 'command': None}
+
+
+def release_projection(root, task, journal, *, observed_freshness=None):
+    """Observe current workflow facts for a release without a transition or write.
+
+    Callers must recheck the complete release scope before publication.
+    The returned values are internal observations, not a public release export.
+    """
+    from .verification import summary
+    from .review_bindings import POLICY, observe
+    binding = w.source_binding(root)
+    evidence, _ = _artifact_state(task, binding)
+    observations = {} if observed_freshness is None else observed_freshness
+    verification = summary(root, journal, task, observed_freshness=observations)
+    independent = observe(root, task, journal, observed_freshness=observations)
+    return {'binding': binding, 'evidence': evidence, 'verification': verification,
+            'independent_review': independent,
+            'approvals': _approvals(task, journal, evidence, independent if journal['policy'].get(POLICY, False) else None)}
 
 
 def project(root: Path, task_id: str, *, feature_id=None, feature_revision=None,

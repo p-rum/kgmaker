@@ -294,6 +294,14 @@ kgmaker callgraph callees [-h] [--root ROOT] [--scope {production,test,test_fixt
 kgmaker callgraph path [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --from FROM_SYMBOL --to TO_SYMBOL [--max-depth MAX_DEPTH] [--include-dispatch-candidates]
 ```
 
+## safeguards
+
+```text
+kgmaker safeguards [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] --target TARGET [--mapping MAPPING] [--format {json}]
+```
+
+Read-only bounded static safeguard assignment for an exact selected compiler or Spring endpoint ID. See [Safeguard evidence](compiler-inspection.md#bounded-static-safeguard-evidence) for the versioned report and mapping contract. It does not assess runtime security or execute a project.
+
 ## entrypoints
 
 ```text
@@ -511,6 +519,13 @@ newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
 inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
 `reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
 not proof that the new file supplies the missing symbol or value.
+A `COMPILER_LOOKUP / RECHECK` row records an older unresolved compiler
+request and content-bound changed input, not a newly resolved target.
+An unknown/unattributed resolver key is retained as a PARTIAL boundary.
+Only explicit compiler inspection can re-establish current compiler proof.
+Workspace `impact --evidence-only` remains unsupported; the separately
+coordinated workspace scan can save static mapped-contract history in graph
+metadata.
 
 ```sh
 kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
@@ -553,3 +568,13 @@ kgmaker schema diff [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--
 ```text
 kgmaker schema compatibility [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--context CONTEXT] [--config CONFIG] [--format {json,text}]
 ```
+
+## release
+
+```
+kgmaker release preview --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] [--root ROOT]
+kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] --output PATH [--root ROOT]
+```
+
+Read-only local revision-bound application handoff or explicit immutable
+local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).

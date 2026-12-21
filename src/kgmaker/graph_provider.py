@@ -1789,7 +1789,7 @@ def _raw_dependency_seeds(index, path, raw_after):
             if item["target_raw_sha256"] is not None and item["target_raw_sha256"] != raw_after}
 
 
-def _affected_from_observations(index, seeds, observed, citations, input_revisions, negative_reasons):
+def _affected_from_observations(index, seeds, observed, citations, input_revisions, negative_reasons, compiler_lookups=()):
     """Apply captured positive witnesses and negative inventory membership reasons."""
     from .feature import inherited_input_dependency_citations
 
@@ -1799,6 +1799,17 @@ def _affected_from_observations(index, seeds, observed, citations, input_revisio
 
     for item in _walk_dependency_index(index, seeds, observed):
         add(item["kind"], item["path"], item["id"], "RECHECK", item["reason"])
+    # A formerly unresolved caller is itself a dirty dependency. Traverse
+    # its existing compiler callers only inside that same resolver context.
+    lookup_seeds = defaultdict(set)
+    for path, identity, reason in compiler_lookups:
+        add("COMPILER_LOOKUP", path, identity, "RECHECK", reason)
+        lookup_seeds[reason["context_id"]].add((path, identity))
+    for context_id, context_seeds in lookup_seeds.items():
+        def admitted(item):
+            return item["kind"] == "COMPILER_CALLER" and item["reason"]["context_id"] == context_id
+        for item in _walk_dependency_index(index, context_seeds, observed, allowed=admitted):
+            add(item["kind"], item["path"], item["id"], "RECHECK", item["reason"])
     for path, current_hash in observed.items():
         for item in index.get(path, ()):
             reason = item["reason"]
@@ -1946,8 +1957,19 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
                 or (path in candidate.files and candidate.raw_file_hashes.get(path, candidate.files[path]) != raw)):
             raise WorkerError("Negative search inventory changed during source projection", "STALE")
         negative_paths[path] = raw
-    affected, gaps = _affected_from_observations(index, seeds, observed, citations, revisions, negative_reasons)
+    from .compiler_lookups import compiler_lookup_rechecks
+    lookups, lookup_paths, lookup_before, lookup_separate, lookup_gaps = compiler_lookup_rechecks(
+        root, old, observed, _observe_dependency_input, candidate=candidate)
+    for path, raw in lookup_paths.items():
+        if path in negative_paths and raw != negative_paths[path]:
+            raise WorkerError("Compiler lookup input changed during source projection", "STALE")
+    if any(path in separate and separate[path] != raw for path, raw in lookup_separate.items()):
+        raise WorkerError("Compiler lookup input changed during source projection", "STALE")
+    separate.update(lookup_separate)
+    affected, gaps = _affected_from_observations(index, seeds, observed, citations, revisions, negative_reasons, lookups)
     observed.update(negative_paths)
+    observed.update(lookup_paths)
+    diagnostics.extend(lookup_gaps)
     diagnostics.extend(gaps)
     if not affected:
         return old.dependency_publication, separate, scope_guard
@@ -1956,7 +1978,7 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
     active_nodes = {item.id: item for item in candidate.nodes}
     prior_nodes = {item.id: item for item in old.nodes}
     for row in affected:
-        if row["kind"] == "COMPILER_CALLER":
+        if row["kind"] in ("COMPILER_CALLER", "COMPILER_LOOKUP"):
             # A changed captured input invalidates the context's old facts.
             # Individual callers cannot legitimately keep their old proof just
             # because their own source was unchanged. This is a publication
@@ -1964,6 +1986,10 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
             stale_proofs = {identity for reason in row["reasons"] for identity in reason["evidence_ids"]}
             if stale_proofs & active_evidence:
                 raise WorkerError("Changed compiler dependency retained historical authority", "STALE")
+            if row["kind"] == "COMPILER_LOOKUP" and any(
+                    context.get("id") == reason["context_id"] and context.get("freshness") != "STALE"
+                    for context in candidate.contexts for reason in row["reasons"]):
+                raise WorkerError("Changed compiler lookup retained a live historical context", "STALE")
             outcome = "WITHDRAWN_HISTORICAL_PROOF"
         elif row["kind"] == "FEATURE_CONCLUSION":
             outcome = "STALE_RECEIPT_INPUT"
@@ -2003,8 +2029,9 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
         {"path": path, "after_raw_sha256": observed[path],
          "before_raw_sha256": sorted({item["target_raw_sha256"] for item in index.get(path, ())
                                      if item["target_raw_sha256"] is not None}
-                                    | {item["before_sha256"] for item in citations if item["path"] == path})}
-        for path in sorted(changed_paths | receipt_paths | negative_paths.keys())]
+                                    | {item["before_sha256"] for item in citations if item["path"] == path}
+                                    | lookup_before.get(path, set()))}
+        for path in sorted(changed_paths | receipt_paths | negative_paths.keys() | lookup_paths.keys())]
     result = {"schema_version": 1, "previous_graph_sha256": old_sha,
               "published_graph_fingerprint": candidate.fingerprint(), "coverage": "PARTIAL",
               "changed_sources": changed, "source_observations": observations,
@@ -2020,7 +2047,7 @@ def dependency_publication(root: Path, previous, candidate: KnowledgeGraph):
 
 def _dependency_coverage_diagnostics(graph: KnowledgeGraph) -> list[dict]:
     diagnostics = [{"code": "HISTORICAL_DEPENDENCY_COVERAGE_PARTIAL",
-                    "reason": "Only captured positive relations and complete applied local negative search inventories are covered; uncaptured and cross-workspace bindings are outside this index."}]
+                    "reason": "Only captured positive relations, bounded unresolved compiler lookups and complete applied local negative search inventories are covered; uncaptured and cross-workspace bindings are outside this local index."}]
     if graph.schema_version < 3:
         diagnostics.append({"code": "LEGACY_COMPILER_INDEX_UNAVAILABLE", "graph_schema_version": graph.schema_version})
     elif not any(c.get("freshness") == "CONTENT_VERIFIED" for c in _compiler_contexts(graph)):
@@ -2075,11 +2102,23 @@ def dependency_impact(root: Path, changed_files: list[str]) -> dict:
     except (OSError, ValueError):
         negative_reasons = []
         diagnostics.append({"code": "NEGATIVE_SCOPE_INVENTORY_UNAVAILABLE"})
-    witnessed_paths = {reason["path"] for reason in negative_reasons}
+    from .compiler_lookups import compiler_lookup_rechecks
+    lookups, lookup_paths, _, lookup_observed, lookup_gaps = compiler_lookup_rechecks(
+        root, graph, observed, _observe_dependency_input, targets=targets)
+    try:
+        if lookup_observed:
+            unchanged = observe_dependency_publication(root, lookup_observed)
+            unchanged()
+    except WorkerError:
+        lookups, lookup_paths = [], {}
+        lookup_gaps.append({"code": "COMPILER_LOOKUP_INPUT_UNAVAILABLE"})
+    diagnostics.extend(lookup_gaps)
+    observed.update(lookup_paths)
+    witnessed_paths = {reason["path"] for reason in negative_reasons} | lookup_paths.keys()
     diagnostics.extend({"code": "DEPENDENCY_PATH_NOT_CAPTURED", "path": path}
                        for path in sorted(targets - graph.files.keys() - citation_paths - witnessed_paths))
     affected, dependency_diagnostics = _affected_from_observations(
-        index, seeds, observed, citations, input_revisions, negative_reasons)
+        index, seeds, observed, citations, input_revisions, negative_reasons, lookups)
     diagnostics.extend(dependency_diagnostics)
     return {"schema_version": 1, "graph_sha256": fingerprint, "coverage": "PARTIAL",
             "changed_sources": changed, "affected": affected, "diagnostics": diagnostics,
