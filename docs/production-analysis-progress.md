@@ -17,30 +17,34 @@ adds 13 planned steps and [new criteria](acceptance-inventory.md#real-project-au
 under existing owners and T061. T046-S03, T047-S13 and six T003 packages
 retain their original rows. See the criterion-specific acceptance inventory
 for evidence from the follow-up implementations. T046-S03 retains its historical
-MERGED/PARTIAL result; this revision-7 follow-up supplies candidate-specific
-T046-AC09 and selection-regression evidence for VERIFIED_IN_SCOPE. The
-canonical row stays MERGED/PARTIAL until the follow-up is merged and a
-merge receipt binds the current evidence to that revision. T047-S16 cannot
-use the unmerged candidate; older testgen results retain their original scope.
+MERGED/PARTIAL result in the row evidence. Revision 7 was merged in PR #281
+and meets the scoped T046-AC09 and affected AC03 selection criteria. The
+[merge receipt](changes/298_recordJvmDiscoveryMergeReceipt.md) records the
+approved head and merge, making the verified T046-S03 dependency available
+to T047-S16 once this receipt is merged. Earlier testgen results retain their
+original scope.
 T048-S09 covers planning only. See [change 294](changes/294_planRealProjectAudit.md).
 
 ### T046-S03 revision 7 — test discovery
 
 The existing [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery)
-row retains its historical merge record and current PARTIAL verdict. The revision-7 follow-up is prepared for independent review,
-not yet merged. It fixes scoped Java/Kotlin framework discovery and supplies
-the pinned Petclinic owner test citation. Independent review of PR #281 found a
-false JUnit match inside a nested Kotlin comment; corrected candidate `47de8b0`
-uses language-specific lexical boundaries, with a passing pinned wheel and
-154 scoped/planner tests. Integrated candidate `f4a25ae` on merged T047-S14
-also handles compact, multiline and comment-separated qualified names, with
-156 scoped/planner tests and the pinned wheel citation confirmed.
-The candidate-specific VERIFIED_IN_SCOPE evidence
-applies to T046-AC09 and affected AC03/AC07/AC08 behavior in the supported
-source-only scope, not all prior/native T046 variants. The canonical step
-verdict remains PARTIAL until the merge receipt is recorded.
-[Change 296](changes/296_discoverJvmTestsByModule.md) records the exact evidence
-and limits. T047-S16 remains separate and cannot consume an unmerged follow-up.
+row preserves its historical merge and partial verification evidence.
+PR [#281](https://github.com/p-rum/kgmaker/pull/281) was independently
+approved on `f61d95302db1c6a86b12b2736a743aab7ad32934` and merged as
+`8c6be70a21a058803712124fb28d50a34d6bebc5`.
+The revision-7 implementation fixes scoped Java/Kotlin framework discovery
+and supplies the pinned Petclinic owner test citation. Prior review gaps
+(nested Kotlin comments and compact, multiline or comment-separated JVM
+names) are resolved. The exact integrated product tree passed 156 scoped
+checks and a matching wheel citation, with the independent final-head
+review recording 74 focused PASS. This VERIFIED_IN_SCOPE verdict applies
+to T046-AC09 and affected AC03/AC07/AC08 behavior in supported source-only
+scope, not all prior/native T046 variants. See
+[Change 296](changes/296_discoverJvmTestsByModule.md) for implementation
+evidence and [Change 298](changes/298_recordJvmDiscoveryMergeReceipt.md)
+for the actual merge and dependency checkpoint. T047-S16 remains a separate
+implementation; no code or runtime result is inferred here.
+
 
 ## Vývoj bez vlastního KGMAKERu — 2026-11-24
 
@@ -448,7 +452,7 @@ bajtů. T034 zůstává `PARTIAL`. [Doklad Mermaid CLI](changes/285_renderCurren
 | [T044](tasks/T-044_document-high-level-capabilities.md) | PLANNED | NOT_RUN | `f115aa4a1c37683f3be9e4607111d51d9c1301c1` | Implementace/test kontraktu nenalezen; viz zadání. | — | Nedodaný kontrakt; historický combined checkpoint není current dodávka. Implementovat po uvedených upstream závislostech. |
 | [T046-S01](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | head `3083215800515e81425d4824c7db5cef0fe1ef10`; merge `25176ad8f63e3666a051dab9c9216f50adfd6ed3` | [src/kgmaker/provenance.py](../src/kgmaker/provenance.py), [src/kgmaker/workflow.py](../src/kgmaker/workflow.py), [tests/test_provenance.py](../tests/test_provenance.py) | [#41](https://github.com/p-rum/kgmaker/pull/41) | Exact-pair review schválilo append-only historii, monotónní CAS revizi a trace dostupnou před S03. Cíleně 83 passed + 7 subtests; full 1602 passed, 1055 skipped + 29 subtests; [záznam](changes/56_addDeliveryReferences.md). |
 | [T046-S02](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | head `351a661641b8a8f619b389c20a7cf32641c23f5a`; merge `8aae58c0ca280c13ce19ccb6a7c4e3cd46005f10` | [src/kgmaker/artifact_templates.py](../src/kgmaker/artifact_templates.py), [tests/test_artifact_templates.py](../tests/test_artifact_templates.py) | [#42](https://github.com/p-rum/kgmaker/pull/42) | Exact-pair review schválilo kanonické exportní cesty a transakční instalaci. Cíleně 91 passed + 23 subtests; full 1610 passed, 1055 skipped + 45 subtests. [Záznam](changes/57_addArtifactTemplates.md). |
-| [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | PARTIAL | head `1b7ce435c53a2dca0168997549f0dd587b331d6c`; merge `f000e3d5eb898031af15785bd1b80427c149ec4c` | [src/kgmaker/testgen.py](../src/kgmaker/testgen.py), [tests/test_delivery.py](../tests/test_delivery.py) | [#43](https://github.com/p-rum/kgmaker/pull/43) | Exact-pair review schválilo striktní CAS revizi, kanonický data_dir a úplný rollback. Cíleně 106 passed + 37 subtests; full 1625 passed, 1055 skipped + 59 subtests. [Záznam](changes/58_addExistingFunctionTests.md). Reprodukce na `465b1219` dne 2026-11-20 našla neověřované schema-valued additionalProperties. Oprava pro [#91](https://github.com/p-rum/kgmaker/issues/91) má 103 cílených PASS na opraveném zdroji. [Change140](changes/140_validateAdditionalDatasetFields.md). Historical step verification: PARTIAL. Revision-7 candidate `59048f9` over `3c496f26`: T046-AC09 and affected AC03/AC07/AC08 verified in supported source-only scope; 151 relevant tests passed and the pinned owner test source plus Jupiter citation were selected by an isolated matching wheel. Independent review found the nested-comment false positive; corrected candidate `47de8b0` has 154 scoped/planner PASS and matches the pinned Petclinic test citation on a fresh wheel. Integrated candidate `f4a25ae` on base `8c81aa0` has 156 scoped/planner PASS, accepts compact and comment-separated qualified names, and retains the citation with versioned graph freshness. New code pending re-review/merge; canonical PARTIAL remains until the merge receipt (no T047-S16 dispatch). See [Change296](changes/296_discoverJvmTestsByModule.md). |
+| [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | Revision-7 approved head `f61d95302db1c6a86b12b2736a743aab7ad32934`; merge `8c6be70a21a058803712124fb28d50a34d6bebc5`; historical head `1b7ce435c53a2dca0168997549f0dd587b331d6c`, merge `f000e3d5eb898031af15785bd1b80427c149ec4c` | [src/kgmaker/testgen.py](../src/kgmaker/testgen.py), [tests/test_delivery.py](../tests/test_delivery.py) | [#281](https://github.com/p-rum/kgmaker/pull/281), [independent review](https://github.com/p-rum/kgmaker/pull/281#pullrequestreview-6434707325), historical [#43](https://github.com/p-rum/kgmaker/pull/43) | Exact-pair review schválilo striktní CAS revizi, kanonický data_dir a úplný rollback. Cíleně 106 passed + 37 subtests; full 1625 passed, 1055 skipped + 59 subtests. [Záznam](changes/58_addExistingFunctionTests.md). Reprodukce na `465b1219` dne 2026-11-20 našla neověřované schema-valued additionalProperties. Oprava pro [#91](https://github.com/p-rum/kgmaker/issues/91) má 103 cílených PASS na opraveném zdroji. [Change140](changes/140_validateAdditionalDatasetFields.md). Historical step verification: PARTIAL. Revision-7 candidate `59048f9` over `3c496f26`: T046-AC09 and affected AC03/AC07/AC08 verified in supported source-only scope; 151 relevant tests passed and the pinned owner test source plus Jupiter citation were selected by an isolated matching wheel. Independent review found the nested-comment false positive; corrected candidate `47de8b0` has 154 scoped/planner PASS and matches the pinned Petclinic test citation on a fresh wheel. Integrated candidate `f4a25ae` on base `8c81aa0` has 156 scoped/planner PASS, accepts compact and comment-separated qualified names, and retains the citation with versioned graph freshness. Revision-7 actually merged; current scoped T046-AC09 and affected AC03 verified, with prior unsupported/native limitations retained. See [Change296](changes/296_discoverJvmTestsByModule.md) and [Change298](changes/298_recordJvmDiscoveryMergeReceipt.md). |
 | [T046-S04](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | head `301bfb9f514c45176f119533303a5c1b1a435d05`; merge `306cb83105751a7848b9efb4ba8c801e551353df` | [tests/test_synthetic_data.py](../tests/test_synthetic_data.py), [tests/test_delivery.py](../tests/test_delivery.py) | [#44](https://github.com/p-rum/kgmaker/pull/44) | Exact-pair review schválilo CSV happy-path/kolizní rollback a maximum/maxLength acceptance. Cíleně 111 passed + 45 subtests; full 1630 passed, 1055 skipped + 67 subtests. [Záznam](changes/59_verifySyntheticTestData.md). Navazující T046-AC04 ověření variant typovaných dodatečných vlastností má 103 cílených PASS / 0 SKIP. [Change140](changes/140_validateAdditionalDatasetFields.md). |
 | [T046-S05](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | head `bdedb6cc0e4f48a4e19357458a375fe3e04a72d9`; merge `6dffe5e39fb847e5552f38e67b957e4b51b20bed` | [src/kgmaker/workflow.py](../src/kgmaker/workflow.py), [tests/test_delivery.py](../tests/test_delivery.py) | [#45](https://github.com/p-rum/kgmaker/pull/45) | Exact-pair review po opravě statusů schválilo default-off approval gates. Cíleně 114 passed + 49 subtests; full 1633 passed, 1055 skipped + 71 subtests. [Záznam](changes/60_enforceOptionalLocalApprovals.md). |
 | [T046-S06](tasks/46_addTemplatesTestsAndTraceability.md) | MERGED | VERIFIED_IN_SCOPE | head `65e6a3bbe7246ef7d3caac4d0f956cd6d3f81de5`; merge `9bcf91db1d1349241f7e1f7114f74c0331c25802` | [src/kgmaker/delivery_cli.py](../src/kgmaker/delivery_cli.py), [src/kgmaker/delivery_instructions.py](../src/kgmaker/delivery_instructions.py), [tests/test_delivery.py](../tests/test_delivery.py) | [#40](https://github.com/p-rum/kgmaker/pull/40) | Exact-pair review schválilo CLI/instrukce/CAS integraci. Cíleně 309 passed, 10 skipped + 67 subtests; full 1635 passed, 1055 skipped + 76 subtests. [Záznam](changes/61_integrateDeliveryWorkflow.md); [post-merge srovnání](changes/113_reconcileT046DeliverySummary.md). |

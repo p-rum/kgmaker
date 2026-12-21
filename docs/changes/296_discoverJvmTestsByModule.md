@@ -259,3 +259,23 @@ Only this row's delivery state is advanced to MERGED while its verification,
 task/acceptance links and scope remain intact. No additional compiler or
 identity guarantee is inferred. This checkpoint enables the existing T047-S17
 dependency gate; it does not claim that S17 is implemented.
+
+
+## Actual merge receipt — 2026-12-21
+
+Independent [T045 review](https://github.com/p-rum/kgmaker/pull/281#pullrequestreview-6434707325)
+approved exact head `f61d95302db1c6a86b12b2736a743aab7ad32934` on
+base `8c81aa04022481a41e19dd7e264de356f10572f7`.
+The review was published as COMMENT because GitHub disallows own-PR formal
+approval. It confirmed 74 focused PASS on the exact final head, the product
+tree equality and prior source-only/Petclinic evidence documented above.
+Actual [PR #281](https://github.com/p-rum/kgmaker/pull/281) merged as
+`8c6be70a21a058803712124fb28d50a34d6bebc5`.
+The merge tree is identical to the approved head; only documentation differs
+from the tested integrated product tree. CI was queued/pending at review;
+no CI PASS is claimed. All historical verification scopes, skips and
+unsupported/native limits remain unchanged. The current merged revision
+satisfies T046-AC09 and affected AC03 in the supported discovery scope.
+[Change298](298_recordJvmDiscoveryMergeReceipt.md) records the separate
+T048-S09 inventory checkpoint; T047-S16 must still check current evidence
+before dispatch.
