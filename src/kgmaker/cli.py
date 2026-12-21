@@ -726,75 +726,24 @@ def semantic_validate(root: Path) -> int:
     return 0
 
 
-def impact(root: Path, changed_files: list[str]) -> int:
-    """Show files that depend on changed files via imports and call candidates."""
-    graph = load_graph(root)
-    if graph is None:
+def impact(root: Path, changed_files: list[str], output_format: str = "text",
+           scope: str = "all", context_id: str | None = None) -> int:
+    """Inspect current incoming file dependencies without updating the store."""
+    from .file_impact import file_impact, local_paths, render_text
+    from .graph_provider import retain_compiler_layer
+
+    saved = load_graph(root)
+    if saved is None:
         print("No readable graph found. Run `kgmaker scan` first.", file=sys.stderr)
         return 1
-
-    root = root.resolve()
-    file_nodes = {node.id: node.path for node in graph.nodes if node.kind == "file"}
-    node_by_id = {node.id: node for node in graph.nodes}
-    path_nodes = set(file_nodes.values())
-    seeds: set[str] = set()
-    for raw_path in changed_files:
-        candidate = Path(raw_path)
-        try:
-            resolved = (candidate if candidate.is_absolute() else root / candidate).resolve()
-            relative = resolved.relative_to(root).as_posix()
-        except (OSError, ValueError):
-            print(f"Path is outside the repository: {raw_path}", file=sys.stderr)
-            return 2
-        if relative not in path_nodes:
-            print(f"File is not in the graph: {raw_path}", file=sys.stderr)
-            return 2
-        seeds.add(relative)
-
-    # Edges point from a consumer to its dependency. Reverse them to find consumers.
-    dependents: dict[str, set[tuple[str, str]]] = {}
-    for edge in graph.edges:
-        if edge.kind == "imports":
-            source_path = file_nodes.get(edge.source)
-            target_path = file_nodes.get(edge.target)
-            relation = "import"
-        elif edge.kind == "calls":
-            source_path = file_nodes.get(edge.source)
-            target = node_by_id.get(edge.target)
-            target_path = target.path if target else None
-            relation = "candidate call"
-        else:
-            continue
-        if source_path and target_path and source_path != target_path:
-            dependents.setdefault(target_path, set()).add((source_path, relation))
-
-    distance: dict[str, int] = {path: 0 for path in seeds}
-    relations: dict[str, set[str]] = {}
-    queue = sorted(seeds)
-    cursor = 0
-    while cursor < len(queue):
-        dependency = queue[cursor]
-        cursor += 1
-        next_distance = distance[dependency] + 1
-        for dependent, relation in sorted(dependents.get(dependency, set())):
-            if dependent in seeds:
-                continue
-            relations.setdefault(dependent, set()).add(relation)
-            if dependent not in distance:
-                distance[dependent] = next_distance
-                queue.append(dependent)
-
-    print("Potential impact for: " + ", ".join(sorted(seeds)))
-    impacted = sorted((path for path in distance if path not in seeds), key=lambda path: (distance[path], path))
-    if not impacted:
-        print("No dependent files found in the current graph.")
-        return 0
-    for path in impacted:
-        kinds = ", ".join(sorted(relations.get(path, set())))
-        confidence = "exact" if kinds == "import" else "candidate" if kinds == "candidate call" else "mixed"
-        hops = distance[path]
-        print(f"- {path} ({hops} hop{'s' if hops != 1 else ''}; {confidence}: {kinds})")
-    print("Import links are source-resolved; call links are name-based candidates. Review source before acting.")
+    try:
+        paths = local_paths(root, changed_files)
+        graph = retain_compiler_layer(root, scan_repository(root), stored=saved)
+        result = file_impact(graph, paths, scope=scope, context_id=context_id)
+    except (OSError, ValueError) as error:
+        print(str(error), file=sys.stderr)
+        return getattr(error, 'code', 2)
+    print(json.dumps(result, indent=2, ensure_ascii=False) if output_format == 'json' else render_text(result))
     return 0
 
 
@@ -1271,9 +1220,9 @@ def main() -> None:
                 parser.error("--entity requires --include-data-flow and cannot be combined with file arguments")
             code = feature_cli.impact_entity(root, args.entity, args.format, args.scope, args.context)
         else:
-            if not args.files or args.include_data_flow or args.format != "text":
-                parser.error("legacy impact needs files; data-flow/JSON output requires --entity")
-            code = impact(root, args.files)
+            if not args.files or args.include_data_flow:
+                parser.error("file impact needs files; data-flow output requires --entity")
+            code = impact(root, args.files, args.format, args.scope, args.context)
     elif args.command == "query":
         code = feature_cli.query_analysis(root, args.analysis, " ".join(args.terms), args.limit, args.scope, args.context) if args.analysis else query(root, " ".join(args.terms), args.limit, args.scope, args.context)
     elif args.command == "hook-context":

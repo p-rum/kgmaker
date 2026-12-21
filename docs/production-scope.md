@@ -60,6 +60,56 @@ produce unknown scope. A suspicious test in a production set can carry
 `BUILD_SCOPE_CONFLICT`. A supplied model is SUPPLIED_MODEL_UNVERIFIED and cannot
 establish an effective classpath or TypeScript program.
 
+## Scoped file impact
+
+Run `kgmaker scan` on a target once to establish a readable index, then inspect
+incoming file dependencies without updating the store:
+
+```bash
+kgmaker impact --root . --scope production src/app/owners/owner.service.ts
+kgmaker impact --root . --scope production --format json src/app/owners/owner.service.ts
+kgmaker impact --root . --scope production --context CONTEXT_ID --format json src/app/owners/owner.service.ts
+kgmaker impact --root . --workspace workspace.json --scope production --format json @frontend/src/app/owners/owner.service.ts
+```
+
+The legacy default remains `--scope all`. Local file impact reads a current
+structural scan in memory, retains only validated saved compiler contexts and
+selects scope/variant before traversing incoming edges. It does not rerun an
+inspection, build or application, replay Flyway, or change the index. Workspace
+file impact uses exact repo-qualified source keys and the workspace snapshot.
+It does not infer a cross-repository contract from matching filenames.
+
+JSON includes `changed_files`, `scope`, `context_id`, `impacted` and
+`diagnostics`. Each impacted path has its shortest `hops` and separate
+`supports` records with dependency direction (`source_path` consumes
+`target_path`), IDs, source location, evidence kind and exact evidence/context
+refs. To count direct importers compare supports having `relation: "import"`
+and `target_path` equal to the changed path; transitive paths and compiler
+aliases/calls are separate. A compiler alias may reference a declaration through
+an intermediate re-export, not necessarily a direct module import. A declared
+compiler call agrees with the existing `callgraph callers` identities and does
+not assert runtime execution. Dispatch candidates remain candidates. The older
+non-JS/TS name-based call candidates remain explicitly labelled; unbound JS/TS
+receiver names do not establish consumer edges.
+
+Relative `./`/`../` imports match one exact indexed path, extension or directory
+index in the same scope. Root escapes, case mismatches, missing paths and
+ambiguous extension/index matches do not create links. Bare JS/TS specifiers
+are not matched by basename; selected current compiler alias and call evidence
+may support a configured import instead. Source-pattern gaps remain diagnostics
+separate from actual selected compiler coverage. Source pattern matching is not a full
+language parser or compiler module resolver. Without a current compiler context,
+source import facts remain available and a coverage gap is reported. Multiple
+active variants require `--context`; explicitly stale/unknown selections fail
+rather than silently use another context. Unresolved calls and incomplete
+static dispatch are diagnostic boundaries, not incoming consumer edges. There
+is no claim of complete runtime reachability or cross-contract propagation.
+
+`impact --entity ID --include-data-flow` and `impact --evidence-only --format json
+FILE` retain their existing directional and saved-positive-evidence contracts.
+The latter is for saved dependency revalidation, not this current navigation
+report. See [change 297](changes/297_resolveScopedFileImpact.md).
+
 ## Ranking and migration
 
 [Ranking](evidence-ranking.md) separates execution from impact. Legacy calls,

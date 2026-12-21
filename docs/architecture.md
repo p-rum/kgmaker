@@ -12,7 +12,7 @@ records unfinished compiler/build/CFG milestones. Source patterns remain candida
 
 The source-only core and its extensions are organized as follows:
 
-1. `scanner.py` walks the repository, skips generated and sensitive paths, and extracts files, declarations, local imports, and conservative call candidates.
+1. `scanner.py` walks the repository, skips generated and sensitive paths, and extracts files, declarations, local imports, and conservative call candidates. `file_impact.py` projects that scoped import evidence together with selected current compiler aliases and calls before traversing incoming file dependencies. It shares compiler-context retention and callgraph navigation, rather than introducing a second graph or resolution engine.
 2. `domain.py` extracts PostgreSQL schema objects, Kotlin/JVM persistence links, Kafka topics, service/API references, OpenAPI endpoints, and TypeScript app routes.
 3. `model.py` holds stable node and edge records.
 4. `semantic.py` prepares stable node inventories, tracks source hashes per file, prepares Git-diff update packets with a configurable approximate token budget, validates scoped agent patches, and merges only affected changes while preserving unrelated semantics.

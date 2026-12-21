@@ -834,6 +834,7 @@ def _snapshot_workspace(
     from .schema_replay import reconstruct, PARSER_VERSION as SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION
     from .framework import JPA_RULE_VERSION
     from .domain import HTTP_CAPTURE_VERSION
+    from .scanner import IMPORT_RESOLUTION_VERSION
     from .test_analysis import federated_links
     from .kafka_bindings import VERSION as kafka_binding_version
     workspace = load_workspace(manifest)
@@ -859,7 +860,7 @@ def _snapshot_workspace(
         from .classification import Classifier
         classification = Classifier(root).fingerprint
         key_inputs = {'root': str(root), 'sources': inventory, 'classification': classification, 'flyway': repo.get('flyway'),
-                      'parser_versions': ['workspace-1', feature.PARSER_VERSION, feature.WORKBOOK_VERSION,
+                      'parser_versions': ['workspace-1', feature.PARSER_VERSION, feature.WORKBOOK_VERSION, IMPORT_RESOLUTION_VERSION,
                                           'flyway-offline-1', SCHEMA_PARSER_VERSION, COMPATIBILITY_VERSION, JPA_RULE_VERSION, 'dataflow-1', HTTP_CAPTURE_VERSION, kafka_binding_version],
                       'compiler_index': file_hash(root / '.kgmaker/graph.json') if (root / '.kgmaker/graph.json').is_file() else None,
                       'semantic': file_hash(semantic) if semantic.is_file() else None}

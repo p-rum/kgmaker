@@ -113,11 +113,32 @@ def workspace_command(args):
                       'stale_compiler_contexts': stale_contexts,
                       'baseline': baseline, 'coverage': coverage}
         elif command == 'impact':
-            if not args.entity or not args.include_data_flow or args.files:
-                raise AnalysisError('Workspace impact requires --entity --include-data-flow')
-            from .views import project, select_context
-            context_id = select_context(graph, args.scope, args.context)
-            result = impact_paths(project(graph, args.scope, context_id=context_id), args.entity)
+            if args.entity:
+                if not args.include_data_flow or args.files:
+                    raise AnalysisError('Workspace entity impact requires --entity --include-data-flow')
+                from .views import project, select_context
+                context_id = select_context(graph, args.scope, args.context)
+                result = impact_paths(project(graph, args.scope, context_id=context_id), args.entity)
+            else:
+                if not args.files or args.include_data_flow:
+                    raise AnalysisError('Workspace file impact requires exact @repo/path source keys')
+                from dataclasses import replace
+                from .file_impact import file_impact, render_text
+                from .workspace import source_key
+                # The workspace graph stores local diagnostic locators with a
+                # repo_id separately. Qualify those before scope projection.
+                diagnostics = []
+                for diagnostic in graph.diagnostics:
+                    record = dict(diagnostic)
+                    for key in ('path', 'source_file'):
+                        if record.get('repo_id') and isinstance(record.get(key), str):
+                            record[key] = source_key(record['repo_id'], record[key])
+                    diagnostics.append(record)
+                result = file_impact(replace(graph, diagnostics=diagnostics), args.files,
+                                     scope=args.scope, context_id=args.context)
+                if args.format == 'text':
+                    print(render_text(result))
+                    return 0
         elif command == 'query':
             if args.analysis:
                 from . import feature

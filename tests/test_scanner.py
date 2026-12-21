@@ -882,3 +882,43 @@ class ScannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_scoped_relative_import_resolution_and_gap_locations(tmp_path):
+    sources = {
+        'src/owner/owner.service.ts': 'export class OwnerService {}',
+        'src/owner/list.ts': "import {OwnerService} from './unused/../owner.service';",
+        'src/owner/details/edit.ts': "import {OwnerService} from '../owner.service';",
+        'src/owner/details/index.ts': 'export class Details {}',
+        'src/owner/detail.ts': "import {Details} from './details';",
+        'src/owner/ambiguous.ts': "import {Both} from './both';",
+        'src/owner/both.ts': 'export class Both {}',
+        'src/owner/both/index.ts': 'export class Both {}',
+        'src/owner/alias.ts': "import {Details} from '@app/details/index';",
+        'src/owner/missing.ts': "import {Missing} from './missing-module';",
+        'src/owner/case.ts': "import {OwnerService} from './Owner.Service';",
+        'src/owner/escape.ts': "import {Missing} from '../../../src/owner/owner.service';",
+        'src/owner/side-effect.ts': "import './owner.service.ts';",
+        'src/other/owner.service.ts': 'export class Another {}',
+        'src/owner/owner.spec.ts': "import {OwnerService} from './owner.service';",
+    }
+    for path, body in sources.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {
+        ('src/owner/list.ts', 'src/owner/owner.service.ts', 1),
+        ('src/owner/details/edit.ts', 'src/owner/owner.service.ts', 1),
+        ('src/owner/detail.ts', 'src/owner/details/index.ts', 1),
+        ('src/owner/side-effect.ts', 'src/owner/owner.service.ts', 1),
+    }
+    gaps = {(d['path'], d['code']) for d in graph.diagnostics if d['code'].startswith('IMPORT_')}
+    assert ('src/owner/ambiguous.ts', 'IMPORT_TARGET_AMBIGUOUS') in gaps
+    assert ('src/owner/alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER') in gaps
+    assert ('src/owner/missing.ts', 'IMPORT_TARGET_UNRESOLVED') in gaps
+    assert ('src/owner/case.ts', 'IMPORT_TARGET_UNRESOLVED') in gaps
+    assert ('src/owner/escape.ts', 'IMPORT_OUTSIDE_ROOT') in gaps
+    assert all(e.source_file == nodes[e.source] and e.evidence_ids for e in graph.edges if e.kind == 'imports')

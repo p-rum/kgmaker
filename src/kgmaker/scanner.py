@@ -13,7 +13,7 @@ import re
 import stat
 from collections import defaultdict
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
@@ -24,6 +24,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
+IMPORT_RESOLUTION_VERSION = "import-paths-2"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -62,7 +63,7 @@ MAX_GRAPH_FILES = 20_000
 PY_IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)", re.M)
 JS_IMPORT = re.compile(
-    r"(?:\bfrom\s*|\bimport\s*\(|\brequire\s*\()\s*['\"]([^'\"]+)['\"]"
+    r"(?:\bfrom\s*|\bimport\s*(?:\()?|\brequire\s*\()\s*['\"]([^'\"]+)['\"]"
 )
 GO_IMPORT = re.compile(r"^\s*(?:import\s+\(?\s*|\s*)\"([^\"]+)\"", re.M)
 RUST_IMPORT = re.compile(r"^\s*use\s+([\w:]+)", re.M)
@@ -185,7 +186,7 @@ def _extract_symbols(text: str, path: str, language: str) -> list[Node]:
     return found
 
 
-def _imports(text: str, language: str) -> list[str]:
+def _imports(text: str, language: str) -> list[tuple[str, int]]:
     pattern = {
         "python": PY_IMPORT,
         "jvm": JVM_IMPORT,
@@ -195,41 +196,86 @@ def _imports(text: str, language: str) -> list[str]:
     }.get(language)
     if pattern is None:
         return []
-    imports: list[str] = []
+    imports: list[tuple[str, int]] = []
     for match in pattern.finditer(text):
-        value = next((group for group in match.groups() if group), "").strip()
-        if value:
-            imports.append(value)
+        group = next((i for i, value in enumerate(match.groups(), 1) if value), None)
+        if group is not None:
+            value = match.group(group).strip()
+            if value:
+                imports.append((value, _line_for(text, match.start(group))))
     return imports
 
 
-def _candidate_paths(root: Path, source: str, import_name: str, known_files: set[str]) -> list[str]:
-    """Resolve an import to internal files when its path is unambiguous."""
-    source_path = Path(source)
-    stem = import_name.split(".")[-1].split("/")[-1].split("::")[-1]
+def _candidate_paths(root: Path, source: str, import_name: str, known_files: set[str], *,
+                     diagnostics: list[dict] | None = None, line: int | None = None) -> list[str]:
+    """Resolve unambiguous in-repo names in the importing source's existing scope.
+
+    Paths here are indexed POSIX paths, not filesystem lookups. Bare TypeScript
+    and JavaScript specifiers require a matching compiler configuration; a
+    coincidentally named file is not proof of alias or package resolution.
+    """
+    source_path = PurePosixPath(source)
+    language = EXTENSIONS.get(source_path.suffix.lower())
+    javascript = language == "javascript"
+
+    def gap(code: str, reason: str) -> list[str]:
+        if diagnostics is not None:
+            diagnostics.append({"path": source, "source_line": line, "code": code,
+                                "reason": reason, "extractor": IMPORT_RESOLUTION_VERSION})
+        return []
+
+    if import_name.startswith("/") or "\\" in import_name:
+        return gap("IMPORT_UNSUPPORTED_PATH", "Absolute or non-POSIX import path is unsupported")
     candidates: set[str] = set()
-    if import_name.startswith(".") or import_name.startswith("/"):
-        if import_name.startswith(".") and not import_name.startswith("./") and not import_name.startswith("../"):
-            leading_dots = len(import_name) - len(import_name.lstrip("."))
-            base = source_path.parent
-            for _ in range(max(0, leading_dots - 1)):
-                base = base.parent
-            module = import_name[leading_dots:].replace(".", "/")
-            relative = (base / module).as_posix()
+    if import_name.startswith("."):
+        parts = list(source_path.parent.parts)
+        if import_name.startswith(("./", "../")) or (javascript and import_name in {".", ".."}):
+            segments = import_name.split("/")
+        elif language == "python":
+            leading = len(import_name) - len(import_name.lstrip("."))
+            segments = [".."] * (leading - 1) + import_name[leading:].split(".")
         else:
-            relative = (source_path.parent / import_name).as_posix()
-        relative = str(Path(relative))
-        for suffix in ("", ".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".kt", ".go", ".rs", "/index.ts", "/index.js"):
-            if relative + suffix in known_files:
-                candidates.add(relative + suffix)
+            return gap("IMPORT_UNSUPPORTED_PATH", "Unsupported relative import syntax")
+        for segment in segments:
+            if segment == "..":
+                if not parts:
+                    return gap("IMPORT_OUTSIDE_ROOT", "Relative import escapes the repository root")
+                parts.pop()
+            elif segment not in {"", "."}:
+                parts.append(segment)
+        relative = "/".join(parts)
+        if javascript:
+            extensions = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+        elif language == "python":
+            extensions = (".py",)
+        else:
+            extensions = (".java", ".kt", ".go", ".rs")
+        # An empty path denotes the repository directory, not /index.ts.
+        prefix = relative + "/" if relative else ""
+        targets = {relative, *(relative + ext for ext in extensions if relative),
+                   *(prefix + "index" + ext for ext in extensions if javascript)}
+        if language == "python":
+            targets.add(prefix + "__init__.py")
+        candidates = known_files & targets
+        if not candidates:
+            return gap("IMPORT_TARGET_UNRESOLVED", "Relative import has no matching indexed source in scope")
     else:
         # Match package/module paths and class-like imports without guessing between duplicates.
         normalized = import_name.replace(".", "/").replace("::", "/")
+        stem = normalized.split("/")[-1]
         for file in known_files:
-            without_ext = str(Path(file).with_suffix(""))
-            if without_ext.endswith(normalized) or Path(file).stem == stem:
+            without_ext = str(PurePosixPath(file).with_suffix(""))
+            if without_ext == normalized or without_ext.endswith("/" + normalized) or PurePosixPath(file).stem == stem:
                 candidates.add(file)
-    return sorted(candidates) if len(candidates) == 1 else []
+        if javascript:
+            # External npm packages need not produce a local source diagnostic.
+            # Explicitly flag potential alias collisions, but never invent a link.
+            if candidates:
+                return gap("IMPORT_ALIAS_REQUIRES_COMPILER", "Bare module specifier needs matching compiler configuration")
+            return []
+    if len(candidates) > 1:
+        return gap("IMPORT_TARGET_AMBIGUOUS", "Multiple indexed sources match the import in scope")
+    return sorted(candidates)
 
 
 def _should_skip(path: Path, relative: Path) -> bool:
@@ -398,13 +444,18 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
             if node.role == "executable_code":
                 symbol_names[(node.scope, node.name)].append(node)
 
+    paths_by_scope = defaultdict(set)
+    for path, node in file_nodes.items():
+        paths_by_scope[node.scope].add(path)
+
     for relative, text in content_by_file.items():
         language = EXTENSIONS[Path(relative).suffix.lower()]
-        for imported in _imports(text, language):
-            allowed = {p for p in content_by_file if file_nodes[p].scope == file_nodes[relative].scope}
-            for target in _candidate_paths(root, relative, imported, allowed):
+        for imported, line in _imports(text, language):
+            allowed = paths_by_scope[file_nodes[relative].scope]
+            for target in _candidate_paths(root, relative, imported, allowed, diagnostics=classifier.diagnostics, line=line):
                 if target != relative:
-                    edges.add(Edge(file_nodes[relative].id, file_nodes[target].id, "imports", imported))
+                    edges.add(Edge(file_nodes[relative].id, file_nodes[target].id, "imports", imported,
+                                   source_file=relative, source_line=line))
 
         source_symbols = {node.name: node for node in symbols_by_file[relative]}
         for match in CALL_TOKEN.finditer(text) if file_nodes[relative].role == "executable_code" else ():

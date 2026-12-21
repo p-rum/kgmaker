@@ -19,7 +19,7 @@ MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
 | Criterion | Owner | Verification | Required evidence |
 |---|---|---|---|
 | T047-AC14 | [T047-S14](tasks/47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes) | NOT_RUN | Stable graph identity across processes and mutation detection |
-| T047-AC15 | [T047-S15](tasks/47_addReliableIncrementalContext.md#t047-s15--resolve-file-impact-with-scoped-evidence) | NOT_RUN | Scoped file impact and compiler-backed callers |
+| T047-AC15 | [T047-S15](tasks/47_addReliableIncrementalContext.md#t047-s15--resolve-file-impact-with-scoped-evidence) | VERIFIED_IN_SCOPE | Pinned Angular direct imports and current compiler caller at line 48; scoped resolver/CLI regression cases. [Change 297](changes/297_resolveScopedFileImpact.md) records exact checks and partial compiler coverage. |
 | T047-AC16 | [T047-S16](tasks/47_addReliableIncrementalContext.md#t047-s16--consistent-source-and-test-selection) | NOT_RUN | Definition ranking, precision and test linkage |
 | T047-AC17 | [T047-S17](tasks/47_addReliableIncrementalContext.md#t047-s17--separate-audit-inventory-from-the-model-budget) | NOT_RUN | Bounded model payload with local audit inventory |
 | T047-AC18 | [T047-S18](tasks/47_addReliableIncrementalContext.md#t047-s18--fast-reads-with-validated-freshness) | NOT_RUN | Validated warm reads and safe fallback |
