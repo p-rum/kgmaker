@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
 import re
+from pathlib import PurePosixPath
 from typing import Any
 
 from .analysis_model import canonical, digest
@@ -30,6 +31,17 @@ class Node:
 
 
 @dataclass(frozen=True)
+class SupportGroup:
+    """One complete all-of alternative, owned by direct evidence leaves."""
+    id: str
+    evidence_ids: tuple[str, ...]
+
+
+def support_group_id(edge_key: tuple[str, str, str], members: tuple[str, ...]) -> str:
+    return "support:semantic-all-of:" + digest([edge_key, sorted(members)])
+
+
+@dataclass(frozen=True)
 class Edge:
     source: str
     target: str
@@ -42,6 +54,15 @@ class Edge:
     evidence_kind: str = "SYNTAX_CANDIDATE"
     context_ids: tuple[str, ...] = ()
     evidence_ids: tuple[str, ...] = ()
+    support_groups: tuple[SupportGroup, ...] = ()
+
+
+def edge_record(edge: Edge) -> dict:
+    record = asdict(edge)
+    if not edge.support_groups:
+        # Legacy ungrouped snapshots keep their exact public representation.
+        record.pop("support_groups")
+    return record
 
 
 def node_order_key(node: Node) -> tuple:
@@ -53,7 +74,93 @@ def node_order_key(node: Node) -> tuple:
 def edge_order_key(edge: Edge) -> tuple:
     # Same endpoints and relation do not imply the same fact. Source lines,
     # evidence kinds, scores, provenance and references all break ties.
-    return (edge.source, edge.kind, edge.target, canonical(asdict(edge)))
+    return (edge.source, edge.kind, edge.target, canonical(edge_record(edge)))
+
+
+def _validate_support_groups(edge: Edge, evidence_index: dict[str, dict]) -> None:
+    """Reject dangling, cyclic, cross-claim or counterfeit grouped support."""
+    all_of_refs = {i for i in edge.evidence_ids if evidence_index[i].get("support") == "ALL_OF"}
+    typed_refs = {i for i in edge.evidence_ids
+                  if evidence_index[i].get("extractor") == "semantic-support-1"
+                  or i.startswith("evidence:semantic-support:") or "evidence%3Asemantic-support%3A" in i}
+    if not edge.support_groups and not all_of_refs and not typed_refs:
+        return
+
+    from .workspace import qualified, source_key, split_id
+
+    key = edge.source, edge.target, edge.kind
+    repo = None
+    local_key = key
+    if edge.source.startswith("repo:") and edge.target.startswith("repo:"):
+        # Qualified semantic proofs must stay within the same source repo.
+        repo, source = split_id(edge.source)
+        target_repo, target = split_id(edge.target)
+        if target_repo != repo:
+            raise ValueError("Cross-repository semantic support group")
+        local_key = source, target, edge.kind
+
+    def local_identity(identity: str) -> str:
+        if repo is None:
+            return identity
+        owner, original = split_id(identity)
+        if owner != repo:
+            raise ValueError("Cross-repository semantic support group")
+        return original
+
+    def semantic_proof(identity: str) -> dict:
+        proof = dict(evidence_index[identity])
+        if (proof.pop("id") != identity or proof.get("extractor") != "semantic-support-1"
+                or proof.get("kind") != "SYNTAX_CANDIDATE"
+                or (proof.get("source"), proof.get("target"), proof.get("relation")) != key
+                or proof.get("confidence") != edge.confidence or proof.get("confidence_score") != edge.confidence_score
+                or proof.get("freshness") != "CONTENT_VERIFIED"):
+            raise ValueError("Invalid semantic support producer or relationship")
+        if repo is not None:
+            path = proof.get("source_file")
+            prefix = source_key(repo, "")
+            if (proof.pop("repo_id", None) != repo or proof.pop("context_ids", None) != []
+                    or not isinstance(path, str) or not path.startswith(prefix)):
+                raise ValueError("Invalid qualified semantic support producer")
+            proof["source_file"] = path[len(prefix):]
+            proof["source"], proof["target"] = local_key[:2]
+        path = proof.get("source_file")
+        relative = PurePosixPath(path) if isinstance(path, str) else PurePosixPath("")
+        if (set(proof) != {"kind", "extractor", "source_file", "source_line", "sha256", "note",
+                           "source", "target", "relation", "confidence", "confidence_score", "support", "freshness"}
+                or not isinstance(path, str) or not relative.parts or relative.is_absolute()
+                or ".." in relative.parts or str(relative) != path or "\\" in path or ":" in path
+                or type(proof["source_line"]) is not int or proof["source_line"] < 1
+                or not isinstance(proof["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", proof["sha256"])
+                or not isinstance(proof["note"], str) or not proof["note"].strip() or len(proof["note"]) > 600
+                or proof["support"] not in ("ALL_OF", "ALTERNATIVE")
+                or local_identity(identity) != "evidence:semantic-support:" + digest(proof)):
+            raise ValueError("Invalid semantic support evidence identity")
+        return proof
+
+    grouped_refs = set()
+    group_ids = set()
+    group_sources = set()
+    if edge.evidence_kind != "SYNTAX_CANDIDATE" or len(set(edge.evidence_ids)) != len(edge.evidence_ids):
+        raise ValueError("Invalid grouped semantic edge")
+    # Every active ref on a typed semantic edge must be a direct producer
+    # citation. No references to groups, arbitrary graph records or other claims.
+    proofs = {i: semantic_proof(i) for i in edge.evidence_ids}
+    for group in edge.support_groups:
+        members = set(group.evidence_ids)
+        if len(members) < 2 or len(members) != len(group.evidence_ids) or not members <= all_of_refs:
+            raise ValueError("Invalid all-of support member reference")
+        expected = support_group_id(local_key, tuple(local_identity(i) for i in members))
+        if (group.id != (qualified(repo, expected) if repo is not None else expected)
+                or group.id in group_ids):
+            raise ValueError("Invalid or duplicate all-of support identity")
+        paths = frozenset(proofs[i]["source_file"] for i in members)
+        if len(paths) != len(members) or paths in group_sources:
+            raise ValueError("Invalid or duplicate all-of support ownership")
+        group_ids.add(group.id)
+        group_sources.add(paths)
+        grouped_refs.update(members)
+    if grouped_refs != all_of_refs:
+        raise ValueError("All-of evidence has no complete support group")
 
 
 def _reference_order(record: dict, *fields: str) -> dict:
@@ -198,7 +305,10 @@ class KnowledgeGraph:
         # Context reference order can be mirrored exactly by proof records
         # (e.g. a provider/consumer binding); retain that order. Evidence
         # references are the unordered inventory of distinct support IDs.
-        edges = [replace(e, evidence_ids=tuple(sorted(e.evidence_ids))) for e in self.edges]
+        edges = [replace(e, evidence_ids=tuple(sorted(e.evidence_ids)),
+                         support_groups=tuple(sorted(
+                             (replace(g, evidence_ids=tuple(sorted(g.evidence_ids))) for g in e.support_groups),
+                             key=lambda g: (g.id, g.evidence_ids)))) for e in self.edges]
         sites = [_reference_order(site, "dispatch_candidates", "evidence_ids") for site in self.call_sites]
         annotations = [_reference_order(item, "target_ids", "evidence_ids") for item in self.analysis_annotations]
         return replace(
@@ -242,7 +352,7 @@ class KnowledgeGraph:
             "root": self.root,
             "generated_at": self.generated_at,
             "nodes": [asdict(node) for node in self.nodes],
-            "edges": [asdict(edge) for edge in self.edges],
+            "edges": [edge_record(edge) for edge in self.edges],
             "files": self.files,
             "contexts": self.contexts,
             "diagnostics": self.diagnostics,
@@ -289,6 +399,15 @@ class KnowledgeGraph:
                     if not isinstance(item[key], (list, tuple)) or not all(isinstance(v, str) for v in item[key]):
                         raise ValueError("Invalid edge reference array")
                     item[key] = tuple(item[key])
+            if "support_groups" in item:
+                groups = item["support_groups"]
+                if (version == 1 or not isinstance(groups, (list, tuple)) or not groups or any(
+                        not isinstance(g, dict) or set(g) != {"id", "evidence_ids"}
+                        or not isinstance(g["id"], str) or not isinstance(g["evidence_ids"], (list, tuple))
+                        or len(g["evidence_ids"]) < 2 or not all(isinstance(i, str) for i in g["evidence_ids"])
+                        or len(set(g["evidence_ids"])) != len(g["evidence_ids"]) for g in groups)):
+                    raise ValueError("Invalid all-of support group")
+                item["support_groups"] = tuple(SupportGroup(g["id"], tuple(g["evidence_ids"])) for g in groups)
             if version == 1:
                 item["evidence_kind"] = "SYNTAX_CANDIDATE"
             edges.append(Edge(**item))
@@ -322,6 +441,7 @@ class KnowledgeGraph:
                     raise ValueError("Dangling context/evidence reference")
                 if any(evidence_index[i].get("kind") != e.evidence_kind for i in e.evidence_ids):
                     raise ValueError("Evidence kind does not support the claimed relationship")
+                _validate_support_groups(e, evidence_index)
                 if e.evidence_kind not in {"SYNTAX_CANDIDATE", "UNRESOLVED"} and (not e.context_ids or not e.evidence_ids):
                     raise ValueError("Resolved/derived evidence requires context and evidence IDs")
             if version == 3:

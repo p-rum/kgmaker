@@ -203,19 +203,29 @@ Každý krok má samostatnou větev a PR. Uvedené nové názvy modulů/testů j
 - **T047-R03 / T047-AC03:** Dvě nezávislé podpory → odstranění jedné zachová vztah; odstranění poslední jej odvolá. AND skupina po ztrátě jednoho členu neplatí. Sdílený kontrakt s druhým zdrojem přežije. Opakované apply nevytvoří duplicity.
 - Ověření: `tests/test_evidence_support.py`, vadné evidence refs, support cycle/unknown producer, duplicate receipt a semantic packet mismatch.
 
-Dílčí lokální ověření pokrývá singleton OR alternativy sémantického artefaktu
+Historické dílčí lokální ověření pokrývalo singleton OR alternativy sémantického artefaktu
 v3 přes veřejné CLI pod vlastníkem [T003-S10-W02](T003-S10-02-reverseDependencyIndexes.md#dílčí-odvolání-sémantické-podpory).
 Po ztrátě kterékoliv podpory drží hranu druhá platná citace. Ověření zahrnuje
 opakování patche a konflikt po novějším zániku či zápisu téže relace.
-V tomto rozsahu se paket připravuje před běžnou aktualizací grafu. Obecné AND
-skupiny a úplná přejímka T047-AC03 zůstávají otevřené.
+V tomto rozsahu se paket připravoval před běžnou aktualizací grafu. Obecné AND
+skupiny a úplná přejímka T047-AC03 tehdy zůstávaly otevřené.
 [Záznam a testy](../changes/287_supportIndependentSemanticCitations.md).
 
-Další dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
+Další historické dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
 složeného cizího klíče v úplném lokálním Flyway replayi. Historický dopad
 zachová důvod i při změně doloženého místního člena. Rozsah se týká této
 migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověření.
 [Záznam důkazu](../changes/291_indexLocalForeignKeyMembers.md).
+
+Samostatné ověření T047-AC03 v [PR #296](https://github.com/p-rum/kgmaker/pull/296) nad aktuální
+sloučenou W03 základnou rozlišuje kompletní AND alternativy, nezávislé OR
+citace a stabilní ID přežívajících důkazů u sdílených entit. Zachová původ a
+SYNTAX_CANDIDATE kind bez povýšení na compiler/runtime důkaz; odmítne neúplné
+skupiny, neplatného producenta, odkaz a konflikt zachycené revize. Používá
+existující W01/W02 kontrakty, nikoli novou publikační autoritu; nemění vlastní
+přejímku W02/W03. [Přesné aktuální ověření, limity a stav PR_OPEN](../changes/316_supportGroupedSemanticEvidence.md).
+Obecné compiler AND producenty, S04 dirty closure a W04 parity tento rozsah
+nedokládá.
 
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 
