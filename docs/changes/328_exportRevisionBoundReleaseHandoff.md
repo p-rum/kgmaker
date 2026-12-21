@@ -43,3 +43,7 @@ T061-AC01/02 VERIFIED_IN_SCOPE for these exact local reviewed/blocked handoffs a
 ## Completion inventory
 
 Read-only completion planner on isolated copies of the actual base and this note's specifications/progress inventory, jobs=32: all 154 IDs, owners, spec paths and dependency/conditional/verification-dependency declarations unchanged. Only S01 changes PLANNED/NOT_RUN → PR_OPEN/VERIFIED_IN_SCOPE, action implement → resume, priority 3 → 1, exact #310 association; dispatch membership unchanged (ordering changes by priority). S02 remains PLANNED/NOT_RUN and blocked on S01, only blocker description updated. All unrelated delivery/verification/PR associations unchanged. Two fingerprints change solely through the shared T061 specification's reciprocal evidence link. Serialized plan SHA256 before `183d2832bb5307dfd68e058cce9f7a1b3e3f16fc398ba5ef76fd391199adc787`, after `154a69def5a2fde239c0e5c0d8f0363b3b1ac690687406f16e3af0f30a5432f3`. No additional dispatch or external operation.
+
+## Actual S01 merge receipt
+
+The later [Change329](329_recordReleaseHandoffMergeReceipt.md) records the actual merged delivery, without changing this prior scoped PR_OPEN evidence.
