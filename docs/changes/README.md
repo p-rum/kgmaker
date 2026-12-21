@@ -6,6 +6,8 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [311](311_recordNpmVerificationMergeReceipt.md) | Record the actual merged approved Angular/Vitest verification checkpoint |
+| [310](310_captureApprovedNpmVerification.md) | Capture approved Angular/Vitest execution and current source-bound evidence |
 | [309](309_recordSelectivePublicationMergeReceipt.md) | Record the merged W02 selective publication checkpoint and W03 verified dependency |
 | [308](308_qualifyLocalDependencyPublication.md) | Qualify positive dependency invalidation in the local graph transaction and record the merged S18 checkpoint |
 | [307](307_validateUnchangedLocalQueries.md) | Validate unchanged local query reads |

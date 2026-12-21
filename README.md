@@ -545,6 +545,14 @@ verify the adapter bytes, descriptor and output protocol before publishing a
 manifest. Release builders must run `workers/build/build.py` explicitly before
 packaging the optional Maven exporter. See [exporter distribution](docs/compiler-inspection.md#explicit-build-workflow).
 
+Explicit Angular/Vitest npm test capture additionally supports a constrained
+already-prepared local Angular CI script, selected spec paths, an exact
+content-bound plan and a separate local human consent decision. The adapter
+records runner-captured, redacted case evidence and current input freshness;
+it does not install dependencies or turn external test reports into captured
+results. See [npm capture](docs/delivery-workflow.md#explicit-angularvitest-npm-capture)
+for its supported scope, approval commands and limitations.
+
 ```bash
 python -m pip install --no-deps /path/to/kgmaker-0.1.0-py3-none-any.whl
 kgmaker scan --root /path/to/project
