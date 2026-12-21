@@ -62,3 +62,19 @@ digests before/after canonical documentation updates were
 ## Operational limits and rollback
 
 Local actors and artifact claims remain LOCAL_DECLARED, not authentication or independent review. A registered source is a recorded source snapshot, not proof of external authority. Requirement IDs are stable original nonblank lines; no arbitrary requirement graph/automatic inference. Human-declared decision phases are explicit. A visible source inventory change may conservatively invalidate earlier evidence; no source binding means no positive retention. Packet budgets still fail before packet publication. Current approval policies remain mandatory and execution authorization remains separate. The task does not implement T051-S05 next-action synthesis, S06 proportionate routing, S07 full independently bound actual diff review, external connectors, arbitrary workflow DAGs, or runtime/data availability. A follow-up relation binds the exact linked successor revision; subsequent amendments preserve that historical relation. The guide has a manual downgrade/export path from the embedded exact legacy backup into a separate disposable older-reader copy; archive v4 history, journal and packets and do not overwrite the authoritative current state. Existing journal lock recovery requires verifying no live writer; no automatic lock stealing.
+
+## Actual merge receipt
+
+On 2026-12-21 at 06:18:05 UTC, [PR #291](https://github.com/p-rum/kgmaker/pull/291)
+merged on main as `f6cbffa594290bac77a2a113dc6c8ed58b475c9c`, tree
+`f89386758677386aadaae749ae9c410d7c3b9422`, with exact parents
+`faf6a72ee015ad392745f0688f02221461f8aedd` and
+`fecfb14bd12ba4087d78910d66c7be66703d5766`. The
+[independent final T045 APPROVE](https://github.com/p-rum/kgmaker/pull/291#pullrequestreview-6435663828)
+is bound to that base/head pair, recorded as COMMENT because GitHub prohibits
+formal own-PR approval. GitHub merged status and origin/main were verified;
+the merge tree equals the approved head. The exact tested product and scoped
+verification above are unchanged. [Change306](306_recordRequirementAmendmentMergeReceipt.md)
+records the canonical MERGED/VERIFIED_IN_SCOPE checkpoint and S05/S07 readiness.
+Full hosted CI was not asserted at merge. This receipt does not implement S05,
+S06 or S07, broaden AC06 or promote locally declared actor claims to authentication.
