@@ -456,3 +456,410 @@ def test_one_time_build_claim_rejects_an_existing_concurrent_owner(tmp_path, mon
         run_plan(plan)
     assert (run / 'owner').read_text() == 'first writer'
     assert not work.exists()
+
+
+@pytest.fixture
+def npm_fixture(tmp_path):
+    if os.name != 'posix':
+        pytest.skip('POSIX runner required')
+    import sys
+    from kgmaker import provenance
+    from kgmaker.workflow import add_task, advance_task
+    root = tmp_path/'angular'
+    root.mkdir()
+    (root/'package.json').write_text(json.dumps({'name':'sample','scripts':{'test:ci':'ng test --no-watch --no-progress'}}))
+    packages = {'@angular/cli':'22.3.1','@angular/build':'22.3.1','vitest':'5.1.2','typescript':'6.0.3'}
+    (root/'package-lock.json').write_text(json.dumps({'lockfileVersion':3,'packages':{
+        'node_modules/'+name:{'version':version} for name,version in packages.items()}}))
+    (root/'angular.json').write_text(json.dumps({'projects':{'sample':{'architect':{'test':{
+        'builder':'@angular/build:unit-test','options':{'runner':'vitest'}}}}}}))
+    (root/'src').mkdir()
+    (root/'src/owner.spec.ts').write_text('test source')
+    (root/'src/other.spec.ts').write_text('other source')
+    (root/'src/owner.ts').write_text('implementation')
+    (root/'mode.txt').write_text('pass')
+    for name, version in packages.items():
+        path=root/'node_modules'/name/'package.json'
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({'name':name,'version':version}))
+    ng=root/'node_modules/.bin/ng'
+    ng.parent.mkdir()
+    cli=root/'node_modules/@angular/cli/bin/ng.js'
+    cli.parent.mkdir()
+    cli.write_text('fixture angular executable')
+    cli.chmod(0o700)
+    ng.symlink_to('../@angular/cli/bin/ng.js')
+    subprocess.run(['git','init','-q',str(root)],check=True)
+    subprocess.run(['git','-C',str(root),'add','.'],check=True)
+    subprocess.run(['git','-C',str(root),'-c','user.name=Fixture','-c','user.email=fixture@example.test',
+                    'commit','-qm','fixture'],check=True)
+    tool=tmp_path/'tool'
+    tool.mkdir()
+    node=tool/'node'
+    node.write_text('#!'+sys.executable+'\nprint("v24.24.0")\n')
+    node.chmod(0o700)
+    npm=tool/'npm-package/bin/npm-cli.js'
+    npm.parent.mkdir(parents=True)
+    (npm.parent.parent/'package.json').write_text('{"name":"npm","version":"11.21.3"}')
+    npm.write_text('#!'+sys.executable+'\n'+r'''
+import json,sys,time,subprocess
+from pathlib import Path
+if sys.argv[1:] == ['--version']:
+    print('11.21.3')
+    sys.exit(0)
+work=Path.cwd()
+mode=(work/'mode.txt').read_text()
+if mode=='timeout':
+    time.sleep(10)
+report=Path(next(a.split('=',1)[1] for a in sys.argv if a.startswith('--output-file=')))
+assert not report.exists()
+if mode=='latechild':
+    subprocess.Popen([sys.executable,'-c',
+        'import time,sys; from pathlib import Path; time.sleep(1.2); Path(sys.argv[1]).write_text("late replay")',
+        str(report)])
+paths=[a.split('=',1)[1] for a in sys.argv if a.startswith('--include=')]
+if mode=='missing':
+    sys.exit(0)
+if mode=='bad':
+    report.write_text('{')
+    sys.exit(0)
+if mode=='concurrent':
+    (work.parents[3]/'src/owner.ts').write_text('changed while running')
+if mode=='copychanged':
+    (work/'src/owner.ts').write_text('changed snapshot')
+if mode=='dependency':
+    (work/'node_modules/.bin/ng').write_text('changed dependencies')
+if mode=='partial':
+    paths=paths[:1]
+if mode=='mismatch':
+    paths=['src/nonexistent.spec.ts']
+if mode=='replay':
+    paths=['/tmp/previous-run/snapshot/src/owner.spec.ts']
+status='failed' if mode=='fail' else 'pending' if mode=='skip' else 'passed'
+files=[]
+start=int(time.time()*1000)
+for path in paths:
+    assertions=[] if mode=='zero' else [{'fullName':'Owner test SECRET_FIXTURE','status':status,'failureMessages':['SECRET_FIXTURE']}]
+    if mode=='duplicate':
+        assertions*=2
+    files.append({'name':str(work/path),'status':status,'assertionResults':assertions,'startTime':start,'endTime':start})
+total=sum(len(f['assertionResults']) for f in files)
+passed=total if status=='passed' else 0
+failed=total if status=='failed' else 0
+pending=total if status=='pending' else 0
+report.write_text(json.dumps({'startTime':0 if mode=='oldtime' else start,
+    'success':not failed,'numTotalTests':total,'numPassedTests':passed,
+    'numFailedTests':failed,'numPendingTests':pending,'numTodoTests':0,
+    'numTotalTestSuites':0 if mode=='malformed_suites' else len(files)*2,
+    'numPassedTestSuites':len(files)*2 if status=='passed' and mode!='malformed_suites' else 0,
+    'numFailedTestSuites':len(files)*2 if failed else 0,
+    'numPendingTestSuites':len(files)*2 if pending else 0,'testResults':files}))
+sys.exit(1 if mode in ('green_nonzero','fail') else 0)
+''')
+    npm.chmod(0o700)
+    task=add_task(root,'Exercise Angular npm capture')
+    for phase in ('analyze','plan','implement','test'):
+        task=advance_task(root,task['id'],phase)
+    with provenance.transaction(root) as journal:
+        journal['identity']={'id':'fixture-human','kind':'human'}
+    return root,task,npm,node
+
+
+def npm_plan(fixture, *, mode='pass', files=None, timeout=10, approve=True):
+    from kgmaker import npm_runner, provenance
+    root,task,npm,node=fixture
+    (root/'mode.txt').write_text(mode)
+    plan=create_plan(root,build_system='npm',phase='test',script='test:ci',
+                     test_files=files or ['src/owner.spec.ts'],executable=str(npm),
+                     node=str(node),node_version='v24.24.0',timeout=timeout)
+    ref=npm_runner.request_approval(plan)
+    if approve:
+        with provenance.transaction(root) as journal:
+            provenance.event(journal,ref,'approved','Fixture plan reviewed')
+    return plan,ref
+
+
+def npm_run(fixture, **kwargs):
+    plan,ref=npm_plan(fixture,**kwargs)
+    return run_plan(plan,verification_task=fixture[1]['id'],consent_reference=ref)
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX runner required')
+def test_npm_plan_exact_approval_script_hooks_and_replay(npm_fixture):
+    from kgmaker import provenance
+    root,task,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture,approve=False)
+    assert plan['npm']['lifecycle']=={'pretest:ci':None,'test:ci':'ng test --no-watch --no-progress','posttest:ci':None}
+    assert plan['argv'][1:5]==['run','test:ci','--','--include=src/owner.spec.ts']
+    assert plan['version_probes']==[
+        {'tool':'node','argv':[str(npm_fixture[3]),'--version'],'timeout':10,'stdout_limit':256},
+        {'tool':'npm','argv':[str(npm_fixture[2]),'--version'],'timeout':10,'stdout_limit':256}]
+    import copy
+    from kgmaker.analysis_model import digest
+    from kgmaker import npm_runner
+    forged=copy.deepcopy(plan)
+    forged['version_probes'][0]['argv'].append('unapproved-command')
+    forged['plan_hash']=digest({key:value for key,value in forged.items() if key!='plan_hash'})
+    with pytest.raises(AnalysisError,match='STALE_PLAN'):
+        npm_runner.request_approval(forged)
+    with pytest.raises(AnalysisError,match='consent'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert not Path(plan['run_root']).exists()
+    with provenance.transaction(root) as journal:
+        provenance.event(journal,ref,'approved','Approved')
+        provenance.event(journal,ref,'revoked','Revoked')
+    with pytest.raises(AnalysisError,match='consent'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    with provenance.transaction(root) as journal:
+        provenance.event(journal,ref,'approved','New approval')
+    package=root/'package.json'
+    original=package.read_text()
+    data=json.loads(original);data['scripts']['pretest:ci']='echo hook'
+    package.write_text(json.dumps(data))
+    with pytest.raises(AnalysisError,match='STALE_PLAN'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    with pytest.raises(AnalysisError,match='script/lifecycle'):
+        npm_plan(npm_fixture)
+    package.write_text(original)
+    result=run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert result['verification']['result']=='PASS' and result['verification']['freshness']=='CURRENT'
+    assert 'SECRET_FIXTURE' not in json.dumps(provenance.load(root))
+    run=Path(plan['run_root'])
+    assert not (run/'vitest.json').exists()
+    assert 'SECRET_FIXTURE' not in (run/'vitest-receipt.json').read_text()
+    assert len(json.loads((run/'vitest-receipt.json').read_text())['raw_sha256'])==64
+    assert result['result']['tests']['executed']==1
+    with pytest.raises(AnalysisError,match='already executed'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX runner required')
+@pytest.mark.parametrize('mode,expected',[
+    ('fail','FAIL'),('green_nonzero','ERROR'),('missing','NOT_RUN'),('bad','NOT_RUN'),
+    ('zero','NOT_RUN'),('duplicate','NOT_RUN'),('mismatch','NOT_RUN'),('replay','NOT_RUN'),
+    ('oldtime','NOT_RUN'),('malformed_suites','NOT_RUN'),('skip','ERROR'),('timeout','ERROR'),
+])
+def test_npm_report_outcomes_and_redaction(npm_fixture,mode,expected):
+    result=npm_run(npm_fixture, mode=mode,timeout=.2 if mode=='timeout' else 10)
+    assert result['verification']['result']==expected
+    assert 'SECRET_FIXTURE' not in json.dumps(result)
+    if mode=='fail':
+        assert result['verification']['freshness']=='CURRENT'
+    else:
+        assert result['verification']['result']!='PASS'
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX runner required')
+@pytest.mark.parametrize('mode',['concurrent','copychanged','dependency'])
+def test_npm_changed_during_execution_never_current(npm_fixture,mode):
+    result=npm_run(npm_fixture,mode=mode)
+    assert result['verification']['freshness']!='CURRENT'
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX runner required')
+def test_npm_partial_selection_and_preexisting_report(npm_fixture):
+    root,task,_,_=npm_fixture
+    result=npm_run(npm_fixture,mode='partial',files=['src/owner.spec.ts','src/other.spec.ts'])
+    assert result['verification']['result']!='PASS'
+    plan,ref=npm_plan(npm_fixture)
+    run=Path(plan['run_root']);run.mkdir(parents=True)
+    (run/'vitest.json').write_text('{}')
+    with pytest.raises(AnalysisError,match='already executed'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+
+
+@pytest.mark.skipif(os.name!='posix',reason='POSIX runner required')
+def test_npm_cancel_before_execution_does_not_launch_project(npm_fixture,tmp_path):
+    root,task,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture)
+    cancel=tmp_path/'cancel'
+    cancel.touch()
+    result=run_plan(plan,verification_task=task['id'],consent_reference=ref,cancel_file=cancel)
+    assert result['result']['status']=='CANCELLED'
+    assert result['verification']['result']=='NOT_RUN'
+    assert not (Path(plan['run_root'])/'vitest-receipt.json').exists()
+
+
+def test_npm_unsupported_platform_rejects_plan_and_execution(tmp_path, monkeypatch):
+    from kgmaker import npm_runner
+
+    monkeypatch.setattr(npm_runner, 'SUPPORTED_PLATFORM', False)
+    with pytest.raises(AnalysisError, match='UNSUPPORTED_PLATFORM'):
+        create_plan(tmp_path, build_system='npm', phase='test', script='test:ci',
+                    test_files=['src/owner.spec.ts'], node_version='v24.24.0')
+    with pytest.raises(AnalysisError, match='UNSUPPORTED_PLATFORM'):
+        run_plan({'build_system':'npm'})
+    assert not (tmp_path/'.kgmaker').exists()
+
+
+def test_npm_lingering_child_cannot_replay_report_after_parent_exit(npm_fixture):
+    import time
+
+    result=npm_run(npm_fixture, mode='latechild')
+    assert result['result']['status']=='PARTIAL'
+    assert result['verification']['result']=='ERROR'
+    run=npm_fixture[0]/'.kgmaker/build-runs'/result['build_id']
+    time.sleep(1.4)
+    assert not (run/'vitest.json').exists()
+
+
+@pytest.mark.parametrize('mode,reason',[
+    ('child','PARTIAL'),('oversized','PARTIAL'),('timeout','TIMED_OUT'),
+    ('timeout_child','TIMED_OUT'),('wrong','mismatch')])
+def test_npm_version_probe_cannot_outlive_capture_or_supply_unbounded_output(npm_fixture,monkeypatch,mode,reason):
+    import sys,time
+    from kgmaker import npm_runner, provenance
+
+    root,task,_,node=npm_fixture
+    snippet={
+        'child': """import subprocess
+from pathlib import Path
+marker=Path.cwd().parent/'late-version-marker'
+subprocess.Popen([sys.executable,'-c',
+    'import time,sys; from pathlib import Path; time.sleep(1.2); Path(sys.argv[1]).write_text("late")',
+    str(marker)],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+print('v24.24.0')
+""",
+        'oversized': "print('SECRET_FIXTURE'*100000)",
+        'timeout': "import time; time.sleep(10)",
+        'wrong': "print('v23.0.0')"
+    }['child' if mode=='timeout_child' else mode]
+    if mode=='timeout_child':
+        snippet += '\nimport time; time.sleep(10)\n'
+    node.write_text('#!'+sys.executable+'\nimport sys\n'+snippet)
+    if mode in ('timeout','timeout_child'):
+        monkeypatch.setattr(npm_runner,'VERSION_TIMEOUT',.2)
+    plan,ref=npm_plan(npm_fixture)
+    with pytest.raises(AnalysisError,match=reason) as error:
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert 'SECRET_FIXTURE' not in str(error.value)
+    run=Path(plan['run_root'])
+    if mode in ('child','timeout_child'):
+        time.sleep(1.4)
+        assert not (run/'late-version-marker').exists()
+    assert not (run/'vitest-receipt.json').exists()
+    assert not any(provenance.is_verification(item) for item in provenance.load(root)['references'].values())
+
+
+def test_npm_all_spawns_serialize_with_legitimate_consent_writer(npm_fixture,monkeypatch):
+    from threading import Thread
+    from kgmaker import npm_runner, provenance
+
+    root,task,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture)
+    commands=[probe['argv'] for probe in plan['version_probes']]+[plan['argv']]
+    popen=npm_runner.subprocess.Popen
+    attempts=[]
+
+    def spy(argv,*args,**kwargs):
+        if argv in commands:
+            outcomes=[]
+            def revoke():
+                try:
+                    with provenance.transaction(root) as journal:
+                        provenance.event(journal,ref,'revoked','Concurrent human decision')
+                except AnalysisError as error:
+                    outcomes.append(str(error))
+            writer=Thread(target=revoke)
+            writer.start()
+            writer.join(timeout=2)
+            assert not writer.is_alive()
+            assert len(outcomes)==1 and 'busy' in outcomes[0]
+            assert provenance.approved(provenance.load(root),ref)
+            attempts.append(argv)
+        return popen(argv,*args,**kwargs)
+
+    monkeypatch.setattr(npm_runner.subprocess,'Popen',spy)
+    result=run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert result['verification']['result']=='PASS'
+    assert attempts==commands
+
+
+@pytest.mark.parametrize('probe_index',[0,1])
+def test_npm_revocation_between_launches_prevents_following_launch(npm_fixture,monkeypatch,probe_index):
+    from kgmaker import npm_runner, provenance
+
+    root,task,_,_=npm_fixture
+    plan,ref=npm_plan(npm_fixture)
+    execute=npm_runner._execute
+    spawned=[]
+    popen=npm_runner.subprocess.Popen
+
+    def spy(argv,*args,**kwargs):
+        if argv in [p['argv'] for p in plan['version_probes']]+[plan['argv']]:
+            spawned.append(argv)
+        return popen(argv,*args,**kwargs)
+
+    def revoke_after_first(argv,*args,**kwargs):
+        result=execute(argv,*args,**kwargs)
+        if argv==plan['version_probes'][probe_index]['argv']:
+            with provenance.transaction(root) as journal:
+                provenance.event(journal,ref,'revoked','Decision after approved probe finished')
+        return result
+
+    monkeypatch.setattr(npm_runner.subprocess,'Popen',spy)
+    monkeypatch.setattr(npm_runner,'_execute',revoke_after_first)
+    with pytest.raises(AnalysisError,match='consent'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert spawned==[probe['argv'] for probe in plan['version_probes'][:probe_index+1]]
+    assert not (Path(plan['run_root'])/'vitest-receipt.json').exists()
+
+
+def test_npm_cancel_during_version_probe_never_launches_test(npm_fixture,tmp_path):
+    import sys,time
+    from threading import Thread
+
+    root,task,_,node=npm_fixture
+    node.write_text('#!'+sys.executable+'\n'+"""import time
+from pathlib import Path
+(Path.cwd().parent/'started-version').touch()
+time.sleep(10)
+""")
+    plan,ref=npm_plan(npm_fixture)
+    run=Path(plan['run_root'])
+    cancel=tmp_path/'cancel'
+    def cancel_when_running():
+        deadline=time.monotonic()+5
+        while not (run/'started-version').exists() and time.monotonic()<deadline:
+            time.sleep(.01)
+        cancel.touch()
+    writer=Thread(target=cancel_when_running)
+    writer.start()
+    try:
+        result=run_plan(plan,verification_task=task['id'],consent_reference=ref,cancel_file=cancel)
+    finally:
+        writer.join(timeout=6)
+    assert (run/'started-version').exists()
+    assert result['result']['status']=='CANCELLED'
+    assert result['verification']['result']=='NOT_RUN'
+    assert not (run/'vitest-receipt.json').exists()
+
+
+@pytest.mark.parametrize('probe_index,changed',[(0,'npm'),(0,'distribution'),(1,'node')])
+def test_npm_external_tool_drift_between_launches_rejects_before_spawn(npm_fixture,monkeypatch,probe_index,changed):
+    from kgmaker import npm_runner
+
+    root,task,npm,node=npm_fixture
+    plan,ref=npm_plan(npm_fixture)
+    execute=npm_runner._execute
+    popen=npm_runner.subprocess.Popen
+    launched=[]
+
+    def spy(argv,*args,**kwargs):
+        if argv in [p['argv'] for p in plan['version_probes']]+[plan['argv']]:
+            launched.append(argv)
+        return popen(argv,*args,**kwargs)
+
+    def change_after_probe(argv,*args,**kwargs):
+        result=execute(argv,*args,**kwargs)
+        if argv==plan['version_probes'][probe_index]['argv']:
+            path={'npm':npm,'node':node,'distribution':npm.parent.parent/'package.json'}[changed]
+            path.write_bytes(path.read_bytes()+b'\n ')
+        return result
+
+    monkeypatch.setattr(npm_runner.subprocess,'Popen',spy)
+    monkeypatch.setattr(npm_runner,'_execute',change_after_probe)
+    with pytest.raises(AnalysisError,match='STALE_PLAN'):
+        run_plan(plan,verification_task=task['id'],consent_reference=ref)
+    assert launched==[p['argv'] for p in plan['version_probes'][:probe_index+1]]
+    assert not (Path(plan['run_root'])/'vitest-receipt.json').exists()

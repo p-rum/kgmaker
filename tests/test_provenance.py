@@ -168,6 +168,39 @@ class ProvenanceTests(unittest.TestCase):
         self.assertFalse(report['references'][0]['approved'])
 
 
+from test_build_runner import npm_fixture, npm_run  # noqa: E402
+
+
+def test_npm_trace_distinguishes_captured_import_and_agent_declaration(npm_fixture):
+    root,task,_,_=npm_fixture
+    result=npm_run(npm_fixture)
+    captured=result['verification']['reference']
+    from kgmaker import provenance
+    with provenance.transaction(root) as journal:
+        provenance.sync_task(journal, task)
+    references={row['key']:row for row in provenance.trace(root,task['id'])['references']}
+    assert references[captured]['origin']=='RUNNER_CAPTURED'
+    assert references[captured]['freshness']=='CURRENT'
+    external=root/'external-report.json'
+    external.write_text('{"status":"PASS"}')
+    key=provenance.register_file(root,'test_run','external-vitest','1','external-report.json')
+    declared=provenance.reference('test_run','declared-vitest','1',{'result':'PASS'})
+    with provenance.transaction(root) as journal:
+        task_ref=provenance.task_references(task)[1]['key']
+        provenance.put(journal,declared)
+        provenance.connect(journal,key,task_ref,'verifies')
+        provenance.connect(journal,declared['key'],task_ref,'verifies')
+        provenance.sync_task(journal,task)
+    trace=provenance.trace(root,task['id'])
+    references={row['key']:row for row in trace['references']}
+    assert references[captured]['origin']=='RUNNER_CAPTURED'
+    assert references[key]['origin']=='IMPORTED'
+    assert references[declared['key']]['origin']=='AGENT_DECLARED'
+    assert references[captured]['freshness']=='STALE'  # new input changes old fingerprint
+    assert references[key]['freshness']=='UNKNOWN'
+    assert references[declared['key']]['freshness']=='UNKNOWN'
+
+
 def test_captured_change_approval_cannot_cross_request_revision(tmp_path):
     import subprocess
     from test_workflow import _amend_source, _apply, _proposal

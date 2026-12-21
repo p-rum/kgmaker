@@ -227,11 +227,11 @@ kgmaker project build-import [-h] [--root ROOT] [--workspace WORKSPACE] [--repo 
 ```
 
 ```text
-kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle}] [--executable EXECUTABLE] [--profile PROFILE] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
+kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle,npm}] [--executable EXECUTABLE] [--profile PROFILE] [--script SCRIPT] [--test-file TEST_FILE] [--node NODE] [--node-version NODE_VERSION] [--request-approval] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
 ```
 
 ```text
-kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--record-verification TASK_ID]
+kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--consent-reference CONSENT_REFERENCE] [--record-verification TASK_ID]
 ```
 
 ```text
