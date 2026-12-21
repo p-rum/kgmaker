@@ -38,7 +38,8 @@ classification.
   proposal flow and candidate schema remain unchanged.
 - `docs/acceptance-inventory.md`, `docs/production-analysis-progress.md`: record
   criterion-specific evidence, preserving the historical T046-S03 merge result
-  and former PARTIAL verdict, promoting scoped verification for the candidate.
+  and current PARTIAL verdict, documenting scoped verification for the
+  candidate separately from the current merged owner revision.
 
 ## Compatibility and limits
 
@@ -106,7 +107,7 @@ that require unavailable native toolchains/fixtures must be reported separately.
   workers, prepared React fixtures and non-admin Windows runner. The XFAIL is
   the existing T047-S02 scanner identity line-number criterion. Full log SHA-256
   `0730a6bd38970808b656e362c7528350b5113bee2fc12fafc74aa916d8e52ce1`.
-- **PASS**, planner after the scoped verification row update:
+- **PASS**, planner regression on the initial candidate evidence tree:
   `PYTHONPATH=src python -m pytest -q tests/test_completion.py tests/test_completion_handoff.py`
   — 62 PASS. Dependency gate regression still blocks READY/DISPATCH for a
   partial, failed or unmerged prerequisite and permits current verified delivery.
@@ -166,3 +167,95 @@ that product tree.
   as in the earlier run; no JVM test is executed by discovery. Planner checks
   on the evidence-only document tree: 62 PASS, 0 SKIP, 0 FAIL. Diff hygiene:
   `git diff --check` passes. Independent review and merge remain pending.
+
+## Integrated review correction and current base
+
+This T046-S03 revision-7 follow-up was integrated with main at
+`8c81aa04022481a41e19dd7e264de356f10572f7` (merge of T047-S14, PR #280).
+The exact prior PR #281 head was
+`47de8b0cba9dd502bfde59ca9ae4b45159509aef`.
+The integration keeps T047-S14's version-bound graph fingerprint baseline
+and stale-proposal checks. It does not alter the requirement for a currently
+verified, merged T046-S03 before dependent T047-S16 delivery. The exact
+candidate has VERIFIED_IN_SCOPE evidence for AC09 and affected AC03/AC07/AC08,
+but the canonical step inventory remains MERGED/PARTIAL and current merged
+AC09 remains NOT_RUN until the classifier is merged and a receipt records
+the approved head and merge revision. This preserves the T046 revision-7
+gate against premature dependent dispatch.
+
+Additional review found that supported Java imports in compact layout
+(`package api; import org.junit.jupiter.api.Test; class ...`) and with
+whitespace/comments between qualified-name tokens were not recognized.
+The discovery patterns now accept statement boundaries and masked comments,
+including multiline names, while rejecting prefixes of unrelated names such
+as `Testing`, `Test$Other` and `Test .Nested`. Original source offsets
+continue to bind the evidence quote and starting line. Public prepare tests
+reproduced both review gaps before the fix and now cover both positive and
+negative examples. Comments, literals and unsupported lexically uncertain
+sources remain excluded; the source inspection does not become a Java/Kotlin
+parser, compiler or test runner.
+
+The immutable integrated product commit
+`625b517ad1489738019e72ddbad08c15aa46abba`
+and current remote candidate `f4a25aecd92176c5b5d627ad9c65a3553c5cb26e`
+have identical tree `c0b7301e00722ffe97b35f53b066995f61ec9d01`.
+The remote candidate descends from both the previous #281 head and the actual
+main merge of #280. Tests ran on that identical product tree.
+
+- **PASS**, `PYTHONPATH=src python -m pytest -q tests/test_delivery.py tests/test_production_scope.py tests/test_workflow.py tests/test_workflow_profiles.py tests/test_completion.py tests/test_completion_handoff.py`
+  — 156 PASS, 0 SKIP, 0 FAIL in 8.84 s (log SHA-256
+  `0f1073ddea9982f44d88e83f9410f1aa906134c64eba59ec90e01cc566de5d4e`).
+- **PASS with disclosed skips**, `PYTHONPATH=src python -m pytest -q -rs tests/test_delivery.py tests/test_production_scope.py tests/test_workflow.py tests/test_workflow_profiles.py tests/test_completion.py tests/test_completion_handoff.py tests/test_feature.py tests/test_incremental_equivalence.py tests/test_workspace.py`
+  — 227 PASS, 14 SKIP, one existing XFAIL, 0 FAIL in 31.68 s (log SHA-256
+  `f597b3b4b1eae3f753cefafe208e44681f499fbe40877f70d01e2e84cdeb967f`).
+  Skips: 12 JDK 21+ cases, missing Gradle 8.13 and pinned fixture environment
+  variable for that invocation. The latter is exercised separately below.
+- **PASS**, wheel built from the exact archived product candidate using
+  `python -m pip wheel --no-build-isolation --no-deps`, installed into a new
+  environment with `pip install --no-index --no-deps`; wheel SHA-256
+  `c309163c66b84e4a50832a76f77c1dc5bb902322408853bfe29201e835f836aa`.
+  In a separate copy of Petclinic at
+  `c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae`, the above CLI prepare command
+  at its default budget retains the production target, includes the owner
+  repository test source and its exact Jupiter line 4/hash/quote, and now
+  records graph fingerprint version 2. All 108 tracked fixture files remain
+  byte-identical; packet SHA-256
+  `18852c740685edaf3a40fdae24eba70626ee27e2c75435332b96fa5a16bef2d7`.
+
+- **PASS**, `KGMAKER_TEST_PETCLINIC_KOTLIN_ROOT=<pinned-checkout> PYTHONPATH=src python -m pytest -q -rs tests/test_incremental_equivalence.py::test_s14_pinned_petclinic_kotlin_across_processes_and_mutations`
+  — 1 PASS in 84.03 s (log SHA-256
+  `5f74e10ecfa85f4bf6961f5bbd52747dc8c72aa835d6ce343843580a0e9da969`).
+  The test archives a new target and runs the existing 20-seed source-only
+  owner mutation and restoration matrix. This confirms the merged prerequisite
+  remains valid alongside the corrected testgen source, not new compiler proof.
+
+- **PASS with disclosed skips**, immutable integrated product tree:
+  `PYTHONPATH=src python -m pytest -q -rs` — 3358 PASS, 1443 SKIP,
+  one existing expected XFAIL, 0 FAIL in 263.21 s (log SHA-256
+  `5c743604ae66a91f3523c273d31a6b8d4292437f3471b4d4b91f43c3dc494739`).
+  The earlier native/Windows and prepared-fixture limitations remain; the
+  pinned S14 fixture is skipped in this invocation and checked above.
+- **PASS**, planner regressions on the final evidence-only tree, with the
+  canonical T046-S03 gate still PARTIAL:
+  `PYTHONPATH=src python -m pytest -q tests/test_completion.py tests/test_completion_handoff.py`
+  — 62 PASS, 0 SKIP, 0 FAIL in 3.06 s (log SHA-256
+  `04267d772c0c4830ebefb598aa9403269477e6f7a3b0db79265e8d32c6c0fc64`).
+- **PASS**, `git diff --check`. No target JVM compilation or test execution,
+  live model behavior, or GitHub CI is claimed; independent review and merge
+  for #281 remain pending.
+
+### T048 integration checkpoint: previously merged T047-S14
+
+The shared T047-S14 progress row had correctly recorded PR_OPEN at the time
+of its pre-merge evidence. The actual merged [PR #280](https://github.com/p-rum/kgmaker/pull/280)
+has approved head `c738f748d96b10511016e7859e9f9a20a506df0e`
+and merge `8c81aa04022481a41e19dd7e264de356f10572f7`, now incorporated
+as the base of this follow-up. Its [independent T045 review](https://github.com/p-rum/kgmaker/pull/280#pullrequestreview-6434634101)
+records APPROVE on that exact head and base (published as COMMENT because
+GitHub disallows a formal own-PR approval). The review records 19 exact
+final-head tests and confirms the tested product tree, native/wheel evidence
+and 20-seed mutation matrix in [Change295](295_canonicalGraphOrder.md).
+Only this row's delivery state is advanced to MERGED while its verification,
+task/acceptance links and scope remain intact. No additional compiler or
+identity guarantee is inferred. This checkpoint enables the existing T047-S17
+dependency gate; it does not claim that S17 is implemented.
