@@ -869,8 +869,11 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
                 edges.append(item)
             continue
         current = [] if removed else [row for row in supports if _current_alternative(row, graph, old_snapshots)]
-        if any((removed or not _current_support(member, graph, old_snapshots))
-               and member["source_file"] not in observed_raw for member in _citations(supports)):
+        # Revoking an all-of alternative removes the complete contribution,
+        # not only its stale leaf. An older unrelated packet must not withdraw
+        # an alternative with members outside its original capture.
+        if any(member["source_file"] not in observed_raw for alternative in supports if alternative not in current
+               for member in _members(alternative)):
             raise SemanticValidationError("semantic patch cannot withdraw a support outside its source capture")
         if current:
             remaining_supported[key] = len(edges)

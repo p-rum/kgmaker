@@ -1125,3 +1125,72 @@ def test_late_change_to_nonprimary_group_citation_rejects_publication(target, mo
     assert (root / SEMANTIC_FILE).read_bytes() == artifact and stored_outputs(root) == before
     (root / B).write_bytes(raw)
     assert run_patch(root) == 0
+
+
+def test_public_graph_schemas_admit_grouped_relationships_without_changing_legacy(target):
+    from dataclasses import replace
+    from pathlib import Path
+    from jsonschema import Draft202012Validator
+
+    root, graph, edge = target
+    schemas = Path(__file__).resolve().parents[1] / "docs" / "schemas"
+
+    def serialized(value):
+        return json.loads(json.dumps(value.to_dict()))
+
+    legacy_graphs = {version: serialized(replace(graph, schema_version=version)) for version in (2, 3)}
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    grouped = store.load_graph(root)
+    for version in (2, 3):
+        schema = json.loads((schemas / f"graph-v{version}.schema.json").read_bytes())
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+        public = serialized(replace(grouped, schema_version=version))
+        grouped_row, = [e for e in public["edges"] if e["kind"] == edge["kind"]]
+        # Independently validate the complete emitted edge records under their
+        # public schema, including the group shape. No legacy edge gains a key.
+        edge_validator = validator.evolve(schema={"$ref": "#/$defs/edge", "$defs": schema["$defs"]})
+        for row in public["edges"] + legacy_graphs[version]["edges"]:
+            edge_validator.validate(row)
+        assert all("support_groups" not in row for row in legacy_graphs[version]["edges"])
+        # v2 has a predating node-metadata/schema mismatch; the actual current
+        # v2 graph must not introduce any additional validation errors.
+        baseline_errors = {(e.json_path, e.message) for e in validator.iter_errors(legacy_graphs[version])}
+        assert {(e.json_path, e.message) for e in validator.iter_errors(public)} == baseline_errors
+        if version == 3:
+            validator.validate(public)
+        for invalid_group in ([], [{"id": "test", "evidence_ids": ["one"]}],
+                              [{"id": "test", "evidence_ids": ["one", "one"]}],
+                              [{"id": "test", "evidence_ids": ["one", "two"], "nested": []}]):
+            assert not edge_validator.is_valid({**grouped_row, "support_groups": invalid_group})
+
+
+def test_delayed_unrelated_packet_cannot_withdraw_newer_group_with_uncaptured_member(target, capsys):
+    root, _, edge = target
+    commit_fixture(root, "baseline sources")
+    c, = additional_citation(root, edge)["supports"]
+    commit_fixture(root, "additional independent source")
+    original = (root / A).read_bytes()
+    crlf = original.replace(b"\n", b"\r\n")
+    (root / A).write_bytes(crlf)
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    delayed = (root / SEMANTIC_UPDATE_FILE).read_bytes()
+    assert c["source_file"] not in json.loads(delayed)["raw_file_hashes"]
+
+    (root / A).write_bytes(original)
+    edge["supports"] = [{"all_of": [edge["supports"][0], c]}]
+    assert command(root, "semantic", "update", "--base", "HEAD~2") == 0
+    assert run_patch(root, [edge]) == 0
+    accepted = (root / SEMANTIC_FILE).read_bytes()
+    assert command(root, "update") == 0
+    before = stored_outputs(root)
+
+    # Recreate the older packet's exact raw observation without changing the
+    # normalized structural context. The new group also contains uncaptured C.
+    (root / A).write_bytes(crlf)
+    (root / SEMANTIC_UPDATE_FILE).write_bytes(delayed)
+    assert run_patch(root) == 2
+    assert "outside its source capture" in capsys.readouterr().err
+    assert (root / SEMANTIC_FILE).read_bytes() == accepted and stored_outputs(root) == before
