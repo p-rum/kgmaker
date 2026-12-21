@@ -471,8 +471,18 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 ```
 
 With `--evidence-only --format json`, use local file paths. The optional
-`last_publication` field describes the saved historical positive invalidation
-record, separate from current path-scoped `affected` results. See
+`last_publication` field describes the saved historical invalidation record,
+separate from current path-scoped `affected` results. If a requested path was
+newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
+inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
+`reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
+not proof that the new file supplies the missing symbol or value.
+
+```sh
+kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
+```
+
+See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
 ## query

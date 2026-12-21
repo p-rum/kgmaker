@@ -167,28 +167,33 @@ before publishing. The existing source, compiler and Flyway final guards remain
 authoritative. The same positive reverse-index witnesses used by evidence-only
 impact identify historical compiler caller proofs to withdraw, schema and
 OpenAPI projections to recheck, and exact applied feature conclusions whose
-cited raw bytes changed. Confirmed absence and separately observed local receipt
-inputs (including unchanged cited inputs) are checked again at the final
+cited raw bytes changed. Complete applied local negative search inventories
+provide a separate membership witness (see below). Confirmed absence, separately
+observed local receipt inputs (including unchanged cited inputs), and captured
+negative inventory membership and bytes are checked again at the final
 publication boundary. An unavailable or
 excluded input is not evidence of deletion. A conflicting or drifting candidate
 fails without replacing the previous graph and views.
 
 `impact --evidence-only --format json FILE` still reports current observations
 for the requested file paths. When present, `last_publication` is **the previous
-positive publication event**, not another set of current impact rows or a claim
+historical publication event**, not another set of current impact rows or a claim
 that the event's published fingerprint is the current graph. The event is
 stored in the same atomic graph JSON transaction as its replacement. It includes:
 
 - `previous_graph_sha256`, the exact former saved graph bytes hash;
 - `published_graph_fingerprint`, the event's logical replacement graph identity;
-- `changed_sources`, normalized file differences, and `source_observations`,
-  admitted raw observations and former raw hashes (including CRLF-only changes);
+- `changed_sources`, normalized differences of previously captured graph files,
+  and `source_observations`, admitted raw observations and known former raw
+  hashes (including CRLF-only changes). A negative scope addition has no
+  fabricated former hash; its new raw hash is recorded even if there is no
+  previously captured graph file;
 - `affected`, the exact historical reasons and publication outcomes
   (`WITHDRAWN_HISTORICAL_PROOF`, `REPROJECTED`, `REMOVED_FROM_PROJECTION`,
   `STALE_RECEIPT_INPUT`), `coverage: PARTIAL`, and boundary diagnostics;
 - `record_sha256`, an integrity checksum of the record, not an authenticity proof.
 
-An unchanged retry or a later graph write without a new positive transition
+An unchanged retry or a later graph write without a new captured transition
 may retain the earlier historical event. Current stale receipt-input reasons
 can accompany a new technical transition; not every such receipt became stale
 in that transition. Applied analysis receipts remain unchanged; no preserved
@@ -201,15 +206,59 @@ optional historical
 record. An optional record with invalid required field/row shapes or integrity
 checksum is ignored; heterogeneous schema witness details are retained.
 
-This is selective positive **evidence** invalidation, not a new selective parser
+This is selective **evidence** invalidation, not a new selective parser
 or compiler. The ordinary structural replay still runs. A captured context
 whose inputs change must retire all old authority belonging to it, even where
 only some callers have exact reverse-index reasons. Independent content-verified
 contexts retain their facts; source-only name matches never become compiler
 proof. Schema evidence does not establish live database availability. Contract
-projection does not imply compatibility. Negative lookups, uncaptured edges,
-cross-workspace dependency qualification, selective feature revision, cold/warm
-parity and recovery are separate work packages or unsupported boundaries.
+projection does not imply compatibility. Uncaptured edges, cross-workspace
+dependency qualification, selective feature revision, general cold/warm parity
+and recovery are separate work packages or unsupported boundaries.
+
+### Complete local negative lookup membership
+
+A local applied feature input with `availability: NOT_FOUND_IN_SCOPE` records
+the fingerprint of the searched source manifest. The same receipt reader used
+for positive file citations checks the immutable candidate/packet/revision
+binding. A negative scope is admitted only when the exact manifest digest
+matches the search fingerprint, coverage lists all and only the included
+supported manifest paths with no omitted or unsupported sources, the ordinary
+inventory policy is applicable, and conclusion identities and packet graph
+selection are unambiguous. Non-policy exclusions, missing/corrupt receipts,
+legacy or incomplete bindings and workspace packets do not supply a negative
+scope. A valid `UNKNOWN` input is not a negative lookup.
+
+When a supported file admitted by ordinary feature inventory policy was absent
+from that historical manifest, evidence-only impact for that path emits
+`FEATURE_CONCLUSION / STALE`. Its `NEGATIVE_SCOPE_ADDITION` reason gives the
+analysis/revision, packet ID, conclusion ID, search fingerprint, packet graph
+selection, explicit verification scope, new path and raw SHA-256. There is no
+old file hash, positive evidence ID or provider resolution. A source with no
+matching symbol or an ambiguous new provider can still invalidate the old
+search. The packet graph selection scopes the graph projection, not the
+full-root inventory fingerprint; free-text verification scope is not parsed
+into a new file filter. Hidden/sensitive, generated and unsupported artifacts
+that are not admitted supported sources do not create scope-addition reasons.
+
+The write gate observes the same strict source inventory when a complete
+negative scope is present, even if there are no additions yet. It rechecks
+inventory membership and bytes around the ordinary final guard. Late source
+additions or content drift reject the write without replacing the prior graph,
+views or analysis receipt. The history record remains outside the graph's
+logical fingerprint and supports the existing graph v1/v2/v3 without
+migration. `changed_sources` continues to mean normalized differences of
+previously captured graph paths; the new member is recorded in its reason and
+`source_observations`. The current evidence-only report is limited to requested
+paths; the local source publication qualifies all admitted additions.
+
+No input becomes AVAILABLE, no applied receipt is rewritten, and no caller
+is promoted to a compiler-resolved relationship by this reason. Existing
+file edits/deletions without a captured positive citation are not this
+source-addition mechanism; normal global feature freshness still applies.
+An unavailable inventory yields a partial diagnostic on read or aborts
+qualification before write. New or revised concurrent receipts outside the
+captured receipt set remain the responsibility of live feature validation.
 
 See [local members](changes/291_indexLocalForeignKeyMembers.md) and
 [reverse indexes](changes/145_buildReverseDependencyIndexes.md).

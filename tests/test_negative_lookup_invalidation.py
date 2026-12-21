@@ -1,5 +1,7 @@
 """T003-S10-W03: receipt-bound negative lookup scope membership."""
 import hashlib
+import json
+import sys
 from pathlib import Path
 from unittest.mock import patch
 
@@ -17,16 +19,7 @@ def _negative_fixture(root: Path, *, availability="NOT_FOUND_IN_SCOPE", scope="a
     caller.write_text('def run():\n    return missing_provider()\n')
     (root / 'requirement.md').write_text('Locate the input from missing_provider.')
     assert scan(root, generate_docs=False) == 0
-    packet = feature.prepare(root, 'requirement.md', 'lookup', 100000, scope=scope)
-    candidate = inventory_candidate(packet)
-    candidate['input_requirements'] = [{
-        'id': 'analysis:lookup:input:provider', 'name': 'Provider input',
-        **dict.fromkeys(INPUT_METADATA), 'requirement_ids': [candidate['requirements'][0]['id']],
-        'availability': availability, 'acquisition': 'UNRESOLVED', 'usability': 'UNASSESSED',
-        'verification_scope': 'Supplied root inventory', 'next_step': 'Recheck if the source inventory expands',
-        'owner_role': None, 'transformation': None, 'evidence_ids': [], 'source_ids': [],
-        'dependency_ids': [], 'question_ids': [], 'search_fingerprint': packet['baseline']['working_tree_fingerprint'],
-    }]
+    packet, candidate = _negative_candidate(root, 'lookup', availability, scope)
     if apply:
         assert packet['coverage']['omitted_sources'] == packet['coverage']['unsupported_sources'] == []
         result = feature.apply(root, 'lookup', candidate)
@@ -34,23 +27,51 @@ def _negative_fixture(root: Path, *, availability="NOT_FOUND_IN_SCOPE", scope="a
     return caller, packet, candidate
 
 
-def test_new_source_invalidates_applied_negative_lookup_without_editing_caller(tmp_path):
+def _negative_candidate(root, analysis_id, availability, scope='all'):
+    packet = feature.prepare(root, 'requirement.md', analysis_id, 100000, scope=scope)
+    candidate = inventory_candidate(packet)
+    candidate['input_requirements'] = [{
+        'id': f'analysis:{analysis_id}:input:provider', 'name': 'Provider input',
+        **dict.fromkeys(INPUT_METADATA), 'requirement_ids': [candidate['requirements'][0]['id']],
+        'availability': availability, 'acquisition': 'UNRESOLVED', 'usability': 'UNASSESSED',
+        'verification_scope': 'Supplied root inventory', 'next_step': 'Recheck if the source inventory expands',
+        'owner_role': None, 'transformation': None, 'evidence_ids': [], 'source_ids': [],
+        'dependency_ids': [], 'question_ids': [], 'search_fingerprint': packet['baseline']['working_tree_fingerprint'],
+    }]
+    return packet, candidate
+
+
+@pytest.mark.parametrize("publisher", ["scan", "hook-context"])
+def test_new_source_invalidates_applied_negative_lookup_without_editing_caller(tmp_path, capsys, publisher):
     caller, packet, candidate = _negative_fixture(tmp_path)
     before_graph = store.load_graph_generation(tmp_path)[1]
     before_caller = caller.read_bytes()
     receipt_store = tmp_path / '.kgmaker/analyses/lookup'
     receipts = {p: p.read_bytes() for p in receipt_store.rglob('*.json')}
     provider = caller.with_name('provider.py')
-    provider.write_text('def missing_provider():\n    return 42\n')
+    provider.write_bytes(b'def missing_provider():\r\n    return 42\r\n')
     relative = provider.relative_to(tmp_path).as_posix()
     before_read = _state_bytes(tmp_path)
     with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
         report = dependency_impact(tmp_path, [relative])
     assert _state_bytes(tmp_path) == before_read
+    capsys.readouterr()
+    with patch.object(sys, 'argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--evidence-only',
+                                    '--format', 'json', relative]), patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        with pytest.raises(SystemExit) as result:
+            cli.main()
+    assert result.value.code == 0
+    captured = capsys.readouterr()
+    assert not captured.err
+    assert json.loads(captured.out) == report
+    assert _state_bytes(tmp_path) == before_read
     stale = feature.status(tmp_path, 'lookup')
     assert stale['exit_code'] == 3, stale
     with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
-        assert scan(tmp_path, generate_docs=False) == 0
+        if publisher == "scan":
+            assert scan(tmp_path, generate_docs=False) == 0
+        else:
+            assert cli.hook_context(tmp_path) == 0
     graph = store.load_graph(tmp_path)
     assert relative in graph.files
     assert caller.read_bytes() == before_caller
@@ -239,3 +260,41 @@ def test_old_graph_generations_without_negative_history_remain_readable(tmp_path
     assert scan(tmp_path, generate_docs=False) == 0
     assert store.load_graph(tmp_path).dependency_publication["affected"]
 
+
+
+def test_negative_scope_membership_is_independent_for_applied_receipts(tmp_path):
+    caller, _, _ = _negative_fixture(tmp_path)
+    path = caller.with_name("provider.py")
+    path.write_text('def missing_provider():\n    return 42\n')
+    _, second = _negative_candidate(tmp_path, "later", "NOT_FOUND_IN_SCOPE")
+    # Same root, but this applied search already included the added source.
+    assert feature.apply(tmp_path, "later", second)["valid"]
+    report = dependency_impact(tmp_path, [path.relative_to(tmp_path).as_posix()])
+    affected, = report["affected"]
+    assert affected["id"] == "analysis:lookup:input:provider"
+    receipts = {p: p.read_bytes() for p in (tmp_path / ".kgmaker/analyses").rglob("*.json")}
+    assert scan(tmp_path, generate_docs=False) == 0
+    assert store.load_graph(tmp_path).dependency_publication["affected"] == [
+        {**affected, "publication_outcome": "STALE_RECEIPT_INPUT"}]
+    assert {p: p.read_bytes() for p in (tmp_path / ".kgmaker/analyses").rglob("*.json")} == receipts
+
+
+def test_unavailable_negative_inventory_reports_partial_or_leaves_store_unchanged(tmp_path, monkeypatch):
+    caller, _, _ = _negative_fixture(tmp_path)
+    path = caller.with_name("provider.py")
+    path.write_text('def missing_provider():\n    return 42\n')
+    original = feature._read_inventory_file
+
+    def unavailable(target, *, strict):
+        if strict and target == path:
+            raise OSError("Unstable inventory entry")
+        return original(target, strict=strict)
+
+    monkeypatch.setattr(feature, "_read_inventory_file", unavailable)
+    before = _state_bytes(tmp_path)
+    report = dependency_impact(tmp_path, [path.relative_to(tmp_path).as_posix()])
+    assert report["coverage"] == "PARTIAL" and report["affected"] == []
+    assert any(d["code"] == "NEGATIVE_SCOPE_INVENTORY_UNAVAILABLE" for d in report["diagnostics"])
+    assert _state_bytes(tmp_path) == before
+    assert scan(tmp_path, generate_docs=False) == 3
+    assert _state_bytes(tmp_path) == before
