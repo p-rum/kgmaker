@@ -330,7 +330,7 @@ current/historical selection and eligibility separately from local declarations.
 
 Strict required validation commands must match actual recorded runner plans;
 profile checks are not shell-executed. JVM receipts use v4 with a bound detached
-`plan.json` (older v1/v2 receipts remain readable but opaque for strict review).
+`plan.json` from the exact private plan used for validation and launch (older v1/v2 receipts remain readable but opaque for strict review).
 For example, `mvn -o test` matches the explicit offline Maven test plan; `mvn
 -Pother test` or `python -m unittest discover` cannot be satisfied by that
 receipt. The latest eligible matching command needs a current PASS. An opaque
@@ -338,7 +338,7 @@ later receipt cannot be bypassed by selecting an older pass. Native supported
 Maven/Gradle test phases are normalized only by removing runner-owned export
 and logging arguments; offline/profile selection is retained. The same rule
 applies to S19 npm receipts with an exact `npm run SCRIPT -- --include=PATH`
-selection and bound detached plan when that runner is available. If there are
+selection and bound detached plan when that runner is available. All Angular `.spec.ts` paths in the current plan must be covered by the matching current npm receipts. If there are
 no profile requirements, every declared passing check must match, and at least
 one needs current captured PASS. A stale input or report prevents completion.
 
@@ -367,10 +367,10 @@ scope, unresolved index entries, symlinks, submodules, sensitive/unsupported
 paths, missing required paths, ignored required paths or ignored ADRs, and
 unavailable/oversized observations. Ignored untracked paths and generated
 KGMAKER runtime prefixes are disclosed; their contents are outside the review
-scope. Exact-blob renames are identified; an edited or ambiguous rename is
+scope. Unknown ignored directory descendants are inspected by name, without reading ignored files, to detect hidden ADRs/configuration; recognized ignored dependency, cache and generated output directories remain explicit exclusions. An observation that exceeds the bound or encounters an ignored symlink in an unknown directory blocks completion. Explicit review citations must be covered as well. Exact-blob renames are identified; an edited or ambiguous rename is
 represented by deletion and addition, never silently skipped. The scope is
 recomputed under the save lock; independent concurrent external Git/FS writes
 are not serialized by the KGMAKER journal lock. Reinspect stale evidence; no
 read-only operation updates the target. No Git write, checkout, test execution,
-installation, agent spawn, external request or merge is performed. The user or
+installation, agent spawn, external request or merge is performed. Strict completed tasks cannot be rewritten through a direct save. The user or
 host remains responsible for authorization and any OS-level actor assurance.

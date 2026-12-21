@@ -837,7 +837,10 @@ def test_strict_review_actual_runner_command_and_local_distinct_confirmation(fix
     row = next(r for r in report['references'] if r['key'] == ref['key'])
     assert row['review_independence'] == 'LOCAL_DISTINCT_CONFIRMED'
     assert row['review_freshness'] == 'CURRENT'
-    assert move(root, task, 'done')['status'] == 'done'
+    done = move(root, task, 'done')
+    assert done['status'] == 'done'
+    with pytest.raises(WorkflowError, match='completion history is immutable'):
+        save_task(root, {**done, 'accepted_paths': []}, expected_revision=digest(done))
 
 
 def test_strict_unrelated_runner_and_declared_pass_cannot_satisfy_command(fixture):
@@ -923,3 +926,33 @@ def test_strict_council_import_claim_does_not_confirm_identity_and_preserves_dis
     assert_gate_rejects(root, task, 'unresolved major/blocker')
     task, _ = bound_review(f, findings=[{**finding,'disposition':'resolved'}])
     assert move(root, task, 'done')['status'] == 'done'
+
+
+def test_jvm_receipt_keeps_exact_private_plan_after_benign_caller_edit(fixture):
+    from copy import deepcopy
+    from kgmaker import review_commands
+    root, task, tools, launcher = fixture
+    task = move(root, task, 'analyze', 'plan', 'implement', 'test')
+    plan = create_plan(root, phase='test', home=tools, executable=str(launcher), offline=True)
+    expected = deepcopy(plan)
+    launched = []
+    popen = subprocess.Popen
+    def edit_after_real_launch(command, *args, **kwargs):
+        if command[0] != str(launcher):
+            return popen(command, *args, **kwargs)
+        launched.append(list(command))
+        process = popen(command, *args, **kwargs)
+        # Benign edit by caller after launch; must affect neither the private
+        # detached receipt nor the command that actually ran.
+        plan['argv'][-1] = 'test-compile'
+        plan['plan_hash'] = digest({k:v for k,v in plan.items() if k != 'plan_hash'})
+        return process
+    with patch('kgmaker.build_runner.subprocess.Popen', side_effect=edit_after_real_launch):
+        receipt = run_plan(plan, verification_task=task['id'])
+    record = traced(fixture, receipt)['payload']
+    assert launched == [expected['argv']]
+    assert json.loads((Path(expected['run_root'])/'plan.json').read_text()) == expected
+    assert record['command_sha256'] == digest(expected['argv'])
+    assert record['jvm_plan_sha256'] == expected['plan_hash']
+    assert review_commands.captured(root,record) == ('mvn','-o','test')
+    assert record['result'] == 'PASS'

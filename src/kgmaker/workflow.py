@@ -495,6 +495,9 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
             raise WorkflowError('Requirement history is immutable; use explicit task amend')
         if existing['schema_version'] == 4 and existing['status'] in TERMINAL_STATUSES:
             raise WorkflowError('Terminal task history is immutable')
+        from .review_bindings import POLICY as INDEPENDENT_REVIEW_POLICY
+        if existing['status'] == 'done' and journal['policy'].get(INDEPENDENT_REVIEW_POLICY):
+            raise WorkflowError('Strict independent review completion history is immutable')
         if validated.get('workflow') != existing.get('workflow'):
             raise WorkflowError('Workflow snapshot is immutable')
         count = len(existing['artifacts'])

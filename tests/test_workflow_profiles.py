@@ -673,3 +673,32 @@ def test_independent_review_refuses_external_scope_linked_to_same_request_plan_z
     assert current['id'] == task['id']
     with pytest.raises(WorkflowError, match='external repository scope'):
         review_bindings.evidence(tmp_path, current, provenance.load(tmp_path), 'reviewer')
+
+
+def test_independent_review_declared_citation_cannot_be_outside_scope(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('ignored-contract.md\n')
+    (tmp_path/'ignored-contract.md').write_text('Not in the reviewed scope')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'ignored-contract.md' in evidence['binding']['scope']['ignored_paths']
+    with pytest.raises(WorkflowError, match='required ignored path'):
+        artifact(tmp_path, task, 'review', review_evidence=evidence, cited_paths=['ignored-contract.md'])
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_independent_ignored_nested_adr_is_not_hidden_by_collapsed_git_directory(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('.private-design/\nnode_modules/\n')
+    adr = tmp_path/'.private-design/nested/architecture/decisions/001.md'
+    adr.parent.mkdir(parents=True); adr.write_text('Ignored actual ADR')
+    generated = tmp_path/'node_modules/dependency/docs/adr/001.md'
+    generated.parent.mkdir(parents=True); generated.write_text('Generated dependency docs')
+    with pytest.raises(WorkflowError, match='required ignored path, configuration or ADR'):
+        review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    import shutil
+    shutil.rmtree(tmp_path/'.private-design')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'node_modules/' in evidence['binding']['scope']['ignored_paths']
+    assert 'node_modules' in evidence['binding']['scope']['ignored_generated_directory_names']

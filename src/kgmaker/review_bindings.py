@@ -17,8 +17,7 @@ import subprocess
 from .analysis_model import AnalysisError, decode_json, digest, publication_metadata, read_regular_bytes, safe_path
 from .memory import is_sensitive_path
 from .workflow import WorkflowError
-
-POLICY = 'independent_review_before_done'
+from .provenance import INDEPENDENT_REVIEW_POLICY as POLICY
 MAX_PATHS = 20_000
 MAX_FILE_BYTES = 64_000_000
 MAX_TOTAL_BYTES = 256_000_000
@@ -30,6 +29,10 @@ RUNTIME = ('.kgmaker/workflow', '.kgmaker/build-runs', '.kgmaker/analyses', '.kg
            '.kgmaker/testgen', '.kgmaker/graph', '.kgmaker/semantic')
 # The explicit versioned policy/configuration files are inputs, not runtime.
 CONFIG = {'.kgmaker/workflows.json', '.kgmaker/workspace.json', '.kgmaker/config.json'}
+# Ignored dependency/cache/output directories have explicitly limited scope.
+# Unknown ignored directories must be inspected for nested ADRs by name.
+IGNORED_GENERATED_DIRS = {'.git', 'node_modules', '.gradle', '.venv', '__pycache__',
+                          '.pytest_cache', 'target', 'build', 'dist', '.next', '.cache'}
 
 
 def _runtime(path):
@@ -111,6 +114,52 @@ def _adr(path):
     return any(p in {'adr', 'adrs', 'decisions', 'architecture-decisions'} for p in parts[:-1]) or parts[-1].startswith('adr-')
 
 
+def _overlap(path, other):
+    return (path.rstrip('/') == other.rstrip('/') or other.startswith(path.rstrip('/') + '/')
+            or path.startswith(other.rstrip('/') + '/'))
+
+
+def _ignored_scope(root, ignored, required):
+    """Disclose path exclusions; inspect unknown ignored directory descendants.
+
+    Git --directory collapses an ignored subtree. Without this bounded name-only
+    observation it could conceal an applicable nested ADR. Generated ignored
+    dependency/output and KGMAKER runtime directories remain explicit exclusions.
+    No ignored file content is read; an unreadable or ambiguous subtree blocks.
+    """
+    excluded = sorted(p for p in ignored if not _runtime(p))
+    pending = []
+    def check(relative):
+        if (_adr(relative) or relative.rstrip('/') in CONFIG
+                or any(_overlap(relative, q) for q in required)):
+            raise WorkflowError('Independent review excludes a required ignored path, configuration or ADR')
+    for path in excluded:
+        check(path)
+        if path.endswith('/') and Path(path.rstrip('/')).name not in IGNORED_GENERATED_DIRS:
+            pending.append(path.rstrip('/'))
+    visited = 0
+    while pending:
+        parent = pending.pop()
+        directory = safe_path(root, parent)
+        initial = publication_metadata(directory)
+        with os.scandir(directory) as children:
+            for child in children:
+                visited += 1
+                if visited > MAX_PATHS:
+                    raise WorkflowError('Independent review ignored directory observation exceeds bound')
+                relative = parent + '/' + child.name
+                if _runtime(relative):
+                    continue
+                check(relative)
+                if child.is_symlink():
+                    raise WorkflowError('Independent review cannot verify ignored symlink subtree for ADR scope')
+                if child.is_dir(follow_symlinks=False) and child.name not in IGNORED_GENERATED_DIRS:
+                    pending.append(relative)
+        if publication_metadata(directory) != initial:
+            raise WorkflowError('Independent review ignored directory changed during observation')
+    return excluded
+
+
 def _git_scope(root, base, required):
     root = root.resolve()
     top = Path(_decode(_git(root, 'rev-parse', '--show-toplevel')).strip()).resolve()
@@ -126,19 +175,13 @@ def _git_scope(root, base, required):
     all_paths = set(original) | set(committed) | set(index) | untracked
     if len(all_paths) > MAX_PATHS:
         raise WorkflowError('Independent review exceeds path bound')
-    # Required ignored paths (including a directory covering one), and ignored
-    # ADRs cannot silently disappear from the review scope.
-    def overlaps(path, other):
-        return path.rstrip('/') == other.rstrip('/') or other.startswith(path.rstrip('/') + '/') or path.startswith(other.rstrip('/') + '/')
-    excluded = sorted(p for p in ignored if not _runtime(p))
-    if any(_adr(p) or any(overlaps(p, q) for q in required) for p in excluded):
-        raise WorkflowError('Independent review excludes a required ignored path or ADR')
+    excluded = _ignored_scope(root, ignored, required)
     working, total_bytes = {}, 0
     for path in sorted(all_paths):
         # Tracked runtime state cannot be silently ignored: it changes as the
         # evidence is saved and is not an authorized reviewable target.
         if _runtime(path):
-            if path in original or path in committed or path in index or any(overlaps(path,q) for q in required):
+            if path in original or path in committed or path in index or any(_overlap(path,q) for q in required):
                 raise WorkflowError('Independent review scope contains tracked/required runtime state')
             continue
         if is_sensitive_path(path) and path not in CONFIG:
@@ -150,7 +193,7 @@ def _git_scope(root, base, required):
                 raise WorkflowError('Independent review exceeds total worktree byte bound')
             working[path] = item
     for path in required:
-        if not any(overlaps(path, p) for p in all_paths if not _runtime(p)):
+        if not any(_overlap(path, p) for p in all_paths if not _runtime(p)):
             raise WorkflowError('Independent review required path is missing: ' + path)
     # A row binds each layer separately, including staged-but-reverted worktree
     # changes and removed/re-added paths. Exact unchanged-blob rename pairs are
@@ -179,7 +222,8 @@ def _git_scope(root, base, required):
             'changes': rows, 'renames': renames,
             'adrs': {p: working.get(p) for p in sorted(all_paths) if _adr(p)},
             'configuration': {p: working.get(p) for p in sorted(all_paths) if p in CONFIG},
-            'ignored_paths': excluded, 'excluded_runtime_prefixes': list(RUNTIME)}
+            'ignored_paths': excluded, 'excluded_runtime_prefixes': list(RUNTIME),
+            'ignored_generated_directory_names': sorted(IGNORED_GENERATED_DIRS)}
 
 
 def _current_keys(task):
@@ -239,6 +283,7 @@ def _tests(root, task, journal):
         receipts.append((datetime.fromisoformat(record['before']['at']), ref, review_commands.captured(root, record)))
     receipts.sort(key=lambda row: (row[0], row[1]['key']))
     observations = []
+    npm_selected = set()
     for check in checks:
         actual = declarations.get(check['label'])
         normalized = review_commands.declared(check['command'])
@@ -260,16 +305,24 @@ def _tests(root, task, journal):
                 reason = 'STALE_OR_UNVERIFIED_RUN'
             else:
                 reason = 'CURRENT_PASS'
+                if ref['payload']['schema_version'] == 3:
+                    npm_selected.update(ref['payload']['npm']['selection'])
         if actual != {**check, 'status': 'passed'}:
             reason = 'DECLARED_VALIDATION_NOT_PASS'
         observations.append({**check, 'reference': key, 'reason': reason})
+    # The explicitly selected S19 Angular spec paths must cover the plan's
+    # Angular test paths collectively. A JVM receipt does not prove TS selection.
+    plan = _latest(task, 'plan')
+    npm_required = {p for step in plan['steps'] for p in step['tests'] if p.endswith('.spec.ts')}
+    missing = sorted(npm_required - npm_selected)
     return {'artifact': test['id'], 'checks': observations,
             'observed_receipts': [ref['key'] for _, ref, _ in receipts],
+            'missing_npm_plan_tests': missing,
             'verified': bool(observations) and all(c['reason'] == 'CURRENT_PASS' for c in observations)
-                        and not any(v['status'] == 'failed' for v in test['validations'])}
+                        and not missing and not any(v['status'] == 'failed' for v in test['validations'])}
 
 
-def capture(root, task, journal):
+def capture(root, task, journal, *, additional_required=()):
     """Recompute the exact required scope without a write or execution."""
     from . import provenance
     from .workflow_profiles import _latest
@@ -283,6 +336,7 @@ def capture(root, task, journal):
         _external_scope(task, journal)
         required = set(plan['cited_paths']) | {p for s in plan['steps'] for p in s['paths'] + s['tests']}
         required.update(implementation['changed_paths'])
+        required.update(additional_required)
         first = _git_scope(root, task['base_commit'], required)
         tests = _tests(root, task, journal)
         source = source_binding(root)
@@ -399,7 +453,7 @@ def record_artifacts(root, task, added, journal):
             provenance.event(journal, ref['key'], 'submitted', 'Recorded implementation under independent review policy')
         supplied = artifact.get('review_evidence')
         if supplied is not None:
-            current = capture(root, task, journal)
+            current = capture(root, task, journal, additional_required=artifact['cited_paths'])
             if supplied['binding'] != current:
                 raise WorkflowError('Independent review binding is stale; review exact current inputs')
 
@@ -463,7 +517,7 @@ def enforce(root, task, journal):
     supplied = artifact.get('review_evidence')
     if not supplied:
         raise WorkflowError('Independent review requires a bound review artifact')
-    current = capture(root, task, journal)
+    current = capture(root, task, journal, additional_required=artifact['cited_paths'])
     if supplied['binding'] != current:
         raise WorkflowError('Independent review binding is stale; review exact current inputs')
     if not current['tests']['verified']:
@@ -489,7 +543,7 @@ def trace_status(root, task, artifact, journal):
     is_current = bool(selected and selected[-1]['id'] == artifact['id'])
     self_review = False
     try:
-        current = capture(root, task, journal)
+        current = capture(root, task, journal, additional_required=artifact['cited_paths'])
         fresh = current == supplied['binding']
         authors = _implementation_authors(task, journal)
         self_review = supplied['reviewer'].strip().casefold() in authors
