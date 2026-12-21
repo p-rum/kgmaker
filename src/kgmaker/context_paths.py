@@ -34,7 +34,7 @@ def limits(max_depth=None, max_nodes=None, max_edges=None):
     for name, value in zip(result, (max_depth, max_nodes, max_edges)):
         if value is not None:
             if type(value) is not int or not 1 <= value <= HARD_LIMITS[name]:
-                raise ValueError(f"{name} must be an integer from 1 to {HARD_LIMITS[name]}")
+                raise AnalysisError(f"{name} must be an integer from 1 to {HARD_LIMITS[name]}")
             result[name] = value
     return result
 

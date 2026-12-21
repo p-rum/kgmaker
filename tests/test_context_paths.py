@@ -266,3 +266,29 @@ import jakarta.persistence.Table;
                      context_id=context, target_ids=[target], max_depth=16)
     assert not any(nodes[p["target"]].kind == "orm_table" for p in scoped["coverage"]["impact_paths"])
     assert any(g["code"] == "SELECTED_SCOPE_ONLY" for g in scoped["coverage"]["coverage_gaps"])
+
+
+def test_feature_cli_keeps_targets_and_rejects_bad_limits_without_publication(tmp_path, capsys):
+    from kgmaker.cli import build_parser
+    from kgmaker.feature_cli import run
+
+    (tmp_path / "requirement.md").write_text("Investigate the import chain.")
+    (tmp_path / "main.py").write_text("import helper\n")
+    (tmp_path / "helper.py").write_text("value = 1\n")
+    graph = scan_repository(tmp_path)
+    target = next(n.id for n in graph.nodes if n.kind == "file" and n.path == "main.py")
+    parser = build_parser()
+    args = ["feature", "prepare", "--root", str(tmp_path), "--requirement", "requirement.md", "--id", "chain"]
+    assert run(parser.parse_args([*args, "--target", target, "--max-depth", "1"])) == 0
+    packet = json.loads(capsys.readouterr().out)
+    assert packet["context_traversal"]["target_ids"] == [target]
+    assert packet["context_traversal"]["limits"]["max_depth"] == 1
+    assert run(parser.parse_args(args)) == 0
+    assert json.loads(capsys.readouterr().out) == packet
+    before = _files(tmp_path)
+    for option, value in (("--max-depth", "0"), ("--max-nodes", "257"), ("--max-edges", "1025"),
+                          ("--target", "missing")):
+        assert run(parser.parse_args([*args, option, value])) == 2
+        failure = json.loads(capsys.readouterr().out)
+        assert failure["exit_code"] == 2 and failure["error"]
+        assert _files(tmp_path) == before
