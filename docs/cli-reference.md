@@ -140,6 +140,9 @@ kgmaker template render [-h] [--root ROOT] --kind {analysis,filename,implementat
 
 ## testgen
 
+Older proposal packets can be read but require explicit re-preparation if the
+graph fingerprint version changed. See [graph fingerprint compatibility](feature-analysis.md#graph-fingerprint-compatibility).
+
 ```text
 kgmaker testgen prepare [-h] [--root ROOT] --id ID --target TARGET [--scope SCOPE] [--context CONTEXT] [--workspace WORKSPACE] [--framework {jest,junit,playwright,pytest,unittest,vitest}] [--analysis ANALYSIS] [--token-budget TOKEN_BUDGET] [--template-filename TEMPLATE_FILENAME] [--template-case TEMPLATE_CASE] [--template-data TEMPLATE_DATA] [--template-code TEMPLATE_CODE] [--expected-revision EXPECTED_REVISION]
 ```

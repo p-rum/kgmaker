@@ -158,7 +158,8 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
     markdown_path = root / MARKDOWN_FILE
     mermaid_path = root / MERMAID_FILE
     # Serialization, validation and both renders happen before the first write.
-    payload = json.dumps(graph.to_dict(include_cache=True), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+    graph = graph.canonical_order()
+    payload = json.dumps(graph.to_dict(include_cache=True), indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
     KnowledgeGraph.from_dict(json.loads(payload))
     outputs = []
     if generate_docs:
@@ -275,7 +276,7 @@ def load_graph_generation(root: Path) -> tuple[KnowledgeGraph, str] | None:
 def render_markdown(graph: KnowledgeGraph, scope: str = "production") -> str:
     from .views import project
     omitted = sum(n.kind == "file" and scope != "all" and n.scope != scope for n in graph.nodes)
-    graph = project(graph, scope)
+    graph = project(graph, scope).canonical_order()
     files = [node for node in graph.nodes if node.kind == "file"]
     episodes = [node for node in graph.nodes if node.kind == "implementation_episode"]
     symbols = [node for node in graph.nodes if node.kind not in {"file", "implementation_episode"}]
@@ -388,7 +389,7 @@ def render_markdown(graph: KnowledgeGraph, scope: str = "production") -> str:
 def render_mermaid(graph: KnowledgeGraph, scope: str = "production") -> str:
     """Render a compact architecture map, grouping code symbols by source file."""
     from .views import project
-    graph = project(graph, scope)
+    graph = project(graph, scope).canonical_order()
     file_nodes = {node.id: node for node in graph.nodes if node.kind == "file"}
     file_by_path = {node.path: node.id for node in file_nodes.values()}
     all_nodes = {node.id: node for node in graph.nodes}

@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .analysis_model import AnalysisError, publication_metadata, read_regular_bytes, safe_path
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 
 SEMANTIC_FILE = Path(".kgmaker/semantic.json")
 SEMANTIC_INPUT_FILE = Path(".kgmaker/semantic-input.json")
@@ -934,7 +934,7 @@ def apply_semantic_layer(graph: KnowledgeGraph, root: Path, *,
     merged = replace(
         graph,
         nodes=sorted([*graph.nodes, *nodes], key=lambda n: (n.path, n.line or 0, n.kind, n.name)),
-        edges=sorted([*graph.edges, *edges], key=lambda e: (e.source, e.kind, e.target, e.evidence or "")),
+        edges=sorted([*graph.edges, *edges], key=edge_order_key),
         evidence=[*graph.evidence, *sorted(evidence, key=lambda record: record["id"])],
     )
     return merged, (len(nodes), len(edges)), error

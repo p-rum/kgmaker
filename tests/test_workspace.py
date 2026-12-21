@@ -159,6 +159,31 @@ class WorkspaceTests(unittest.TestCase):
                     main()
             self.assertEqual(0, code.exception.code, output.getvalue())
 
+    def test_s14_workspace_status_ignores_legacy_inventory_order_but_not_edits(self):
+        _, _, _, graph, _ = snapshot_workspace(self.manifest)
+        save_graph(graph, self.coordinator)
+        graph_path = self.coordinator / '.kgmaker/graph.json'
+        serialized = json.loads(graph_path.read_bytes())
+        for key in ('nodes', 'edges', 'contexts'):
+            serialized[key].reverse()
+        original = json.dumps(serialized).encode()
+        graph_path.write_bytes(original)
+
+        def status():
+            output = io.StringIO()
+            with (patch('sys.argv', ['kgmaker', 'status', '--workspace', str(self.manifest),
+                                    '--root', str(self.coordinator)]), redirect_stdout(output),
+                  self.assertRaises(SystemExit) as code):
+                main()
+            self.assertEqual(original, graph_path.read_bytes())
+            return code.exception.code, json.loads(output.getvalue())
+
+        code, result = status()
+        self.assertEqual((0, True, True), (code, result['current'], result['source_graph_current']))
+        (self.root / 'frontend/src/page.tsx').write_text('interface Changed { value: string; }')
+        code, result = status()
+        self.assertEqual((2, False, False), (code, result['current'], result['source_graph_current']))
+
     def test_cli_workspace_impact_rejects_evidence_only_before_dispatch(self):
         from kgmaker.workspace_cli import workspace_command
 

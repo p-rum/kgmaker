@@ -240,6 +240,8 @@ def freshness(root,packet):
     workspace = Path(packet['workspace_manifest']) if packet['workspace_manifest'] else None
     baseline,*_ = _snapshot(root,workspace,packet['scope'],packet['context_id'])
     stale = []
+    if baseline.get('graph_fingerprint_version') != packet['baseline'].get('graph_fingerprint_version'):
+        stale.append('Graph fingerprint version changed; prepare a new test proposal packet')
     if baseline != packet['baseline']:
         stale.append('Source, graph, compiler context or workspace baseline changed')
     if packet['analysis']:

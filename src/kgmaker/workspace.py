@@ -17,7 +17,7 @@ from .analysis_model import (
     read_regular_bytes, safe_path,
 )
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key, GRAPH_FINGERPRINT_VERSION
 
 _REPO_CACHE = {}
 _CONTENT_HASH = re.compile(r'[0-9a-f]{64}\Z')
@@ -1022,7 +1022,7 @@ def _snapshot_workspace(
             write_json(safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json'),
                        {'schema_version': 1, 'cache_key': key, 'payload': payload, 'payload_hash': digest(payload)})
     graph = KnowledgeGraph(3, '.', '', sorted(nodes, key=lambda n: n.id),
-                           sorted(set(edges), key=lambda e: (e.source, e.kind, e.target)),
+                           sorted(set(edges), key=edge_order_key),
                            {k: v['sha256'] for k, v in sources.items()},
                            [{**_qualified_context(repo, context, redact_kafka_properties=workspace.get('kafka_bindings') is not None), 'repo_id': repo}
                             for repo, local in graphs.items() for context in local.contexts if 'id' in context] + kafka_contexts,
@@ -1037,8 +1037,10 @@ def _snapshot_workspace(
                            cfgs=sorted(cfgs, key=lambda item: (item['method'], item.get('representation', ''))),
                            analysis_annotations=sorted(annotations, key=lambda item: item['id']))
     graph.files['@workspace/manifest.json'] = workspace['_manifest_hash']
+    graph = graph.canonical_order()
     KnowledgeGraph.from_dict(graph.to_dict())
-    baseline = {'git_commit': None, 'graph_fingerprint': digest(graph.to_dict()),
+    baseline = {'git_commit': None, 'graph_fingerprint': graph.fingerprint(),
+                'graph_fingerprint_version': GRAPH_FINGERPRINT_VERSION,
                 'working_tree_fingerprint': digest(sources), 'parser_version': 'workspace-1',
                 'semantic_hash': None, 'manifest_hash': workspace['_manifest_hash'], 'repositories': baseline_repos}
     coverage = {'roots': [r['id'] for r in workspace['repositories']], 'artifacts': sorted(sources),
