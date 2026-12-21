@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [320](320_recommendProportionateWorkflow.md) | Recommend the smallest workflow consistent with evidence and mandatory team policy |
 | [319](319_recordIndependentReviewMergeReceipt.md) | Record the actual merged independent review checkpoint and T061-S01 readiness |
 | [318](318_bindIndependentReviewToActualChange.md) | Bind independent review to exact current local change, command evidence and distinct confirmation |
 | [317](317_recordGroupedSupportMergeReceipt.md) | Record the actual merged grouped semantic support checkpoint and S07 readiness |
