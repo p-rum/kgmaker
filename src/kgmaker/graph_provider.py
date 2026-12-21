@@ -98,7 +98,7 @@ def _source_read_capture(root: Path, trace: QueryReadTrace):
     """
     from .classification import Classifier
     from .flyway import DEFAULT_LOCATION, _configuration_paths, local_migration_plan
-    from .scanner import MAX_FILE_BYTES, capture_query_sources, query_sources_unchanged
+    from .scanner import MAX_FILE_BYTES, SourceSnapshotRace, capture_query_sources, query_sources_unchanged
     from .semantic import SEMANTIC_FILE
     from .workbooks import workbook_paths
 
@@ -149,10 +149,8 @@ def _source_read_capture(root: Path, trace: QueryReadTrace):
                                   normalized, raw, omitted, classifier, unchanged), None
     except QueryReadRace:
         raise
-    except AnalysisError as error:
-        if error.code == 3:
-            raise QueryReadRace(str(error)) from error
-        return None, "UNAVAILABLE_READ_INPUTS"
+    except SourceSnapshotRace as error:
+        raise QueryReadRace(str(error)) from error
     except (OSError, ValueError):
         return None, "UNAVAILABLE_READ_INPUTS"
 
@@ -212,7 +210,7 @@ def _observe_full_query_inputs(root: Path):
 def read_query_graph(root: Path, trace: QueryReadTrace):
     """Return a current graph and a final read guard for the local query CLI."""
     from .feature import current_graph
-    from .scanner import EXTENSIONS, source_snapshot_hashes
+    from .scanner import EXTENSIONS, SourceSnapshotRace, source_snapshot_hashes
     from .store import GRAPH_FILE
 
     try:
@@ -271,8 +269,11 @@ def read_query_graph(root: Path, trace: QueryReadTrace):
     with trace.stage("inventory"):
         full_inputs_unchanged = _observe_full_query_inputs(root)
     trace.full_extractions += 1
-    with trace.stage("extraction"):
-        graph, _, _ = current_graph(root, _stored_graph=saved)
+    try:
+        with trace.stage("extraction"):
+            graph, _, _ = current_graph(root, _stored_graph=saved)
+    except SourceSnapshotRace as error:
+        raise QueryReadRace(str(error)) from error
 
     def verify():
         # The existing conservative path keeps its offline compiler and
@@ -290,6 +291,8 @@ def read_query_graph(root: Path, trace: QueryReadTrace):
                 if not full_inputs_unchanged():
                     raise QueryReadRace("Source/configuration/graph layers changed during full query")
             guard_generation()
+        except SourceSnapshotRace as error:
+            raise QueryReadRace(str(error)) from error
         except (OSError, WorkerError) as error:
             raise QueryReadRace("Query inputs changed or became unavailable") from error
 

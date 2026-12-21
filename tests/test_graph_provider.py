@@ -583,6 +583,89 @@ def test_legacy_query_retries_racing_classifier_configuration(tmp_path, monkeypa
     assert (tmp_path / '.kgmaker/graph.json').read_bytes() == before
 
 
+@pytest.mark.parametrize('stage', ['producer', 'final_hash'])
+@pytest.mark.parametrize('repeat', [False, True])
+def test_legacy_query_retries_typed_source_capture_race(tmp_path, monkeypatch, capsys, stage, repeat):
+    import json
+    from kgmaker import cli, feature, scanner
+
+    source = _read_fixture(tmp_path)
+    save_graph(current_graph(tmp_path)[0], tmp_path, generate_docs=False)
+    before = _read_bytes(tmp_path / '.kgmaker')
+    owner, name = ((feature, 'scan_repository') if stage == 'producer'
+                   else (scanner, 'source_snapshot_hashes'))
+    real_capture = getattr(owner, name)
+    real_read = scanner._safe_source
+    capturing = False
+    calls = 0
+    changed = set()
+
+    def capture(*args, **kwargs):
+        nonlocal capturing, calls
+        calls += 1
+        capturing = True
+        try:
+            return real_capture(*args, **kwargs)
+        finally:
+            capturing = False
+
+    def read(path):
+        result = real_read(path)
+        if capturing and path == source and calls not in changed and (calls == 1 or repeat):
+            changed.add(calls)
+            # Change bytes after the real bounded source read, so its existing
+            # scanner race guard raises, rather than simulating an exception.
+            source.write_text('def bravo():\n    return ' + str(calls + 1) + '\n')
+        return result
+
+    monkeypatch.setattr(owner, name, capture)
+    monkeypatch.setattr(scanner, '_safe_source', read)
+    code = cli.query(tmp_path, 'bravo', read_timings=True)
+    output = capsys.readouterr()
+    trace = json.loads(output.err.splitlines()[-1])
+    assert calls == trace['full_extractions'] == 2
+    assert 'RACE_RETRY' in trace['paths']
+    if repeat:
+        assert code == 3 and output.out == ''
+        assert trace['paths'][-1] == 'STALE'
+        assert 'retry or run kgmaker scan' in output.err
+    else:
+        assert code == 0 and 'bravo' in output.out
+    assert _read_bytes(tmp_path / '.kgmaker') == before
+
+
+def test_warm_query_new_unavailable_flyway_input_keeps_diagnostic(tmp_path, capsys):
+    import json
+    import os
+    from kgmaker import cli
+
+    if os.name != 'posix' or os.geteuid() == 0:
+        pytest.skip('requires POSIX permission enforcement')
+    _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    graph = tmp_path / '.kgmaker/graph.json'
+    before = graph.read_bytes()
+    assert 'validated_source_read' in json.loads(before)
+    location = tmp_path / 'target/migrations'
+    location.mkdir(parents=True)
+    migration = location / 'V1__seed.sql'
+    migration.write_text('CREATE TABLE seed_inventory (id int);\n')
+    (tmp_path / 'flyway.toml').write_text('[flyway]\nlocations = ["filesystem:target/migrations"]\n')
+    try:
+        migration.chmod(0)
+        assert not os.access(migration, os.R_OK)
+        assert cli.query(tmp_path, 'alpha', read_timings=True) == 2
+        output = capsys.readouterr()
+        assert output.out == ''
+        assert 'Unavailable Flyway migration file: target/migrations/V1__seed.sql' in output.err
+        trace = json.loads(output.err.splitlines()[-1])
+        assert trace['paths'] == ['FULL_EXTRACTION:UNAVAILABLE_READ_INPUTS']
+    finally:
+        migration.chmod(0o600)
+    assert graph.read_bytes() == before
+
+
 @pytest.mark.parametrize('flag', ['--analysis', '--workspace'])
 def test_read_timings_rejects_nonlocal_read_modes(tmp_path, monkeypatch, capsys, flag):
     from kgmaker import cli
