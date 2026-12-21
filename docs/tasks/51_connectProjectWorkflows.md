@@ -166,7 +166,7 @@ mixed change and mid-task escalation tests in `test_workflow_profiles.py` and
 installation and direct API bypass attempts. Assert no implicit transition,
 execution, commit, migration rewrite or newly generated deprecation.
 
-Current implementation evidence: [Change320](../changes/320_recommendProportionateWorkflow.md), [AC08 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+Current implementation evidence: [Change320](../changes/320_recommendProportionateWorkflow.md), [actual merge receipt Change321](../changes/321_recordProportionateWorkflowMergeReceipt.md), [AC08 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
 
 ### T051-S07 — Bind independent review to the current diff
 
