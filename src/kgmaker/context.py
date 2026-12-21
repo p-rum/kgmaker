@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .classification import is_test_source
+from .navigation import rank_navigation, attach_test_frameworks
 from .memory import EPISODE_KIND, is_sensitive_path
 from .model import KnowledgeGraph
 from .scanner import scan_repository
@@ -61,28 +62,21 @@ def _node_payload(node: Any, include_summary: bool = True) -> dict[str, Any]:
 
 
 def _score_node(node: Any, terms: list[str]) -> int:
+    """Lexical metadata search for historical episodes and semantic concepts only."""
     name = node.name.lower()
     haystack = f"{node.name} {node.path} {node.signature or ''} {node.summary or ''}".lower()
     return sum(4 if term == name else 2 if term in name else 1 if term in haystack else 0 for term in terms)
 
 
-def _rank_nodes(graph: KnowledgeGraph, terms: list[str], limit: int) -> list[Any]:
-    scores: dict[str, int] = {}
-    nodes = {node.id: node for node in graph.nodes}
-    for node in graph.nodes:
-        if is_sensitive_path(node.path):
-            continue
-        score = _score_node(node, terms)
-        if score:
-            scores[node.id] = score
-    for edge in graph.edges:
-        if edge.source in scores and edge.target in nodes:
-            scores[edge.target] = max(scores.get(edge.target, 0), scores[edge.source] - 1)
-    ranked = sorted(scores, key=lambda node_id: (-scores[node_id], nodes[node_id].path, nodes[node_id].line or 0))
-    return [nodes[node_id] for node_id in ranked[:limit]]
+def _rank_nodes(graph: KnowledgeGraph, terms: str | list[str], limit: int,
+                *, scope: str = "all", diagnostics: dict | None = None, source_current: bool = True) -> list[Any]:
+    result = rank_navigation(graph, terms, scope=scope, source_current=source_current)
+    if diagnostics is not None:
+        diagnostics.update(result.diagnostic(limit))
+    return [hit.node for hit in result.matches[:max(0, limit)]]
 
 
-def _neighbors(graph: KnowledgeGraph, seeds: list[Any], limit: int) -> list[dict[str, Any]]:
+def _neighbors(graph: KnowledgeGraph, seeds: list[Any], limit: int, *, exclude_tests=False) -> list[dict[str, Any]]:
     nodes = {node.id: node for node in graph.nodes}
     seed_ids = {node.id for node in seeds}
     items: list[dict[str, Any]] = []
@@ -92,7 +86,7 @@ def _neighbors(graph: KnowledgeGraph, seeds: list[Any], limit: int) -> list[dict
             other = edge.target if node_id == edge.source else edge.source
             if node_id not in seed_ids or other in seed_ids or other in seen or other not in nodes:
                 continue
-            if is_sensitive_path(nodes[other].path):
+            if is_sensitive_path(nodes[other].path) or (exclude_tests and nodes[other].scope in {"test", "test_fixture"}):
                 continue
             seen.add(other)
             payload = _node_payload(nodes[other])
@@ -240,7 +234,7 @@ def _compact_artifact(artifact: dict[str, Any]) -> dict[str, Any]:
 
 
 def _query_terms(task: dict[str, Any]) -> list[str]:
-    parts = [task["title"], task["request"], *task["accepted_paths"]]
+    parts = [task["title"], task["request"]]
     terms: list[str] = []
     seen: set[str] = set()
     for part in parts:
@@ -258,9 +252,11 @@ def _token_estimate(payload: dict[str, Any]) -> int:
 
 def _truncate(packet: dict[str, Any], token_budget: int) -> dict[str, Any]:
     drop_order = (
-        "neighbors", "episodes", "semantic_hits", "impact", "nodes",
-        "prior_artifacts", "query_terms", "lineage", "warnings",
+        "neighbors", "episodes", "semantic_hits", "impact", "test_suggestions", "ranking_ambiguities", "nodes",
+        "prior_artifacts", "query_terms", "lineage", "warnings", "accepted_path_context",
     )
+    if packet.get("role") == "test_expert":
+        drop_order = tuple(k for k in drop_order if k != "test_suggestions") + ("test_suggestions",)
     workflow = packet.get("workflow")
     if workflow is not None:
         # A compact profile can hand off the existing task ID. The complete
@@ -320,13 +316,11 @@ def _graph_status(root: Path, graph: KnowledgeGraph | None) -> tuple[str, list[s
     return "current", []
 
 
+
+
 def _test_nodes(graph: KnowledgeGraph, terms: list[str], limit: int) -> list[Any]:
-    nodes = [
-        node for node in graph.nodes
-        if is_test_source(node) and not is_sensitive_path(node.path)
-    ]
-    ranked = sorted(nodes, key=lambda node: (-_score_node(node, terms), node.path, node.line or 0))
-    return ranked[:limit]
+    """Legacy helper, sharing the classifier and navigation policy."""
+    return [hit.node for hit in rank_navigation(graph, terms, scope="test").matches[:limit]]
 
 
 def prepare_packet(
@@ -337,6 +331,7 @@ def prepare_packet(
     persist: bool = True,
     *,
     expected_binding: dict[str, str | None] | None = None,
+    scope: str = "all", context_id: str | None = None,
 ) -> dict[str, Any]:
     """Build a bounded RAG packet from graph, memory, and prior artifacts."""
     task = validate_task(task)
@@ -352,6 +347,9 @@ def prepare_packet(
     warnings.append("heuristic calls are leads")
     terms = _query_terms(task)
     nodes: list[dict[str, Any]] = []
+    test_suggestions: list[dict[str, Any]] = []
+    diagnostic: dict[str, Any] = {}
+    accepted_path_context: list[dict[str, Any]] = []
     neighbors: list[dict[str, Any]] = []
     episodes: list[dict[str, Any]] = []
     semantic_hits: list[dict[str, Any]] = []
@@ -360,35 +358,65 @@ def prepare_packet(
     prior = _select_prior(task, role)
 
     if graph is not None and role != "orchestrator":
-        ranked = _rank_nodes(graph, terms, 12)
-        if role == "architect":
-            ranked = [*ranked, *_test_nodes(graph, terms, 6)]
-        elif role == "implementation":
-            path_nodes = [node for node in graph.nodes if node.path in task["accepted_paths"]]
-            ranked = [*path_nodes[:8], *ranked, *_test_nodes(graph, terms, 6)]
-        elif role == "test_expert":
-            ranked = [*_test_nodes(graph, terms, 8), *ranked[:6]]
-            if (root / CI_PATH).is_file() or CI_PATH in graph.files:
-                warnings.append(f"CI baseline path: {CI_PATH}")
-        elif role == "review":
-            ranked = ranked[:10]
-        seen_ids: set[str] = set()
-        selected = []
-        for node in ranked:
-            if node.id in seen_ids:
-                continue
-            seen_ids.add(node.id)
-            selected.append(node)
-        nodes = [_node_payload(node) for node in selected[:12]]
-        neighbors = _neighbors(graph, selected[:8], 12)
-        episodes, episode_warnings = _episode_items(graph, terms, 5)
+        from .views import project
+        selected_graph = project(graph, scope, context_id=context_id)
+        query = " ".join(dict.fromkeys([task["title"], task["request"]]))
+        ranked = _rank_nodes(selected_graph, query, 10 if role == "review" else 12,
+                             scope=scope, diagnostics=diagnostic, source_current=graph_status == "current")
+        lookup = {node.id: node for node in selected_graph.nodes}
+        if role == "implementation":
+            # Keep explicit plan anchors independently of relevance ordering.
+            # Do not substitute a same-name path from a different module.
+            for path in task["accepted_paths"]:
+                candidates = sorted((n for n in selected_graph.nodes if n.path == path
+                                     and not is_sensitive_path(n.path)),
+                                    key=lambda n: (n.kind != "file", n.line or 0, n.id))
+                if candidates:
+                    node = candidates[0]
+                    accepted_path_context.append({**_node_payload(node), "status": "accepted_path"})
+                else:
+                    accepted_path_context.append({"path": path, "status": "not_in_selected_graph"})
+        if role == "test_expert" and scope == "all" and diagnostic["intent"] == "code":
+            # The test role may need to inspect existing tests even when no
+            # linkage is indexed. Mark these as unlinked fallback inventory.
+            suggestions = diagnostic["test_suggestions"]
+            seen = {item["path"] for item in suggestions}
+            for node in sorted(selected_graph.nodes, key=lambda n: (n.path, n.id)):
+                if len(suggestions) >= 8:
+                    break
+                if (node.kind == "file" and is_test_source(node) and node.path not in seen
+                        and not is_sensitive_path(node.path)):
+                    suggestions.append({"id": node.id, "path": node.path, "line": node.line,
+                                        "kind": node.kind, "scope": node.scope, "role": node.role,
+                                        "score": 0, "reason": "test_role_inventory",
+                                        "provenance": "classification", "linkage": "no matching caller witness",
+                                        "framework_status": "source_not_inspected"})
+                    seen.add(node.path)
+            if suggestions:
+                diagnostic["test_suggestion_status"] = "suggested"
+        from .analysis_model import safe_path
+        attach_test_frameworks(diagnostic["test_suggestions"],
+                               lambda path: safe_path(root, path), selected_graph.files, normalized=True)
+        reasons = {item["id"]: {k: v for k, v in item.items()
+                               if k not in {"id", "path", "line", "kind"}} for item in diagnostic["matches"]}
+        nodes = [{**_node_payload(node), "ranking": reasons[node.id]} for node in ranked]
+        test_suggestions = [{**_node_payload(lookup[item["id"]]), "ranking": item}
+                            for item in diagnostic["test_suggestions"]]
+        if role == "test_expert" and ((root / CI_PATH).is_file() or CI_PATH in graph.files):
+            warnings.append(f"CI baseline path: {CI_PATH}")
+        neighbors = _neighbors(selected_graph, ranked[:8], 12, exclude_tests=diagnostic["intent"] != "test")
+        if graph_status != "current":
+            for neighbor in neighbors:
+                neighbor["source_freshness"] = "STALE; historical graph only"
+                neighbor["lead"] = True
+        episodes, episode_warnings = _episode_items(selected_graph, terms, 5)
         warnings.extend(episode_warnings)
-        semantic_hits = _semantic_hits(graph, root, terms, 8)
+        semantic_hits = _semantic_hits(selected_graph, root, terms, 8)
         impact_seeds = list(task["accepted_paths"])
         for artifact in task.get("artifacts", []):
             impact_seeds.extend(artifact.get("changed_paths", []))
             impact_seeds.extend(artifact.get("cited_paths", []))
-        impact = _impact_items(graph, impact_seeds, 8)
+        impact = _impact_items(selected_graph, impact_seeds, 8)
         if any(item.get("lead") or item.get("via") == "calls" for item in neighbors):
             warnings.append("call neighbors are name-based candidates")
 
@@ -436,6 +464,7 @@ def prepare_packet(
         "query_terms": terms,
         "graph_status": graph_status,
         "nodes": nodes,
+        "test_suggestions": test_suggestions,
         "neighbors": neighbors,
         "episodes": episodes,
         "semantic_hits": semantic_hits,
@@ -444,6 +473,14 @@ def prepare_packet(
         "warnings": unique_warnings[:16],
         "legal_next": legal_next,
     }
+    if accepted_path_context:
+        packet["accepted_path_context"] = accepted_path_context
+    if diagnostic:
+        packet["ranking_policy"] = diagnostic["policy"]
+        packet["ranking_intent"] = diagnostic["intent"]
+        packet["ranking_scope"] = diagnostic["scope"]
+        packet["ranking_ambiguities"] = diagnostic["ambiguities"]
+        packet["test_suggestion_status"] = diagnostic["test_suggestion_status"]
     if 'workflow' in task:
         snapshot = task['workflow']
         binding = source_binding(root) if expected_binding is None else expected_binding
@@ -522,6 +559,16 @@ def _render_markdown(packet: dict[str, Any], task: dict[str, Any]) -> str:
             lines.append(f"- [{node['origin']}/{node['kind']}] `{node['path']}{location}` {node['name']}")
     else:
         lines.append("- none")
+    if packet.get("accepted_path_context"):
+        lines.extend(["", "## Accepted plan paths", ""])
+        lines.extend(f"- `{item['path']}`: {item['status']}" for item in packet["accepted_path_context"])
+    if "test_suggestion_status" in packet:
+        lines.extend(["", "## Test suggestions (not production nodes)", ""])
+        for node in packet.get("test_suggestions", []):
+            reason = node["ranking"]
+            lines.append(f"- `{node['path']}` {node['name']}: {reason['linkage']}; framework={reason['framework_status']}")
+        if not packet.get("test_suggestions"):
+            lines.append("- " + packet["test_suggestion_status"])
     lines.extend(["", "## Prior artifacts", ""])
     if packet["prior_artifacts"]:
         for item in packet["prior_artifacts"]:

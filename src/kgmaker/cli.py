@@ -764,15 +764,26 @@ def query(root: Path, terms: str, limit: int = 10, scope: str = "production",
     except ValueError as error:
         print(str(error), file=sys.stderr)
         return 2
-    matches = query_nodes(graph, terms, limit, scope, context_id)
-    if not matches:
+    diagnostic = {}
+    matches = query_nodes(graph, terms, limit, scope, context_id, diagnostics=diagnostic)
+    from .analysis_model import safe_path
+    from .navigation import attach_test_frameworks
+    attach_test_frameworks(diagnostic["test_suggestions"], lambda path: safe_path(root, path),
+                           graph.files, normalized=True)
+    if not matches and not diagnostic["test_suggestions"]:
         print(f"No graph entries matched: {terms}")
         return 0
     print(f"Matches for {terms!r}:")
-    for node, score in matches:
+    for (node, score), reason in zip(matches, diagnostic["matches"]):
         location = f":{node.line}" if node.line else ""
         signature = f" — {node.signature}" if node.signature else ""
-        print(f"- [{node.kind}] {node.path}{location}: {node.name}{signature} (score {score})")
+        print(f"- [{node.kind}] {node.path}{location}: {node.name}{signature} (score {score}; {reason['reason']}; {reason['provenance']})")
+    for ambiguity in diagnostic["ambiguities"]:
+        print(f"Tied definitions ({ambiguity['count']} at score {ambiguity['score']}): " +
+              ", ".join(ambiguity["ids"]))
+    print("Test suggestions (not production nodes): " + diagnostic["test_suggestion_status"])
+    for item in diagnostic["test_suggestions"]:
+        print(f"- {item['path']}:{item['line'] or '?'} {item['id']} ({item['linkage']}; framework={item['framework_status']})")
     return 0
 
 

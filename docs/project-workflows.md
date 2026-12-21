@@ -112,3 +112,15 @@ can work without a commit unless a policy requires Git evidence. Publishing
 changes is a separate host action. See [delivery and approvals](delivery-workflow.md).
 
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/project-workflows.md)
+
+
+### Navigation in role context
+
+Role packets share the [source navigation policy](evidence-ranking.md#source-navigation)
+and expose score/provenance as additive `nodes[].ranking`, explicit
+`ranking_ambiguities` and separate `test_suggestions`. Implementation-role
+`accepted_path_context` keeps plan-selected paths without displacing the
+preferred definition; test-expert may receive labeled unlinked test inventory.
+A stale stored graph can supply historical lexical leads, but not strengthened
+current caller or qualified compiler-owner claims. These sections are subject
+to the packet's existing token budget.

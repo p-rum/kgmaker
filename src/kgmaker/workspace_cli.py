@@ -153,9 +153,10 @@ def workspace_command(args):
                     print(json.dumps(result)); return result['exit_code']
             from .views import select_context
             context_id = select_context(graph, args.scope, args.context)
+            diagnostic = {}
             result = {'matches': [{'id': n.id, 'name': n.name, 'path': n.path, 'score': score, 'state': 'AS_IS'}
                                   for n, score in query_nodes(graph, ' '.join(args.terms), args.limit,
-                                                              args.scope, context_id)]}
+                                                              args.scope, context_id, diagnostics=diagnostic)], "ranking": diagnostic}
             if args.analysis:
                 words = ' '.join(args.terms).lower().split()
                 result['matches'] += [n for n in candidate['proposal']['nodes'] if any(w in json.dumps(n).lower() for w in words)]

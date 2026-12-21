@@ -574,3 +574,179 @@ def test_selected_projection_retains_source_provenance_of_evidence_without_compi
     assert all(p['context_ids'] == ['source'] for p in selected.evidence)
     assert KnowledgeGraph.from_dict(selected.to_dict()).to_dict() == selected.to_dict()
     assert rows(rank(selected, 'entry'))['entry']['score'] == 0
+
+
+def test_navigation_exact_type_ties_docs_and_scope_are_order_independent():
+    from dataclasses import replace
+    from random import Random
+    from kgmaker.context import _rank_nodes
+    from kgmaker.model import Edge, KnowledgeGraph, Node
+    from kgmaker.store import query_nodes
+
+    def n(identity, name, path, kind, scope="production", role="executable_code", line=1):
+        return Node(identity, kind, name, path, line, scope=scope, role=role)
+
+    nodes = [
+        n("type-a", "Widget", "module-a/src/main/java/Widget.java", "type"),
+        n("type-b", "Widget", "module-b/src/main/java/Widget.java", "type"),
+        n("constructor-a", "Widget", "module-a/src/main/java/Widget.java", "function", line=5),
+        n("unrelated", "Widget", "module-c/src/main/java/Factory.java", "function"),
+        n("enum", "WidgetKind", "module-a/src/main/java/WidgetKind.java", "enum"),
+        n("docs-1", "Widget", "docs/widget.md", "section", "unknown", "documentation"),
+        n("docs-2", "Widget", "docs/widget-copy.md", "section", "unknown", "documentation"),
+        n("test", "Widget", "module-a/src/test/java/WidgetTests.java", "function", "test"),
+        n("ts-test", "Widget", "module-b/src/widget.spec.ts", "function", "test"),
+    ]
+    # Repeated references from docs and enum cannot create caller evidence.
+    edges = [Edge("docs-1", "unrelated", "references_type"),
+             Edge("docs-2", "unrelated", "references_type"),
+             Edge("enum", "unrelated", "references_type")] * 4
+    graph = KnowledgeGraph(3, ".", "", nodes, edges, {})
+    expected = {}
+    assert [node.id for node, _ in query_nodes(graph, "Widget", 5, diagnostics=expected)][:3] == [
+        "type-a", "type-b", "constructor-a"]
+    assert expected["ambiguities"][0]["ids"] == ["type-a", "type-b"]
+    assert {item["id"] for item in expected["test_suggestions"]} == {"test", "ts-test"}
+    assert all("no caller witness" in item["linkage"] for item in expected["test_suggestions"])
+    for seed in range(4):
+        shuffled_nodes, shuffled_edges = list(nodes), list(edges)
+        Random(seed).shuffle(shuffled_nodes)
+        Random(seed + 1).shuffle(shuffled_edges)
+        shuffled = replace(graph, nodes=shuffled_nodes, edges=shuffled_edges)
+        actual = {}
+        assert [node.id for node in _rank_nodes(shuffled, ["Widget"], 5, diagnostics=actual)] == [
+            row["id"] for row in expected["matches"]]
+        assert actual == expected
+    d = {}
+    assert [node.id for node, _ in query_nodes(graph, "documentation Widget", diagnostics=d)] == ["docs-1", "docs-2"]
+    assert d["intent"] == "documentation"
+    assert [node.id for node, _ in query_nodes(graph, "Widget tests")] == ["test", "ts-test"]
+    d = {}
+    assert [node.id for node, _ in query_nodes(graph, "Widget", scope="test", diagnostics=d)] == ["test", "ts-test"]
+    assert d["test_suggestions"] == []
+    query_nodes(graph, "Widget", scope="production", diagnostics=d)
+    assert d["test_suggestion_status"] == "outside_requested_scope"
+    assert all(row["scope"] == "production" for row in d["matches"])
+
+
+def test_navigation_supported_caller_obeys_existing_authority_and_freshness():
+    from kgmaker.store import query_nodes
+    graph = snapshot()
+    diagnostic = {}
+    assert [node.id for node, _ in query_nodes(graph, "decide", 2, "production", diagnostics=diagnostic)] == ["decide", "entry"]
+    witness = diagnostic["matches"][1]
+    assert witness["reason"] == "supported_caller"
+    assert witness["provenance"] == "SYMBOL_RESOLVED"
+    assert witness["target_id"] == "decide"
+    assert witness["source_id"] == "first"
+    assert witness["evidence_ids"]
+    # Same edge and same lexical names, but stale authority must not
+    # contribute as a supported caller (nor silently become a syntax lead).
+    stale = copy.deepcopy(graph)
+    stale.contexts[0]["freshness"] = "STALE"
+    query_nodes(stale, "decide", 10, "production", diagnostics=diagnostic)
+    assert not any(row.get("reason") == "supported_caller" for row in diagnostic["matches"])
+
+
+def test_navigation_qualified_compiler_owner_requires_current_authority():
+    from kgmaker.store import query_nodes
+    graph = snapshot()
+    symbol = next(s for s in graph.symbols if s["id"] == "decide")
+    symbol.update(owner="fixture.Orders", name="decide")
+    d = {}
+    hits = query_nodes(graph, "fixture.Orders.decide", scope="production", diagnostics=d)
+    assert hits[0][0].id == "decide"
+    assert d["matches"][0]["qualification"] == "compiler_symbol_owner"
+    graph.contexts[0]["freshness"] = "STALE"
+    query_nodes(graph, "fixture.Orders.decide", scope="production", diagnostics=d)
+    assert not any(row.get("qualification") == "compiler_symbol_owner" for row in d["matches"])
+
+
+def test_navigation_tied_witness_sort_includes_full_context_and_provenance():
+    from kgmaker.store import query_nodes
+    graph = snapshot()
+    edge = next(e for e in graph.edges if e.source == "first" and e.target == "decide")
+    context = {**graph.contexts[0], "id": "ctx-z"}
+    graph.contexts.append(context)
+    # Two distinguishable provenance records with the old partial key tied.
+    graph.edges.append(replace(edge, context_ids=("ctx", "ctx-z")))
+    expected = {}
+    query_nodes(graph, "decide", scope="production", diagnostics=expected)
+    graph.edges.reverse()
+    actual = {}
+    query_nodes(graph, "decide", scope="production", diagnostics=actual)
+    assert actual == expected
+
+
+def test_literal_test_and_docs_names_are_code_identifiers():
+    from kgmaker.store import query_nodes
+    graph = KnowledgeGraph(3, '.', '', [
+        Node("test-method", "function", "test", "src/main/test.py", 1, scope="production", role="executable_code"),
+        Node("docs-method", "function", "docs", "src/main/docs.py", 1, scope="production", role="executable_code"),
+        Node("test-file", "function", "docs", "src/docs.spec.ts", 1, scope="test", role="executable_code"),
+        Node("docs-section", "section", "test", "docs/test.md", 1, scope="unknown", role="documentation"),
+    ], [], {})
+    for name in ("test", "docs"):
+        d = {}
+        assert query_nodes(graph, name, scope="production", diagnostics=d)[0][0].id == name + "-method"
+        assert d["intent"] == "code"
+    assert query_nodes(graph, "test docs")[0][0].id == "test-file"
+    assert query_nodes(graph, "docs test")[0][0].id == "docs-section"
+
+
+def test_task_context_stale_source_suppresses_historical_compiler_caller(tmp_path):
+    from kgmaker.context import prepare_packet
+    from kgmaker.store import save_graph
+    from kgmaker.workflow import add_task
+    graph = snapshot()
+    source = tmp_path / 'src/main/java/Orders.java'
+    source.parent.mkdir(parents=True)
+    fixture = Path(__file__).resolve().parents[1] / 'fixtures/evidence-ranking/src/main/java/Orders.java'
+    source.write_bytes(fixture.read_bytes())
+    save_graph(graph, tmp_path, generate_docs=False)
+    task = add_task(tmp_path, "decide", title="decide")
+    current = prepare_packet(tmp_path, task, "architect", token_budget=8000, persist=False)
+    assert current["graph_status"] == "current"
+    assert any(row["ranking"]["reason"] == "supported_caller" for row in current["nodes"])
+    source.write_text("class Orders { void other() {} }")
+    before = (tmp_path / ".kgmaker/graph.json").read_bytes()
+    stale = prepare_packet(tmp_path, task, "architect", token_budget=8000, persist=False)
+    assert stale["graph_status"] == "stale"
+    assert not any(row["ranking"]["reason"] == "supported_caller" for row in stale["nodes"])
+    assert stale["nodes"][0]["ranking"]["source_freshness"].startswith("STALE")
+    assert (tmp_path / ".kgmaker/graph.json").read_bytes() == before
+
+
+def test_literal_inventory_does_not_apply_code_definition_tier():
+    from kgmaker.store import query_nodes
+    nodes = [
+        Node("method", "function", "test", "src/main/Service.kt", 1,
+             scope="production", role="executable_code"),
+        Node("exact-field", "data_field", "test", "src/main/Account.kt", 1,
+             scope="production", role="executable_code"),
+        *[Node(f"related-{i}", "data_field", f"unrelated-{i}", "src/main/Other.kt", i,
+               scope="production", role="executable_code") for i in range(1, 12)],
+    ]
+    edges = [Edge("method", node.id, "reads_field") for node in nodes[2:]]
+    graph = KnowledgeGraph(3, ".", "", nodes, edges, {})
+    hits = query_nodes(graph, "test", len(nodes), "production", intent="inventory")
+    fields = [(node.id, score) for node, score in hits if node.kind == "data_field"]
+    assert fields[0] == ("exact-field", 4)
+    assert all(score == 3 for _, score in fields[1:])
+
+
+def test_navigation_qualified_compiler_owner_rejects_explicit_stale_proof():
+    from kgmaker.store import query_nodes
+    graph = snapshot()
+    symbol = next(s for s in graph.symbols if s["id"] == "decide")
+    proof = next(p for p in graph.evidence if p["id"] == "ev:first:decide:resolves_to")
+    symbol.update(owner="fixture.Orders", name="decide", evidence_ids=[proof["id"]])
+    graph = KnowledgeGraph.from_dict(graph.to_dict())
+    d = {}
+    query_nodes(graph, "fixture.Orders.decide", scope="production", diagnostics=d)
+    assert d["matches"][0]["qualification"] == "compiler_symbol_owner"
+    proof = next(p for p in graph.evidence if p["id"] == "ev:first:decide:resolves_to")
+    proof["freshness"] = "STALE"
+    graph = KnowledgeGraph.from_dict(graph.to_dict())
+    query_nodes(graph, "fixture.Orders.decide", scope="production", diagnostics=d)
+    assert not any(row.get("qualification") == "compiler_symbol_owner" for row in d["matches"])

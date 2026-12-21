@@ -31,27 +31,19 @@ class GraphPublicationConflict(AnalysisError):
 
 
 def query_nodes(graph: KnowledgeGraph, terms: str, limit: int = 10, scope: str = "all",
-                context_id: str | None = None) -> list[tuple]:
-    """Shared navigation ranking; a match never establishes data availability."""
+                context_id: str | None = None, *, diagnostics: dict | None = None,
+                intent: str | None = None) -> list[tuple]:
+    """Shared navigation ranking; a match never establishes data availability.
+
+    The legacy list of (node, score) pairs is unchanged in shape. Supply a
+    dict to receive score reasons, candidate ambiguity and test suggestions.
+    """
     from .views import project
-    graph = project(graph, scope, context_id=context_id)
-    words = terms.lower().split()
-    nodes = {node.id: node for node in graph.nodes}
-    scores = {}
-    for node in graph.nodes:
-        haystack = f"{node.name} {node.path} {node.signature or ''} {node.summary or ''}".lower()
-        score = sum(4 if word == node.name.lower() else 2 if word in node.name.lower()
-                    else 1 if word in haystack else 0 for word in words)
-        if score:
-            scores[node.id] = score
-    if not scores:
-        return []
-    for edge in graph.edges:
-        if edge.source in scores and edge.target in nodes:
-            scores[edge.target] = max(scores.get(edge.target, 0), scores[edge.source] - 1)
-    ranked = sorted(scores, key=lambda identity: (
-        -scores[identity], identity))
-    return [(nodes[identity], scores[identity]) for identity in ranked[:max(0, limit)]]
+    from .navigation import rank_navigation
+    result = rank_navigation(project(graph, scope, context_id=context_id), terms, scope=scope, intent=intent)
+    if diagnostics is not None:
+        diagnostics.update(result.diagnostic(limit))
+    return [(hit.node, hit.score) for hit in result.matches[:max(0, limit)]]
 
 
 def _file_target(path):

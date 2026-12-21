@@ -142,3 +142,24 @@ class DataCheckTests(unittest.TestCase):
         from kgmaker.analysis_report import render_report
         report = render_report(result['candidate'], feature.load_packet(self.root, 'audit'), [])
         self.assertIn('What the tool cannot verify yet', report)
+
+
+def test_data_check_preserves_test_scope_inventory_candidates(tmp_path):
+    source = tmp_path / 'src/test/kotlin/TestAccount.kt'
+    source.parent.mkdir(parents=True)
+    source.write_text('data class TestAccount(val test: Double)\n')
+    production = tmp_path / 'src/main/kotlin/Account.kt'
+    production.parent.mkdir(parents=True)
+    production.write_text('data class Account(val test: Double)\n')
+    (tmp_path / 'requirement.md').write_text('Use test')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'test-audit', 100000, scope='test')
+    requirement = 'analysis:test-audit:requirement:test'
+    spec = {'schema_version': 1, 'analysis_id': 'test-audit', 'requirement_hash': packet['requirement_hash'],
+            'requirements': [{'id': requirement, 'text': 'Use test', 'kind': 'InputRequirement', 'source_quote': 'test'}],
+            'inputs': [{'id': 'analysis:test-audit:input:test', 'name': 'test',
+                        'requirement_ids': [requirement], **{key: None for key in INPUT_METADATA}}]}
+    result = data_check(tmp_path, 'test-audit', spec)
+    assert result['exit_code'] == 0
+    item = result['candidate']['input_requirements'][0]
+    assert item['availability'] == 'UNKNOWN'
+    assert item['source_ids'] == ['data_field:src/test/kotlin/TestAccount.kt:TestAccount.test']

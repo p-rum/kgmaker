@@ -248,6 +248,18 @@ def _jvm_framework_evidence(text, *, kotlin):
             yield variant, text.count('\n', 0, start) + 1, text[start:end]
 
 
+def framework_evidence(path, text, sha256):
+    """Shared content-bound framework discovery for test-source suggestions."""
+    suffix = PurePosixPath(path).suffix.lower()
+    if suffix in {'.java', '.kt'}:
+        return [{'path': path, 'sha256': sha256, 'framework': 'junit',
+                 'variant': variant, 'line': line, 'quote': quote}
+                for variant, line, quote in _jvm_framework_evidence(text, kotlin=suffix == '.kt')]
+    return [{'path': path, 'sha256': sha256, 'framework': framework}
+            for framework, pattern in _FRAMEWORK_PATTERNS.items()
+            if re.search(pattern, text[:100000])]
+
+
 def _frameworks(root, sources, workspace, target, file_nodes, selected_module=None):
     configs = {key for key, meta in sources.items()
                if PurePosixPath(meta.get('path', key)).name in _FRAMEWORK_CONFIGS}
@@ -287,15 +299,7 @@ def _frameworks(root, sources, workspace, target, file_nodes, selected_module=No
             continue
         if hashlib.sha256(raw).hexdigest() != meta['sha256']:
             raise AnalysisError('Framework evidence changed during preparation: ' + key)
-        suffix = PurePosixPath(path).suffix.lower()
-        if suffix in {'.java', '.kt'}:
-            for variant, line, quote in _jvm_framework_evidence(text, kotlin=suffix == '.kt'):
-                evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': 'junit',
-                                 'variant': variant, 'line': line, 'quote': quote})
-        else:
-            for framework, pattern in _FRAMEWORK_PATTERNS.items():
-                if re.search(pattern, text[:100000]):
-                    evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': framework})
+        evidence.extend(framework_evidence(key, text, meta['sha256']))
     return sorted({row['framework'] for row in evidence}), evidence, tests, config_keys
 
 
@@ -313,7 +317,7 @@ def prepare(root: Path, suite: str, selector: str, *, scope='production', contex
         matches = [n for n in projection.nodes if n.kind == 'file' and n.path == selector]
     if not matches:
         from .store import query_nodes
-        matches = [n for n,_ in query_nodes(projection,selector,limit=10,scope='all')]
+        matches = [n for n,_ in query_nodes(projection,selector,limit=10,scope=scope,intent='inventory')]
     if len(matches) != 1:
         raise AnalysisError('Select exactly one existing entity or file; candidates: ' + json.dumps(
             [{'id':n.id,'path':n.path} for n in matches],ensure_ascii=False))

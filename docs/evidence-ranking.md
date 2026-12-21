@@ -156,3 +156,55 @@ acceptance, cross-service business importance, unified flow views (W09), complet
 analytical reporting (S09-W05), and the whole T003-S07 milestone are not claimed.
 The existing feature-analysis report is unchanged; the new Markdown report is
 exposed directly by `graph rank --format markdown`.
+
+
+## Source navigation
+
+T047-S16 shares `navigation-1` between `query`, the role context packet and
+feature preparation. This is distinct from the execution/impact profiles above:
+a source syntax candidate may be a good navigation lead even when it contributes
+zero execution weight. Scope and selected compiler context are applied before
+ranking. The policy uses exact production type and constructor definitions,
+qualified declarations, then supported and name-match caller leads, followed
+by lexical name/path/signature/summary candidates. References, duplicated prose,
+configuration and enum references do not turn into caller witnesses. Qualified
+compiler owners require current authority; a short source-only owner/member
+pair can identify a candidate in a file with a unique type declaration, not
+an exact package or compiler-resolved overload. Equal definitions retain
+ambiguity across modules; ties sort by stable node ID.
+
+The existing library return shape is unchanged:
+```python
+from kgmaker.store import query_nodes
+diagnostic = {}
+hits = query_nodes(graph, "OwnerRepository.findByLastName", 5,
+                   scope="production", diagnostics=diagnostic)
+# hits: list of (Node, numeric score); diagnostic: additive explanation
+```
+`diagnostic` contains `policy`, `scope`, `intent`, `matches` (IDs, locations,
+scope, role, scores, reasons and provenance), `ambiguities` with tied IDs and
+counts, `test_suggestions`, `test_suggestion_status`, and the navigation-only
+limitation. Numeric scores have changed and are not probabilities, execution
+scores or availability proofs. The structured data-check consumer retains
+literal field inventory intent inside its selected scope; its one-hop
+relationship leads do not establish availability.
+
+Code lookup does not mix test-source suggestions with production hits. An
+explicit test scope or a leading/trailing test modifier (e.g. `test SYMBOL`)
+selects test intent; docs/documentation/readme modifiers select documentation
+intent. A single literal identifier, including `test` or `docs`, is not an
+intent modifier. Test suggestions only come from in-scope classified sources,
+are grouped by path, and retain a linked caller witness or an explicit
+name/path-only absence reason. Graph-only queries do not inspect source bytes
+for a framework; local CLI, task and feature preparation use the revision-7
+test classifier/framework evidence against content-bound source when
+available, reporting missing or changed inputs instead of claiming coverage.
+No project tests execute.
+
+Task packets keep accepted implementation paths in a separate labeled anchor
+section; the test-expert role may offer explicit unlinked classified
+test-file inventory. A stale stored graph is historical: it cannot strengthen
+the result with compiler owner or caller authority. Feature packet ranking
+explains the symbol candidates before optional excerpts are grouped by path;
+mandatory inventory may still consume the budget (T047-S17 is separate).
+The full manifest is retained. [Measured scope and limitations](changes/299_unifyContextRanking.md).

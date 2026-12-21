@@ -134,3 +134,117 @@ def test_config_only_derived_declarations_never_become_compiler_or_code_proof(ka
     assert all(row['status'] != 'CURRENT' for row in rows)
     assert all(n.metadata['code_binding'] == 'UNPROVEN' for n in graph.nodes if n.kind == 'kafka_binding')
     assert (workspace, graph.to_dict(), coverage) == before
+
+
+def test_exact_qualified_navigation_task_and_feature_on_clean_scans(tmp_path):
+    from kgmaker.context import _rank_nodes, prepare_packet
+    from kgmaker.feature import prepare
+    from kgmaker.scanner import scan_repository
+    from kgmaker.store import query_nodes, save_graph
+    from kgmaker.workflow import add_task
+
+    sources = {
+        "src/main/kotlin/OwnerRepository.kt": """
+interface OwnerRepository {
+    fun findByLastName(lastName: String): List<String>
+}
+""",
+        "src/main/kotlin/OwnerController.kt": """
+class OwnerController(val owners: OwnerRepository) {
+    fun handle(): List<String> {
+        return owners.findByLastName("a")
+    }
+}
+""",
+        "src/test/kotlin/OwnerRepositoryTest.kt": """
+import org.junit.jupiter.api.Test
+class OwnerRepositoryTest {
+    @Test fun searches() { }
+}
+""",
+        "src/owner-repository.spec.ts": "import { describe, it } from 'vitest';\nexport function OwnerRepository() {}",
+        "docs/readme.md": "# OwnerRepository.findByLastName\n",
+        "docs/copy.md": "# OwnerRepository.findByLastName\n",
+    }
+    for name, body in sources.items():
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body)
+    query = "OwnerRepository.findByLastName"
+    (tmp_path / "requirement.txt").write_text(query)
+    first = None
+    for repetition in range(2):
+        graph = scan_repository(tmp_path)
+        save_graph(graph, tmp_path, generate_docs=False)
+        diagnostic = {}
+        hits = query_nodes(graph, query, 5, scope="production", diagnostics=diagnostic)
+        assert [node.name for node, _ in hits[:2]] == ["findByLastName", "handle"]
+        assert diagnostic["matches"][0]["qualification"] == "source_file_unique_type_candidate"
+        assert diagnostic["matches"][1]["reason"] == "syntax_caller_lead"
+        assert diagnostic["matches"][1]["provenance"] == "SYNTAX_CANDIDATE"
+        assert "not compiler-resolved" in diagnostic["matches"][1]["caller_attribution"]
+        context_diag = {}
+        assert _rank_nodes(graph, query, 5, scope="production", diagnostics=context_diag) == [node for node, _ in hits]
+        assert context_diag == diagnostic
+        if first is not None:
+            assert diagnostic == first
+        first = diagnostic
+    task = add_task(tmp_path, query, title=query)
+    packet = prepare_packet(tmp_path, task, "architect", token_budget=8000, persist=False, scope="production")
+    expected_ids = [row["id"] for row in diagnostic["matches"]]
+    assert [node["id"] for node in packet["nodes"][:5]] == expected_ids
+    assert not packet["test_suggestions"]
+    assert packet["test_suggestion_status"] == "outside_requested_scope"
+    all_packet = prepare_packet(tmp_path, task, "architect", token_budget=8000, persist=False)
+    test_by_path = {row["path"]: row["ranking"] for row in all_packet["test_suggestions"]}
+    assert test_by_path["src/test/kotlin/OwnerRepositoryTest.kt"]["framework_evidence"][0]["variant"] == "junit-jupiter"
+    assert test_by_path["src/owner-repository.spec.ts"]["framework_evidence"][0]["framework"] == "vitest"
+    assert "no caller witness" in test_by_path["src/test/kotlin/OwnerRepositoryTest.kt"]["linkage"]
+    assert not set(test_by_path) & {node["path"] for node in all_packet["nodes"]}
+    feature = prepare(tmp_path, "requirement.txt", "nav-test", scope="production", token_budget=8000)
+    assert [row["id"] for row in feature["ranking"]["matches"][:5]] == expected_ids
+    assert feature["context"][0]["path"] == "src/main/kotlin/OwnerRepository.kt"
+    assert "src/test/kotlin/OwnerRepositoryTest.kt" not in {row["path"] for row in feature["context"]}
+    # A full package qualifier cannot be inferred from the short source owner.
+    wrong = {}
+    query_nodes(graph, "foreign.OwnerRepository.findByLastName", scope="production", diagnostics=wrong)
+    assert not any(row["reason"].startswith("exact_") for row in wrong["matches"])
+
+
+def test_role_anchors_and_unlinked_test_inventory_remain_explicit(tmp_path):
+    from kgmaker.context import prepare_packet
+    from kgmaker.scanner import scan_repository
+    from kgmaker.store import save_graph
+    from kgmaker.workflow import add_task
+    for path, text in {
+        'src/service.py': 'def chosen(): pass\n',
+        'src/unrelated.py': 'def target(): pass\n',
+        'tests/test_service.py': 'import unittest\ndef test_chosen(): pass\n',
+    }.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+    save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
+    task = add_task(tmp_path, "target", title="target")
+    task["accepted_paths"] = ["src/service.py"]
+    implementation = prepare_packet(tmp_path, task, "implementation", token_budget=4000, persist=False)
+    assert implementation["nodes"][0]["name"] == "target"
+    assert implementation["accepted_path_context"][0]["path"] == "src/service.py"
+    tests = prepare_packet(tmp_path, task, "test_expert", token_budget=4000, persist=False)
+    assert tests["test_suggestions"][0]["path"] == "tests/test_service.py"
+    assert tests["test_suggestions"][0]["ranking"]["reason"] == "test_role_inventory"
+    assert tests["test_suggestions"][0]["ranking"]["framework_status"] == "detected"
+    assert tests["test_suggestions"][0]["ranking"]["linkage"] == "no matching caller witness"
+    assert all(row["path"] != "tests/test_service.py" for row in tests["nodes"])
+
+
+@pytest.mark.parametrize("scope", ["test", "all"])
+def test_public_testgen_qualified_test_scope_name_fallback(tmp_path, scope):
+    from kgmaker.testgen import prepare
+    test_file = tmp_path / "src/test/kotlin/OwnerRepositoryTest.kt"
+    test_file.parent.mkdir(parents=True)
+    test_file.write_text("import org.junit.jupiter.api.Test\nclass OwnerRepositoryTest {\n    @Test\n    fun uniqueSearches() {}\n}\n")
+    packet = prepare(tmp_path, "owners", "uniqueSearches", scope=scope)
+    assert packet["target"]["name"] == "uniqueSearches"
+    assert packet["target"]["scope"] == "test"
+    assert packet["framework"] == "junit"
