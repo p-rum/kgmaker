@@ -384,7 +384,7 @@ def test_validated_query_retries_race_and_rejects_interruption(tmp_path, monkeyp
     assert _read_bytes(tmp_path) == before
 
 
-@pytest.mark.parametrize('damage', ['body', 'proof', 'toolchain', 'omitted_bytes'])
+@pytest.mark.parametrize('damage', ['body', 'proof', 'timestamp_type', 'toolchain', 'omitted_bytes'])
 def test_validated_read_proof_integrity_and_toolchain(tmp_path, monkeypatch, capsys, damage):
     import json
     from kgmaker import cli, feature, graph_provider
@@ -402,6 +402,9 @@ def test_validated_read_proof_integrity_and_toolchain(tmp_path, monkeypatch, cap
     elif damage == 'proof':
         data['validated_source_read'] = ['malformed']
         target.write_text(json.dumps(data))
+    elif damage == 'timestamp_type':
+        data['generated_at'] = []
+        target.write_text(json.dumps(data))
     elif damage == 'toolchain':
         monkeypatch.setattr(graph_provider, 'source_read_engine', lambda: 'different engine')
     else:
@@ -415,6 +418,26 @@ def test_validated_read_proof_integrity_and_toolchain(tmp_path, monkeypatch, cap
         assert trace['full_extractions'] == extraction.call_count == 1
         assert trace['paths'][0].startswith('FULL_EXTRACTION:')
     assert _read_bytes(tmp_path) == before
+
+
+def test_source_read_proof_keeps_canonical_capture_time_independent(tmp_path):
+    import json
+    from dataclasses import replace
+    from kgmaker.graph_provider import capture_source_read_snapshot, prepare_source_read_snapshot
+
+    _read_fixture(tmp_path)
+    captured = capture_source_read_snapshot(tmp_path)
+    graph = current_graph(tmp_path)[0]
+    proof = prepare_source_read_snapshot(graph, captured)
+    assert proof is not None
+    serialized = []
+    for stamp in ('2026-01-01T00:00:00+00:00', '2026-01-02T00:00:00+00:00'):
+        save_graph(replace(graph, generated_at=stamp), tmp_path, generate_docs=False,
+                   _read_snapshot=proof)
+        data = json.loads((tmp_path / '.kgmaker/graph.json').read_bytes())
+        assert data.pop('generated_at') == stamp
+        serialized.append(data)
+    assert serialized[0] == serialized[1]
 
 
 @pytest.mark.parametrize('change', ['omitted', 'supported'])

@@ -145,6 +145,13 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
                            side_outputs, _read_snapshot, _read_snapshot_guard)
 
 
+def _source_read_graph_digest(data):
+    # Bind all stored graph content except nonsemantic capture time. The
+    # complete raw file SHA (including that time) is checked for generation
+    # stability by the reader. Keep S14 cross-process canonical bytes stable.
+    return digest({key: value for key, value in data.items() if key != "generated_at"})
+
+
 def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace, side_outputs,
                 read_snapshot=None, read_snapshot_guard=None):
     # Graph JSON is the sole authoritative commit and is replaced last.
@@ -155,7 +162,7 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
     graph = graph.canonical_order()
     graph_data = graph.to_dict(include_cache=True)
     if read_snapshot is not None:
-        graph_data["validated_source_read"] = {**read_snapshot, "graph_sha256": digest(graph_data)}
+        graph_data["validated_source_read"] = {**read_snapshot, "graph_sha256": _source_read_graph_digest(graph_data)}
     payload = json.dumps(graph_data, indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
     KnowledgeGraph.from_dict(json.loads(payload))
     outputs = []
@@ -271,7 +278,7 @@ def load_graph_generation(root: Path, *, _read_metadata: dict | None = None) -> 
         if _read_metadata is not None:
             proof = data.pop("validated_source_read", None)
             if isinstance(proof, dict) and set(proof) == {"version", "inputs_sha256", "graph_sha256"}:
-                if proof.get("graph_sha256") == digest(data):
+                if isinstance(data.get("generated_at"), str) and proof.get("graph_sha256") == _source_read_graph_digest(data):
                     _read_metadata.update(proof)
                 else:
                     _read_metadata["invalid"] = True

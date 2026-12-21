@@ -59,7 +59,9 @@ binds one stable SOURCE_ONLY projection to the scanner's selected bounded raw
 source bytes (including readable non-UTF8 omissions), normalized graph file
 inventory, classifier, local configuration, engine/interpreter identity and
 graph schema/content. It does not change the public graph model or logical
-identity. Other graph publishers do not inherit the witness. A reader verifies
+identity. Its graph checksum omits only the nonsemantic capture timestamp;
+the full raw file is still checked for generation stability. Other graph
+publishers do not inherit the witness. A reader verifies
 the current selected membership and hashes every admitted byte, checks the
 generation and in-request observations after ranking/rendering, and only then
 prints results. Size and mtime are not persisted equality shortcuts. Reads
