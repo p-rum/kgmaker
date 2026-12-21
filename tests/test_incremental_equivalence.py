@@ -898,3 +898,468 @@ def test_s14_canonical_identity_preserves_distinct_support_and_meaningful_order(
     assert replace(graph, edges=[first, second]).fingerprint() != graph.fingerprint()
     assert replace(graph, nodes=[replace(node, metadata={'parameters':['right','left']}), target]).fingerprint() != graph.fingerprint()
     assert replace(graph, contexts=[{**contexts[0], 'classpath':['second','first']}]).fingerprint() != graph.fingerprint()
+
+
+def _w04_cli(root, action, *, docs=False):
+    """Use the production CLI path and prohibit implicit processes."""
+    import sys
+    from time import monotonic
+    from unittest.mock import patch
+
+    from kgmaker.cli import main
+
+    argv = ['kgmaker', action, '--root', str(root)]
+    if not docs:
+        argv.append('--no-docs')
+    start = monotonic()
+    with patch.object(sys, 'argv', argv), \
+            patch('subprocess.Popen', side_effect=AssertionError('implicit process')), \
+            pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    return monotonic() - start
+
+
+def _w04_public(graph):
+    """Exclude only capture time, preserving all evidence, IDs and diagnostics."""
+    result = graph.canonical_order().to_dict()
+    result.pop('generated_at')
+    return result
+
+
+def _w04_write(root, path, text):
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding='utf-8')
+    return target
+
+
+@pytest.mark.parametrize('shuffle', [False, True], ids=['normal', 'shuffled'])
+def test_w04_production_update_matches_independent_clean_scans(tmp_path, monkeypatch, shuffle):
+    """Replay source mutations separately; compare every canonical public fact."""
+    import random
+    from unittest.mock import patch
+
+    from kgmaker import scanner, store
+    from kgmaker.file_impact import file_impact
+    from kgmaker.graph_provider import QueryReadTrace, read_query_graph
+
+    incremental, clean = tmp_path / 'incremental', tmp_path / 'clean'
+    caller, target, missing, provider, control, config = (
+        'src/caller.ts', 'src/Target.ts', 'src/Missing.ts', 'src/Provider.ts',
+        'src/Control.ts', 'tsconfig.json',
+    )
+    old_caller = ('import { target } from "./Target";\nimport { missing } from "./Missing";\n'
+                  'import { provider } from "./Provider";\n'
+                  'export function call() { return target() + missing() + provider(); }\n')
+    # Deliberately keep the replacement the same size, then restore its old mtime.
+    edited_caller = old_caller.replace('return target()', 'return  target()').replace(' + missing()', '+ missing()')
+    assert edited_caller != old_caller and len(edited_caller) == len(old_caller)
+    original_mtime = 1_700_000_000_000_000_000
+    for root in (incremental, clean):
+        _w04_write(root, caller, old_caller)
+        os.utime(root / caller, ns=(original_mtime, original_mtime))
+        _w04_write(root, target, 'export function target() { return 1; }\n')
+        _w04_write(root, provider, 'export function provider() { return 2; }\n')
+        _w04_write(root, control, 'export function control() { return 3; }\n')
+        _w04_write(root, config, '{"compilerOptions":{"strict":false}}\n')
+
+    extract, walk = scanner._extract_symbols, scanner.os.walk
+    recomputed = []
+
+    def count_extract(text, path, language):
+        recomputed.append(path)
+        return extract(text, path, language)
+
+    def randomized_walk(root, *args, **kwargs):
+        # Distinct repeatable discovery orders; the real scanner performs all
+        # ordering, classification, extraction and proof generation.
+        randomizer = random.Random(21 if Path(root).is_relative_to(incremental) else 22)
+        for path, directories, filenames in walk(root, *args, **kwargs):
+            randomizer.shuffle(directories)
+            randomizer.shuffle(filenames)
+            yield path, directories, filenames
+
+    monkeypatch.setattr(scanner, '_extract_symbols', count_extract)
+    if shuffle:
+        monkeypatch.setattr(scanner.os, 'walk', randomized_walk)
+
+    moved, case_target, collision = 'src/moved/Target.ts', 'src/target.ts', 'src/Missing.js'
+
+    def move(root, source, destination):
+        (root / destination).parent.mkdir(parents=True, exist_ok=True)
+        (root / source).rename(root / destination)
+
+    def restore_old_timestamp(root):
+        _w04_write(root, caller, old_caller)
+        os.utime(root / caller, ns=(original_mtime, original_mtime))
+
+    # Manual import oracle, not inferred from either graph. No syntax-only
+    # candidate is a compiler-resolved call or proof of a missing provider.
+    steps = [
+        ('initial', lambda root: None, {target, provider}, {'./Missing': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('caller', lambda root: _w04_write(root, caller, edited_caller), {target, provider},
+         {'./Missing': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('move', lambda root: move(root, target, moved), {provider},
+         {'./Missing': 'IMPORT_TARGET_UNRESOLVED', './Target': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('add', lambda root: _w04_write(root, missing, 'export function missing() { return 4; }\n'), {provider, missing},
+         {'./Target': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('delete', lambda root: (root / provider).unlink(), {missing},
+         {'./Target': 'IMPORT_TARGET_UNRESOLVED', './Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('compiler-option', lambda root: _w04_write(root, config, '{"compilerOptions":{"strict":true}}\n'), {missing},
+         {'./Target': 'IMPORT_TARGET_UNRESOLVED', './Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('wrong-case', lambda root: move(root, moved, case_target), {missing},
+         {'./Target': 'IMPORT_TARGET_UNRESOLVED', './Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('restore-case', lambda root: move(root, case_target, target), {target, missing},
+         {'./Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('collision', lambda root: _w04_write(root, collision, 'export function missing() { return 5; }\n'), {target},
+         {'./Missing': 'IMPORT_TARGET_AMBIGUOUS', './Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+        ('old-mtime', restore_old_timestamp, {target},
+         {'./Missing': 'IMPORT_TARGET_AMBIGUOUS', './Provider': 'IMPORT_TARGET_UNRESOLVED'}),
+    ]
+    # The supported exact path distinction is observable on case-sensitive
+    # filesystems; report unsupported hosts rather than pretending it was run.
+    case_probe = tmp_path / 'Case-Probe'
+    case_probe.touch()
+    if (tmp_path / 'case-probe').exists():
+        # Keep the other mutations covered on case-insensitive hosts; report
+        # that the wrong-case boundary cannot be demonstrated there.
+        print('W04 wrong-case variant not run: case-insensitive filesystem')
+        steps = [(label, (lambda root: move(root, moved, target)) if label == 'restore-case' else mutate,
+                  imports, diagnostics)
+                 for label, mutate, imports, diagnostics in steps if label != 'wrong-case']
+
+    for label, mutate, imports, diagnostics in steps:
+        for root in (incremental, clean):
+            mutate(root)
+        if label == 'old-mtime':
+            previous = store.load_graph(incremental)
+            assert (incremental / caller).stat().st_mtime_ns == original_mtime
+            stored_bytes = (incremental / store.GRAPH_FILE).read_bytes()
+            trace = QueryReadTrace()
+            with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+                current, verify = read_query_graph(incremental, trace)
+                verify()
+            assert previous.files[caller] != current.files[caller] == file_hash(incremental / caller)
+            assert trace.full_extractions == 1 and any(reason.startswith('FULL_EXTRACTION:') for reason in trace.paths)
+            assert (incremental / store.GRAPH_FILE).read_bytes() == stored_bytes
+        # Remove the independent twin's previous generation, not user inputs.
+        if (clean / '.kgmaker').is_dir():
+            shutil.rmtree(clean / '.kgmaker')
+        assert snapshot(incremental / 'src') == snapshot(clean / 'src')
+        assert (incremental / config).read_bytes() == (clean / config).read_bytes()
+        recomputed.clear()
+        elapsed_update = _w04_cli(incremental, 'scan' if label == 'initial' else 'update')
+        update_count = list(recomputed)
+        recomputed.clear()
+        elapsed_clean = _w04_cli(clean, 'scan')
+        clean_count = list(recomputed)
+        update_graph, clean_graph = store.load_graph(incremental), store.load_graph(clean)
+        assert _w04_public(update_graph) == _w04_public(clean_graph)
+        assert update_graph.fingerprint() == clean_graph.fingerprint()
+        nodes = {node.id: node for node in update_graph.nodes}
+        assert len(nodes) == len(update_graph.nodes)
+        assert all(edge.source in nodes and edge.target in nodes for edge in update_graph.edges)
+        assert all(node.path in update_graph.files for node in nodes.values())
+        assert len(update_graph.evidence) == len(clean_graph.evidence) > 0
+        assert not update_graph.call_sites and not update_graph.symbols
+        assert all(edge.evidence_kind == 'SYNTAX_CANDIDATE' for edge in update_graph.edges)
+        assert {nodes[edge.target].path for edge in update_graph.edges
+                if edge.kind == 'imports' and nodes[edge.source].path == caller} == imports
+        assert {item['specifier']: item['code'] for item in update_graph.diagnostics
+                if item.get('path') == caller and item.get('code', '').startswith('IMPORT_')} == diagnostics
+        for path in sorted(update_graph.files):
+            # Current incoming file impact must retain positive, non-empty
+            # import support and omit known unresolved/ambiguous boundaries.
+            report = file_impact(update_graph, [path])
+            assert report == file_impact(clean_graph, [path])
+            assert (caller in {item['path'] for item in report['impacted']}) == (path in imports)
+        call = next(node.id for node in nodes.values() if node.name == 'call')
+        assert impact_paths(update_graph, call) == impact_paths(clean_graph, call)
+        # The CLI intentionally rescans structural source; no unverified
+        # stage replay or selective syntax-extraction performance is claimed.
+        assert sorted(update_count) == sorted(clean_count) == sorted(update_graph.files)
+        print(f'W04 {label} shuffle={shuffle}: structural update={len(update_count)} files '
+              f'/{elapsed_update:.3f}s, clean={len(clean_count)} files/{elapsed_clean:.3f}s; '
+              f'public nodes={len(nodes)} edges={len(update_graph.edges)} evidence={len(update_graph.evidence)}')
+
+
+def test_w04_actual_typescript_preserves_independent_stage_and_matches_clean_oracle(tmp_path, monkeypatch):
+    """Use actual TS captures; preserve proof identity, including absolute inputs."""
+    from time import monotonic
+    from unittest.mock import patch
+
+    from kgmaker import inspection, store, worker_protocol
+    from kgmaker.callgraph import callees, callers
+    from kgmaker.extraction_cache import decode
+    from kgmaker.file_impact import file_impact
+    from kgmaker.graph_provider import validate_context_snapshot
+    from kgmaker.views import project
+
+    try:
+        command('typescript')
+    except WorkerError as error:
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            raise
+        pytest.skip(str(error))
+
+    active, independent, parked = tmp_path / 'active', tmp_path / 'independent', tmp_path / 'parked'
+    app_caller, app_target, control_caller, control_target, app_config, control_config = (
+        'src/app/caller.ts', 'src/app/target.ts', 'src/control/caller.ts', 'src/control/target.ts',
+        'tsconfig.app.json', 'tsconfig.control.json',
+    )
+    initial = {
+        app_caller: 'import { target } from "./target";\nexport function run() { return target(1); }\n',
+        app_target: 'export function target(n: number) { return n; }\n',
+        control_caller: 'import { stable } from "./target";\nexport function control() { return stable(2); }\n',
+        control_target: 'export function stable(n: number) { return n; }\n',
+        app_config: '{"compilerOptions":{"target":"ES2022","strict":false,"module":"commonjs"},'
+                    '"files":["src/app/caller.ts"]}',
+        control_config: '{"compilerOptions":{"target":"ES2022","strict":true,"module":"commonjs"},'
+                        '"files":["src/control/caller.ts"]}',
+    }
+    for root in (active, independent):
+        for path, content in initial.items():
+            _w04_write(root, path, content)
+
+    original_request = worker_protocol.request_worker
+    worker_ops = []
+    cancel_file = tmp_path / 'cancel'
+    should_cancel = False
+
+    def observe_request(argv, payload, **kwargs):
+        worker_ops.append(payload['operation'])
+        result = original_request(argv, payload, **kwargs)
+        if should_cancel and payload['operation'] == 'analyze':
+            cancel_file.touch()
+        return result
+
+    monkeypatch.setattr(inspection, 'request_worker', observe_request)
+    monkeypatch.setattr(worker_protocol, 'request_worker', observe_request)
+
+    def capture(config, **kwargs):
+        started = monotonic()
+        worker_ops.clear()
+        result = inspect_frontend(active, tsconfig=config, **kwargs)
+        assert result['exit_code'] == 0
+        assert worker_ops == ['handshake', 'project', 'analyze']
+        stages = result['cache']['stages']
+        assert {stage['stage'] for stage in stages} == {'worker-analysis', 'compiler-graph'}
+        assert {(stage['status'], stage['reason']) for stage in stages} == {('BYPASS', 'UNVERIFIED_REPLAY')}
+        print(f'W04 explicit TypeScript {config}: {len(worker_ops)} requests, '
+              f'{len(stages)} recomputed stages/{monotonic() - started:.3f}s')
+        return result['context']['id']
+
+    def scoped_layer(graph, identity):
+        # The retained layer is required to remain exact, not merely counts.
+        layer = project(graph, 'all', context_id=identity)
+        return ([c for c in graph.contexts if c.get('id') == identity],
+                [s for s in graph.symbols if s.get('context_id') == identity],
+                [s for s in graph.call_sites if s.get('context_id') == identity],
+                [c for c in graph.cfgs if c.get('context_id') == identity],
+                [e for e in layer.edges if identity in e.context_ids],
+                [p for p in graph.evidence if identity in p.get('context_ids', [])])
+
+    def syntax_layer(graph):
+        # Isolate the ordinary source-scanner partition without altering any
+        # IDs, contexts or proof records. An explicit compiler inspection may
+        # strengthen source-set classification, unlike an offline scan.
+        contexts = [item for item in graph.contexts if item.get('mode') == 'SOURCE_ONLY']
+        identities = {item['id'] for item in contexts}
+        edges = [edge for edge in graph.edges if set(edge.context_ids) <= identities and edge.context_ids]
+        refs = {ref for edge in edges for ref in edge.evidence_ids}
+        ids = {identity for edge in edges for identity in (edge.source, edge.target)}
+        nodes = [node for node in graph.nodes if node.id in ids or node.kind == 'file' and node.path in graph.files]
+        evidence = [proof for proof in graph.evidence if proof['id'] in refs]
+        return nodes, edges, contexts, evidence, graph.files
+
+    def entries(graph, identity):
+        return [entry for entry in decode(graph.extraction_cache).get('entries', [])
+                if entry['key']['context']['id'] == identity]
+
+    def outputs():
+        return {p.relative_to(active): p.read_bytes() for p in (active / '.kgmaker').rglob('*') if p.is_file()}
+
+    def directions(graph, identity, caller_path, target_path):
+        selected = project(graph, 'all', context_id=identity)
+        caller_id, = [s['id'] for s in selected.symbols if s['path'] == caller_path
+                      and s.get('name') in {'run', 'control'}]
+        target_id, = [s['id'] for s in selected.symbols if s['path'] == target_path
+                      and s.get('name') in {'target', 'stable'}]
+        outgoing, incoming = callees(selected, caller_id), callers(selected, target_id)
+        assert any(row['target'] == target_id for row in outgoing['results'])
+        assert any(row['caller'] == caller_id for row in incoming['results'])
+        file_report = file_impact(graph, [target_path], context_id=identity)
+        assert any(item['path'] == caller_path and 'compiler call' in item['relations']
+                   for item in file_report['impacted'])
+        return outgoing, incoming, file_report, impact_paths(selected, target_id)
+
+    old_app, old_control = capture(app_config), capture(control_config)
+    original = store.load_graph(active)
+    assert scoped_layer(original, old_app)[2] and scoped_layer(original, old_control)[2]
+    assert len(entries(original, old_app)) == len(entries(original, old_control)) == 2
+
+    for label, path, content in (
+        ('compiler-option', app_config, initial[app_config].replace('false', 'true')),
+        ('caller', app_caller, initial[app_caller].replace('target(1)', 'target(9)')),
+    ):
+        original = store.load_graph(active)
+        retained = scoped_layer(original, old_control)
+        retained_entries = entries(original, old_control)
+        for root in (active, independent):
+            _w04_write(root, path, content)
+        if (independent / '.kgmaker').is_dir():
+            shutil.rmtree(independent / '.kgmaker')
+        assert snapshot(active / 'src') == snapshot(independent / 'src')
+        assert all((active / config).read_bytes() == (independent / config).read_bytes()
+                   for config in (app_config, control_config))
+
+        worker_ops.clear()
+        elapsed_update = _w04_cli(active, 'update', docs=True)
+        assert worker_ops == []
+        updated = store.load_graph(active)
+        stale, = [c for c in updated.contexts if c.get('id') == old_app]
+        assert stale['freshness'] == stale['status'] == 'STALE'
+        assert 'STALE_INDEX: TypeScript input snapshot:' in stale['stale_reason']
+        assert str(active / path) in stale['stale_reason']
+        assert not any(scoped_layer(updated, old_app)[1:]) and not entries(updated, old_app)
+        assert scoped_layer(updated, old_control) == retained
+        assert entries(updated, old_control) == retained_entries
+        assert {entry['key']['stage'] for entry in retained_entries} == {'worker-analysis', 'compiler-graph'}
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            validate_context_snapshot(active, retained[0][0])
+        print(f'W04 {label}: offline structural update/{elapsed_update:.3f}s; '
+              f'0 compiler requests; {len(retained_entries)} entries for 2 independent '
+              'compiler stages retained; app evidence stale')
+
+        # Real cancellation after analyze must leave the complete published
+        # graph and docs intact; no partial worker result is authoritative.
+        if label == 'compiler-option':
+            previous = outputs()
+            should_cancel = True
+            with pytest.raises(WorkerError) as error:
+                inspect_frontend(active, tsconfig=app_config, cancel_file=cancel_file)
+            assert error.value.status == 'CANCELLED' and cancel_file.is_file()
+            assert outputs() == previous
+            should_cancel = False
+            cancel_file.unlink()
+
+        # TypeScript context snapshots bind absolute source/config paths. Run
+        # two independent trees sequentially at the SAME logical target path
+        # without copying a graph, cache, receipt, or changing any proof field.
+        active.rename(parked)
+        independent.rename(active)
+        try:
+            _w04_cli(active, 'scan', docs=True)
+            cold_source = store.load_graph(active)
+            assert syntax_layer(updated) == syntax_layer(cold_source)
+            cold_control = capture(control_config)
+            cold_peer = store.load_graph(active)
+            if label == 'compiler-option':
+                # Config-only drift leaves exact production-scope classifier
+                # identity. Compare actual offline selected control facts to
+                # independent clean control facts before reinspection of app.
+                assert old_control == cold_control
+                assert scoped_layer(updated, old_control) == scoped_layer(cold_peer, cold_control)
+                offline = file_impact(updated, [control_target], context_id=old_control)
+                cold = file_impact(cold_peer, [control_target], context_id=cold_control)
+                asserted_stale = [item for item in offline['diagnostics'] if item['code'] == 'STALE_COMPILER_CONTEXT']
+                assert asserted_stale and all(item['context_id'] == old_app for item in asserted_stale)
+                assert [item for item in offline['diagnostics'] if item['code'] != 'STALE_COMPILER_CONTEXT'] == cold['diagnostics']
+                # The proven compiler call/alias records are exact. Ordinary
+                # import proofs belong to the separately checked source
+                # snapshot, with classification strengthened by inspection.
+                def compiler_impact(report):
+                    return [{**row, 'supports': [support for support in row['supports']
+                                                 if support['evidence_kind'] == 'SYMBOL_RESOLVED']}
+                            for row in report['impacted']]
+
+                assert compiler_impact(offline) == compiler_impact(cold)
+            cold_app = capture(app_config)
+            cold = store.load_graph(active)
+            cold_directions = (directions(cold, cold_control, control_caller, control_target),
+                               directions(cold, cold_app, app_caller, app_target))
+        finally:
+            active.rename(independent)
+            parked.rename(active)
+
+        # Explicit recovery, not an implicit compile. Refresh both variants,
+        # since a new production scope fingerprint may change a capture ID.
+        old_control, old_app = capture(control_config), capture(app_config)
+        recovered = store.load_graph(active)
+        assert (old_control, old_app) == (cold_control, cold_app)
+        assert _w04_public(recovered) == _w04_public(cold)
+        assert recovered.fingerprint() == cold.fingerprint()
+        assert (directions(recovered, old_control, control_caller, control_target),
+                directions(recovered, old_app, app_caller, app_target)) == cold_directions
+
+
+def test_w04_pinned_spring_kafka_one_file_update_matches_wheel_clean_scan(tmp_path):
+    """Optional external audit gate; explicit pinned checkout and installed wheel."""
+    import io
+    import subprocess
+    import tarfile
+    from time import monotonic
+
+    from kgmaker.extraction_cache import engine_fingerprint
+    from kgmaker.file_impact import file_impact
+    from kgmaker.store import load_graph
+
+    checkout = os.environ.get('KGMAKER_TEST_SPRING_KAFKA_ROOT')
+    wheel_python = os.environ.get('KGMAKER_TEST_WHEEL_PYTHON')
+    if not checkout or not wheel_python:
+        pytest.skip('W04 pinned fixture/wheel missing; set KGMAKER_TEST_SPRING_KAFKA_ROOT and KGMAKER_TEST_WHEEL_PYTHON')
+    assert Path(wheel_python).is_absolute()
+    pin = '5c9c927e187f432025df3b7158e7d02559c8b866'
+    assert subprocess.check_output(['git', '-C', checkout, 'rev-parse', 'HEAD'], text=True).strip() == pin
+    # The installed engine must match the checkout under test. Isolated mode
+    # intentionally ignores PYTHONPATH, user-site modules and the current dir.
+    installed = subprocess.check_output([wheel_python, '-I', '-c',
+        'from kgmaker.extraction_cache import engine_fingerprint; print(engine_fingerprint())'],
+        cwd=tmp_path, text=True).strip()
+    assert installed == engine_fingerprint()
+    archive = subprocess.check_output(['git', '-C', checkout, 'archive', pin])
+    incremental, clean = tmp_path / 'incremental', tmp_path / 'clean'
+    path = 'spring-kafka/src/main/java/org/springframework/kafka/mock/MockConsumerFactory.java'
+    for root in (incremental, clean):
+        root.mkdir()
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(root, filter='data')
+        assert not (root / '.kgmaker').exists()
+
+    def cli(root, action):
+        start = monotonic()
+        result = subprocess.run([wheel_python, '-I', '-m', 'kgmaker', action, '--root', str(root), '--no-docs'],
+                                cwd=tmp_path, capture_output=True, text=True, timeout=600)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+        elapsed = monotonic() - start
+        print(f'W04 Spring Kafka {pin} {action}: {elapsed:.3f}s')
+        return elapsed
+
+    cli(incremental, 'scan')
+    initial = load_graph(incremental)
+    store = incremental / '.kgmaker/graph.json'
+    old_hash = initial.files[path]
+    for root in (incremental, clean):
+        source = root / path
+        prior = source.stat()
+        source.write_bytes(source.read_bytes() + b'\n// Independent W04 mutation oracle.\n')
+        os.utime(source, ns=(prior.st_atime_ns, prior.st_mtime_ns))
+        assert source.stat().st_mtime_ns == prior.st_mtime_ns
+    cli(incremental, 'update')
+    cli(clean, 'scan')
+    assert store.is_file()
+    updated, full = load_graph(incremental), load_graph(clean)
+    assert _w04_public(updated) == _w04_public(full)
+    assert updated.fingerprint() == full.fingerprint()
+    assert {key for key in initial.files.keys() | updated.files.keys()
+            if initial.files.get(key) != updated.files.get(key)} == {path}
+    assert updated.files[path] != old_hash
+    ids = {node.id for node in updated.nodes}
+    assert len(ids) == len(updated.nodes)
+    assert all(edge.source in ids and edge.target in ids for edge in updated.edges)
+    assert not updated.call_sites and not updated.symbols
+    assert file_impact(updated, [path]) == file_impact(full, [path])
+    print(f'W04 Spring Kafka source-only: {len(updated.files)} files, {len(updated.nodes)} nodes, '
+          f'{len(updated.edges)} edges, {len(updated.evidence)} evidence, {len(updated.diagnostics)} diagnostics; '
+          f'fingerprint={updated.fingerprint()}')
