@@ -1,7 +1,8 @@
 # T046 — Templates, test proposals and change traceability
 
 - Task ID: T046
-- Revision: 6
+- Revision: 7
+- Latest amendment: [2026-12-21](#revision-7--jvm-test-discovery) against `ab176ebd`.
 - Date: 2026-11-20
 - Status: SPECIFICATION
 - Baseline: `33dc239a6d2eca2f42364a7b314aeb377e4b441a`
@@ -111,3 +112,38 @@ Carry forward all integration addenda at each stage. Retain main governance and 
 ## Revision 6 — Schema for additional synthetic values
 
 T046-S03, T046-S04 and T046-AC04 cover `additionalProperties` in the existing JSON Schema subset. Accept either boolean or an object with a supported `type`. Recursively validate each additional value and report the exact error path. List unsupported keywords in `unchecked_constraints`. Preserve files for invalid candidates under T046-AC07. Source baseline: `465b121992aad50c2885acef0fd038531a31293a`.
+
+## Revision 7 — JVM test discovery
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Extend **T046-S03** on `fix/t046-s03-jvm-discovery` under its existing prerequisites.
+[T047-S16](47_addReliableIncrementalContext.md#t047-s16--consistent-source-and-test-selection)
+consumes the result. Keep framework selection here.
+
+**T046-R06 / T046-AC09.** In `testgen._frameworks` and the existing scope
+classifier, identify supported Kotlin and Java tests by source set, path and
+framework evidence. Check imports and supported annotations, including
+`org.junit.jupiter.api.Test`. Resolve within the selected module. Expose framework,
+supporting path and evidence separately from selection of a production subject.
+Share the classifier with context suggestions. Reject ambiguous frameworks for
+code generation under AC03 while preserving supported case and data proposals.
+Never infer execution from discovery.
+
+Keep the current T046-S03 inventory row MERGED/PARTIAL until the revision-7
+classifier is merged and T046-AC09, including the affected AC03 selection
+regressions, is verified in scope. Cite its current revision and evidence in
+both inventories before changing the current step verdict to VERIFIED_IN_SCOPE.
+This gate concerns supported test discovery and selection; preserve earlier
+results and unsupported or untested variants at their original scope rather
+than re-certifying unrelated T046 criteria.
+
+**Tests.** Extend `tests/test_delivery.py` and `tests/test_production_scope.py`.
+On [Kotlin owners](48_completeImplementationHandoff.md#real-project-audit-handoff)
+select `OwnerRepositoryTest.kt` and JUnit Jupiter with a citation. In temporary
+fixtures cover Java `*Tests.java`, Kotlin `*Test.kt`, an integration source set,
+a production file named `TestHelper`, a commented import, and two modules with
+different frameworks. A genuine tie in one module prompts for selection. A
+missing framework blocks code only. Check Python, `.test.ts` and `.spec.ts`
+regressions, stale citations after edits and zero writes on an invalid selection.
+Use existing packet compatibility rules. Document supported conventions and
+unsupported custom source sets before review.

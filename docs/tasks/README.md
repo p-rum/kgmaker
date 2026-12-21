@@ -11,6 +11,11 @@ identifiers separate. T049-S08 supersedes historical self-use instructions.
 T045 revision 3 covers usefulness, consistency and reuse. GitHub CI is supplemental
 under the merge policy, subject to mandatory server checks.
 
+The [real-project audit handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+lists the 2026-12-21 priorities, shared fixtures and acceptance checks.
+T003-S10-W04/W05 and T003-S11-W03/W05/W06/W07 are now revision 2 under
+their existing work package IDs. The other revised entries appear below.
+
 ## Principal tasks
 
 | ID | Specification | Recorded revision |
@@ -20,12 +25,12 @@ under the merge policy, subject to mandatory server checks.
 | T003 | [Finish production analysis](3_finishProductionAnalysis.md) | See specification |
 | T004 | [Add high level project views](4_addHighLevelProjectViews.md) | See specification |
 | T045 | [Add code review agent](45_addCodeReviewAgent.md) | 3 |
-| T046 | [Add templates tests and traceability](46_addTemplatesTestsAndTraceability.md) | 6 |
-| T047 | [Add reliable incremental context](47_addReliableIncrementalContext.md) | 1 |
-| T048 | [Complete implementation handoff](48_completeImplementationHandoff.md) | 1 |
+| T046 | [Add templates tests and traceability](46_addTemplatesTestsAndTraceability.md) | 7 |
+| T047 | [Add reliable incremental context](47_addReliableIncrementalContext.md) | 2 |
+| T048 | [Complete implementation handoff](48_completeImplementationHandoff.md) | 2 |
 | T049 | [Separate target agents](49_separateTargetAgents.md) | 2 |
 | T050 | [Add target project skills](50_addTargetProjectSkills.md) | 2 |
-| T051 | [Connect project workflows](51_connectProjectWorkflows.md) | 1 |
+| T051 | [Connect project workflows](51_connectProjectWorkflows.md) | 2 |
 | T052 | [Add completion orchestrator](52_addCompletionOrchestrator.md) | 3 |
 | T053 | [Manage project installation](53_manageProjectInstallation.md) | 1 |
 | T054 | [Add Excel migration](54_addExcelMigration.md) | 2 |
@@ -35,6 +40,7 @@ under the merge policy, subject to mandatory server checks.
 | T058 | [Add task analysis skill](58_addTaskAnalysisSkill.md) | 1 |
 | T059 | [Add Kotlin concurrency skill](59_addKotlinConcurrencySkill.md) | 1 |
 | T060 | [Add adaptive analysis skills](60_addAdaptiveAnalysisSkills.md) | 2 |
+| T061 | [Connect release evidence](61_connectReleaseEvidence.md) | 1 |
 
 ## High-level project views — T004
 
@@ -81,7 +87,7 @@ Check the precise supported variants of upstream dependencies before starting wo
 | T040 | [Add agent process instructions](T-040_add-agent-process-instructions.md) | T034, T036 | See specification |
 | T041 | [Verify architecture acceptance](T-041_verify-architecture-acceptance.md) | T020, T021, T022, T038 | See specification |
 | T042 | [Verify process acceptance](T-042_verify-process-acceptance.md) | T035, T036, T038, T040 | See specification |
-| T043 | [Bound view performance](T-043_bound-view-performance.md) | T017, T025, T037 | See specification |
+| T043 | [Bound view performance](T-043_bound-view-performance.md) | T017, T025, T037 | 2 |
 | T044 | [Document high level capabilities](T-044_document-high-level-capabilities.md) | T039, T040, T041, T042, T043 | See specification |
 
 ## T003 work packages

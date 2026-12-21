@@ -10,6 +10,17 @@ The [step inventory](#atomické-položky) is machine-readable. Its delivery and
 verification columns are independent. Additional narrative entries such as
 [T060](#t060--adaptive-analysis-skills) can exist outside that table.
 
+## Real-project audit follow-up
+
+The [2026-12-21 handoff](tasks/48_completeImplementationHandoff.md#real-project-audit-handoff)
+adds 13 planned steps and [new criteria](acceptance-inventory.md#real-project-audit-criteria)
+under existing owners and T061. T046-S03, T047-S13 and six T003 packages
+retain their original rows. Their new scenarios have no product verdict yet.
+T046-S03 stays MERGED/PARTIAL until its merged revision-7 classifier has current
+T046-AC09 evidence and affected selection regressions verified in scope. T047-S16
+requires that verification; older testgen results retain their original scope.
+T048-S09 covers planning only. See [change 294](changes/294_planRealProjectAudit.md).
+
 ## Vývoj bez vlastního KGMAKERu — 2026-11-24
 
 T049-S08 je MERGED ([#153](https://github.com/p-rum/kgmaker/pull/153)) jako
@@ -455,6 +466,19 @@ bajtů. T034 zůstává `PARTIAL`. [Doklad Mermaid CLI](changes/285_renderCurren
 | [T057](tasks/57_addFxArchitectureSkill.md) | MERGED | PARTIAL | `475c6df48bbb8b667d08c73b03c360e4a1dc9e70` | [Šablony](../src/kgmaker/skills.py), [test](../tests/test_skills.py), [záznam](changes/230_addFxArchitectureSkill.md) | [#214](https://github.com/p-rum/kgmaker/pull/214) | Na sloučeném #218 prošlo ověření instalace a upgrade 5 souborů. T057-AC03 má stav NOT_RUN (RTDS scénář se živým hostitelem). |
 | [T058](tasks/58_addTaskAnalysisSkill.md) | MERGED | PARTIAL | `85b9ce680ebc1f0c0941b3e43cd9182a0da21b5d` | [Šablony](../src/kgmaker/skills.py), [test](../tests/test_skills.py), [záznam](changes/231_addTaskAnalysisSkill.md) | [#215](https://github.com/p-rum/kgmaker/pull/215) | Na sloučeném #218 prošlo ověření instalace a upgrade 3 souborů. T058-AC03 má stav NOT_RUN (scénáře analýzy se živým hostitelem). |
 | [T059](tasks/59_addKotlinConcurrencySkill.md) | MERGED | PARTIAL | dílčí merge #216 `1c4dcd7421aa8f53d422058d000538f46819e506` a #218 `49957f594f820ddc57ddf7a33615ec0555a215f1` | [Šablony](../src/kgmaker/skills.py), [test](../tests/test_skills.py), [záznam](changes/232_addKotlinConcurrencySkill.md) | [#216](https://github.com/p-rum/kgmaker/pull/216), [#218](https://github.com/p-rum/kgmaker/pull/218) | Na sloučeném #218 prošlo ověření instalace a upgrade 4 souborů. T059-AC03 má stav NOT_RUN (souběžné scénáře Kotlin/Spring se živým hostitelem). Přímo na merge prošlo 132 cílených testů bez přeskočení s raw kódem 0. [Oprava výslovného seznamu devíti vstupů](changes/233_verifyInstalledSkillRoster.md). |
+| [T047-S14](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC14](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Stable graph identity across processes and mutation detection. |
+| [T047-S15](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC15](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Scoped file impact and compiler-backed callers. |
+| [T047-S16](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC16](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Definition ranking, precision and test linkage. |
+| [T047-S17](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC17](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Bounded model payload with local audit inventory. |
+| [T047-S18](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC18](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Validated warm reads and safe fallback. |
+| [T043-S06](tasks/T-043_bound-view-performance.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T043-AC07](acceptance-inventory.md#real-project-audit-criteria) | — | P0 · Bounded catalog input and precise diagnostics. |
+| [T051-S04](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC06](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Requirement amendments and concurrency. |
+| [T051-S05](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC07](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · One current task projection and next legal action. |
+| [T051-S06](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC08](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Proportionate routing under team rules. |
+| [T047-S19](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC19](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Captured npm and Vitest test evidence. |
+| [T051-S07](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC09](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Review bound to revision and actual diff. |
+| [T061-S01](tasks/61_connectReleaseEvidence.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T061-AC01, T061-AC02](acceptance-inventory.md#real-project-audit-criteria) | — | P2 · Reproducible release handoff and Blocked drafts and stale export protection. |
+| [T061-S02](tasks/61_connectReleaseEvidence.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T061-AC03, T061-AC04](acceptance-inventory.md#real-project-audit-criteria) | — | P2 · Incident and regression traceability and Idempotent observations and provenance. |
 
 ### Historické PR checkpointy — 2026-11-07
 

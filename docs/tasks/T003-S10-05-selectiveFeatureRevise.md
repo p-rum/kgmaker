@@ -2,7 +2,8 @@
 
 - Work package ID: `T003-S10-W05`
 - Milestone: `T003-S10`
-- Revision: 1
+- Revision: 2
+- Latest amendment: [2026-12-21](#revision-2--selective-re-evaluation-after-a-decision) against `ab176ebd`.
 - Date: 2026-10-16
 - Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
 - Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
@@ -48,3 +49,27 @@ Recompute dependent feature conclusions while preserving independent conclusions
 - Use a separate branch for this package only. Suggested name: `feat/t003-s10-05-selective-feature-revise`.
 - Open a separate PR against the verified target. Link this file, `T003-S10`, parent acceptance and the new change note. Do not merge without explicit instruction.
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
+
+## Revision 2 — Selective re-evaluation after a decision
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Apply the [shared handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+under this package's existing dependencies and branch.
+
+Extend `feature.revise` and `analysis_validation` using existing support links.
+T051-S04 owns request history. This package consumes old and new requirement
+bindings and owns the affected feature conclusions. First test against fixed
+input snapshots. Integrate with T051-S05 when available.
+
+**T003-S10-W05-AC05.** Create two independent criteria and one conclusion
+depending on both. Change only the permitted quote age. Preserve the supported
+formatting decision with its original source, reopen age validation and the
+joint conclusion, and show each reason. Keep the prior packet, revision and
+receipt inspectable. Reject a patch bound to the old packet. An unknown
+dependency broadens invalidation and cannot silently preserve a conclusion.
+
+In `tests/test_feature.py` and `tests/test_feature_fixture.py` cover a
+rewording with unchanged evidence, a changed decision, revoked support, two
+simultaneous revisions, missing lineage and rollback. Validate retained claims
+against a fresh analysis oracle. Count retained and recomputed IDs. Check no
+automatic model call, no automatic approval and no write on a rejected patch.

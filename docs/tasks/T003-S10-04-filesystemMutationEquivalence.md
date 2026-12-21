@@ -2,7 +2,8 @@
 
 - Work package ID: `T003-S10-W04`
 - Milestone: `T003-S10`
-- Revision: 1
+- Revision: 2
+- Latest amendment: [2026-12-21](#revision-2--mutation-parity-on-audited-code-paths) against `ab176ebd`.
 - Date: 2026-10-16
 - Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
 - Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
@@ -48,3 +49,29 @@ Match canonical incremental and full results across filesystem changes and ID co
 - Use a separate branch for this package only. Suggested name: `feat/t003-s10-04-filesystem-mutation-equivalence`.
 - Open a separate PR against the verified target. Link this file, `T003-S10`, parent acceptance and the new change note. Do not merge without explicit instruction.
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
+
+## Revision 2 — Mutation parity on audited code paths
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Apply the [shared handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+under this package's existing dependencies and branch.
+
+Build on W02 reverse dependencies and W03 negative lookups. W03 still requires
+verified selective writes under W02. Preserve that gate. Use T047-S14 ordering
+to compare outputs when available. Do not repair parity by deleting provenance.
+
+**T003-S10-W04-AC05.** In `tests/test_incremental_equivalence.py` and
+`tests/test_reverse_dependency_index.py` prepare twin isolated projects.
+In one apply the production update path after each mutation, in the other
+perform a clean scan of exactly the same tree. Edit one caller, move a target,
+introduce a previously missing import, remove a shared provider, change a
+compiler option and restore a file with its prior timestamp. Repeat with
+shuffled enumeration. Compare normalized facts, evidence counts, inbound and
+outbound impact, omitted boundaries, stale reasons and affected packet IDs.
+Keep definition and consumer in different files.
+
+Record selected stages, recomputation counts and wall time. An unrelated stage
+must survive a supported local edit. An unprovable closure must explain a safe
+fallback. Inject cancellation and stale metadata, assert no half-published
+generation and no silently reused stale result. Repeat the one-file case on
+Spring Kafka or explicitly report the missing external run.

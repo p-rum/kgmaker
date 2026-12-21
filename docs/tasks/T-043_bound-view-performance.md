@@ -2,7 +2,8 @@
 
 - Task ID: `T043`
 - Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
-- Revision: 1
+- Revision: 2
+- Latest amendment: [2026-12-21](#revision-2--bounded-original-indexes) against `ab176ebd`.
 - Date: 2026-10-20
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
@@ -66,3 +67,39 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
 5. Commit and push this branch. Open one PR for T043 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
+
+## Revision 2 — Bounded original indexes
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Follow the [audit handoff](48_completeImplementationHandoff.md#real-project-audit-handoff).
+
+### T043-S06 — Distinguish index limits from invalid input
+
+- Depends on: T019, T043.
+- Branch: `fix/t043-s06-index-limit`.
+- T043-R01. A valid large workspace index must yield either a bounded catalog
+  or a precise size diagnostic before source capture.
+
+1. Reproduce the 38,219,721-byte Angular index against the 32,000,000-byte
+   input cap. In `architecture_cli._preflight` preserve the typed failure from
+   `_read` before handling decode and schema errors. Audit other preflight
+   callers for the same exception ordering.
+2. Keep the bounded read, size recheck and path controls. Report the repository
+   identifier, observed bytes, allowed bytes and a safe next action in JSON
+   and text. Do not expose absolute paths. If increasing capacity, measure
+   peak memory first and keep a documented upper bound and cancellation.
+3. Preserve separate missing, corrupt, changing and oversized outcomes.
+   Maintain the existing exit contract and prior valid outputs on failure.
+
+**T043-AC07.** A well-formed 38,219,721-byte index either produces the expected
+catalog within the published budget or reports `INPUT_LIMIT` with both sizes.
+Only an invalid document gets `ORIGINAL_INDEX_INVALID`. A missing consumer
+inventory remains unresolved even when all provider files load successfully.
+
+**Tests.** Extend `tests/test_t019_add_architecture_json_cli.py` and
+`tests/test_t043_bound_view_performance.py`. Generate valid padded data on
+demand. Check limit minus one, exact limit, plus one, malformed small JSON,
+invalid graph shape, missing file, growth during read, cancellation and an
+oversized second repo. Spy on capture to prove zero calls on preflight failure.
+Compare existing output bytes, memory, diagnostic codes and exit status.
+Retain AC01–06 and the separate rendering budget.

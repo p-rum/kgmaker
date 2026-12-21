@@ -1,7 +1,8 @@
 # T048 — Předávací plán dokončení KGMAKER a dokumentační disciplína
 
 - Task ID: **T048**
-- Revision: **1**
+- Revision: **2**
+- Latest amendment: [2026-12-21](#real-project-audit-handoff) against `ab176ebd`.
 - Datum: **2026-11-06**
 - Stav: **SPECIFICATION** — plán realizace, nikoli potvrzení dokončení funkcí.
 - Baseline: `main 250e7c16250a97b9f8df5256b9894c8119dc64d9`, po merge T020 v PR #87.
@@ -9,6 +10,120 @@
 - Supersedes: žádné funkční zadání ani acceptance. Tento dokument určuje předání, pořadí a integrační kontroly. Původní Task ID, soubory a větve se zachovávají.
 - Větev tohoto předání: `docs/t048-completion-handoff`.
 - Autorita: [AGENTS](../../AGENTS.md), [registr](README.md), [stav](../production-analysis-progress.md), [acceptance](../acceptance-inventory.md).
+
+## Real-project audit handoff
+
+**T048-S09 · T048-R03 / T048-AC11 · 2026-12-21 · SPECIFICATION.** Audit
+baseline [ab176ebd](https://github.com/p-rum/kgmaker/tree/ab176ebd186b88c44b57438ac61431f4f8370f20).
+Use this section for the current audit follow-up. The dated inventory and PR
+instructions below describe the earlier baseline. Recheck the [step inventory](../production-analysis-progress.md#atomické-položky)
+and [acceptance evidence](../acceptance-inventory.md#real-project-audit-criteria)
+on the current base before assigning work. This section coordinates existing
+owners. It has no separate product implementation.
+
+### Assignment order
+
+Start with **[T047-S14](47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes)**.
+A false stale verdict makes evidence from later steps difficult to trust.
+T047-S15 can proceed independently on import resolution. Reproduce the JVM
+discovery gap under T046-S03 before integrating test suggestions in S16. S16
+has an explicit verified dependency on T046-S03: the classifier must be merged,
+with current T046-AC09 evidence checked before dispatch. Ordinary consumers of
+its previously merged testgen contract retain their original dependencies.
+Defer additional specialist agents until the first three rows pass.
+
+| Audit priority | Assign to | Exit check for the owner |
+|---|---|---|
+| 1 · P0 | [T047-S14](47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes) | One graph identity in 20 processes, real mutations detected. |
+| 2 · P0 | [T047-S15](47_addReliableIncrementalContext.md#t047-s15--resolve-file-impact-with-scoped-evidence) | Eight production importers, supported caller, explicit ambiguous or missing facts. |
+| 3 · P0 | [T046-S03](46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery), [T047-S16](47_addReliableIncrementalContext.md#t047-s16--consistent-source-and-test-selection), then [S17](47_addReliableIncrementalContext.md#t047-s17--separate-audit-inventory-from-the-model-budget) | Source, caller and test evidence under the actual model budget. |
+| 4 · P0 for large projects | [T047-S18](47_addReliableIncrementalContext.md#t047-s18--fast-reads-with-validated-freshness), [T043-S06](T-043_bound-view-performance.md#t043-s06--distinguish-index-limits-from-invalid-input), [T003-S10-W04](T003-S10-04-filesystemMutationEquivalence.md) | Validate fast reads, index bounds and independent update parity. |
+| 5 · P1 | [T051-S04](51_connectProjectWorkflows.md#t051-s04--amend-a-requirement-in-place), [S05](51_connectProjectWorkflows.md#t051-s05--show-one-current-task-and-next-action), [T003-S10-W05](T003-S10-05-selectiveFeatureRevise.md) | Resume one amended request. Show one current answer and recompute affected conclusions. |
+| 6 · P1 | [T051-S06](51_connectProjectWorkflows.md#t051-s06--recommend-a-proportionate-workflow) | Local cleanup, focused fix and contract change follow appropriate team rules. |
+| 7 · P1 | [T047-S19](47_addReliableIncrementalContext.md#t047-s19--captured-npm-and-vitest-runs), [Windows W03](T003-S11-03-windowsNoAdminInstall.md), [T051-S07](51_connectProjectWorkflows.md#t051-s07--bind-independent-review-to-the-current-diff) | Reproduce an actual failing then passing test. Check platform limits and invalidate stale reviews. |
+| 8 · P2 | [T061-S01](61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff), then [S02](61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | Ready or blocked draft, then incident to current regression evidence. |
+| Integrated pilot | [W05 corpus](T003-S11-05-benchmarkCorpus.md), [W06 budgets](T003-S11-06-regressionBudgets.md), [W07 scenario](T003-S11-07-fullEndToEndAcceptance.md), [T047-S13 pilot](47_addReliableIncrementalContext.md#additional-acceptance-for-t047-s13) | Pinned evidence, measured performance, hourly publication and ten paired changes. |
+
+These priorities guide people. T052 computes readiness from direct dependencies
+and its existing dispatch policy. It does not interpret the priority labels above.
+Start small local reproductions within their owning step. Full W05–W07 and S13
+claims still require their original prerequisites. T003-S10-W03 requires W02
+selective writes verified in scope. S18 may use the merged read interface
+without treating it as proof of selective writes. A partially merged owner such
+as T046-S03 or Windows W03 keeps its history. Reproduce the new criterion under
+that same ID, then fix the uncovered gap. Do not fork another work item.
+
+T047-S04/S08/S09 retain incoming dependency closure, guarded traversal and
+cross-repository impact. T046 owns approvals. T049 and T053 own target
+instructions and installation. T058/T060 remain the analysis and offline
+snapshot contracts. T051 consumes them. No second workflow engine, cache,
+trace store, Rovo connector or general-purpose backlog is requested.
+
+### Reproduction inputs
+
+Use disposable external copies. Keep generated state and third-party sources
+outside this checkout. Restore independent clean copies between variants.
+Linux with Python 3.12.16 was the audit host. Record actual tools, dependencies,
+scope and unsupported combinations. Use a matching built wheel in an isolated
+environment for CLI runs. Never install packages or run target code implicitly.
+
+| Public input | Reproduce and compare |
+|---|---|
+| [Petclinic Kotlin MVC](https://github.com/spring-petclinic/spring-petclinic-kotlin/tree/c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae) | Prepare owner search with seed 21, read with 22. Audit observed 430 equal edges in differing order, a stale fingerprint and no selected excerpt out of 103 at the default 8k budget. |
+| [Petclinic Angular](https://github.com/spring-petclinic/spring-petclinic-angular/tree/6e7439f6e2b8969f7535d7ac86a2b4ba811e731b) | Compare file impact to direct imports, then compiler-backed callers of the exact `searchOwners` symbol. Audit observed zero file hits before normalization. |
+| [Petclinic REST](https://github.com/spring-petclinic/spring-petclinic-rest/tree/476026ae8bc519b197bc70d55f936b3c6449972d) | Use with Angular for the workspace catalog. Do not wire the separate Kotlin MVC example to this client. |
+| [Spring Kafka](https://github.com/spring-projects/spring-kafka/tree/5c9c927e187f432025df3b7158e7d02559c8b866) | The observed query took 47.93 s, the 8k feature packet selected 0 of 817 sources. These single observations motivate the W06 benchmark. |
+
+On the Kotlin fixture only, use the following minimal reproduction.
+
+```bash
+mkdir -p requirements
+echo 'Change the OwnerRepository.findByLastName search in GET /owners so that the last name prefix matches case-insensitively. Keep the existing empty, single and multiple result behavior.' > requirements/search.md
+PYTHONHASHSEED=21 kgmaker scan
+PYTHONHASHSEED=21 kgmaker feature prepare --scope production --requirement requirements/search.md --id prod
+PYTHONHASHSEED=21 kgmaker feature status --analysis prod
+PYTHONHASHSEED=22 kgmaker feature status --analysis prod
+PYTHONHASHSEED=22 kgmaker status
+```
+
+On the Angular fixture only, compare the independent source list with impact.
+For compiler evidence use a separately prepared worker and dependencies.
+
+```bash
+kgmaker scan
+rg -l 'import.*OwnerService.*from.*owner.service' src -g '*.ts' -g '!*.spec.ts'
+kgmaker impact src/app/owners/owner.service.ts
+kgmaker inspect frontend --tsconfig src/tsconfig.app.json --ui-framework angular
+```
+
+### Per-agent contract
+
+1. Take one step or an in-place amendment. Read its full parent and
+   [AGENTS.md](../../AGENTS.md). Check current sources, tests, base SHA,
+   dependency evidence and open PRs. If already solved, add only missing
+   regression evidence. Record any unmet prerequisite and its owner.
+2. On the named branch first record a failing isolated reproduction or an
+   independently checked baseline. Implement the smallest supported change.
+   Keep the existing public contract or document version, migration, rollback
+   and limitations. No implicit model, build, network, database or Git writes.
+3. Run `PYTHONPATH=src python -m pytest -q tests/<affected_module>.py` with
+   the actual named test modules, then `PYTHONPATH=src python -m pytest -q -rs`
+   for product changes and `git diff --check`. On Windows set the environment
+   separately. Exercise the real supported toolchains where required. Use only
+   temporary targets for KGMAKER commands and API tests.
+4. Map each AC to test name, command, fixture revision, observed outcome and
+   remaining gap. Update delivery, acceptance, user-facing examples, affected
+   guides and the next free English change record. Open one reviewable PR per
+   step, link its task and note and request review under T045. Keep release and
+   merge authorization separate.
+
+**T048-AC11 check.** In an isolated copy of the inventory, verify unique IDs,
+step-specific dependencies, existing owner links and no pending cycle. Simulate
+blocked and delivered prerequisites through the classifier/ranking, release and
+incident steps.
+Run `PYTHONPATH=src python -m pytest -q tests/test_completion.py tests/test_completion_handoff.py`.
+These tests validate the handoff only. The product criteria above start NOT_RUN.
+
 
 ## 1. Úkol předanému agentovi
 

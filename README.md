@@ -22,6 +22,9 @@ For the agent handoff and dependency-aware completion order, see
 implementation step includes a traceable change-note entry and updates to all
 affected current documentation; see the documentation gate in AGENTS.md.
 
+The [real-project audit handoff](docs/tasks/48_completeImplementationHandoff.md#real-project-audit-handoff)
+maps planned work to the owning steps, pinned examples and acceptance tests.
+
 ## Architecture and process views
 
 Use [architecture commands](docs/architecture-json-cli.md) for interface catalogs,
