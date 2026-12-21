@@ -1,7 +1,8 @@
 # T047 — Spolehlivý inkrementální graf a doložený kontext implementačního agenta
 
 - Task ID: **T047**
-- Revision: **1**
+- Revision: **2**
+- Latest amendment: [2026-12-21](#revision-2--real-project-reliability) against `ab176ebd`.
 - Datum: **2026-11-06**
 - Stav: **SPECIFICATION** — zadání cílového chování; tento dokument neimplementuje ani necertifikuje popsané funkce.
 - Baseline: [main fbb0957be895e1e8967339bba6cd7e4b4e7b769f](https://github.com/p-rum/kgmaker/tree/fbb0957be895e1e8967339bba6cd7e4b4e7b769f).
@@ -414,3 +415,231 @@ Každý krok je hotový pouze když:
 - větev je pushnutá a existuje samostatný reviewovatelný PR. PR se bez oprávněného merge workflow nemerguje.
 
 Celé T047 je dodáno teprve po splnění AC01–AC13, publikaci benchmark výsledků a explicitním seznamu nepodporovaných jazykových/framework variant. Návrh v tomto souboru není důkaz jejich splnění.
+
+## Revision 2 — Real-project reliability
+
+2026-12-21 · SPECIFICATION · baseline `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Use the [audit handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+for the exact fixtures, common checks and delivery rules. These are bounded fixes
+to existing public paths. S01–S13 retain their original scope, dependencies and
+acceptance. A merged dependency with partial evidence supplies only the named
+interface. Stop and record a blocker if it cannot support the proposed change.
+
+### T047-S14 — Canonical graph order across processes
+
+- Depends on: T047-S01.
+- Branch: `fix/t047-s14-canonical-order`.
+- T047-R14. Equal inputs must yield the same graph identity in every reader.
+
+1. Reproduce in separate interpreters before changing code. Diff canonical node
+   and edge multisets against serialized order and trace the first divergence.
+   Include two edges tied on source, kind and target with distinct provenance.
+2. Inspect `templates.attach_templates`, `workbooks.attach_workbooks`, scanner
+   assembly, graph provider, persistence and feature baseline comparison. Use
+   one total order over all semantic identity and evidence fields, including
+   nested unordered collections. Preserve meaningful list order, multiplicity,
+   scope and distinct support. Do not mask a mismatch by fixing the hash seed.
+3. Reuse that representation in scan, update, status/check, feature snapshot
+   and test proposal validation. If identity changes, version the fingerprint.
+   Read legacy artifacts without writing, explain any required explicit rebuild
+   and never rebind an old approval to new bytes automatically.
+
+**T047-AC14.** Prepare the Kotlin owner feature once with seed 21. Across 20
+fresh processes (seeds 1–17, 21, 22, 23), unchanged inputs yield one fingerprint,
+zero false stale diagnostics and identical evidence in all readers. In sibling
+clean copies, rebuilding under each seed gives the same result. Changing a
+relevant field or removing one support still invalidates the affected binding.
+
+**Tests.** Extend `test_templates.py` and `test_workbooks.py` with permuted
+insertion and equal-key ties. In `test_incremental_equivalence.py` and
+`test_feature.py` exercise the subprocess matrix, including status, check,
+feature status and testgen before and after edit/add/delete/move, then reset
+and refresh. Compare reasons, affected IDs, graph bytes where canonical and
+unchanged journal files on reads. Keep S02–S06 as owners of logical identity,
+dependency closure and generation publication.
+
+### T047-S15 — Resolve file impact with scoped evidence
+
+- Depends on: T047-S01, T047-S02.
+- Branch: `fix/t047-s15-scoped-impact`.
+- T047-R15. Explain which production files use a changed file and which
+  symbol-level facts support each result.
+
+1. Trace `scanner._candidate_paths` through the import resolver to `cli.impact`.
+   Normalize relative dot segments against the importing directory before
+   matching actual indexed paths. Support unambiguous extension and directory
+   index resolution. Reject root escapes. Preserve repository, case and active
+   compiler context. Resolve aliases only with matching configuration.
+2. Forward scope and context through dispatch. Filter before counting, traversing
+   and truncating. Join import and call evidence on canonical file and symbol
+   identity, keep direction, location and strength, and deduplicate by support.
+   Expose unresolved, ambiguous, stale and unsupported boundaries explicitly.
+   File imports alone cannot establish that a method ran.
+3. Keep existing text output usable and JSON changes additive. Exercise existing
+   entity/data-flow and evidence-only modes separately. Reuse S04 for incoming
+   edge refresh and S09 for cross-contract propagation.
+
+**T047-AC15.** On the pinned Angular fixture, production impact for
+`src/app/owners/owner.service.ts` contains exactly the eight direct importers
+(owner add/detail/edit/list, pet add/edit, visit add/edit). Compare paths as
+a set against a hand-written oracle. With current compiler evidence, the owner
+list call at line 48 agrees with `callgraph callers`. Without that context
+report the gap while retaining the import facts. No test enters production.
+
+**Tests.** Add CLI and resolver cases in `test_scanner.py` and
+`test_production_scope.py` for `./`, `../`, index, conflicting aliases, two
+repositories with the same basename, missing module, traversal beyond root,
+cycles, a test-only caller and a renamed target. Check text/JSON parity,
+evidence-only behavior and the absence of fabricated consumer edges when an
+HTTP client remains unresolved. Compare refreshed and clean fixture results.
+
+### T047-S16 — Consistent source and test selection
+
+- Depends on: T047-S01, T046-S03.
+- Branch: `fix/t047-s16-context-ranking`.
+- T047-R16. A code question should reach implementation and callers before
+  incidental references to the same spelling.
+
+1. Capture the candidates and reasons from `store.query_nodes`, task context,
+   `context._rank_nodes` and feature preparation. Share the relevance policy
+   and stable tie-breaks. Apply requested scope first. For code intent prefer
+   exact production definitions and supported callers over prose, configuration
+   and incidental mentions. Preserve explicit documentation and test queries.
+2. Reuse T003-S07-W08 evidence strength and the [T046-S03](46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery)
+   classifier. Keep test suggestions in a labeled section with a reason for
+   linkage or absence. An excluded test may be suggested separately only where
+   scope permits. Never count that suggestion as a production node.
+3. Return score reasons and provenance in a backward-compatible diagnostic.
+   Freeze a manually labeled relevant set before tuning. Evaluate comparable
+   queries on the same candidate set and scope.
+
+**T047-AC16.** For `KafkaTemplate` the implementation ranks first for exact
+code lookup. For `OwnerRepository.findByLastName` the top five include the
+declaration and controller caller. All three entry points agree on the preferred
+definition and explain any policy-specific difference. Report precision@5
+(relevant unique hits divided by five, missing slots score zero) per query
+before/after. Neither fixture may regress. Preserve ambiguity for tied symbols.
+
+**Tests.** Extend `test_context_roles.py` and `test_evidence_ranking.py` with
+shuffled order, duplicated docs, an enum, an unrelated same-name symbol,
+JUnit and TS test paths, conflicting modules and docs-only intent. Compare
+top IDs and reasons, including repeated calls after a clean scan.
+
+### T047-S17 — Separate audit inventory from the model budget
+
+- Depends on: T047-S14, T047-S16.
+- Branch: `feat/t047-s17-model-payload`.
+- T047-R17. The chosen budget covers all text actually handed to the model.
+
+1. In `feature.prepare`, packet serialization and `context._truncate` split
+   full local evidence from a bounded rendered payload. Bind both by digests
+   to the same snapshot. Include compact stable references and retrieval
+   instructions. Do not inline the entire candidate list or local paths twice.
+2. Count the final serialized model input with a named estimator and version.
+   Reserve instructions, requirement, unresolved risks and supported safeguards
+   first, then allocate concise cited snippets for definition, caller and
+   relevant test. Explain omissions per role. Drop redundant excerpts before
+   reducing coverage. Recount after escaping, delimiters and truncation.
+3. Preserve S08 traversal and mandatory guard semantics. If required information
+   cannot fit, return the minimum and missing categories with a blocked result.
+   Keep the last valid packet intact. Explicitly version any schema split and
+   keep legacy packet inspection and receipt mismatch checks working.
+
+**T047-AC17.** At 8,000 estimated tokens on both Kotlin owners and Spring Kafka
+the actual payload fits and contains cited implementation and caller, plus a
+relevant test or a verifiable reason it is absent. A generic budget excuse
+with selectable evidence fails. Full local evidence remains addressable.
+Record local size, payload estimate, selected/eligible counts and dropped
+reasons independently. Increasing unrelated inventory cannot crowd out code.
+
+**Tests.** Extend `test_feature.py` and `test_context_roles.py` with exact-fit,
+one-token-short, 8k and 64k, Unicode and escaped JSON, a mandatory guard,
+hundreds of candidates, missing source and edited inventory. Verify rendered
+bytes, independently recomputed cost, deterministic choice, stale rejection,
+read-only failure and unchanged legacy artifacts.
+
+### T047-S18 — Fast reads with validated freshness
+
+- Depends on: T047-S14, T003-S10-W02.
+- Branch: `perf/t047-s18-validated-reads`.
+- T047-R18. Repeated reads must not pay the cost of an unconditional rebuild.
+
+1. Instrument inventory, hashing, graph load, extraction, ranking and rendering
+   in `graph_provider` and read callers. Trace `InspectionStages.run` and the
+   current cache policy against issue #116 and PR #118 before touching it.
+   Reuse validated generation and dependency metadata from T003-S10.
+2. Validate membership, source content, configuration, toolchain, scope,
+   schema, compiler context and generation consistently across the read.
+   Use bounded hashing or a proven change witness. File size and mtime alone
+   cannot prove equality. Retry a racing read once or report a stale snapshot.
+3. On uncertain, absent or corrupt evidence use the documented conservative
+   path or return an actionable explicit refresh requirement. Never publish
+   from a read, silently disable freshness, or re-enable unsafe cache replay.
+   W03–W06 own selective writes, parity and recovery.
+
+**T047-AC18.** A repeated fresh query performs zero extraction stages and
+returns the same ordered evidence as a fresh full computation. Record end-to-end
+cold and warm latency under [W06](T003-S11-06-regressionBudgets.md). A missed
+mutation fails even if the performance target is met. Distinguish an unavailable
+benchmark host from a successful performance result.
+
+**Tests.** Spy on stage invocations in `test_graph_provider.py` and
+`test_stage_content_cache.py`. Cover same-size edits with restored mtime,
+new and removed files, rename, config-only edit, stale compiler data, corrupted
+metadata, concurrent publication and interruption. Assert no stale success,
+no state mutation and no hidden scan on an unchanged subprocess read.
+
+### T047-S19 — Captured npm and Vitest runs
+
+- Depends on: T047-S10, T046-S05.
+- Branch: `feat/t047-s19-vitest-evidence`.
+- T047-R19. Bind approved local JS tests to the exact inputs tested.
+
+1. Extend the existing `build_runner` plan and `verification` records with a
+   constrained npm script adapter and a versioned Vitest result reader.
+   Resolve the workspace, executable, argument list, script and lifecycle hooks,
+   lockfile, tool versions, test selection, source and configuration digests.
+   Show the exact execution plan and require explicit consent for that plan.
+   Reject changed inputs before launch. Never install dependencies implicitly.
+2. Capture bounded, redacted outcomes, test IDs, counts, exit status, timeout,
+   before/after hashes and report identity. Reject missing, pre-existing,
+   malformed or mismatched reports, zero executed tests and concurrent edits.
+   Distinguish captured, external/imported and agent-declared provenance in
+   task, trace and summary. Only eligible current runs may satisfy S11 policy.
+3. Preserve existing record readers and defaults. Version incompatible fields.
+   Keep unsupported platforms explicit. An unsupported runner can accept an
+   explicitly labeled import without manufacturing captured PASS.
+
+**T047-AC19.** Reproduce the Angular owner query with `Dvořák + Novák & Sons`.
+The original six tests pass, a seventh asserting one intact decoded query value
+fails before the fix, and all seven pass after encoding just that value. Keep
+the missing-value case. Record the fail and rerun separately. Editing source,
+test, script or config invalidates the successful evidence. Required verification
+blocks handoff until rerun. Policy off preserves the visible unverified state.
+
+**Tests.** Extend `test_build_runner.py`, `test_verification_records.py` and
+`test_provenance.py` with a fake executable and fixture reports covering the
+above plus revoked consent, changed hooks, nonzero exit with a green report,
+timeout, report replay, partial selection and imported results. In an approved
+prepared Angular copy exercise `npm run test:ci -- --include=src/app/owners/owner.service.spec.ts`
+with the project's supported reporter. Record an unavailable toolchain as
+blocked. Verify trace synchronization preserves provenance and freshness.
+
+## Additional acceptance for T047-S13
+
+**T047-R20 / T047-AC20.** Keep AC13 and the original repeated benchmark.
+Add a paired pilot on ten completed, sanitized tasks including a bug, local
+refactor, amended requirement, migration, cross-repository API and incident.
+Freeze pre-change commits, hidden solutions, expected consumers, severity rubric
+and reviewer acceptance before starting. Compare the same IDE, model, tools and
+time cap with and without KGMAKER. Balance order and participants to avoid
+showing a solution twice to one developer. Include setup and tool overhead.
+
+Capture time to first correct file and accepted change, manual interventions,
+repeated analyses, missed consumers, serious misses and review corrections per
+pair. Test the scorer with a known 20% gain, an extra severe miss, a timeout
+and missing observations. Report incomplete pairs and timeouts explicitly.
+Require ten completed pairs, positive baseline median, at least 20% reduction
+in median acceptance time and no increase in severe misses for a positive pilot.
+Show raw paired values and calculation. A pilot alone cannot certify rollout.
+Report S14–S19 and the W07 scenario separately whenever any remain unverified.

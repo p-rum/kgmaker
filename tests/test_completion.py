@@ -1,9 +1,10 @@
 import json
+import shutil
 from pathlib import Path
 
 import pytest
 
-from kgmaker.completion import INVENTORY, plan, run
+from kgmaker.completion import INVENTORY, ROW, plan, run
 
 
 def write_inventory(root, entries):
@@ -55,13 +56,16 @@ def test_cycle_rejected_without_dispatch(tmp_path):
         plan(tmp_path)
 
 
-def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
-    import shutil
+def copy_real_inventory(tmp_path):
     root = Path(__file__).resolve().parents[1]
     # Exercise the real inventory as input data in an isolated target. Do not
     # run completion planning against the development checkout itself.
     shutil.copytree(root / 'docs/tasks', tmp_path / 'docs/tasks')
     shutil.copy2(root / INVENTORY, tmp_path / INVENTORY)
+
+
+def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
+    copy_real_inventory(tmp_path)
     result = plan(tmp_path, jobs=4)
     assert len(result["items"]) >= 119
     assert result["items"]["T003-S07-W04"]["dependencies"] == ("T003-S05-W03", "T003-S07-W01")
@@ -88,7 +92,24 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
         "T051-S01": (),
         "T051-S02": ("T046-S01", "T046-S05", "T051-S01"),
         "T051-S03": ("T046-S06", "T050-S01", "T051-S02"),
+        "T051-S04": ("T046-S06", "T051-S02"),
+        "T051-S05": ("T051-S04", "T058"),
+        "T051-S06": ("T051-S03", "T051-S05"),
+        "T051-S07": ("T046-S05", "T047-S11", "T051-S04"),
     }
+    audit_dependencies = {
+        "T043-S06": ("T019", "T043"),
+        "T047-S14": ("T047-S01",),
+        "T047-S15": ("T047-S01", "T047-S02"),
+        "T047-S16": ("T046-S03", "T047-S01"),
+        "T047-S17": ("T047-S14", "T047-S16"),
+        "T047-S18": ("T003-S10-W02", "T047-S14"),
+        "T047-S19": ("T046-S05", "T047-S10"),
+        "T061-S01": ("T051-S05", "T051-S07"),
+        "T061-S02": ("T046-S06", "T061-S01"),
+    }
+    for step, dependencies in audit_dependencies.items():
+        assert result["items"][step]["dependencies"] == dependencies
     testgen_prerequisites = ("T046-S01", "T046-S02", "T046-S03", "T046-S04")
     skills = ("T050-S01", "T050-S02")
     workflows = ("T051-S01", "T051-S02", "T051-S03")
@@ -114,6 +135,35 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
     assert result["items"]["T047-S10"]["conditional_dependencies"] == ("T047-S02",)
     assert "T047-S02" not in result["items"]["T047-S10"]["dependencies"]
     assert "T003-S11-W07" not in result["items"]["T047-S13"]["dependencies"]
+
+
+@pytest.mark.parametrize("first,second", [("T051-S05", "T051-S07"), ("T051-S07", "T051-S05")])
+def test_release_waits_for_status_and_review_before_incident_followup(tmp_path, first, second):
+    copy_real_inventory(tmp_path)
+    inventory = tmp_path / INVENTORY
+    links = [(row[1], row[2]) for line in inventory.read_text(encoding="utf-8").splitlines()
+             if (row := ROW.fullmatch(line))]
+    # Control delivery independently of the current status on the default branch.
+    # Retain the real step declarations, including prerequisites in other tasks.
+    pending = {"T051-S04", "T051-S05", "T051-S07", "T061-S01", "T061-S02"}
+
+    def ready():
+        rows = []
+        for step, path in links:
+            state = "PLANNED | NOT_RUN" if step in pending else "MERGED | VERIFIED_IN_SCOPE"
+            rows.append(f"| [{step}]({path}) | {state} | fixture | source | — | fixture |")
+        inventory.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        return set(plan(tmp_path, jobs=5)["dispatch"])
+
+    assert ready() == {"T051-S04"}
+    pending.remove("T051-S04")
+    assert ready() == {"T051-S05", "T051-S07"}
+    pending.remove(first)
+    assert ready() == {second}
+    pending.remove(second)
+    assert ready() == {"T061-S01"}
+    pending.remove("T061-S01")
+    assert ready() == {"T061-S02"}
 
 
 def test_t003_umbrella_blocks_only_until_all_documented_packages_are_delivered(tmp_path):

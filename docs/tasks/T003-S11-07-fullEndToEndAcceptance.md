@@ -2,7 +2,8 @@
 
 - Work package ID: `T003-S11-W07`
 - Milestone: `T003-S11`
-- Revision: 1
+- Revision: 2
+- Latest amendment: [2026-12-21](#revision-2--synthetic-hourly-publication-scenario) against `ab176ebd`.
 - Date: 2026-10-16
 - Status: SPECIFICATION. This document describes the target behavior and does not certify delivery.
 - Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
@@ -48,3 +49,40 @@ Automate build or import, inspection, refresh, feature and data audit, reporting
 - Use a separate branch for this package only. Suggested name: `feat/t003-s11-07-full-end-to-end-acceptance`.
 - Open a separate PR against the verified target. Link this file, `T003-S11`, parent acceptance and the new change note. Do not merge without explicit instruction.
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
+
+## Revision 2 — Synthetic hourly publication scenario
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Apply the [shared handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+under this package's existing dependencies and branch.
+
+Add a deterministic Kotlin/Spring fixture using fake RTDS input, cached
+quotes with source timestamps, a virtual clock, two competing schedulers,
+a persistence boundary and Kafka, REST and file consumers. Include an older
+consumer and a test-only decoy. Author an independent expected-path manifest.
+No live services, customer information, market data or wall-clock sleeps.
+
+**T003-S11-W07-AC05.** Start with a request for maximum quote age at the top
+of each hour. Verify that the agent finds acquisition, cache, coordination,
+persistence and all three delivery paths, cites sources, and separates stale
+individual data from a disconnected feed. Leave the missing-rate decision
+open and check that the agent asks the owner. Supply a dated synthetic decision,
+then supersede it mid-task. Verify a stable task ID, updated plan, preserved
+independent answers and invalidated tests and approval where applicable.
+
+Test just below, exactly at and just above an explicitly defined inclusive
+threshold, missing and future timestamps, feed loss, retry, simultaneous
+acquisition and takeover after a partial publish. Assert one logical list per
+period and no duplicated observable effect per idempotency key in the fixture.
+In a separate migration variant verify V2 adds `source_time TIMESTAMPTZ` and
+the `(ric, source_time)` index. A dynamic V3 `DO` block stays unresolved.
+Do not require a migration if the input schema already supports the change.
+
+Review older-consumer compatibility, a declared rollback and a post-release
+signal. Feed back a synthetic duplicate incident and trace the regression test.
+Run the T041/T042 suites and add an isolated CLI journey with checkpoints for
+T047-S15/S17/S19 where applicable, T051-S04–S07 and T061-S01/S02. Use the
+separate Angular bug for npm evidence. Record unavailable integrations as
+blocked checkpoints. Keep the original W07 dependencies for starting the
+harness. Full AC05 needs the integrated steps. Preserve static, simulated and
+actual execution evidence as separate outcomes.

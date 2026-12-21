@@ -2,7 +2,8 @@
 
 - Work package ID: `T003-S11-W03`
 - Milestone: `T003-S11`
-- Revision: 1
+- Revision: 2
+- Latest amendment: [2026-12-21](#revision-2--windows-11-pilot-with-prepared-workers) against `ab176ebd`.
 - Date: 2026-10-16
 - Historical status on 2026-10-26: VERIFIED_IN_SCOPE / REVIEW_PENDING. This record alone does not establish a merge of PR #24.
 - Baseline: `8ac80ca30f6f680539deb7fb3590519d3a5c1460`. Check the current target branch and open PRs before starting.
@@ -63,3 +64,33 @@ K2 artifact were skipped. This result excludes K2 and BUILD_EXECUTE on Windows.
 Review and metadata checks were outstanding at this checkpoint. T003-S11 was
 PARTIAL. See [change 40](../changes/40_supportWindowsUserInstall.md) and
 [later Windows evidence](../windows-install.md).
+
+## Revision 2 — Windows 11 pilot with prepared workers
+
+2026-12-21 · SPECIFICATION · `ab176ebd186b88c44b57438ac61431f4f8370f20`.
+Apply the [shared handoff](48_completeImplementationHandoff.md#real-project-audit-handoff)
+under this package's existing dependencies and branch.
+
+Extend the existing wheel smoke in `tests/windows/no_admin_smoke.ps1` and
+`tests/test_windows_install.py`. Coordinate with T053 installation management
+and T003-S03-W01 toolchain selection. Keep the historical Windows results scoped.
+
+**T003-S11-W03-AC05.** On real Windows 11 under a standard user, start from
+Python 3.14 and pip, no admin grant, uv, global PATH change or network at
+installation time. Assemble a versioned offline wheelhouse and worker bundle
+on a preparation host. Include a manifest with expected digests, prerequisites
+and supported combinations. Check the bundle before use. Document a user-local
+install, upgrade, rollback and removal in a path containing spaces and Unicode.
+
+Exercise source-only scan without adding team files, then explicit team setup
+in a separate fixture with an edited managed file. Preserve user edits. Print
+detected and required JDK, Kotlin K1/K2, Node and TypeScript versions and a
+next step for an absent or incompatible worker. Run prepared Java, Kotlin,
+K2 and TypeScript probes separately. Test a corrupted artifact, unavailable
+JDK, unsupported compiler, no network and an unwritable destination. Compare
+file and environment snapshots on error. Keep unsupported Windows build execution
+explicit and never substitute an imported report for an executed test.
+
+Attach the sanitized command transcript, OS and tool versions, package hashes
+and outcomes per worker. Linux tests alone cannot close this criterion.
+Missing mandatory worker coverage leaves the pilot partial.

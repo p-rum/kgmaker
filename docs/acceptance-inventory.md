@@ -6,6 +6,40 @@ in their original language. A previous PASS covers only the cited revision and s
 The [English documentation update](changes/293_alignEnglishGuides.md) changes no
 product acceptance verdicts.
 
+## Real-project audit criteria
+
+The [2026-12-21 handoff](tasks/48_completeImplementationHandoff.md#real-project-audit-handoff)
+extends existing contracts at `ab176ebd`. The following product checks are
+planned. Previous results still apply only to their original criteria and
+revisions. Keep planner validation separate from product acceptance.
+
+| Criterion | Owner | Verification | Required evidence |
+|---|---|---|---|
+| T047-AC14 | [T047-S14](tasks/47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes) | NOT_RUN | Stable graph identity across processes and mutation detection |
+| T047-AC15 | [T047-S15](tasks/47_addReliableIncrementalContext.md#t047-s15--resolve-file-impact-with-scoped-evidence) | NOT_RUN | Scoped file impact and compiler-backed callers |
+| T047-AC16 | [T047-S16](tasks/47_addReliableIncrementalContext.md#t047-s16--consistent-source-and-test-selection) | NOT_RUN | Definition ranking, precision and test linkage |
+| T047-AC17 | [T047-S17](tasks/47_addReliableIncrementalContext.md#t047-s17--separate-audit-inventory-from-the-model-budget) | NOT_RUN | Bounded model payload with local audit inventory |
+| T047-AC18 | [T047-S18](tasks/47_addReliableIncrementalContext.md#t047-s18--fast-reads-with-validated-freshness) | NOT_RUN | Validated warm reads and safe fallback |
+| T043-AC07 | [T043-S06](tasks/T-043_bound-view-performance.md#t043-s06--distinguish-index-limits-from-invalid-input) | NOT_RUN | Bounded catalog input and precise diagnostics |
+| T051-AC06 | [T051-S04](tasks/51_connectProjectWorkflows.md#t051-s04--amend-a-requirement-in-place) | NOT_RUN | Requirement amendments and concurrency |
+| T051-AC07 | [T051-S05](tasks/51_connectProjectWorkflows.md#t051-s05--show-one-current-task-and-next-action) | NOT_RUN | One current task projection and next legal action |
+| T051-AC08 | [T051-S06](tasks/51_connectProjectWorkflows.md#t051-s06--recommend-a-proportionate-workflow) | NOT_RUN | Proportionate routing under team rules |
+| T047-AC19 | [T047-S19](tasks/47_addReliableIncrementalContext.md#t047-s19--captured-npm-and-vitest-runs) | NOT_RUN | Captured npm and Vitest test evidence |
+| T051-AC09 | [T051-S07](tasks/51_connectProjectWorkflows.md#t051-s07--bind-independent-review-to-the-current-diff) | NOT_RUN | Review bound to revision and actual diff |
+| T061-AC01 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Reproducible release handoff |
+| T061-AC02 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Blocked drafts and stale export protection |
+| T061-AC03 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Incident and regression traceability |
+| T061-AC04 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Idempotent observations and provenance |
+| T046-AC09 | [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery) | NOT_RUN | JVM test discovery and framework ambiguity |
+| T003-S10-W04-AC05 | [T003-S10-W04](tasks/T003-S10-04-filesystemMutationEquivalence.md#revision-2--mutation-parity-on-audited-code-paths) | NOT_RUN | Update and full-scan parity |
+| T003-S10-W05-AC05 | [T003-S10-W05](tasks/T003-S10-05-selectiveFeatureRevise.md#revision-2--selective-re-evaluation-after-a-decision) | NOT_RUN | Selective revision after a changed decision |
+| T003-S11-W03-AC05 | [T003-S11-W03](tasks/T003-S11-03-windowsNoAdminInstall.md#revision-2--windows-11-pilot-with-prepared-workers) | NOT_RUN | Windows 11 no-admin pilot with prepared workers |
+| T003-S11-W05-AC05 | [T003-S11-W05](tasks/T003-S11-05-benchmarkCorpus.md#revision-2--independent-fixtures-and-ground-truth) | NOT_RUN | Independent pinned corpus and labels |
+| T003-S11-W06-AC05 | [T003-S11-W06](tasks/T003-S11-06-regressionBudgets.md#revision-2--end-to-end-read-latency-and-context-quality) | NOT_RUN | Comparable latency and quality metrics |
+| T003-S11-W07-AC05 | [T003-S11-W07](tasks/T003-S11-07-fullEndToEndAcceptance.md#revision-2--synthetic-hourly-publication-scenario) | NOT_RUN | Synthetic hourly publication and incident |
+| T047-AC20 | [T047-S13](tasks/47_addReliableIncrementalContext.md#additional-acceptance-for-t047-s13) | NOT_RUN | Ten paired historical changes |
+| T048-AC11 | [T048-S09](tasks/48_completeImplementationHandoff.md#real-project-audit-handoff) | See [294](changes/294_planRealProjectAudit.md) | Unique owners and dependency-aware handoff |
+
 ## T049-S08 — odstranění vlastní integrace, 2026-11-24
 
 Dodání MERGED v [#153](https://github.com/p-rum/kgmaker/pull/153) jako

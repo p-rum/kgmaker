@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [294](294_planRealProjectAudit.md) | Plan the real-project audit follow-up |
 | [293](293_alignEnglishGuides.md) | Align English guides |
 | [292](292_verifyHttpKafkaRetryFlow.md) | Verify HTTP Kafka retry flow |
 | [291](291_indexLocalForeignKeyMembers.md) | Index local foreign key members |
