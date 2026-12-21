@@ -17,7 +17,7 @@ from pathlib import Path
 from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 from .dataflow import extract_dataflow
 from .classification import Classifier
 from .analysis_model import AnalysisError, digest, publication_metadata, read_regular_bytes
@@ -497,7 +497,7 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
         root=".",
         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         nodes=nodes,
-        edges=sorted(edges, key=lambda edge: (edge.source, edge.kind, edge.target, edge.evidence or "")),
+        edges=sorted(edges, key=edge_order_key),
         files=file_hashes,
         contexts=contexts,
         diagnostics=classifier.diagnostics,

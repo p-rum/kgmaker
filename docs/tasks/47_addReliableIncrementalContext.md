@@ -458,6 +458,10 @@ and refresh. Compare reasons, affected IDs, graph bytes where canonical and
 unchanged journal files on reads. Keep S02–S06 as owners of logical identity,
 dependency closure and generation publication.
 
+Implementation evidence for this step: [change 295](../changes/295_canonicalGraphOrder.md).
+This record does not extend the logical identity, dependency invalidation or
+publication guarantees of S02–S06.
+
 ### T047-S15 — Resolve file impact with scoped evidence
 
 - Depends on: T047-S01, T047-S02.

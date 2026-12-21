@@ -141,5 +141,28 @@ case, a genuine import after the outer block closes, Java non-nested comments,
 strings/escaped quotations and Kotlin interpolation, valid Java/Kotlin evidence
 and refusal to select a framework based on lexically uncertain sources.
 Two initial regressions failed on the existing PR head before the correction.
-The exact scoped/planner selection above now returns 154 PASS, 0 SKIP, 0 FAIL.
-Final full-suite/pinned fixture evidence is pending in this commit.
+The exact scoped/planner selection above now returns **154 PASS, 0 SKIP,
+0 FAIL**. Product commit `adea3a9922360862aa9f1163838ca8795936c404`
+has the same tree `8f9b797b91b3c2d81dcdd8d9b1a7654c307d434c` as PR head
+`47de8b0cba9dd502bfde59ca9ae4b45159509aef`. All checks ran without changing
+that product tree.
+
+- **PASS**, rebuilt wheel from `git archive` of the corrected product tree
+  using `python -m pip wheel --no-build-isolation --no-deps`, and installed
+  it in a fresh environment with `pip install --no-index --no-deps`. Wheel
+  SHA-256: `e75498de31f96c4f1bd82f92472989f89a56b19df1141dd512ce9976c89d15f7`.
+  A separate archive of the pinned Petclinic commit passed the same
+  `kgmaker testgen prepare --root <fresh-target> --id owners --target src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt --scope production`
+  CLI exercise at the default 8000-token budget. The packet still included
+  `OwnerRepositoryTest.kt`, `junit-jupiter`, line 4 and exact source hash/quote
+  shown above. Packet output SHA-256:
+  `07af83eb3738d726e027afdd92041efa3b94b22d00ebd93cd856078dbf1aa9db`.
+  All 108 tracked fixture files were verified byte-identical after preparation.
+- **PASS with disclosed skips**, immutable corrected product tree:
+  `PYTHONPATH=src python -m pytest -q -rs` — **3349 PASS, 1442 SKIP,
+  one existing expected XFAIL**, exit 0 in 215.29 s. Full log SHA-256:
+  `72801db9e6e2758622a392d84e20d41074038bd33d237e09c9d8139ee55f6b42`.
+  The same optional native/Windows toolchain and fixture categories are skipped
+  as in the earlier run; no JVM test is executed by discovery. Planner checks
+  on the evidence-only document tree: 62 PASS, 0 SKIP, 0 FAIL. Diff hygiene:
+  `git diff --check` passes. Independent review and merge remain pending.

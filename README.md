@@ -258,6 +258,11 @@ See the [CLI reference](docs/cli-reference.md) for all public command paths and 
   runs a compiler, build, test, package manager, or application. Workspace status
   exposes `source_graph_current`, `compiler_contexts_current`, and bounded
   `stale_compiler_contexts` independently for repo-qualified realms.
+  Graph inventories use a total canonical order, including distinct citations on
+  equal endpoint/relation keys. Unchanged source graphs do not become stale merely
+  because a fresh Python process uses a different hash seed. Old rendered views
+  may need one explicit `kgmaker scan` after upgrading; reads do not rewrite them.
+  [Change record](docs/changes/295_canonicalGraphOrder.md).
   Local `scan` and `update` retain confirmed changed or deleted JVM source
   paths in the stale diagnostic for the previous compiler context.
   [Stored diagnostic and scope](docs/stage-content-cache.md#historical-jvm-changes) ·
@@ -529,6 +534,9 @@ the explicit context ID and stores it with `--scope` in the packet. Validate,
 apply, status and report reuse that selection. To prepare a new revision after
 the saved ID disappears, use the scope and explicit context choice shown by
 `feature status`.
+Feature and test-proposal packets prepared with the previous graph fingerprint
+remain readable for history; prepare a new revision and regenerate its candidate
+when validation reports a fingerprint-version change.
 [Recovery steps](docs/feature-analysis.md#preparation-after-a-context-disappears) ·
 [Change record](docs/changes/275_guideFeatureContextRecovery.md).
 

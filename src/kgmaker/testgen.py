@@ -100,12 +100,18 @@ _FRAMEWORK_CONFIGS = {'pyproject.toml', 'package.json', 'pom.xml', 'build.gradle
 _FRAMEWORK_PATTERNS = {'unittest': r'\b(?:import unittest|from unittest import)\b',
                        'pytest': r'\bpytest\b', 'junit': r'\b(?:junit|org\.junit)\b',
                        'vitest': r'\bvitest\b', 'jest': r'\bjest\b', 'playwright': r'\bplaywright\b'}
+_JVM_DOT = r'[ \t\f\r\n]*\.[ \t\f\r\n]*'
+_JVM_TEST_PACKAGE = rf'org{_JVM_DOT}junit(?P<jupiter>{_JVM_DOT}jupiter{_JVM_DOT}(?:api|params))?'
+_JVM_TEST_TYPE = r'(?:Test|RepeatedTest|TestFactory|TestTemplate|ParameterizedTest)'
+# Masked comments are whitespace, so the normal token boundaries also cover
+# comments inside a qualified name. Never accept a prefix of a longer name.
+_JVM_NAME_END = r'(?![\w$]|[ \t\f\r\n]*\.)'
 _JVM_TEST_IMPORTS = re.compile(
-    r'^[ \t]*import[ \t]+(?P<package>org\.junit(?:\.jupiter\.(?:api|params))?)'
-    r'\.(?:Test|RepeatedTest|TestFactory|TestTemplate|ParameterizedTest|\*)(?=[ \t;\r\n]|$)', re.M)
+    rf'(?:^|(?<=;))[ \t\f]*(?P<reference>import[ \t\f\r\n]+{_JVM_TEST_PACKAGE}'
+    rf'{_JVM_DOT}(?:{_JVM_TEST_TYPE}|\*)){_JVM_NAME_END}'
+    r'(?=[ \t\f]*(?:[;\r\n]|$)|[ \t\f]+as\b)', re.M)
 _JVM_TEST_ANNOTATIONS = re.compile(
-    r'@(?P<package>org\.junit(?:\.jupiter\.(?:api|params))?)'
-    r'\.(?:Test|RepeatedTest|TestFactory|TestTemplate|ParameterizedTest)\b')
+    rf'(?P<reference>@[ \t\f\r\n]*{_JVM_TEST_PACKAGE}{_JVM_DOT}{_JVM_TEST_TYPE}){_JVM_NAME_END}')
 
 
 def _module_root(path, config_roots):
@@ -235,10 +241,11 @@ def _jvm_framework_evidence(text, *, kotlin):
                      key=lambda match: match.start())
     seen = set()
     for match in matches:
-        variant = 'junit-jupiter' if '.jupiter.' in match['package'] else 'junit4'
+        variant = 'junit-jupiter' if match['jupiter'] is not None else 'junit4'
         if variant not in seen:
             seen.add(variant)
-            yield variant, text.count('\n', 0, match.start()) + 1, text[match.start():match.end()].strip()
+            start, end = match.span('reference')
+            yield variant, text.count('\n', 0, start) + 1, text[start:end]
 
 
 def _frameworks(root, sources, workspace, target, file_nodes, selected_module=None):
@@ -280,8 +287,9 @@ def _frameworks(root, sources, workspace, target, file_nodes, selected_module=No
             continue
         if hashlib.sha256(raw).hexdigest() != meta['sha256']:
             raise AnalysisError('Framework evidence changed during preparation: ' + key)
-        if PurePosixPath(path).suffix.lower() in {'.java', '.kt'}:
-            for variant, line, quote in _jvm_framework_evidence(text, kotlin=PurePosixPath(path).suffix.lower() == '.kt'):
+        suffix = PurePosixPath(path).suffix.lower()
+        if suffix in {'.java', '.kt'}:
+            for variant, line, quote in _jvm_framework_evidence(text, kotlin=suffix == '.kt'):
                 evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': 'junit',
                                  'variant': variant, 'line': line, 'quote': quote})
         else:
@@ -415,6 +423,8 @@ def freshness(root,packet):
     workspace = Path(packet['workspace_manifest']) if packet['workspace_manifest'] else None
     baseline,*_ = _snapshot(root,workspace,packet['scope'],packet['context_id'])
     stale = []
+    if baseline.get('graph_fingerprint_version') != packet['baseline'].get('graph_fingerprint_version'):
+        stale.append('Graph fingerprint version changed; prepare a new test proposal packet')
     if baseline != packet['baseline']:
         stale.append('Source, graph, compiler context or workspace baseline changed')
     if packet['analysis']:

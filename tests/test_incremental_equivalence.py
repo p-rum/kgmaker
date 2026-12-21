@@ -699,3 +699,202 @@ class VerificationClient { double verify() { return ExposureContract.decline(); 
     assert report["status"] == "PARTIAL"
     assert report["mappings"][0]["diagnostic"] == "RELEASE_CONSUMER_CONTEXT_STALE"
     assert not edges
+
+
+# T047-S14: compare the full graph and existing packet readers in fresh
+# interpreters. No subprocess runs project code, workers or a build.
+S14_SEEDS = (*range(1, 18), 21, 22, 23)
+S14_OBSERVE = r'''
+import contextlib, io, json, sys
+from pathlib import Path
+from kgmaker import feature, testgen
+from kgmaker.analysis_model import AnalysisError, digest, read_json
+from kgmaker.cli import status, check, scan
+root = Path.cwd()
+operation = sys.argv[1]
+if operation == 'scan':
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert scan(root) == 0
+else:
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        status_code, check_code = status(root), check(root)
+    analysis = feature.status(root, 'owners')
+    try:
+        result = testgen.validate(root, 'owners', read_json(root / '.kgmaker/candidate.json'))
+    except AnalysisError as error:
+        result = {'valid': False, 'error': str(error), 'exit_code': error.code}
+    graph = feature.current_graph(root)[0]
+    evidence = graph.canonical_order().to_dict()
+    evidence.pop('generated_at')
+    owner_ids = {n.id for n in graph.nodes if n.name in ('findByLastName', 'findByOwnerLastName')}
+    owner_support = {i for edge in graph.edges if {edge.source, edge.target} & owner_ids for i in edge.evidence_ids}
+    print(json.dumps({'owner_ids': sorted(owner_ids), 'owner_support': sorted(owner_support),'status': status_code, 'check': check_code,
+        'analysis': {'valid': analysis['valid'], 'stale': analysis['stale']},
+        'proposal': result, 'fingerprint': graph.fingerprint(), 'graph_bytes_digest': digest(evidence),
+        'status_output': output.getvalue()}, sort_keys=True))
+'''
+
+
+def _s14_subprocess(root, seed, operation):
+    import json
+    import subprocess
+    import sys
+    import kgmaker
+
+    env = {**os.environ, 'PYTHONHASHSEED': str(seed), 'PYTHONPATH': str(Path(kgmaker.__file__).parent.parent)}
+    result = subprocess.run([sys.executable, '-c', S14_OBSERVE, operation], cwd=root,
+                            env=env, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout) if result.stdout else None
+
+
+def _s14_prepare(root, target, quote):
+    import subprocess
+    import sys
+    import kgmaker
+
+    (root / 'requirements').mkdir(exist_ok=True)
+    (root / 'requirements/search.md').write_text('Change OwnerRepository.findByLastName in GET /owners to be case-insensitive. Keep empty, single and multiple result behavior.')
+    script = r'''
+import sys
+from pathlib import Path
+from kgmaker import feature, testgen
+from kgmaker.analysis_model import write_json
+root = Path.cwd()
+feature.prepare(root, 'requirements/search.md', 'owners', scope='production')
+target, quote = sys.argv[1:]
+packet = testgen.prepare(root, 'owners', target, token_budget=100000)
+candidate = testgen.candidate_template(packet)
+line = next(i for i, value in enumerate((root/target).read_text().splitlines(), 1) if quote in value)
+candidate['cases'][0]['expected']['citations'] = [{'path': target,
+    'sha256': packet['source_manifest'][target]['sha256'], 'start': line, 'end': line, 'quote': quote}]
+write_json(root/'.kgmaker/candidate.json', candidate)
+assert testgen.validate(root, 'owners', candidate)['valid']
+'''
+    _s14_subprocess(root, 21, 'scan')
+    env = {**os.environ, 'PYTHONHASHSEED': '21', 'PYTHONPATH': str(Path(kgmaker.__file__).parent.parent)}
+    result = subprocess.run([sys.executable, '-c', script, target, quote], cwd=root,
+                            env=env, capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stderr
+
+
+def _s14_matrix(root, target, quote):
+    import json
+    import re
+
+    _s14_prepare(root, target, quote)
+    generated = lambda: {p.relative_to(root): p.read_bytes() for p in (root/'.kgmaker').rglob('*') if p.is_file()}
+    before = generated()
+    observations = [_s14_subprocess(root, seed, 'observe') for seed in S14_SEEDS]
+    first = observations[0]
+    assert all(row == first for row in observations)
+    assert first['status'] == first['check'] == 0
+    assert first['analysis'] == {'valid': True, 'stale': []}
+    assert first['proposal']['valid'] and first['proposal']['execution'] == 'NOT_RUN'
+    assert generated() == before
+
+    for seed in S14_SEEDS:
+        sibling = root.with_name(root.name + f'-{seed}')
+        shutil.copytree(root, sibling, ignore=shutil.ignore_patterns('.kgmaker', '.git'))
+        _s14_subprocess(sibling, seed, 'scan')
+        left = json.loads(before[Path('.kgmaker/graph.json')])
+        right = read_json(sibling/'.kgmaker/graph.json')
+        for item in (left, right):
+            item.pop('generated_at')
+        assert left == right
+        # Compare byte-level key/array ordering, ignoring the capture timestamp.
+        without_time = lambda raw: re.sub(rb'"generated_at": "[^"]*"', b'"generated_at": ""', raw, count=1)
+        assert without_time(before[Path('.kgmaker/graph.json')]) == without_time((sibling/'.kgmaker/graph.json').read_bytes())
+        assert (sibling/'.kgmaker/GRAPH.md').read_bytes() == before[Path('.kgmaker/GRAPH.md')]
+        assert (sibling/'.kgmaker/GRAPH.mmd').read_bytes() == before[Path('.kgmaker/GRAPH.mmd')]
+        shutil.rmtree(sibling)
+
+    source = root/target
+    original = source.read_bytes()
+    added = source.with_name('OtherOwner.kt')
+    moved = source.with_name('MovedOwner.kt')
+    for mutate, reset, affected in (
+        (lambda: source.write_bytes(original.replace(b'findByLastName', b'findByOwnerLastName', 1)),
+         lambda: source.write_bytes(original), [source]),
+        (lambda: added.write_text('class OtherOwner\n'), lambda: added.unlink(), [added]),
+        (lambda: source.unlink(), lambda: source.write_bytes(original), [source]),
+        (lambda: source.rename(moved), lambda: moved.rename(source), [source, moved]),
+    ):
+        mutate()
+        changed = _s14_subprocess(root, 22, 'observe')
+        assert changed['status'] == changed['check'] == 2
+        assert 'baseline.graph_fingerprint changed' in changed['analysis']['stale']
+        assert not changed['proposal']['valid'] and changed['proposal']['exit_code'] == 3
+        for path in affected:
+            relative = path.relative_to(root).as_posix()
+            assert 'source changed/added/removed: '+relative in changed['analysis']['stale']
+            assert relative in changed['status_output']
+        assert changed['fingerprint'] != first['fingerprint']
+        if source in affected:
+            assert set(first['owner_ids']) - set(changed['owner_ids'])
+            assert set(first['owner_support']) - set(changed['owner_support'])
+        # The readers must not refresh or rebind old packets implicitly.
+        assert generated() == before
+        reset()
+        assert _s14_subprocess(root, 23, 'observe') == first
+        _s14_subprocess(root, 22, 'scan')
+        before = generated()
+        assert _s14_subprocess(root, 1, 'observe') == first
+
+
+def test_s14_source_only_owners_across_processes_and_mutations(tmp_path):
+    root = tmp_path/'owners'
+    target = 'src/main/kotlin/OwnerRepository.kt'
+    folder = (root/target).parent
+    folder.mkdir(parents=True)
+    (root/target).write_text('class OwnerRepository {\n    fun findByLastName(name: String) = name\n}\n')
+    (folder/'OwnerController.kt').write_text('class OwnerController {\n   fun first() { repository.findByLastName("A") }\n   fun second() { repository.findByLastName("B") }\n}\n')
+    _s14_matrix(root, target, 'fun findByLastName(name: String) = name')
+
+
+def test_s14_pinned_petclinic_kotlin_across_processes_and_mutations(tmp_path):
+    import subprocess
+    import tarfile
+    import io
+
+    checkout = os.environ.get('KGMAKER_TEST_PETCLINIC_KOTLIN_ROOT')
+    if not checkout:
+        pytest.skip('T047-AC14 pinned fixture not supplied; set KGMAKER_TEST_PETCLINIC_KOTLIN_ROOT')
+    commit = 'c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae'
+    revision = subprocess.check_output(['git', '-C', checkout, 'rev-parse', 'HEAD'], text=True).strip()
+    assert revision == commit
+    archive = subprocess.check_output(['git', '-C', checkout, 'archive', commit])
+    root = tmp_path/'petclinic'
+    root.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        tar.extractall(root, filter='data')
+    _s14_matrix(root, 'src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt',
+                'fun findByLastName')
+
+
+def test_s14_canonical_identity_preserves_distinct_support_and_meaningful_order():
+    from dataclasses import replace
+    from kgmaker.model import Edge, KnowledgeGraph, Node
+
+    node = Node('a', 'function', 'a', 'src/a.kt', scope='production',
+                build_membership=('source-b', 'source-a'), metadata={'parameters': ['left', 'right']})
+    target = Node('b', 'function', 'b', 'src/b.kt', scope='production')
+    contexts = [{'id': 'prod', 'scope': 'production', 'classpath': ['first', 'second']}]
+    evidence = [{'id': i, 'kind': 'SYNTAX_CANDIDATE'} for i in ('p1', 'p2')]
+    first = Edge('a', 'b', 'calls', source_line=1, context_ids=('prod',), evidence_ids=('p2', 'p1'))
+    second = replace(first, source_line=2)
+    graph = KnowledgeGraph(3, '.', 'capture', [node, target], [first, second, first], {},
+                           contexts, [], evidence)
+    permuted = replace(graph, nodes=[target, replace(node, build_membership=('source-a','source-b'))],
+                       edges=[replace(item, evidence_ids=('p1','p2')) for item in reversed(graph.edges)],
+                       evidence=list(reversed(evidence)), generated_at='other')
+    assert graph.fingerprint() == permuted.fingerprint()
+    canonical = graph.canonical_order()
+    assert len(canonical.edges) == 3
+    assert {edge.source_line for edge in canonical.edges} == {1, 2}
+    assert graph.edges[0].evidence_ids == ('p2','p1')  # no input mutation
+    assert replace(graph, edges=[replace(first,evidence_ids=('p1',)), second, first]).fingerprint() != graph.fingerprint()
+    assert replace(graph, edges=[first, second]).fingerprint() != graph.fingerprint()
+    assert replace(graph, nodes=[replace(node, metadata={'parameters':['right','left']}), target]).fingerprint() != graph.fingerprint()
+    assert replace(graph, contexts=[{**contexts[0], 'classpath':['second','first']}]).fingerprint() != graph.fingerprint()

@@ -17,6 +17,7 @@ from .analysis_model import (
     file_hash, inventory_candidate, publication_metadata, read_json, read_regular_bytes, safe_path, write_json,
 )
 from .confluence import has_report_marker, is_generated_report
+from .model import GRAPH_FINGERPRINT_VERSION
 from .scanner import EXTENSIONS, MAX_FILE_BYTES, SKIP_DIRS, SENSITIVE_NAMES, scan_repository
 from .views import UnknownCompilerContext
 from .workbooks import MAX_ARCHIVE_BYTES, binary_format, workbook_hash, BINARY_DIAGNOSTICS_VERSION, VERSION as WORKBOOK_VERSION
@@ -218,9 +219,9 @@ def local_graph_from_scan(root: Path, structural, *, _named_fk_columns: bool = T
     with_compiler = retain_compiler_layer(root, syntax, stored=_stored_graph, audit_jvm_callers=_audit_jvm_callers)
     graph, counts, error = apply_semantic_layer(with_compiler, root, artifact=semantic_artifact)
     if _flyway_projection is not None:
-        return _flyway_projection(graph), counts, error
+        return _flyway_projection(graph).canonical_order(), counts, error
     graph, _ = _project_local_flyway(root, graph, _named_fk_columns=_named_fk_columns)
-    return graph, counts, error
+    return graph.canonical_order(), counts, error
 
 
 def _project_local_flyway(root: Path, graph, *, _named_fk_columns: bool = True):
@@ -327,8 +328,8 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         details = _analysis_details(graph)
         if _select_context:
             details["graph_selection"] = {"scope": scope, "context_id": context_id}
-        baseline["graph_fingerprint"] = digest({key: value for key, value in graph.to_dict().items()
-                                                  if key != "generated_at"})
+        baseline["graph_fingerprint"] = graph.fingerprint()
+        baseline["graph_fingerprint_version"] = GRAPH_FINGERPRINT_VERSION
         baseline["analysis_context_fingerprint"] = details["analysis_context_fingerprint"]
         if _details is not None:
             _details['workspace'] = metadata
@@ -351,15 +352,14 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         from .views import project, select_context
         context_id = select_context(graph, scope, context_id, allow_stale=True)
         graph = project(graph, scope, context_id=context_id)
-    graph_data = graph.to_dict()
-    graph_data.pop("generated_at", None)
     sources, excluded = source_inventory(root)
     try:
         commit = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         commit = None
     semantic_path = safe_path(root, ".kgmaker/semantic.json")
-    baseline = {"git_commit": commit, "graph_fingerprint": digest(graph_data),
+    baseline = {"git_commit": commit, "graph_fingerprint": graph.fingerprint(),
+                "graph_fingerprint_version": GRAPH_FINGERPRINT_VERSION,
                 "working_tree_fingerprint": digest(sources), "parser_version": PARSER_VERSION,
                 "semantic_hash": file_hash(semantic_path) if semantic_path.exists() else None,
                 "analysis_context_fingerprint": digest(graph.contexts)}
@@ -461,6 +461,8 @@ def _assess_freshness(root: Path, packet: dict) -> tuple[list[str], UnknownCompi
     # documentation evidence retained in an already prepared packet as well.
     if current_coverage.get("documentation_conflicts", []) != packet.get("coverage", {}).get("documentation_conflicts", []):
         changes.append("coverage.documentation_conflicts changed or became stale")
+    if packet["baseline"].get("graph_fingerprint_version") != GRAPH_FINGERPRINT_VERSION:
+        changes.append("baseline.graph_fingerprint_version changed; prepare a new analysis packet")
     for key in ("graph_fingerprint", "working_tree_fingerprint", "parser_version", "semantic_hash",
                 "analysis_context_fingerprint"):
         if baseline[key] != packet["baseline"][key]:
@@ -521,7 +523,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
               "context": []}
     packet.update(details)
     # Commit changes alone do not invalidate identical working-tree content.
-    if old and all(baseline[k] == old["baseline"][k] for k in baseline if k != "git_commit"):
+    if old and all(baseline[k] == old["baseline"].get(k) for k in baseline if k != "git_commit"):
         packet["baseline"]["git_commit"] = old["baseline"]["git_commit"]
     terms = set(text.lower().split())
     ranked = sorted(manifest, key=lambda p: (-sum(t in p.lower() for t in terms if len(t) > 3), p))

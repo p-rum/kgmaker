@@ -9,7 +9,7 @@ from .compiler_sources import (
     JVM_JPA_SOURCE_SNAPSHOTS, JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, JVM_SOURCE_SNAPSHOTS,
     compiler_source_digest, jvm_raw_capture_id, normalized_source_projection, unsupported_kotlin_source,
 )
-from .model import KnowledgeGraph, Node
+from .model import KnowledgeGraph, Node, edge_order_key
 from .store import load_graph, load_graph_generation
 from .worker_protocol import WorkerError
 
@@ -377,7 +377,7 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
         if node.id in old_ids:
             fresh_nodes.setdefault(node.id, node)
     edges = sorted(set(fresh.edges) | set(old_edges),
-                   key=lambda edge: (edge.source, edge.kind, edge.target, edge.context_ids))
+                   key=edge_order_key)
     evidence_ids = {identity for edge in edges for identity in edge.evidence_ids}
     for item in [*fresh.call_sites, *old_sites, *fresh.cfgs, *old_cfgs]:
         evidence_ids.update(item.get("evidence_ids", []))
@@ -427,7 +427,7 @@ def _merge_contexts(fresh: KnowledgeGraph, stored: KnowledgeGraph,
         entries.pop()
     result.extraction_cache = ({'schema_version': 1, 'entries': entries} if entries else {})
     KnowledgeGraph.from_dict(result.to_dict())
-    return result
+    return result.canonical_order()
 
 
 def _reference_ids(value) -> bool:

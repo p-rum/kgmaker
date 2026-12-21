@@ -321,6 +321,45 @@ class GeneratedTest(unittest.TestCase):
         self.assertEqual([], packet['framework_evidence'])
         self.assertTrue(any('code is BLOCKED' in note for note in packet['limitations']))
 
+    def test_jvm_framework_discovery_accepts_compact_and_spaced_imports(self):
+        target = self._write_source('accounts/src/main/java/OwnerRepository.java', 'class OwnerRepository {}\n')
+        compact = self._write_source('accounts/src/test/java/OwnerRepositoryTests.java',
+            'package api; import org.junit.jupiter.api.Test; class OwnerRepositoryTests {}\n')
+        spaced = self._write_source('accounts/src/test/java/OtherTests.java',
+            'import org /* comment */ . junit . Test;\nclass OtherTests {}\n')
+        multiline = self._write_source('accounts/src/test/java/MultilineTests.java',
+            'package api;\nimport org.\n    junit.jupiter.api.Test;\nclass MultilineTests {}\n')
+        annotation = self._write_source('accounts/src/test/kotlin/OwnerTest.kt',
+            'class OwnerTest { @org /* comment */ . junit . jupiter . api . Test fun verify() {} }\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertEqual('junit', packet['framework'])
+        evidence = {row['path']: row for row in packet['framework_evidence']}
+        self.assertEqual({compact, spaced, multiline, annotation}, set(evidence))
+        self.assertEqual('junit-jupiter', evidence[compact]['variant'])
+        self.assertEqual(1, evidence[compact]['line'])
+        self.assertEqual('import org.junit.jupiter.api.Test', evidence[compact]['quote'])
+        self.assertEqual('junit4', evidence[spaced]['variant'])
+        self.assertEqual('import org /* comment */ . junit . Test', evidence[spaced]['quote'])
+        self.assertEqual('junit-jupiter', evidence[multiline]['variant'])
+        self.assertEqual(2, evidence[multiline]['line'])
+        self.assertEqual('import org.\n    junit.jupiter.api.Test', evidence[multiline]['quote'])
+        self.assertEqual('junit-jupiter', evidence[annotation]['variant'])
+        self.assertEqual('@org /* comment */ . junit . jupiter . api . Test', evidence[annotation]['quote'])
+
+    def test_jvm_framework_discovery_does_not_match_name_prefixes_or_literals(self):
+        target = self._write_source('accounts/src/main/java/OwnerRepository.java', 'class OwnerRepository {}\n')
+        self._write_source('accounts/src/test/java/OwnerRepositoryTests.java',
+            'package api; import org.junit.jupiter.api.Testing;\n'
+            'import org.junit.Test /* comment */ .Nested;\n'
+            'class OwnerRepositoryTests {\n'
+            'String fake = "package api; import org.junit.jupiter.api.Test;";\n'
+            '// package api; import org.junit.Test;\n'
+            '@org.junit.jupiter.api.Test$Other void verify() {}\n'
+            '@org.junit.jupiter.api.Test .Nested void verifyOther() {}\n}\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertIsNone(packet['framework'])
+        self.assertEqual([], packet['framework_evidence'])
+
     def test_framework_ambiguity_stays_within_module(self):
         target = self._write_source('src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
         self._write_source('src/test/kotlin/OwnerRepositoryTest.kt', 'import org.junit.jupiter.api.Test\n')

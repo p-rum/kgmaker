@@ -77,6 +77,9 @@ ownership evidence; inherited parent build configuration, aliases not present
 in source, dynamic dependencies and unsupported frameworks may require manual
 verification. Framework discovery masks nested Kotlin block comments, ordinary
 Java comments and string/literal contents, including Kotlin string templates.
+It recognizes compact import statements after a semicolon and whitespace or
+comments around dots in qualified import and annotation names, retaining the
+original source quote and its starting line.
 Unclosed or unsupported lexical constructs (such as Java Unicode escape
 preprocessing) do not supply framework evidence. Build/configuration matches
 are dependency leads, not installed-toolchain checks. No target build is run.
@@ -118,6 +121,12 @@ identifiers and test code in this example. Use synthetic data.
   "questions": []
 }
 ```
+
+Test packets use the versioned canonical graph fingerprint described in the
+[feature guide](feature-analysis.md#graph-fingerprint-compatibility). An old
+packet stays readable but validation reports a fingerprint-version change; use
+`testgen prepare` with the original target/selection to obtain a new revision,
+then regenerate the candidate. Existing approvals are not rebound automatically.
 
 Validate before applying. Inspect exported code before explicitly running
 the project's test runner. Export alone supplies no execution evidence.

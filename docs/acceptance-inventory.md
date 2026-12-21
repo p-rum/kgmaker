@@ -18,7 +18,7 @@ MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
 
 | Criterion | Owner | Verification | Required evidence |
 |---|---|---|---|
-| T047-AC14 | [T047-S14](tasks/47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes) | NOT_RUN | Stable graph identity across processes and mutation detection |
+| T047-AC14 | [T047-S14](tasks/47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes) | VERIFIED_IN_SCOPE | Pinned Kotlin owners and local fixture: 20 independent seeds, clean rebuild parity, edit/add/delete/move/reset, no mutation on validation; [Change295](changes/295_canonicalGraphOrder.md) |
 | T047-AC15 | [T047-S15](tasks/47_addReliableIncrementalContext.md#t047-s15--resolve-file-impact-with-scoped-evidence) | NOT_RUN | Scoped file impact and compiler-backed callers |
 | T047-AC16 | [T047-S16](tasks/47_addReliableIncrementalContext.md#t047-s16--consistent-source-and-test-selection) | NOT_RUN | Definition ranking, precision and test linkage |
 | T047-AC17 | [T047-S17](tasks/47_addReliableIncrementalContext.md#t047-s17--separate-audit-inventory-from-the-model-budget) | NOT_RUN | Bounded model payload with local audit inventory |
@@ -33,7 +33,7 @@ MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
 | T061-AC02 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Blocked drafts and stale export protection |
 | T061-AC03 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Incident and regression traceability |
 | T061-AC04 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Idempotent observations and provenance |
-| T046-AC09 | [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery) | VERIFIED_IN_SCOPE | Pinned Kotlin Petclinic and isolated Java/Kotlin/integration, Python and TypeScript tests; module isolation, framework ambiguity, stale citations and rejected-selection non-mutation. [Change296](changes/296_discoverJvmTestsByModule.md). Follow-up not yet merged. |
+| T046-AC09 | [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery) | VERIFIED_IN_SCOPE | Current corrected candidate `47de8b0`: pinned Kotlin Petclinic and isolated Java/Kotlin/integration, Python and TypeScript tests; module isolation, framework ambiguity, nested Kotlin and ordinary Java comment/literal boundaries, stale citations and rejected-selection non-mutation. [Change296](changes/296_discoverJvmTestsByModule.md). Follow-up not yet merged. |
 | T003-S10-W04-AC05 | [T003-S10-W04](tasks/T003-S10-04-filesystemMutationEquivalence.md#revision-2--mutation-parity-on-audited-code-paths) | NOT_RUN | Update and full-scan parity |
 | T003-S10-W05-AC05 | [T003-S10-W05](tasks/T003-S10-05-selectiveFeatureRevise.md#revision-2--selective-re-evaluation-after-a-decision) | NOT_RUN | Selective revision after a changed decision |
 | T003-S11-W03-AC05 | [T003-S11-W03](tasks/T003-S11-03-windowsNoAdminInstall.md#revision-2--windows-11-pilot-with-prepared-workers) | NOT_RUN | Windows 11 no-admin pilot with prepared workers |
