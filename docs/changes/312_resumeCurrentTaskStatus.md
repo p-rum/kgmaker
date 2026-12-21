@@ -36,3 +36,25 @@ Native preparation was explicit and separate from the product commit: shared pin
 ## Limits and readiness
 
 Feature/test evidence is conservative REVALIDATION_REQUIRED when the retained source/packet observations cannot establish full context freshness. Selective revise is not silently performed. Reported external decisions are not authenticated local approvals; ordinary local approval declarations also are not authentication or independent actual-diff review. S06 and S07 remain separate. No migration of existing task/journal IDs, network, automatic test/build/model execution, project inventory planning, or publication occurs in status. No complete native/platform matrix or external service authority claim. Hosted checks and exact final independent review/merge readiness remain distinct from local product tests: [product Test run 50772355818](https://github.com/p-rum/kgmaker/actions/runs/50772355818) at 09:50Z had Excel Ubuntu SUCCESS; Python 3.12/3.13, compiler-worker and Excel Windows in progress; Python 3.11, Windows installation, rendering and Gradle queued. No observed concrete hosted failure, but no universal hosted success claim. Delivery remains PR_OPEN, scoped verification VERIFIED_IN_SCOPE; verify exact final head, readiness, independent APPROVE, and actual merged receipt separately. Task specification and registry IDs/dependencies remain unchanged.
+
+
+## Actual merge receipt
+
+On 2026-12-21 (Git merge timestamp 09:53:21 UTC),
+[PR #298](https://github.com/p-rum/kgmaker/pull/298) merged on main as
+`afa3e938cbb84e822fbacd5b112faa73a98f79b4`, tree
+`e9fd4d66bfdce980d59b9fd2cfcbdf9b96e8f615`, exact parents
+`add218d4860224e571cedd3656a5bcdeb6a96bdf` and
+`d5f625b7b2576ae2be1dc462bbd708952132afc4`. The
+[independent final T045 APPROVE](https://github.com/p-rum/kgmaker/pull/298#pullrequestreview-6438029191)
+covers that base/head and was recorded as COMMENT because formal own-PR
+approval was unavailable. Actual merged status and target branch were verified;
+the merge tree equals the approved head. Tested product and the scoped
+verification above remain unchanged. At merge, product hosted CI had 5/9
+successes (Python 3.12/3.13, both Excel jobs and rendering), compiler-workers
+and Windows user-install running, Python 3.11 and Gradle queued; final-head
+CI queued. No concrete hosted failure was observed; complete hosted CI PASS
+is not asserted. [Change313](313_recordTaskStatusMergeReceipt.md) records
+the canonical MERGED / VERIFIED_IN_SCOPE checkpoint and downstream readiness.
+This receipt does not implement S06 or S07, certify selective revise/graph
+freshness or promote local actor assertions to authentication.
