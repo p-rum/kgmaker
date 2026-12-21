@@ -266,3 +266,106 @@ main `bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39` (tree
 scoped correction tests, and actual merge receipt. That correction resolves
 the prior known hold; current integrated #284 verification is separate
 and pending at this checkpoint. Earlier frozen measurements remain historical.
+
+## Current-base integrated verification
+
+The exact published integrated product [#284](https://github.com/p-rum/kgmaker/pull/284)
+head `54e3da597e3fe1b951adc6b3d34b89eedb466e1c` has tree
+`a75e3b00a9476eb36ff3a31b3867b7574fcbed3b`, identical to the immutable local
+merge `1c8a9338a3785b189d44c05929ef703048841bbc`. Its first parent is
+the previous published S16 evidence `81eaa9f320109e84e772499e1b66d8a14086dd1b`
+and its second parent is actual corrective main
+`bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39`. Tests read only the exact
+detached/archived integrated product; later evidence changes are documentation
+and measured JSON only. The previous evidence is retained, not promoted to a
+new revision without rechecking.
+
+| Current integrated check | Result |
+|---|---|
+| Full Python regression (absolute PYTHONPATH, immutable detached product, no optional prepared native workers) | PASS: 3,377 passed / 1,444 skipped / 1 expected xfail, exit 0, 254.10 s |
+| Scoped real K1/K2 S16 + persistence realm regression | PASS: 240 passed / zero skipped, 91.25 s; all 40 persistence realm cases including both original #280 native failures; 200 S16 scoped tests |
+| Real TS/React adapter mutation and freshness regression | PASS: 5 passed / 78 deselected, 26.20 s; all three original #280 library change failures |
+| Actual Java native navigation on copied evidence-ranking fixture | PASS: compiler-qualified `ranking.Currency.decide` first and actual SYMBOL_RESOLVED `ranking.Orders.entry` second; [current diagnostic](../validation/t047-s16-integratedNativeNavigation.json) |
+| Fresh archive-built installed wheel | PASS: SHA-256 `041c9da5727cfdf276dd5c0576ca11ed0676496c68eb9b7777a5480104c65f6b`; all 123 Python modules byte-identical to the archived product |
+| Current main before and integrated wheel after — two exact pinned target clones, frozen oracle and repeated fresh scans | PASS: [current before/after top IDs, reasons and equal candidate-set evidence](../validation/t047-s16-integratedRankingEvidence.json); both repeated clean scans and repeated calls produce identical diagnostics; no regression |
+| Evidence-only status/documentation parser and diff hygiene | PASS: tests/test_completion.py 16 passed; git diff --check clean |
+| Remote broader native matrix / optional QueryDSL, runtime and OS-specific combinations | Not certified by this scoped check; prior correction's optional blocked prerequisites remain explicit |
+
+Native assets were copied (not hardlinked to the original prepared checkout,
+not downloaded or installed) into a separate archive of the integrated
+product. Worker source/lock and React fixture dependency definitions are
+unchanged from the verified #285 product. The validated prepared K1/K2 worker
+JAR digests respectively
+`021584a2c6b14626d8af4a6907aed1837dc7c8ee51da1d9ad56c3326b87e0e3b`
+and
+`26b3a614f9204b37458e2b5475d0fbf8cfa752601301ff5ea212fab248c03bb5`;
+JDK 21.0.6+7, Kotlin 2.1.10, Node 24.24.0, TypeScript 5.7.3.
+The JPA/Spring dependency lock was validated by the existing test fixture
+against the prepared local Maven repository; neither project nor database
+was run. Worker-required commands used:
+
+```sh
+# s16-postci-immutable: exact detached integrated product
+PYTHONPATH="$BASE/s16-postci-immutable/src" PATH="$BASE/testenv/bin:$PATH" \
+  PYTHONHASHSEED=21 "$BASE/testenv/bin/python" -m pytest -q
+
+# s16-postci-native: separate archive with verified copied native assets
+export JAVA_HOME="$BASE/toolchain/jdk-21.0.6+7"
+export PATH="$JAVA_HOME/bin:$BASE/testenv/bin:$PATH"
+export PYTHONPATH="$BASE/s16-postci-native/src"
+export KGMAKER_REQUIRE_WORKERS=1 KGMAKER_REQUIRE_K2=1
+# KGMAKER_TEST_MAVEN_REPOSITORY points to the prepared local pinned repository
+export PYTHONHASHSEED=21
+"$BASE/testenv/bin/python" -m pytest -q -rs tests/test_evidence_ranking.py \
+  tests/test_context_roles.py tests/test_delivery.py tests/test_data_check.py \
+  tests/test_persistence_realms.py
+"$BASE/testenv/bin/python" -m pytest -q -rs tests/test_ui_events.py \
+  -k 'changed_or_unsupported_library or intrinsic_and_verified_wrapper or published_context_detects_package_change'
+```
+
+The current Java probe again inspected the copied external fixture and selected
+the actual BUILD_IMPORT context before querying. Coverage remained PARTIAL
+(4 calls found, 3 resolved, 1 unresolved); no execution/completeness inference.
+
+Reproduced the same precision results against **actual current base**
+`bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39` (base detached PYTHONPATH)
+and the installed integrated wheel, using four fresh pinned target clones
+and the exact commands/API pattern above. Direct scope-projected candidate
+IDs and selected feature allowed IDs are equal before/after, not merely
+counts (Kafka all 11,594 / production+feature 5,176; Petclinic all 421 /
+production+feature 237). The manually frozen oracle SHA-256 remains
+`de8af76b3a224cd312e30227555f6d19516d6442356c60d423ffbd30692059ad`;
+all tracked target source files remain unchanged. The new raw evidence JSON
+SHA-256 is `cd51e83991357cdf8cd1a743c25b7401aa3cc92f1e4b01f55f0f87e39d9f0208`
+and actual native navigation JSON SHA-256
+`35ecd81ec76244c54072e0650d7c08dce861df41b5b81568ca4cc344797abc1d`.
+
+| Current exact query & entry | Current base P@5 | Integrated P@5 |
+|---|---:|---:|
+| KafkaTemplate / store-production | 0.4 | 1.0 |
+| KafkaTemplate / direct context-production | 0.4 | 1.0 |
+| KafkaTemplate / public task-default all | 0.4 | 1.0 |
+| OwnerRepository.findByLastName / store-production | 0.0 | 0.4 |
+| OwnerRepository.findByLastName / direct context-production | 0.2 | 0.4 |
+| OwnerRepository.findByLastName / public task-default all | 0.2 | 0.4 |
+
+Actual integrated feature pre-budget symbol P@5 1.0 (Kafka) / 0.4 (Petclinic);
+the old baseline has path-only ordering and no prior node ranking. At
+the exact 8,000 requested token budget optional excerpts 0 -> 0 for both:
+Kafka mandatory metadata 760,238 -> 761,793, omitted sources 817 -> 817;
+Petclinic 30,715 -> 31,906, omitted 103 -> 103. This is unaltered from the
+earlier measurements; the bounded model payload is still S17, not claimed
+here. All entry points select the same preferred definition; both required
+Petclinic definition/caller remain top-five, with Kotlin SOURCE_ONLY name-match
+provenance distinct from actual current compiler-supported Java evidence.
+
+A third independent pinned clone for each query was used for a fresh scan
+and two successive `query_nodes(...scope="production", diagnostics={})`
+calls. Both before-vs-repeat first diagnostic and successive-call diagnostics
+match; Kafka SHA-256 `44b2f3015d36f4dcc65640fd2d834173dfaf8f795dadea7330ef98499a8f2164`,
+Petclinic `73699a6b945c00a68f6bf79eb7177f771d81786c6b7743f1d5e452feb1c8dd`
+(canonical JSON of the current diagnostic).
+
+The previous known five-case integration hold is resolved on actual current
+main and rechecked on the integrated S16 candidate. Final independent
+current-head review and merge remain necessary; S16 delivery PR_OPEN.
