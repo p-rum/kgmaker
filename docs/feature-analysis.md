@@ -17,7 +17,7 @@ are implemented in the supported subset described in
 | Availability | OBSERVED_VALUE_PATH with approved mappings, CLOSED_CONTRACT_ABSENCE and APPROVED_MISSING; scoped negative search | Wider automatic value-path construction and selective proof reuse |
 | Isolation | TO_BE namespace, dangling-reference checks, read-only validate, atomic apply | No automatic promotion of proposals, by design |
 | Workspace/schema | Explicit supplied repos, content caches, selected Flyway stream/target | Full compiler cross-repo and ORM coverage |
-| Budget | Full metadata manifest, selected source context and explicit omissions | Dependency-aware relevance and resumable packets |
+| Budget | Full local metadata manifest and separately bounded, digest-bound model payload | Full safeguard traversal and selective resume |
 | Freshness | Content baseline, no timestamp identity | Whole-packet invalidation remains for unrelated source changes |
 | Agents/reports | Analyst/data-auditor routing, Czech/English reports, immutable revisions; literal Thymeleaf model/template bindings and static exact-arity fragments; unsupported `th:each`/`th:with` local scopes stay UNKNOWN | Multi-context feature impact paths (a separately supplied BEFE artifact may be cited), loop/alias scope modeling, other template dialects and richer artifact coverage |
 | Confluence/XLSX | Content-bound offline Confluence approvals; bounded XLSX sheets/cells/named ranges/formula dependencies; fake sync adapter with hash/version approval; offline connection configuration | Live adapter and integration execution are deferred |
@@ -53,7 +53,8 @@ documentation conflict index only while page, attachment and approval-sidecar ha
 
 ```bash
 kgmaker feature prepare --root . --requirement requirements/new-hedge.md --id additional-hedge --token-budget 8000 --scope production --context <context-id>
-# Agent reads packet.json and candidate-template.json, writes candidate.json.
+# Use prepare stdout as the initial payload; populate the local candidate-template mechanically.
+# To reopen a current packet instead of preparing: kgmaker feature payload --analysis additional-hedge
 kgmaker feature validate --root . --analysis additional-hedge --candidate .kgmaker/analyses/additional-hedge/candidate.json
 kgmaker feature apply --root . --analysis additional-hedge --candidate .kgmaker/analyses/additional-hedge/candidate.json
 kgmaker feature report --root . --analysis additional-hedge
@@ -304,13 +305,43 @@ higher decision revision. Its status is never inferred from an affirmative sente
 
 ## Context budget and known limits
 
-The budget estimates source context using UTF-8 bytes / 4; it is not host billing.
-The complete metadata/coverage manifest is retained even if it exceeds the budget;
-`mandatory_metadata_tokens` reports its initial size estimate. Remaining room is
-used for whole source files ranked by path terms. Omitted sources remain visible
-and pending, and therefore cannot become a negative availability proof. This is
-not a strict cap on total serialized packet bytes. Larger budgets prepare a new
-revision without overwriting the previous candidate. Selective resume is future work.
+The model payload uses `payload_version: 1` and the named
+`utf8-json-ceil4-v1` estimator: ceil(actual canonical UTF-8 JSON bytes, including
+the final newline, / 4). This is an estimate, not the host tokenizer or billing.
+`feature prepare` and changed-answer `feature revise` deliver one bounded JSON
+envelope on stdout. Use that output once; do not also dump `packet.json` or
+`candidate-template.json` into a model. To reopen a current packet, use
+`kgmaker feature payload --analysis ID` instead (read-only freshness/identity
+checks); legacy packets remain inspectable but require explicit prepare for a
+new bounded payload. Extra targeted evidence retrieval and the host's own
+system prompt are outside the initial KGMAKER payload estimate.
+
+The local packet retains the full source manifest, graph IDs, evidence
+inventory, context selection, coverage, ranking diagnostic and detailed pending
+work. The payload carries exact requirement/answers, snapshot/revision binding,
+instructions, distinct actionable risks with source references, safeguarding
+status (UNKNOWN if unsupported), role citations and omission counts. The local
+budget records inventory UTF-8 size, exact rendered payload estimate, minimum,
+selected/eligible/dropped role counts and reasons. `inventory_digest` hashes the
+canonical audit projection (all packet fields except packet ID, context, budget
+and split version/digests). `payload_digest` hashes the rendered canonical model
+body excluding the transport packet ID, digest itself and CLI exit code.
+Both digests include the final LF; the existing packet ID covers the entire
+local packet excluding itself. They are integrity checks, not signatures.
+Candidate schema and historical receipt identities are unchanged.
+
+The body reserves the required request, instructions, unresolved risks,
+supported safeguards and available cited definition/caller/test roles first.
+Distinct actionable limitations on exact/linked/selected paths are cited;
+disconnected repetitive dataflow and artifact diagnostics use reason/code counts
+with retrieval references to the full local entries. Repeated per-file omissions
+remain in local coverage; selected partial source excerpts do not count as complete file coverage. Optional supporting content can
+fill uncovered ranges only if it fits. Redacted configuration lines are named by
+line number, not claimed as verbatim quotations. When required context does not
+fit, the command returns BLOCKED (exit 2), a minimum estimate and missing
+categories, without changing the prior packet, candidate, history or workspace
+cache. A larger budget may prepare a new immutable revision; the candidate
+remains stale until explicitly regenerated. No hidden build/test/network calls.
 
 Single-root and explicit multi-repository workspace modes are supported. Hidden/
 sensitive paths, symlinks, generated outputs and over-limit files are excluded by
@@ -532,6 +563,14 @@ Feature preparation uses the scope-selected graph and the shared
 budget is applied. Optional excerpts follow this symbol ranking grouped by
 source path, with unmatched eligible paths in deterministic order. Explicit
 test/documentation intent and scope govern selection; test suggestions do not
-count as production hits. The complete manifest/evidence inventory is still
-mandatory. A ranking hit need not have a model excerpt if mandatory metadata
-consumes the budget; do not use the diagnostic to claim otherwise.
+count as production hits. The complete manifest/evidence inventory stays local. A selected definition
+and graph-backed caller lead have priority over optional sources. If no graph
+caller exists, a narrowly supported Java direct-super construction in a ranked
+candidate (unique exact owner and pinned source) is a source-only navigation
+lead, not a resolved call edge. Test suggestions remain separate; an actual
+linked test caller or supported annotated JVM test-body syntax can yield a
+cited test lead. Neither indicates execution or coverage. No candidate-local
+substring, documentation mention or bare file name is proof. Unsupported
+syntax/ambiguous owners report an explicit absence of a cited lead, not absence
+of real callers/tests. Production scope intentionally omits separate test
+suggestions; select all scope for production and test evidence together.

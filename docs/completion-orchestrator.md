@@ -25,6 +25,16 @@ The JSON contains an inventory fingerprint, items keyed by ID and a bounded
 dispatch list. Check delivery, verification, blockers, owner, specification
 fingerprint, dependencies and PRs. A dispatch candidate does not launch a worker.
 
+Handoff JSON containing a role packet is canonical and its wrapper is counted
+against the initial role budget. The wrapper's top-level estimator and
+token_estimate count its actual bytes (separate from the nested role packet's
+estimate). Preview or apply the exact packet; only pass
+the `packet` member once to the specialist. Its digest-named inventory and
+Markdown are local audit files, not additional model input. Required budget
+failure occurs before phase CAS. Source binding is checked at CAS and again at
+publication; external mutation after a successful CAS can still interrupt the
+separate packet publication rather than supply stale role evidence.
+
 The planner reads `docs/production-analysis-progress.md`. Each linked item row
 has six fields after the ID. Keep IDs unique, links inside docs/tasks and status
 tokens intact. Use `- Depends on:` in specifications. A single nonempty

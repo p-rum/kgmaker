@@ -182,14 +182,16 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
     role = ROLE.get(target)
     iteration = task['iteration'] + (action == 'retry')
     packet = None
-    from .model_payload import size
+    from .model_payload import ESTIMATOR, settle, size, with_transport_estimate
     # The CLI's canonical handoff wrapper is part of actual delivered bytes.
     # Reserve its overhead before any phase advancement. False is one byte
     # longer than true, keeping preview and apply allocation identical.
     result = {'task_id': task['id'], 'from_phase': phase, 'phase': target or phase,
               'iteration': iteration, 'role': role, 'action': action, 'feedback': feedback,
               'diagnostic': diagnostic, 'packet': {}, 'applied': False, 'reviews': reviews}
-    overhead = size(result) - 3  # subtract empty object and its own final LF
+    if role is not None:
+        result.update(estimator=ESTIMATOR, token_estimate=0)
+    overhead = size(result) - 4  # subtract empty object, its final LF, and estimate digit
     budget = token_budget if token_budget is not None else task['workflow']['profile']['token_budget']
     if role is not None:
         projected = {**task, 'status': target, 'iteration': iteration}
@@ -200,7 +202,7 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
             enforce_gate(root, projected, target)
         if target == 'review':
             packet = _review_packet(root, projected, reviews, packet_binding)
-        if packet is not None and (size(packet) + overhead + 3) // 4 > budget:
+        if packet is not None and with_transport_estimate(packet, overhead) > budget:
             raise WorkflowError('token budget cannot fit the existing review packet and handoff wrapper; increase --token-budget')
         if not apply:
             if packet is None:
@@ -238,6 +240,8 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
                     packet = prepare_packet(root, current, role, token_budget=token_budget,
                                             expected_binding=packet_binding, _transport_overhead=overhead)
     result.update(packet=packet, applied=bool(apply and role))
+    if packet is not None:
+        settle(result)
     return result
 
 

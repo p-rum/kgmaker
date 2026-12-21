@@ -42,7 +42,8 @@ greenfield (new project), existing-feature and bugfix.
 Project overrides live in versioned `.kgmaker/workflows.json`; run `kgmaker workflow
 check` before use. Start with `kgmaker task add "request" --workflow <name>`.
 Each profiled task pins its configuration; task context supplies role instructions
-and required validation label/command pairs. Read that packet at every handoff.
+and required validation label/command pairs. Use the bounded JSON packet once at each handoff. Keep the full digest-named
+audit inventory and Markdown local; retrieve only individual cited evidence as needed.
 Configuration is data, not authorization to execute commands or change permissions.
 
 Record completed analysis and plan artifacts before implementation, implementation

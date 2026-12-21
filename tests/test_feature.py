@@ -657,10 +657,17 @@ def test_s17_exact_final_payload_budget_inventory_and_read_only_failure(tmp_path
 def test_s17_many_unrelated_candidates_do_not_compete_with_required_roles(tmp_path):
     _s17_target(tmp_path)
     before = feature.prepare(tmp_path, 'requirement.md', 's17', 8000)
-    folder = tmp_path / 'src/main/python'
+    folder = tmp_path / 'src/main/kotlin/unrelated'
     folder.mkdir(parents=True)
     for n in range(240):
-        (folder / f'unrelated_{n}.py').write_text(f'def unrelated_{n}():\n    return "x"\n')
+        (folder / f'Different{n}.kt').write_text(f"""package demo.unrelated
+class Different{n} {{
+  fun choose(input: Int): Int {{
+    if (input > 5) return 1
+    return 2
+  }}
+}}
+""")
     after = feature.prepare(tmp_path, 'requirement.md', 's17', 8000)
     roles = lambda p: [e for e in p['context'] if e['role'] != 'supporting']
     assert roles(before) == roles(after)
@@ -668,6 +675,10 @@ def test_s17_many_unrelated_candidates_do_not_compete_with_required_roles(tmp_pa
     assert len(after['allowed_graph_ids']) > len(before['allowed_graph_ids']) + 240
     assert after['budget']['inventory_bytes'] > before['budget']['inventory_bytes']
     assert after['budget']['payload_estimated_tokens'] <= 8000
+    assert len(after['coverage']['dataflow_diagnostics']) >= 240
+    risk = feature.model_payload(after)['risks']
+    assert risk['other_diagnostics']['dataflow_reason_counts']['control flow is unsupported for value mapping'] == 240
+    assert not any('unrelated' in d['path'] for d in risk['dataflow'])
     production = feature.prepare(tmp_path, 'requirement.md', 'production', 8000, scope='production')
     assert production['budget']['role_selection']['test']['status'] == 'outside_requested_scope'
     assert not any(e['role'] == 'test' for e in production['context'])
@@ -684,12 +695,16 @@ def test_s17_supported_guard_and_unknown_not_trimmed(tmp_path, monkeypatch):
         baseline, coverage, manifest, nodes = original(*args, **kwargs)
         coverage['safeguards'] = [guard]
         coverage['pending'] = ['External owner authority is unresolved']
+        coverage['dataflow_diagnostics'].append({'path': guard['path'], 'line': 4,
+                                                  'reason': 'Unresolved owner return value'})
         return baseline, coverage, manifest, nodes
     monkeypatch.setattr(feature, 'snapshot', captured)
     packet = feature.prepare(tmp_path, 'requirement.md', 'guard', 8000)
     payload = feature.model_payload(packet)
     assert payload['risks']['safeguards'] == [guard]
     assert 'External owner authority is unresolved' in payload['risks']['pending_investigation']
+    assert any(r['path'] == guard['path'] and r['sha256'] == packet['source_manifest'][guard['path']]['sha256']
+               and r['reason'] == 'Unresolved owner return value' for r in payload['risks']['dataflow'])
     before = (tmp_path / '.kgmaker/analyses/guard/packet.json').read_bytes()
     with pytest.raises(AnalysisError, match='safeguards'):
         feature.prepare(tmp_path, 'requirement.md', 'guard', packet['budget']['minimum_tokens']-1)
@@ -718,3 +733,68 @@ def test_s17_generic_super_and_test_source_leads_do_not_use_comments_or_wrong_ow
     write('other/src/main/java/Owner.java', 'package other;\npublic class Owner {\n public Owner() {}\n}\n')
     packet = feature.prepare(tmp_path, 'requirement.md', 'ambiguous', 8000)
     assert not any(e.get('reason','').startswith('source_direct_super_constructor_lead') for e in packet['context'])
+
+
+def test_s17_kotlin_unique_field_bare_receiver_and_shadowed_negative(tmp_path):
+    _s17_target(tmp_path)
+    target = tmp_path / 'src/test/kotlin/OwnerRepositoryTest.kt'
+    original = '''package sample
+import org.junit.jupiter.api.Test
+class OwnerRepositoryTest {
+    lateinit var owners: OwnerRepository
+    @Test
+    fun searches() {
+        check(owners.findByLastName("Davis").size == 2)
+    }
+}
+'''
+    target.write_text(original)
+    packet = feature.prepare(tmp_path, 'requirement.md', 'bare', 8000)
+    assert packet['budget']['role_selection']['test']['selected'] == 1
+    assert any('owners: OwnerRepository' in e['content'] for e in packet['context'] if e['role'] == 'test')
+    for i, shadowed in enumerate((
+        original.replace('check(owners.', 'val owners = Fake()\n        check(owners.'),
+        original.replace('fun searches()', 'fun searches(owners: Fake)'),
+        original.replace('check(owners.', 'check(other . owners.'),
+        """package sample
+import org.junit.jupiter.api.Test
+class OwnerRepositoryTest {
+    lateinit var owners: OwnerRepository
+    class Other {
+        fun findByLastName(name: String): List<String> = listOf(name)
+    }
+    class Nested {
+        val owners = Other()
+        @Test
+        fun searches() {
+            check(this.owners.findByLastName("Davis").size == 2)
+        }
+    }
+}
+""",
+    )):
+        target.write_text(shadowed)
+        packet = feature.prepare(tmp_path, 'requirement.md', f'shadow-{i}', 8000)
+        assert packet['budget']['role_selection']['test']['selected'] == 0
+
+
+
+def test_s17_nested_caller_keeps_only_heuristic_graph_lead(tmp_path):
+    _s17_target(tmp_path)
+    controller = tmp_path / "src/main/kotlin/OwnerController.kt"
+    controller.write_text("""package sample
+class OwnerController {
+    lateinit var owners: OwnerRepository
+    class Nested {
+        val owners = ExternalOther()
+        fun handle(): List<String> {
+            return this.owners.findByLastName("Smith")
+        }
+    }
+}
+""")
+    packet = feature.prepare(tmp_path, "requirement.md", "nested-caller", 8000)
+    # A graph name match may still be offered as an explicitly weak lead,
+    # but the outer typed property cannot support Nested.this.owners.
+    assert not any(e.get("reason", "").startswith("source_typed_receiver_lead") and e["role"] == "caller"
+                   for e in packet["context"])

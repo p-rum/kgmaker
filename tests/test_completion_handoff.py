@@ -1,5 +1,6 @@
 """Completion handoff exercises the real profiled task store and packet API."""
 from argparse import ArgumentParser
+import json
 import subprocess
 
 import pytest
@@ -829,3 +830,24 @@ def test_packet_binding_stays_fixed_until_the_locked_artifact_write(tmp_path, mo
     with pytest.raises(WorkflowError, match='stale workflow source evidence'):
         _record(tmp_path, task, packet_id=packet['packet_id'])
     assert load_task(tmp_path, task['id']) == task
+
+
+def test_s17_handoff_exact_wrapper_budget_and_one_short(tmp_path):
+    task = add_task(tmp_path, 'Repair source — "řádek" with escaped \\ text', workflow='bugfix')
+    before = _files(tmp_path)
+    with pytest.raises(ContextError, match='minimum_tokens=') as error:
+        coordinator.handoff(tmp_path, task['id'], apply=True, token_budget=128)
+    minimum = int(str(error.value).split('minimum_tokens=')[1].split(';')[0])
+    assert _files(tmp_path) == before
+    with pytest.raises(ContextError, match='minimum_tokens='):
+        coordinator.handoff(tmp_path, task['id'], apply=True, token_budget=minimum-1)
+    assert _files(tmp_path) == before
+    draft = coordinator.handoff(tmp_path, task['id'], token_budget=minimum)
+    assert _files(tmp_path) == before
+    actual = coordinator.handoff(tmp_path, task['id'], apply=True, token_budget=minimum)
+    assert draft['packet'] == actual['packet']
+    for result in (draft, actual):
+        raw = (json.dumps(result, sort_keys=True, ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+        assert (len(raw)+3)//4 == result['token_estimate'] <= minimum
+        assert result['estimator'] == 'utf8-json-ceil4-v1'
+    assert load_task(tmp_path, task['id'])['status'] == 'analyze'

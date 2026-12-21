@@ -13,7 +13,7 @@ from .memory import EPISODE_KIND, is_sensitive_path
 from .model import KnowledgeGraph
 from .scanner import scan_repository
 from .semantic import SEMANTIC_FILE
-from .model_payload import ESTIMATOR, VERSION as PAYLOAD_VERSION, estimate, render, rendered_digest, settle, size
+from .model_payload import ESTIMATOR, VERSION as PAYLOAD_VERSION, estimate, render, rendered_digest, settle, size, with_transport_estimate
 from .store import load_graph
 from .workflow import (
     ROLES,
@@ -269,7 +269,7 @@ def _truncate(packet: dict[str, Any], token_budget: int) -> dict[str, Any]:
     def update(payload):
         payload["omitted"] = {key: count-len(payload[key]) for key, count in eligible.items() if count}
         settle(payload)
-        return (size(payload) + overhead + 3) // 4
+        return with_transport_estimate(payload, overhead)
     minimum = {key: [] if key in eligible else value for key, value in packet.items()}
     required = update(minimum)
     # Report a self-consistent minimum, including decimal budget digits.
@@ -281,7 +281,7 @@ def _truncate(packet: dict[str, Any], token_budget: int) -> dict[str, Any]:
                                       "role_citations", "safeguards", "approval_policy",
                                       "verification_summary", "lineage") if key in packet]
         raise ContextError(f"token budget cannot fit required context; minimum_tokens={required}; "
-                           f"missing_categories={','.join(categories)}")
+                           f"missing_categories={','.join(categories)}; increase --token-budget")
     while update(packet) > token_budget:
         for key in drop_order:
             if packet.get(key):
@@ -599,7 +599,7 @@ def prepare_packet(
     packet = _truncate(packet, token_budget)
     packet["packet_id"] = packet_id(packet)
     settle(packet)
-    if (size(packet) + _transport_overhead + 3) // 4 > token_budget:
+    if with_transport_estimate(packet, _transport_overhead) > token_budget:
         raise ContextError('token budget cannot fit final required context')
     if captured_binding is not None and source_binding(root) != captured_binding:
         raise WorkflowError('stale workflow source evidence; reload and verify the current revision')

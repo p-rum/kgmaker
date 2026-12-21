@@ -217,6 +217,83 @@ def _caller_line(sources, node, reason, targets):
     return line
 
 
+def _receiver_fields(code, path_nodes, owner, suffix):
+    """Find exact typed fields on a unique top-level test type.
+
+    A bare Kotlin field use is supported only when no competing local,
+    parameter, destructured or lambda declaration of that name is visible.
+    Explicit this.field remains a lead even when a local has the same name.
+    """
+    classes = [(node, _type_header(code, node.name, node.line)) for node in path_nodes
+               if node.kind in _TYPES and node.line]
+    classes = [(node, header) for node, header in classes if header]
+    if len(classes) != 1:
+        return {}, None
+    _, (start, brace) = classes[0]
+    class_end = closing(code, brace, "{", "}")
+    if class_end is None:
+        return {}, None
+    word = re.escape(owner.name)
+    pattern = (r"\b(?:val|var)\s+(\w+)\s*:\s*" + word + r"\b" if suffix == ".kt" else
+               r"\b" + word + r"\s+(\w+)\b")
+    fields = {}
+    for match in re.compile(pattern).finditer(code, start, class_end):
+        offset = match.start()
+        if not (suffix == ".kt" and offset < brace or
+                brace < offset and code.count("{", brace, offset) - code.count("}", brace, offset) == 1):
+            continue
+        name = match[1]
+        if name in fields:
+            return {}, None
+        bare = False
+        if suffix == ".kt":
+            token = re.escape(name)
+            # The declaration itself must be the only typed/val/var mention
+            # that could shadow the field. Decline more complex binders.
+            other = code[:match.start()] + " " * len(match[0]) + code[match.end():]
+            shadow = re.search(r"\b(?:val|var)\s+(?:" + token + r"\b|\([^)]*\b" + token +
+                               r"\b)|\b" + token + r"\s*(?::|->|\bin\b)", other)
+            bare = shadow is None
+        fields[name] = (_line(code, offset), bare)
+    return fields, (brace, class_end)
+
+
+def _caller_receiver_ref(sources, node, target, line, by_path):
+    if not node.path.endswith(".kt") or target is None:
+        return None
+    owners = [item for item in by_path[target.path] if item.kind in _TYPES]
+    if len(owners) != 1:
+        return None
+    owner = owners[0]
+    text = sources.read(node.path)
+    owner_code = _owner_code(sources, owner)
+    code = _masked_jvm(text, kotlin=True) if text is not None else None
+    if not code or not owner_code or not _same_owner(code, owner_code, owner, node, sources, owner.name):
+        return None
+    fields, class_range = _receiver_fields(code, by_path[node.path], owner, ".kt")
+    if not fields or not class_range or not node.line:
+        return None
+    class_brace, class_end = class_range
+    pos = _offset(code, node.line)
+    if not class_brace < pos < class_end or code.count("{", class_brace, pos) - code.count("}", class_brace, pos) != 1:
+        return None
+    body = code.find("{", pos, class_end)
+    end = closing(code, body, "{", "}") if body >= 0 else None
+    if end is None:
+        return None
+    row_start = _offset(code, line)
+    for receiver, (decl_line, bare) in fields.items():
+        pattern = r"(?<![\w.])(?P<explicit>this\s*\.\s*)?" + re.escape(receiver) + r"\s*\.\s*" + re.escape(target.name) + r"\s*\("
+        for match in re.finditer(pattern, code.splitlines()[line-1]):
+            offset = row_start + match.start()
+            if (body < offset < end and code.count("{", body, offset) - code.count("}", body, offset) == 1
+                    and not code[:offset].rstrip().endswith(".") and (match["explicit"] or bare)):
+                return sources.excerpt(node.path, decl_line, decl_line, "caller",
+                                       graph_id=node.id, target_id=target.id,
+                                       reason="source_typed_receiver_lead; not compiler-resolved")
+    return None
+
+
 def _test_excerpt(ranking, sources, exact, by_path):
     """A JVM test-body source lead, not a claim of test coverage or execution."""
     if not exact:
@@ -248,24 +325,24 @@ def _test_excerpt(ranking, sources, exact, by_path):
         # Framework import and actual annotated test body are separate evidence.
         if not frameworks or not re.search(r"(?m)^\s*import\s+org\.junit\.(?:jupiter\.api\.)?Test\s*;?\s*$", code):
             continue
+        fields, class_range = {}, None
         if definition.kind in _TYPES or definition.name == owner.name:
             invocation = re.compile(r"\bnew\s+" + re.escape(owner.name) + r"\s*(?:<[^;{}()]*>)?\s*\(")
         else:
-            # Require a visible receiver declared with the exact owner type.
-            # This is still source syntax only; do not claim overload resolution.
-            word = re.escape(owner.name)
-            if suffix == ".kt":
-                receivers = re.findall(r"\b(?:val|var)\s+(\w+)\s*:\s*" + word + r"\b", code)
-            else:
-                receivers = re.findall(r"\b" + word + r"\s+(\w+)\b", code)
-            if not receivers:
+            fields, class_range = _receiver_fields(code, by_path[path], owner, suffix)
+            if not fields:
                 continue
-            invocation = re.compile(r"\bthis\.(?:" + "|".join(map(re.escape, sorted(set(receivers)))) +
+            invocation = re.compile(r"(?<![\w.])(?P<explicit>this\s*\.\s*)?(?P<receiver>" +
+                                    "|".join(map(re.escape, sorted(fields))) +
                                     r")\s*\.\s*" + re.escape(definition.name) + r"\s*\(")
         for method in by_path[path]:
             if method.kind not in _FUNCTIONS or not method.line or not method.name:
                 continue
             pos = _offset(code, method.line)
+            if class_range:
+                class_brace, class_end = class_range
+                if not class_brace < pos < class_end or code.count("{", class_brace, pos) - code.count("}", class_brace, pos) != 1:
+                    continue
             annotation = code[max(0, pos-400):pos]
             if not re.search(r"@Test\b(?:\s*\([^{}]*\))?\s*(?:@\w+(?:\([^{}]*\))?\s*)*$", annotation):
                 continue
@@ -280,7 +357,18 @@ def _test_excerpt(ranking, sources, exact, by_path):
                 continue
             body = args+brace.end()
             end = closing(code, body, "{", "}")
-            if end is None or not (use := invocation.search(code, body+1, end)):
+            if end is None:
+                continue
+            use = None
+            for match in invocation.finditer(code, body+1, end):
+                if fields:
+                    receiver_line, bare = fields[match["receiver"]]
+                    if (not match["explicit"] and not bare or code[:match.start()].rstrip().endswith(".")
+                            or code.count("{", body, match.start()) - code.count("}", body, match.start()) != 1):
+                        continue
+                use = match
+                break
+            if use is None:
                 continue
             line = _line(code, use.start())
             # Include a compact bounded excerpt around the actual invocation.
@@ -293,7 +381,18 @@ def _test_excerpt(ranking, sources, exact, by_path):
                                                         for f in frameworks])
             declaration_ref = sources.excerpt(path, max(1, method.line-1), method.line, "test",
                                               graph_id=method.id, target_id=definition.id, reason=reason)
-            return ([declaration_ref] if begin > method.line else []) + [invocation_ref]
+            refs = ([declaration_ref] if begin > method.line else []) + [invocation_ref]
+            if fields and not any(ref["start_line"] <= receiver_line <= ref["end_line"] for ref in refs):
+                refs.insert(0, sources.excerpt(path, receiver_line, receiver_line, "test",
+                                               graph_id=hit.node.id, target_id=definition.id,
+                                               reason="source_typed_receiver_lead; not compiler-resolved"))
+            for framework in frameworks:
+                if (framework_line := framework.get("line")) and not any(
+                        ref["start_line"] <= framework_line <= ref["end_line"] for ref in refs):
+                    refs.insert(0, sources.excerpt(path, framework_line, framework_line, "test",
+                                                   graph_id=hit.node.id, target_id=definition.id,
+                                                   reason="test_framework_source_evidence; not executed"))
+            return refs
     return []
 
 
@@ -308,11 +407,19 @@ def select_roles(ranking, nodes, sources):
     definitions = exact or [hit for hit in ranking.matches if hit.node.kind in _TYPES | _FUNCTIONS]
     entries = []
     role_stats = {}
+    definition_count = 0
     for hit in definitions:
         node = hit.node
-        if node.line and (entry := sources.excerpt(node.path, node.line, node.line+5, "definition",
+        if node.line and (entry := sources.excerpt(node.path, max(1, node.line-3), node.line+5, "definition",
                                                    graph_id=node.id, reason=hit.reason["reason"])):
             entries.append(entry)
+            definition_count += 1
+            # Preserve exact owner declaration for a qualified source member.
+            owners = [n for n in by_path[node.path] if n.kind in _TYPES and n.id != node.id and n.line]
+            if len(owners) == 1 and not entry["start_line"] <= owners[0].line <= entry["end_line"]:
+                if owner_ref := sources.excerpt(node.path, owners[0].line, owners[0].line, "definition",
+                                               graph_id=owners[0].id, reason="source_owner_declaration"):
+                    entries.append(owner_ref)
             break
     # For an exact type also retain actual implementation of its first ranked
     # constructor, rather than only the class header.
@@ -323,8 +430,9 @@ def select_roles(ranking, nodes, sources):
                 if entry := sources.excerpt(seed.path, hit.node.line, hit.node.line+6, "definition",
                                            graph_id=hit.node.id, reason=hit.reason["reason"]):
                     entries.append(entry)
+                    definition_count += 1
                     break
-    role_stats["definition"] = {"eligible": len(definitions), "selected": len(entries),
+    role_stats["definition"] = {"eligible": len(definitions), "selected": definition_count, "excerpt_count": len(entries),
                                 "status": "selected" if entries else "no_locatable_definition_in_scope"}
     callers = [hit for hit in ranking.matches if hit.reason["reason"] in {"supported_caller", "syntax_caller_lead"}]
     chosen = []
@@ -332,15 +440,23 @@ def select_roles(ranking, nodes, sources):
     for hit in callers:
         node, reason = hit.node, hit.reason
         line = _caller_line(sources, node, reason, targets)
-        if line and (entry := sources.excerpt(node.path, max(node.line or 1, line-2), line+3, "caller",
+        if line and (entry := sources.excerpt(node.path, max(1, line-3), line+3, "caller",
                                              graph_id=node.id, reason=reason["reason"],
                                              target_id=reason["target_id"], provenance=reason["provenance"])):
             chosen = [entry]
+            if node.line and not entry["start_line"] <= node.line <= entry["end_line"]:
+                if declaration_ref := sources.excerpt(node.path, max(1, node.line-2), node.line, "caller",
+                                                      graph_id=node.id, target_id=reason["target_id"],
+                                                      reason="source_caller_declaration"):
+                    chosen.insert(0, declaration_ref)
+            if receiver_ref := _caller_receiver_ref(sources, node, targets.get(reason["target_id"]), line, by_path):
+                if not any(ref["start_line"] <= receiver_ref["start_line"] <= ref["end_line"] for ref in chosen):
+                    chosen.insert(0, receiver_ref)
             break
     if not chosen:
         chosen = _direct_super(ranking, sources, exact, by_path)
     entries.extend(chosen)
-    role_stats["caller"] = {"eligible": len(callers) or int(bool(chosen)), "selected": int(bool(chosen)),
+    role_stats["caller"] = {"eligible": len(callers) or int(bool(chosen)), "selected": int(bool(chosen)), "excerpt_count": len(chosen),
                             "status": "selected" if chosen else "no_supported_or_cited_syntax_caller_in_scope"}
     test = []
     for hit in ranking.suggestions:
@@ -362,7 +478,7 @@ def select_roles(ranking, nodes, sources):
     if not test:
         test = _test_excerpt(ranking, sources, exact, by_path)
     entries.extend(test)
-    role_stats["test"] = {"eligible": len(ranking.suggestions), "selected": int(bool(test)),
+    role_stats["test"] = {"eligible": len(ranking.suggestions), "selected": int(bool(test)), "excerpt_count": len(test),
                           "status": "selected" if test else
                           "outside_requested_scope" if ranking.scope not in {"all", "test", "test_fixture"} else
                           "no_cited_relevant_test_body_in_suggestions"}

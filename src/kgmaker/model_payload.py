@@ -31,3 +31,18 @@ def settle(value: dict, key: str = "token_estimate") -> int:
     while (cost := estimate(value)) != value[key]:
         value[key] = cost
     return cost
+
+
+def with_transport_estimate(value: dict, overhead: int) -> int:
+    """Count the optional handoff envelope, including its separate estimate.
+
+    The reserved overhead is the exact canonical wrapper's bytes minus the
+    nested packet and the wrapper estimate's decimal digits.
+    """
+    if not overhead:
+        return estimate(value)
+    base = size(value) + overhead
+    cost = 0
+    while (next_cost := (base + len(str(cost)) + 3) // 4) != cost:
+        cost = next_cost
+    return cost

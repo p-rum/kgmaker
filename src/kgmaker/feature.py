@@ -448,18 +448,34 @@ def _risk_summary(packet):
         reason = str(reason)
         return ("[REDACTED; inspect local inventory]" if re.search(
             r"(?i)password|passwd|secret|credential|api[_-]?key|access[_-]?token", reason) else reason)
+    from collections import Counter
+    relevant = set(packet["budget"]["risk_relevant_paths"])
+    def related(path):
+        return path in relevant or (bool(path) and path in packet["requirement"])
     dataflow = []
+    unrelated_dataflow = Counter()
     for diagnostic in coverage.get("dataflow_diagnostics", []):
         path = diagnostic["path"]
         if is_sensitive_path(path):
-            dataflow.append({"reason": "Sensitive diagnostic; local review required"})
-        else:
+            unrelated_dataflow["Sensitive diagnostic; local review required"] += 1
+        elif related(path):
             dataflow.append({"path": path, "line": diagnostic["line"],
                              "sha256": packet["source_manifest"].get(path, {}).get("sha256"),
                              "reason": safe_reason(diagnostic["reason"])})
-    artifacts = [{key: safe_reason(row[key]) for key in ("path", "sha256", "code", "reason", "status")
-                  if key in row and not (key == "path" and is_sensitive_path(row[key]))}
-                 for row in coverage.get("artifact_diagnostics", [])]
+        else:
+            # Repetitive disconnected parser limitations must not consume
+            # the space reserved for actual scoped facts and required roles.
+            # Keep every source/path/line/reason in the digest-bound audit.
+            unrelated_dataflow[safe_reason(diagnostic["reason"]).split(":", 1)[0]] += 1
+    artifacts = []
+    unrelated_artifacts = Counter()
+    for row in coverage.get("artifact_diagnostics", []):
+        path = row.get("path", "")
+        if not is_sensitive_path(path) and related(path):
+            artifacts.append({key: safe_reason(row[key]) for key in (
+                "path", "sha256", "code", "reason", "status") if key in row})
+        else:
+            unrelated_artifacts[safe_reason(row.get("code", "UNKNOWN_ARTIFACT_DIAGNOSTIC"))] += 1
     conflicts = [{key: safe_reason(row[key]) for key in (
         "id", "status", "category", "authority", "approval_id", "decision_id", "decision_revision",
         "approved_document_sha256") if key in row} for row in coverage.get("documentation_conflicts", [])]
@@ -472,6 +488,9 @@ def _risk_summary(packet):
             "documentation_conflicts",
         )},
         "dataflow": dataflow, "artifact_diagnostics": artifacts, "documentation_conflicts": conflicts,
+        "other_diagnostics": {"dataflow_reason_counts": dict(sorted(unrelated_dataflow.items())),
+                              "artifact_code_counts": dict(sorted(unrelated_artifacts.items())),
+                              "retrieval": "Full unresolved entries remain in local audit coverage.dataflow_diagnostics / coverage.artifact_diagnostics; not absence proof."},
         "pending_investigation": pending,
         "safeguards": coverage.get("safeguards", "UNKNOWN where no supported safeguard was captured; never infer absence from omitted context"),
         "analysis_context_status": packet["budget"]["analysis_context_status"],
@@ -786,6 +805,9 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     from .feature_context import Sources, select_roles
     sources = Sources(manifest, lambda path: source_path(root, path, packet))
     role_entries, role_stats = select_roles(ranking, nodes, sources)
+    packet["budget"]["risk_relevant_paths"] = sorted({entry["path"] for entry in role_entries} |
+        {hit.node.path for hit in ranking.matches
+         if hit.reason["reason"].startswith("exact_") or hit.reason["reason"] in {"supported_caller", "syntax_caller_lead"}})
     # Preserve idempotence, including the estimate's revision digits. Build
     # with the old revision first, then redo only allocation when advancing.
     original_coverage = deepcopy(coverage)

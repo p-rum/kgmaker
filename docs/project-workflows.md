@@ -122,5 +122,16 @@ and expose score/provenance as additive `nodes[].ranking`, explicit
 `accepted_path_context` keeps plan-selected paths without displacing the
 preferred definition; test-expert may receive labeled unlinked test inventory.
 A stale stored graph can supply historical lexical leads, but not strengthened
-current caller or qualified compiler-owner claims. These sections are subject
-to the packet's existing token budget.
+current caller or qualified compiler-owner claims. Role citations and mandatory request, workflow instructions, validations, accepted
+paths, legal transitions, warnings, approval/verification and lineage bindings
+are reserved first; optional navigation lists are truncated with omissions
+recorded. The canonical role JSON is the model payload. Its version/estimator
+and exact UTF-8 byte estimate cover JSON delimiters and final LF, not the host
+tokenizer. The local digest-named `*.inventory.json` beside the role packet
+retains the pre-truncation evidence and full ranked candidates; it is bound to
+the same selected graph and source binding. Its digest and actual bytes are
+checked on packet receipt; legacy packets remain readable. The Markdown is a
+human audit view, not another model input. If required context cannot fit,
+return a minimum and missing categories without replacing the prior packet.
+The existing handoff also counts its canonical JSON wrapper and preflights the
+exact next role payload before phase CAS.

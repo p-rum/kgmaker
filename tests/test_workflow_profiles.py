@@ -208,9 +208,10 @@ def test_role_packet_preserves_workflow_and_rejects_insufficient_budget(tmp_path
     with pytest.raises(ContextError, match='increase --token-budget'):
         prepare_packet(tmp_path, task, 'architect', token_budget=128)
     assert not (tmp_path / '.kgmaker/workflow/packets').exists()
-    compact = prepare_packet(tmp_path, task, 'architect', token_budget=500, persist=False)
-    assert compact['token_estimate'] <= compact['token_budget']
-    assert compact['task_id'] == task['id'] and 'request' not in compact['workflow']
+    # The exact request is now mandatory, rather than silently dropped.
+    with pytest.raises(ContextError, match='minimum_tokens'):
+        prepare_packet(tmp_path, task, 'architect', token_budget=500, persist=False)
+    assert not (tmp_path / '.kgmaker/workflow/packets').exists()
     task = load_task(tmp_path, task['id'])
     assert task['request'] == request.strip()
     packet = prepare_packet(tmp_path, task, 'architect', token_budget=12000)
