@@ -782,3 +782,60 @@ def test_amended_request_cannot_use_former_source_current_runner_receipt(fixture
     assert second['verification']['freshness'] == 'CURRENT'
     assert second['verification']['reference'] != first['verification']['reference']
     assert advance_task(root, task['id'], 'done')['status'] == 'done'
+
+
+def test_task_status_shares_verification_observation_and_actual_gate_rechecks(fixture):
+    """T051-R07: displayed receipt and next action cannot disagree on one read."""
+    from kgmaker import verification
+    from kgmaker.task_status import project, render_text
+    from test_workflow import _files
+
+    root, task, _, _ = fixture
+    task = move(root, task, 'analyze', 'plan', 'implement', 'test')
+    enable_gate(root)
+    receipt = run(fixture)
+    payload = traced(fixture, receipt)['payload']
+    report_file = root / '.kgmaker/build-runs' / payload['run_id'] / 'snapshot/target/surefire-reports/TEST-suite.xml'
+    assert report_file.is_file()
+    task = move(root, task, 'review')
+
+    # Stable valid read: both representations and the forward gate agree.
+    before = _files(root)
+    current = project(root, task['id'])
+    assert current['verification']['status'] == 'VERIFIED'
+    assert current['next_action']['target'] == 'done'
+    assert current['transitions'][0]['allowed']
+    assert _files(root) == before
+
+    # A real receipt vanishes after the first actual observation. The status
+    # must describe that single observation consistently; saving still rechecks.
+    original_summary = verification.summary
+    observations = []
+    def summary_then_remove(*args, **kwargs):
+        result = original_summary(*args, **kwargs)
+        observations.append(result['status'])
+        if report_file.exists():
+            report_file.unlink()
+        return result
+
+    with patch.object(verification, 'summary', side_effect=summary_then_remove):
+        observed = project(root, task['id'])
+    assert observations == ['VERIFIED']
+    assert observed['verification']['status'] == 'VERIFIED'
+    assert observed['next_action']['action'] == 'ADVANCE'
+    assert observed['transitions'][0]['allowed']
+    assert 'Next action: ADVANCE' in render_text(observed)
+    expected = before.copy()
+    expected.pop(report_file.relative_to(root).as_posix())
+    assert _files(root) == expected
+
+    # No stale read-only observation is accepted as authority by either writer.
+    assert_gate_rejects(root, task, 'STALE_RUN')
+    stale = project(root, task['id'])
+    assert stale['verification']['status'] == 'STALE'
+    assert stale['verification']['reason'] == 'STALE_RUN'
+    assert stale['next_action']['action'] == 'VERIFY'
+    assert not stale['transitions'][0]['allowed']
+    assert stale['transitions'][0]['reason'] == 'Verification gate: STALE_RUN'
+    assert 'Next action: VERIFY' in render_text(stale)
+    assert _files(root) == expected

@@ -571,8 +571,12 @@ def enforce_decision_transition(previous, candidate):
         raise WorkflowError('Unanswered required decision(s): ' + ', '.join(blocked))
 
 
-def enforce_delivery_gates(root, existing, validated, journal, *, added=()):
-    """Read-only gate checks, shared by preview and the locked persistence path."""
+def enforce_delivery_gates(root, existing, validated, journal, *, added=(), verification_observation=None):
+    """Check shared gates; previews may reuse their exact verification observation.
+
+    The locked persistence path always omits verification_observation and
+    independently evaluates the current receipt before publication.
+    """
     from .provenance import VERIFICATION_POLICY, enforce_gate
     if existing is not None and ('workflow' in validated or validated['schema_version'] == 4):
         from .workflow_profiles import enforce_handoff
@@ -587,7 +591,8 @@ def enforce_delivery_gates(root, existing, validated, journal, *, added=()):
 
         if validated['plan_revision'] != existing['plan_revision']:
             raise WorkflowError('Verification gate: cannot change plan revision while completing a task')
-        verification = summary(root, journal, existing)
+        verification = (summary(root, journal, existing) if verification_observation is None
+                        else verification_observation)
         if verification['status'] != 'VERIFIED':
             raise WorkflowError('Verification gate: ' + verification['reason'])
 
@@ -612,11 +617,12 @@ def transition_candidate(task, target):
     return candidate
 
 
-def check_transition(root, task, target, journal):
+def check_transition(root, task, target, journal, *, verification_observation=None):
     """Preview a legal transition using the same read-only persistence gates."""
     candidate = validate_task(transition_candidate(task, target))
     enforce_decision_transition(task, candidate)
-    enforce_delivery_gates(root, task, candidate, journal)
+    enforce_delivery_gates(root, task, candidate, journal,
+                           verification_observation=verification_observation)
 
 
 def _captures_binding(task, artifact):

@@ -232,8 +232,10 @@ evidence and a missing trace. Reused plan evidence is limited to the current
 request history and matching source binding. Selective revise is not silently
 performed: if the necessary dependency proof is absent, revalidate explicitly.
 The projection is not an atomic multi-store transaction; task, journal and
-source binding are rechecked before returning, and mutation commands still
-validate their own gates under lock.
+source binding are rechecked before returning. The runner receipt used in the
+preview gate and displayed verification is one observation, so the two cannot
+disagree if a saved report changes during the read. Mutation commands still
+independently validate their own gates under lock.
 
 ### Python API and migration
 

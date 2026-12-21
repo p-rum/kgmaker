@@ -345,7 +345,7 @@ def _approvals(task, journal, evidence):
     return result
 
 
-def _action(root, task, journal):
+def _action(root, task, journal, verification):
     phase, identifier = task['status'], task['id']
     if phase in w.TERMINAL_STATUSES:
         return [], {'action': 'NONE', 'target': None, 'reason': task['stop_reason'] or 'Task is terminal',
@@ -353,7 +353,8 @@ def _action(root, task, journal):
     transitions = []
     for target in w.legal_transitions(task):
         try:
-            w.check_transition(root, task, target, journal)
+            w.check_transition(root, task, target, journal,
+                               verification_observation=verification)
             transitions.append({'target': target, 'allowed': True, 'reason': None})
         except (w.WorkflowError, AnalysisError, OSError) as exc:
             transitions.append({'target': target, 'allowed': False, 'reason': str(exc)})
@@ -422,9 +423,11 @@ def project(root: Path, task_id: str, *, feature_id=None, feature_revision=None,
                       if snapshot_reference else ({'status': 'NOT_SELECTED'}, []))
     answers, questions, conflicts, reported = _decision_projection(root, journal, state, selected, analysis, snapshot, rows)
     evidence, plan_items = _artifact_state(task, binding)
-    transitions, action = _action(root, task, journal)
     from .verification import summary
+    # The displayed receipt and preview gate must describe one observation,
+    # even if external report files disappear while this projection is built.
     verification = summary(root, journal, task)
+    transitions, action = _action(root, task, journal, verification)
     # Detect observed drift rather than claiming an atomic cross-store snapshot.
     if (digest(w.load_task(root, task['id'])) != digest(task)
             or p.load(root) != journal or w.source_binding(root) != binding):
