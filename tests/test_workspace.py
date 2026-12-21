@@ -41,6 +41,28 @@ def test_workspace_cli_reports_unreadable_manifest_path(tmp_path, monkeypatch, c
     assert list(tmp_path.iterdir()) == before
 
 
+def test_s14_qualified_proof_references_match_canonical_public_graph():
+    from kgmaker.model import Edge, KnowledgeGraph
+    from kgmaker.workspace import _qualified_call_site, _qualified_edge
+
+    # Percent-encoding a valid Unicode Java declaration reverses its sort
+    # order relative to an ASCII sibling. Exact proof mirrors must use the
+    # public ID ordering, not the pre-qualification ordering.
+    candidates = ['method:demo.A.call()V', 'method:demo.Á.call()V']
+    refs = ['proof:A', 'proof:Á']
+    contexts = ('context:producer', 'context:consumer')
+    site = {'id': 'site', 'caller': 'caller', 'context_id': contexts[0],
+            'dispatch_candidates': candidates, 'evidence_ids': refs}
+    edge = Edge('caller', 'site', 'declares_call', context_ids=contexts, evidence_ids=tuple(refs))
+    expected_site = _qualified_call_site('backend', site)
+    expected_edge = _qualified_edge('backend', edge)
+    public = KnowledgeGraph(3, '.', '', [], [expected_edge], {}, call_sites=[expected_site]).canonical_order()
+    assert public.call_sites == [expected_site]
+    assert public.edges == [expected_edge]
+    assert expected_site['dispatch_candidates'] == [qualified('backend', item) for item in reversed(candidates)]
+    assert expected_edge.context_ids == tuple(qualified('backend', item) for item in contexts)
+
+
 class WorkspaceTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)

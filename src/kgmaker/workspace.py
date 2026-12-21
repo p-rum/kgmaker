@@ -87,6 +87,14 @@ def _qualified_node(repo: str, node):
     return replace(node,id=qualified(repo,node.id),path=source_key(repo,node.path),metadata=metadata)
 
 
+def _qualified_edge(repo: str, edge: Edge) -> Edge:
+    """The exact public edge projection, with unordered support IDs canonicalized."""
+    return replace(edge, source=qualified(repo, edge.source), target=qualified(repo, edge.target),
+                   context_ids=tuple(qualified(repo, c) for c in edge.context_ids),
+                   evidence_ids=tuple(sorted(qualified(repo, e) for e in edge.evidence_ids)),
+                   source_file=source_key(repo, edge.source_file) if edge.source_file else None)
+
+
 def _qualified_context(repo: str, value: dict, *, redact_kafka_properties=False) -> dict:
     if redact_kafka_properties:
         from .kafka_bindings import project_captured_context
@@ -209,9 +217,11 @@ def _qualified_call_site(repo: str, value: dict) -> dict:
         if isinstance(value.get(key), str):
             result[key] = qualified(repo, value[key])
     result['context_id'] = qualified(repo, value['context_id'])
-    result['dispatch_candidates'] = [qualified(repo, item)
-                                     for item in value.get('dispatch_candidates', [])]
-    result['evidence_ids'] = [qualified(repo, item) for item in value.get('evidence_ids', [])]
+    # Escaping the public IDs is not order preserving for Unicode names.
+    # Match the canonical graph inventory used by exact proof validation.
+    result['dispatch_candidates'] = sorted(qualified(repo, item)
+                                           for item in value.get('dispatch_candidates', []))
+    result['evidence_ids'] = sorted(qualified(repo, item) for item in value.get('evidence_ids', []))
     if isinstance(value.get('path'), str):
         result['path'] = source_key(repo, value['path'])
     return result
@@ -972,10 +982,7 @@ def _snapshot_workspace(
             sources[source_key(identity, path)] = {**item, 'repo_id': identity, 'path': path}
         exclusions += [{'repo_id': identity, **item} for item in excluded]
         nodes += [_qualified_node(identity,n) for n in local.nodes]
-        edges += [replace(e, source=qualified(identity, e.source), target=qualified(identity, e.target),
-                          context_ids=tuple(qualified(identity, c) for c in e.context_ids),
-                          evidence_ids=tuple(qualified(identity, c) for c in e.evidence_ids),
-                          source_file=source_key(identity, e.source_file) if e.source_file else None) for e in local.edges]
+        edges += [_qualified_edge(identity, edge) for edge in local.edges]
         realm_by_context = {context.get('id'): context.get('repo_id') for context in local.contexts}
         symbols += [_qualified_compiler_symbol(identity, item, realm_by_context.get(item['context_id']))
                     for item in local.symbols]

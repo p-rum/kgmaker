@@ -727,7 +727,9 @@ else:
     graph = feature.current_graph(root)[0]
     evidence = graph.canonical_order().to_dict()
     evidence.pop('generated_at')
-    print(json.dumps({'status': status_code, 'check': check_code,
+    owner_ids = {n.id for n in graph.nodes if n.name in ('findByLastName', 'findByOwnerLastName')}
+    owner_support = {i for edge in graph.edges if {edge.source, edge.target} & owner_ids for i in edge.evidence_ids}
+    print(json.dumps({'owner_ids': sorted(owner_ids), 'owner_support': sorted(owner_support),'status': status_code, 'check': check_code,
         'analysis': {'valid': analysis['valid'], 'stale': analysis['stale']},
         'proposal': result, 'fingerprint': graph.fingerprint(), 'graph_bytes_digest': digest(evidence),
         'status_output': output.getvalue()}, sort_keys=True))
@@ -813,7 +815,8 @@ def _s14_matrix(root, target, quote):
     added = source.with_name('OtherOwner.kt')
     moved = source.with_name('MovedOwner.kt')
     for mutate, reset, affected in (
-        (lambda: source.write_bytes(original+b'\n// Changed source\n'), lambda: source.write_bytes(original), [source]),
+        (lambda: source.write_bytes(original.replace(b'findByLastName', b'findByOwnerLastName', 1)),
+         lambda: source.write_bytes(original), [source]),
         (lambda: added.write_text('class OtherOwner\n'), lambda: added.unlink(), [added]),
         (lambda: source.unlink(), lambda: source.write_bytes(original), [source]),
         (lambda: source.rename(moved), lambda: moved.rename(source), [source, moved]),
@@ -828,6 +831,9 @@ def _s14_matrix(root, target, quote):
             assert 'source changed/added/removed: '+relative in changed['analysis']['stale']
             assert relative in changed['status_output']
         assert changed['fingerprint'] != first['fingerprint']
+        if source in affected:
+            assert set(first['owner_ids']) - set(changed['owner_ids'])
+            assert set(first['owner_support']) - set(changed['owner_support'])
         # The readers must not refresh or rebind old packets implicitly.
         assert generated() == before
         reset()
