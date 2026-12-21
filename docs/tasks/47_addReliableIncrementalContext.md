@@ -293,8 +293,8 @@ The [local fixture](../../fixtures/safeguards/README.md) provides compiler and
 separately approved in-process runtime verification. This specification does
 not equate static assignment with runtime enforcement or completeness.
 The exact scoped implementation and verification are recorded in
-[Change326](../changes/326_extractBoundedSafeguardEvidence.md); actual merge
-remains a separate delivery checkpoint.
+[Change326](../changes/326_extractBoundedSafeguardEvidence.md); its actual
+merged delivery is recorded in [Change327](../changes/327_recordSafeguardMergeReceipt.md).
 
 ### T047-S08 — Řízený průchod a bezpečnostní kontext pod rozpočtem
 

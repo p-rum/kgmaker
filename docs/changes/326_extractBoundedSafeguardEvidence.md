@@ -38,3 +38,17 @@ Reproduce native gate with explicitly prepared JDK21, Kotlin2.1.10, TS5.7.3, the
 Pure `kgmaker.completion.plan(root, jobs=32)` on isolated copies of the before/after specifications and progress inventory preserves 154 IDs, owner/specification path, dependency, conditional and verification-dependency declarations and every unrelated delivery/verification/PR/action/evidence field. S07 itself changes PLANNED/NOT_RUN `implement` to PR_OPEN/VERIFIED_IN_SCOPE `resume` with PR309; the obsolete self-owner wording is removed while owner stays S07. S08 remains blocked solely by S07, now PR_OPEN/VERIFIED_IN_SCOPE instead of PLANNED/NOT_RUN, and the 32-slot dispatch set is unchanged. The reciprocal link changes 19 shared T047 task specification fingerprints. Serialized before/after plan SHA `56f2022814581ddfc3fbc83e3dcacf6c7fdbae68a0d890227d1081d5f484a53a` / `d3d75cb4434289c675dbd3f42d57d84249c51ea7a9287c611e3bea0c4f140e10`, comparison SHA `c1ac268d62e8c7635e603ff36d293fe97db46812b6bb55833a921fba3458c913`. Completion tests 63 PASS/0 SKIP raw0 after the final row/reciprocal-link documentation edits. 4.41s, log SHA `e38ac0c68246b61ed79f667cd57c521805655702a8dfaf13a9ae1dad7a4a8e37`. Final note review-link completion rerun 63 PASS/0 SKIP raw0 (6.41s, log SHA `ef276d47476a0b86c4e89731dcd4005bd84d39d433a9a16e5b0364959507d682`). S08 and other unrelated scope not marked yet.
 
 [Independent corrected scope review](https://github.com/p-rum/kgmaker/pull/309#pullrequestreview-6438757683) was recorded as a COMMENT on the prior correction, not formal APPROVED. At 11:22 UTC the exact published actual integrated product hosted [Test](https://github.com/p-rum/kgmaker/actions/runs/50789073239) and [PR Review Agent](https://github.com/p-rum/kgmaker/actions/runs/50789073309) both queued; no successful hosted CI claim. The [current actual-base independent scoped APPROVE](https://github.com/p-rum/kgmaker/pull/309#pullrequestreview-6439271964) on exact published product `5e87be8d292fba926d37c83d29532728232a12f5` found no material product findings; recorded as review COMMENT, not formal APPROVED. Actual current-head final review, ready/mergeability/CI observation and merge remain separate. No actual S07 merge claimed by this implementation note.
+
+## Actual S07 merge receipt
+
+[PR #309](https://github.com/p-rum/kgmaker/pull/309) actually merged
+`a9d473b8761595a7ccf80bd2d221bfc48ae3dd17`, approved head
+`7196cbeef845b17c4e0bce911d8cd2bfce34b16b`, base
+`bbadeea805119f0e9bc6e0edcd44c81e35b69596`, merge tree
+`0525021e88643ba7739521fde033992f1bb1fb01` (identical to approved head).
+[Independent final T045 APPROVE](https://github.com/p-rum/kgmaker/pull/309#pullrequestreview-6439293949)
+was a GitHub review COMMENT, not formal APPROVED. See
+[Change327](327_recordSafeguardMergeReceipt.md) for actual merge, scoped acceptance,
+hosted CI observation and completion inventory reconciliation. The original
+implementation evidence above retains its dated PR_OPEN state at recording time;
+current canonical delivery is MERGED / VERIFIED_IN_SCOPE.
