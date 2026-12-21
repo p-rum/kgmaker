@@ -85,6 +85,24 @@ class ProductionScopeTests(unittest.TestCase):
         with self.assertRaises(AnalysisError):
             scan_repository(self.root, project_model=model, strict=True)
 
+    def test_jvm_and_typescript_test_sources_shared_by_context_suggestions(self):
+        from kgmaker.context import _test_nodes
+        fixtures = {'src/test/kotlin/OwnerRepositoryTest.kt': 'class OwnerRepositoryTest {}',
+                    'src/test/java/OwnerRepositoryTests.java': 'class OwnerRepositoryTests {}',
+                    'src/integrationTest/kotlin/OwnerFlow.kt': 'class OwnerFlow {}',
+                    'src/main/kotlin/TestHelper.kt': 'class TestHelper {}',
+                    'src/main/kotlin/FeatureTest.kt': 'class FeatureTest {}',
+                    'src/owner.test.ts': 'export function testOwner() {}',
+                    'src/owner.spec.ts': 'export function testOwner() {}',
+                    'tests/test_owner.py': 'def test_owner(): pass'}
+        for path, body in fixtures.items():
+            self.write(path, body)
+        model = {'source_sets': [{'id': 'main', 'module': 'api', 'scope': 'production',
+                                 'roots': ['src/main/kotlin']}]}
+        graph = scan_repository(self.root, project_model=model)
+        tests = {node.path for node in _test_nodes(graph, ['owner'], 100)}
+        self.assertEqual(set(fixtures) - {'src/main/kotlin/TestHelper.kt', 'src/main/kotlin/FeatureTest.kt'}, tests)
+
     def test_overrides_require_reason_retain_conflict_and_invalidate_context(self):
         self.write("src/main/App.kt", "fun start() = 1\n")
         before = scan_repository(self.root)
@@ -234,6 +252,10 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     write('src/block.ts', '/* import "./core"; */')
     write('src/template.ts', 'const example = `import "./core";`;')
     write('src/banner.tsx', 'export function Banner() { return <div>import "./core";</div>; }')
+    write('src/default.tsx', 'export default <div>require("./core")</div>;')
+    write('src/fragment.tsx', 'export default <>\nimport "./core";\n</>;')
+    write('src/default-regex.js', 'export default /require(".")/;')
+    write('src/restricted.js', 'while (condition) { break\n /require(".")/.test(s); }')
     write('src/index.ts', 'export const index = true;')
     write('src/regex.ts', 'declare const condition: boolean, s: string; if (condition) /import "."/.test(s);')
     write('src/string.ts', 'const example = \'import "./core";\';')

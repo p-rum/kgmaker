@@ -13,8 +13,9 @@ extends existing contracts at `ab176ebd`. The following product checks are
 planned. Previous results still apply only to their original criteria and
 revisions. Keep planner validation separate from product acceptance.
 T047-S16 requires T046-AC09 on the current merged owner revision, including
-affected AC03 regressions. Until that evidence is recorded, T046-S03 remains
-MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
+affected AC03 regressions. Its historical delivery alone did not satisfy this
+verification gate. The [revision-7 merge receipt](changes/298_recordJvmDiscoveryMergeReceipt.md)
+records actual current scoped evidence; S16 must still validate freshness before dispatch.
 
 | Criterion | Owner | Verification | Required evidence |
 |---|---|---|---|
@@ -33,7 +34,7 @@ MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
 | T061-AC02 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Blocked drafts and stale export protection |
 | T061-AC03 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Incident and regression traceability |
 | T061-AC04 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Idempotent observations and provenance |
-| T046-AC09 | [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery) | NOT_RUN | JVM test discovery and framework ambiguity |
+| T046-AC09 | [T046-S03](tasks/46_addTemplatesTestsAndTraceability.md#revision-7--jvm-test-discovery) | VERIFIED_IN_SCOPE | Current merged revision `8c6be70a21a058803712124fb28d50a34d6bebc5`, approved head `f61d95302db1c6a86b12b2736a743aab7ad32934`; exact tested product tree `c0b7301e`: pinned Kotlin Petclinic and isolated Java/Kotlin/integration, Python and TypeScript tests; module isolation, framework ambiguity, nested Kotlin and ordinary Java comment/literal boundaries, compact and comment-separated qualified names, stale citations and rejected-selection non-mutation; version-bound graph freshness retained. [Change296](changes/296_discoverJvmTestsByModule.md). Affected AC03 selection regressions passed in scope; 156 scoped and 74 independent final-head PASS. [#281 review](https://github.com/p-rum/kgmaker/pull/281#pullrequestreview-6434707325), [Change298](changes/298_recordJvmDiscoveryMergeReceipt.md). Source-only discovery; no runtime execution or full prior/native variant certification. |
 | T003-S10-W04-AC05 | [T003-S10-W04](tasks/T003-S10-04-filesystemMutationEquivalence.md#revision-2--mutation-parity-on-audited-code-paths) | NOT_RUN | Update and full-scan parity |
 | T003-S10-W05-AC05 | [T003-S10-W05](tasks/T003-S10-05-selectiveFeatureRevise.md#revision-2--selective-re-evaluation-after-a-decision) | NOT_RUN | Selective revision after a changed decision |
 | T003-S11-W03-AC05 | [T003-S11-W03](tasks/T003-S11-03-windowsNoAdminInstall.md#revision-2--windows-11-pilot-with-prepared-workers) | NOT_RUN | Windows 11 no-admin pilot with prepared workers |

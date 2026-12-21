@@ -32,6 +32,11 @@ class Classification:
     classification_evidence: tuple[str, ...]
 
 
+def is_test_source(node) -> bool:
+    """Use the classifier's resolved scope, not a second filename heuristic."""
+    return node.scope == 'test' and node.role == 'executable_code'
+
+
 class Classifier:
     def __init__(self, root: Path, model: dict | None = None, strict: bool = False):
         self.root, self.strict = root, strict

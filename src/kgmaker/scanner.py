@@ -26,7 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-5"
+IMPORT_RESOLUTION_VERSION = "import-paths-6"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -213,10 +213,11 @@ def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
 _JS_EXPRESSION_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
                                   "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
                                   "case", "yield", "await", "void", "typeof", "delete", "of", "in",
-                                  "else", "do", "=>", "<control-end>", "<block-end>"})
+                                  "else", "do", "=>", "...", "<<", ">>", ">>>", "<=", ">=",
+                                  "<control-end>", "<block-end>", "<export-default>", "<statement-end>"})
 _JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch", "<for-await>"})
 _JS_BLOCK_AFTER = frozenset({"<control-end>", "else", "do", "try", "finally"})
-_JS_JSX_AFTER = _JS_EXPRESSION_AFTER - {"<", ">"}
+_JSX_TAG_NAME = re.compile(r"<([A-Za-z_$][\w$.:-]*)(?=[\s/>])")
 _TSX_TYPE_PARAM = re.compile(r"<[A-Za-z_$][\w$]*\s*(?:(extends)\b|[,=])")
 
 
@@ -229,6 +230,7 @@ class _JSFrame:
     previous: str = ""
     control_parens: list[bool] = field(default_factory=list)
     statement_braces: list[bool] = field(default_factory=list)
+    restricted_statement: int = 0
 
 
 def _jsx_start(text: str, pos: int, *, tsx: bool) -> bool:
@@ -249,6 +251,24 @@ def _jsx_start(text: str, pos: int, *, tsx: bool) -> bool:
             if following and following[0] not in "=>/":
                 return False
     return True
+
+
+def _jsx_after_brace(text: str, pos: int) -> bool:
+    """Conservative bounded lookahead for markup after an ambiguous brace.
+
+    A closing brace may end a declaration or an object expression. Require
+    a closing/self-closing tag in this ambiguous case, not just a comparison
+    operator followed by an identifier.
+    """
+    limit = min(len(text), pos + 65536)
+    if text.startswith("<>", pos):
+        return text.find("</>", pos + 2, limit) >= 0
+    name = _JSX_TAG_NAME.match(text, pos)
+    if name is None:
+        return False
+    tag_end = text.find(">", name.end(), limit)
+    return (tag_end > pos and text[tag_end - 1] == "/"
+            or text.find("</" + name.group(1) + ">", name.end(), limit) >= 0)
 
 
 def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iterator[tuple[str, str, int]]:
@@ -328,6 +348,9 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             pos += 1
             continue
         if char.isspace():
+            if char == "\n" and frame.restricted_statement:
+                frame.previous = "<statement-end>"
+                frame.restricted_statement = 0
             pos += 1
             continue
         if text.startswith("//", pos) or (pos == 0 and text.startswith("#!")):
@@ -336,6 +359,9 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             continue
         if text.startswith("/*", pos):
             end = text.find("*/", pos + 2)
+            if end >= 0 and frame.restricted_statement and "\n" in text[pos:end]:
+                frame.previous = "<statement-end>"
+                frame.restricted_statement = 0
             pos = len(text) if end < 0 else end + 2
             continue
         if char == "`":
@@ -377,8 +403,13 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             end = text.find("\n", pos)
             pos = len(text) if end < 0 else end
             continue
-        if (char == "<" and suffix in {".jsx", ".tsx"} and frame.previous in _JS_JSX_AFTER
+        if (char == "<" and suffix in {".jsx", ".tsx"}
+                and (frame.previous in _JS_EXPRESSION_AFTER
+                     or (frame.previous == "}" and _jsx_after_brace(text, pos)))
                 and _jsx_start(text, pos, tsx=suffix == ".tsx")):
+            if frame.previous == "}":
+                gap(pos, "IMPORT_JSX_BOUNDARY_UNSUPPORTED",
+                    "JSX after an ambiguous closing brace requires compiler inspection")
             if len(frames) == 1:
                 yield "opaque", "", pos
             frame.previous = "<literal>"
@@ -404,7 +435,25 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             kind = "punct"
             if char == "=" and text.startswith("=>", start):
                 pos += 1
+            elif char == "." and text.startswith("...", start):
+                pos += 2
+            elif char in "<>":
+                # Distinguish adjacent shifts from a comparison with JSX
+                # as its right operand (e.g. a < <div />).
+                if text.startswith(char * 2, start):
+                    pos += 1
+                    if char == ">" and text.startswith(">>>", start):
+                        pos += 1
+                elif text.startswith(char + "=", start):
+                    pos += 1
         value = text[start:pos]
+        if frame.restricted_statement:
+            # break/continue may carry one label; a line terminator ends the
+            # restricted statement, even inside a block comment.
+            frame.restricted_statement = (2 if frame.restricted_statement == 1
+                                          and kind == "word" else 0)
+        if frame.previous != "." and value in {"break", "continue", "debugger"}:
+            frame.restricted_statement = 1 if value != "debugger" else 2
         if value == "(":
             frame.control_parens.append(frame.previous in _JS_CONTROL_HEADERS)
         if value == "{":
@@ -417,6 +466,8 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             frame.previous = "<block-end>"
         elif value == "await" and frame.previous == "for":
             frame.previous = "<for-await>"
+        elif value == "default" and frame.previous == "export":
+            frame.previous = "<export-default>"
         else:
             frame.previous = value
         if len(frames) == 1:

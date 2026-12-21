@@ -1023,3 +1023,45 @@ import "./core";
                    for d in graph.diagnostics)
     assert {d['source_line'] for d in graph.diagnostics
             if d.get('code') == 'IMPORT_REGEX_BOUNDARY_UNSUPPORTED' and d['path'] == 'regex.ts'} == {8, 10}
+
+
+def test_javascript_contextual_expression_starts_are_not_imports(tmp_path):
+    sources = {
+        'core.ts': 'export const core = 1;',
+        'index.ts': 'export const index = 1;',
+        'default.tsx': 'export default <div>require(".")</div>;\nimport "./core";',
+        'fragment.tsx': '''export default <>
+import ".";
+<span>require(".")</span>
+</>;
+import "./core";
+''',
+        'expressions.tsx': '''const spread = [...<div>require(".")</div>];
+const comparison = 1 < <div>require(".")</div>;
+function f() {} <div>require(".")</div>;
+const shift = 1<<amount;
+const object = {} <value > other;
+import "./core";
+''',
+        'default-regex.js': 'export default /require(".")/;\nrequire("./core");',
+        'restricted.js': '''outer: while (condition) {
+  if (condition) break
+  /require(".")/.test(s);
+  if (condition) continue outer/*
+  */ /require(".")/.test(s);
+  break outer
+  /require(".")/.test(s);
+}
+import "./core";
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    paths = {n.id: n.path for n in graph.nodes}
+    actual = {(paths[e.source], paths[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert actual == {
+        ('default.tsx', 'core.ts', 2), ('fragment.tsx', 'core.ts', 5),
+        ('expressions.tsx', 'core.ts', 6), ('default-regex.js', 'core.ts', 2),
+        ('restricted.js', 'core.ts', 9),
+    }
