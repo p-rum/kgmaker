@@ -17,7 +17,7 @@ from xml.etree import ElementTree as ET
 from .analysis_model import AnalysisError, digest, file_hash
 from .classification import Classifier
 from .confluence import is_generated_report
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 
 VERSION = "xlsx-offline-3"
 BINARY_DIAGNOSTICS_VERSION = "xls-unsupported-1"
@@ -427,7 +427,7 @@ def attach_workbooks(root: Path, graph: KnowledgeGraph) -> KnowledgeGraph:
         evidence.update({item["id"]: item for item in local_evidence})
         files[relative] = file_hash(path)
     result = replace(graph, nodes=sorted(nodes.values(), key=lambda n: (n.path, n.kind, n.name)),
-                     edges=sorted(edges, key=lambda e: (e.source, e.kind, e.target)), files=files,
+                     edges=sorted(edges, key=edge_order_key), files=files,
                      contexts=contexts, diagnostics=diagnostics,
                      evidence=[evidence[key] for key in sorted(evidence)])
     KnowledgeGraph.from_dict(result.to_dict())

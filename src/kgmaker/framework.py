@@ -21,7 +21,7 @@ from .analysis_model import AnalysisError, digest
 from .compiler_sources import (
     JVM_RAW_CAPTURE_PREFIX, JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest, jvm_raw_capture_id,
 )
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 from .named_queries import (declarations as named_query_declarations,
                             mask_query_noncode, parameters as query_parameter_names)
 from .spring_imports import selector_info
@@ -4234,7 +4234,7 @@ def augment_framework_graph(root: Path, graph: KnowledgeGraph, context: dict[str
                                                                   "schema_binding": "explicit-replay-realm-1", "coverage": "PARTIAL"}}
             break
     result = replace(graph, nodes=sorted(nodes.values(), key=lambda item: item.id),
-                     edges=sorted(edges.values(), key=lambda item: (item.source, item.kind, item.target)),
+                     edges=sorted(edges.values(), key=edge_order_key),
                      contexts=contexts, diagnostics=previous_diagnostics + [{**d, "framework_context_id": context_id} for d in diagnostics], evidence=sorted(evidence.values(), key=lambda item: item["id"]),
                      analysis_annotations=annotations)
     KnowledgeGraph.from_dict(result.to_dict())

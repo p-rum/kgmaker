@@ -862,7 +862,7 @@ def project_kafka_interfaces(workspace, graph, *, scope='production', selected_c
     from .symbol_identity import kotlin_source_omissions
     from .views import _summarize_view_evidence, ContextSelectionError, ServiceInventoryError
     from .workspace import (qualified, _qualified_node, _qualified_kafka_metadata, _qualified_evidence,
-                            _qualified_compiler_symbol, _qualified_call_site)
+                            _qualified_compiler_symbol, _qualified_call_site, _qualified_edge)
 
     def fail(message):
         _fail('INVALID_KAFKA_INTERFACE', message)
@@ -1005,12 +1005,6 @@ def project_kafka_interfaces(workspace, graph, *, scope='production', selected_c
         provenance[item['id']] = item
         return item['id']
 
-    def qualified_edge(repo, edge):
-        return replace(edge, source=qualified(repo,edge.source), target=qualified(repo,edge.target),
-            context_ids=tuple(qualified(repo,c) for c in edge.context_ids),
-            evidence_ids=tuple(qualified(repo,e) for e in edge.evidence_ids),
-            source_file=source_key(repo,edge.source_file) if edge.source_file else None)
-
     for fact in graph.nodes:
         if fact.kind not in {'kafka_code_listener','kafka_code_producer'}:
             continue
@@ -1069,7 +1063,7 @@ def project_kafka_interfaces(workspace, graph, *, scope='production', selected_c
         refs=[]
         for edge in local.edges:
             if edge.target==authority.id and edge.kind in {'declares_kafka_listener','declares_kafka_send'}:
-                expected_edge=qualified_edge(repo,edge)
+                expected_edge=_qualified_edge(repo,edge)
                 if expected_edge not in graph.edges:
                     fail('Original declaration edge is missing or changed')
                 for identity in edge.evidence_ids:

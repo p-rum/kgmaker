@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .analysis_model import AnalysisError, digest, file_hash, safe_path
-from .model import Edge, KnowledgeGraph
+from .model import Edge, KnowledgeGraph, edge_order_key
 from . import runtime_value
 
 SCHEMA_VERSION = 2
@@ -560,7 +560,7 @@ def import_manifest(root: Path, manifest: dict[str, Any], *, graph: KnowledgeGra
             "Observed in supplied runtime export; scope is limited to this runtime/configuration.",
             evidence_kind="RUNTIME_OBSERVED", context_ids=context_ids, evidence_ids=tuple(sorted(evidence_ids))))
     updated = replace(graph,
-        edges=sorted(edges, key=lambda edge: (edge.source, edge.kind, edge.target, edge.context_ids)),
+        edges=sorted(edges, key=edge_order_key),
         evidence=sorted(evidence.values(), key=lambda item: item["id"]),
         diagnostics=graph.diagnostics + [{"code": "RUNTIME_IMPORT_SCOPED", "runtime_id": manifest["runtime_id"],
                                           "observations": len(manifest["observations"]), "context_id": context["id"]}])

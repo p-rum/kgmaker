@@ -79,6 +79,12 @@ identifiers and test code in this example. Use synthetic data.
 }
 ```
 
+Test packets use the versioned canonical graph fingerprint described in the
+[feature guide](feature-analysis.md#graph-fingerprint-compatibility). An old
+packet stays readable but validation reports a fingerprint-version change; use
+`testgen prepare` with the original target/selection to obtain a new revision,
+then regenerate the candidate. Existing approvals are not rebound automatically.
+
 Validate before applying. Inspect exported code before explicitly running
 the project's test runner. Export alone supplies no execution evidence.
 

@@ -8,7 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 
 from .analysis_model import digest
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 
 VERSION = "thymeleaf-bindings-2"
 _IDENT = r"[A-Za-z_][A-Za-z0-9_]*"
@@ -651,7 +651,7 @@ def attach_templates(root: Path, graph: KnowledgeGraph) -> KnowledgeGraph:
 
     result = replace(graph,
                      nodes=sorted(nodes.values(), key=lambda n: (n.path, n.line or 0, n.kind, n.name)),
-                     edges=sorted(edges, key=lambda e: (e.source, e.kind, e.target)),
+                     edges=sorted(edges, key=edge_order_key),
                      evidence=[evidence[key] for key in sorted(evidence)],
                      diagnostics=diagnostics)
     KnowledgeGraph.from_dict(result.to_dict())

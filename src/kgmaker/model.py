@@ -5,6 +5,11 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
+from .analysis_model import canonical, digest
+
+
+GRAPH_FINGERPRINT_VERSION = 2
+
 
 @dataclass(frozen=True)
 class Node:
@@ -38,6 +43,23 @@ class Edge:
     evidence_ids: tuple[str, ...] = ()
 
 
+def node_order_key(node: Node) -> tuple:
+    # The final full record distinguishes even legacy ID collisions. Preserve
+    # the usual source-location reading order of the human graph views.
+    return (node.path, node.line or 0, node.kind, node.name, node.id, canonical(asdict(node)))
+
+
+def edge_order_key(edge: Edge) -> tuple:
+    # Same endpoints and relation do not imply the same fact. Source lines,
+    # evidence kinds, scores, provenance and references all break ties.
+    return (edge.source, edge.kind, edge.target, canonical(asdict(edge)))
+
+
+def _reference_order(record: dict, *fields: str) -> dict:
+    """Normalize only explicitly set-valued reference inventories, not arbitrary lists."""
+    return {**record, **{key: sorted(record[key]) for key in fields if key in record}}
+
+
 @dataclass
 class KnowledgeGraph:
     schema_version: int
@@ -56,6 +78,42 @@ class KnowledgeGraph:
     extraction_cache: dict[str, Any] = field(default_factory=dict)
     # Scanner-only byte hashes for inputs whose normalized text hash differs.
     raw_file_hashes: dict[str, str] | None = field(default=None, repr=False, compare=False)
+
+    def canonical_order(self) -> "KnowledgeGraph":
+        """Return a deterministically ordered graph without changing facts or IDs.
+
+        Top-level graph collections are inventories. Only explicitly unordered
+        nested references are sorted; ordered parameters, source operations,
+        classpaths, override precedence and content-addressed evidence records
+        retain their original bytes and order. Sorting never removes duplicates.
+        Internal extraction-cache entries retain their independent replay order.
+        """
+        nodes = [replace(n, build_membership=tuple(sorted(n.build_membership))) for n in self.nodes]
+        # Context reference order can be mirrored exactly by proof records
+        # (e.g. a provider/consumer binding); retain that order. Evidence
+        # references are the unordered inventory of distinct support IDs.
+        edges = [replace(e, evidence_ids=tuple(sorted(e.evidence_ids))) for e in self.edges]
+        sites = [_reference_order(site, "dispatch_candidates", "evidence_ids") for site in self.call_sites]
+        annotations = [_reference_order(item, "target_ids", "evidence_ids") for item in self.analysis_annotations]
+        return replace(
+            self,
+            nodes=sorted(nodes, key=node_order_key),
+            edges=sorted(edges, key=edge_order_key),
+            files=dict(sorted(self.files.items())),
+            contexts=sorted(self.contexts, key=lambda c: (canonical(c.get("scope", "")), canonical(c.get("mode", "")), canonical(c))),
+            diagnostics=sorted(self.diagnostics, key=canonical),
+            evidence=sorted(self.evidence, key=lambda e: (e.get("id", ""), canonical(e))),
+            symbols=sorted(self.symbols, key=lambda s: (s.get("id", ""), canonical(s))),
+            call_sites=sorted(sites, key=lambda s: (s.get("id", ""), canonical(s))),
+            cfgs=sorted(self.cfgs, key=lambda c: (c.get("method", ""), c.get("representation", ""), canonical(c))),
+            analysis_annotations=sorted(annotations, key=lambda a: (a.get("id", ""), canonical(a))),
+        )
+
+    def fingerprint(self) -> str:
+        """Hash the versioned complete public graph identity, excluding capture time."""
+        data = self.canonical_order().to_dict()
+        data.pop("generated_at")
+        return digest({"fingerprint_version": GRAPH_FINGERPRINT_VERSION, "graph": data})
 
     def migrate_legacy(self) -> "KnowledgeGraph":
         """Keep original IDs as legacy identities; do not claim JVM/TS resolution."""
