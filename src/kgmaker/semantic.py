@@ -13,7 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .analysis_model import AnalysisError, publication_metadata, read_regular_bytes, safe_path
-from .model import Edge, KnowledgeGraph, Node, edge_order_key
+from .model import Edge, KnowledgeGraph, Node, SupportGroup, edge_order_key, support_group_id
 
 SEMANTIC_FILE = Path(".kgmaker/semantic.json")
 SEMANTIC_INPUT_FILE = Path(".kgmaker/semantic-input.json")
@@ -106,34 +106,64 @@ def _check_line(root: Path, source_file: str, line: int | None, field: str, line
 _CITATION_FIELDS = ("source_file", "source_line", "evidence")
 
 
+def _members(alternative: dict) -> list[dict]:
+    return alternative["all_of"] if "all_of" in alternative else [alternative]
+
+
+def _citations(supports: list[dict] | None):
+    for alternative in supports or []:
+        yield from _members(alternative)
+
+
+def _alternative_key(alternative: dict) -> tuple[str, ...]:
+    # Singleton OR citations retain their legacy source ownership. An explicit
+    # AND alternative is owned by its entire set of source files.
+    return tuple(sorted(member["source_file"] for member in _members(alternative)))
+
+
 def _supports(edge: dict, snapshots: dict) -> list[dict] | None:
+    if "support_groups" in edge:
+        raise SemanticValidationError("semantic support groups must be explicit all_of alternatives in supports")
     if "supports" not in edge:
         return None
     supports = edge["supports"]
     if not isinstance(supports, list) or not supports:
         raise SemanticValidationError("semantic edge supports must be a non-empty list of alternative citations")
-    paths = set()
-    for citation in supports:
-        if not isinstance(citation, dict) or set(citation) != {*_CITATION_FIELDS, "sha256"}:
-            raise SemanticValidationError("semantic support must provide a file, line, evidence and SHA-256")
-        path, line, note = (citation[key] for key in _CITATION_FIELDS)
-        if not isinstance(path, str) or not isinstance(snapshots, dict) or path not in snapshots:
-            raise SemanticValidationError("semantic support must name an indexed repository file")
-        relative = PurePosixPath(path)
-        if (not relative.parts or relative.is_absolute() or ".." in relative.parts
-                or str(relative) != path or "\\" in path or ":" in path):
-            raise SemanticValidationError("semantic support must use a repository-relative source path")
-        if path in paths:
-            raise SemanticValidationError("semantic edge duplicates a support source")
-        paths.add(path)
-        if _positive_line(line, "semantic support line") is None:
-            raise SemanticValidationError("semantic support line is required")
-        if not isinstance(note, str) or not note.strip() or len(note) > 600:
-            raise SemanticValidationError("semantic support evidence must be non-empty text no longer than 600 characters")
-        checksum = citation["sha256"]
-        if not isinstance(checksum, str) or re.fullmatch(r"[a-f0-9]{64}", checksum) is None:
-            raise SemanticValidationError("semantic support must contain an exact source SHA-256")
-    if any(edge.get(key) != supports[0][key] for key in _CITATION_FIELDS):
+    alternatives = set()
+    for alternative in supports:
+        if not isinstance(alternative, dict):
+            raise SemanticValidationError("semantic support must be a citation or all_of group")
+        if "all_of" in alternative:
+            group = alternative["all_of"]
+            if set(alternative) != {"all_of"} or not isinstance(group, list) or len(group) < 2:
+                raise SemanticValidationError("semantic all_of requires two or more direct source citations")
+        paths = set()
+        for citation in _members(alternative):
+            if not isinstance(citation, dict) or set(citation) != {*_CITATION_FIELDS, "sha256"}:
+                raise SemanticValidationError("semantic support must provide a file, line, evidence and SHA-256")
+            path, line, note = (citation[key] for key in _CITATION_FIELDS)
+            if not isinstance(path, str) or not isinstance(snapshots, dict) or path not in snapshots:
+                raise SemanticValidationError("semantic support must name an indexed repository file")
+            relative = PurePosixPath(path)
+            if (not relative.parts or relative.is_absolute() or ".." in relative.parts
+                    or str(relative) != path or "\\" in path or ":" in path):
+                raise SemanticValidationError("semantic support must use a repository-relative source path")
+            if path in paths:
+                raise SemanticValidationError("semantic alternative duplicates a support source")
+            paths.add(path)
+            if _positive_line(line, "semantic support line") is None:
+                raise SemanticValidationError("semantic support line is required")
+            if not isinstance(note, str) or not note.strip() or len(note) > 600:
+                raise SemanticValidationError("semantic support evidence must be non-empty text no longer than 600 characters")
+            checksum = citation["sha256"]
+            if not isinstance(checksum, str) or re.fullmatch(r"[a-f0-9]{64}", checksum) is None:
+                raise SemanticValidationError("semantic support must contain an exact source SHA-256")
+        identity = _alternative_key(alternative)
+        if identity in alternatives:
+            raise SemanticValidationError("semantic edge duplicates a support alternative")
+        alternatives.add(identity)
+    primary = _members(supports[0])[0]
+    if any(edge.get(key) != primary[key] for key in _CITATION_FIELDS):
         raise SemanticValidationError("primary semantic citation must match the first support")
     return supports
 
@@ -149,8 +179,13 @@ def _current_support(citation: dict, graph: KnowledgeGraph, snapshots: dict) -> 
     return snapshots.get(path) == graph.files.get(path) and citation["sha256"] == _raw_source(graph, path)
 
 
+def _current_alternative(alternative: dict, graph: KnowledgeGraph, snapshots: dict) -> bool:
+    return all(_current_support(member, graph, snapshots) for member in _members(alternative))
+
+
 def _with_supports(edge: dict, supports: list[dict]) -> dict:
-    return {**edge, **{key: supports[0][key] for key in _CITATION_FIELDS}, "supports": supports}
+    primary = _members(supports[0])[0]
+    return {**edge, **{key: primary[key] for key in _CITATION_FIELDS}, "supports": supports}
 
 
 def _edge_key(edge: dict) -> tuple:
@@ -165,12 +200,15 @@ def _semantic_digest(value) -> str:
 def _merge_supports(edge: dict, prior: dict, supports: list[dict] | None) -> dict:
     if not supports or any(prior.get(field) != edge.get(field) for field in ("confidence", "confidence_score")):
         raise SemanticValidationError("patch cannot implicitly replace a surviving semantic support")
-    merged = {row["source_file"]: row for row in prior["supports"]}
+    merged = {_alternative_key(row): row for row in prior["supports"]}
     for row in supports:
-        path = row["source_file"]
-        if path in merged and merged[path] != row:
-            raise SemanticValidationError("patch contradicts a surviving semantic support")
-        merged[path] = row
+        identity = _alternative_key(row)
+        if identity in merged:
+            if sorted(_members(merged[identity]), key=lambda r: r["source_file"]) != sorted(
+                    _members(row), key=lambda r: r["source_file"]):
+                raise SemanticValidationError("patch contradicts a surviving semantic support")
+        else:
+            merged[identity] = row
     return _with_supports(edge, list(merged.values()))
 
 
@@ -235,7 +273,7 @@ def _validated_semantic_layer(data: Any, graph: KnowledgeGraph, root: Path) -> t
     valid_ids = set(base_nodes) | semantic_ids
     semantic_edges: list[Edge] = []
     seen_edges: set[tuple[str, str, str]] = set()
-    support_evidence = []
+    support_evidence = {}
     for index, item in enumerate(data["edges"]):
         if not isinstance(item, dict):
             raise SemanticValidationError(f"edges[{index}] must be an object")
@@ -281,12 +319,15 @@ def _validated_semantic_layer(data: Any, graph: KnowledgeGraph, root: Path) -> t
         if key in seen_edges:
             raise SemanticValidationError(f"edges[{index}] duplicates a semantic relationship")
         seen_edges.add(key)
-        evidence_ids = []
+        evidence_ids = set()
+        groups = []
         if "supports" in item and version != SEMANTIC_SCHEMA_VERSION:
             raise SemanticValidationError("semantic supports require schema_version 3")
         supports = _supports(item, snapshots)
-        if supports:
-            for citation in supports:
+        for alternative in supports or []:
+            grouped = "all_of" in alternative
+            member_ids = []
+            for citation in _members(alternative):
                 path = citation["source_file"]
                 if not _current_support(citation, graph, snapshots):
                     raise SemanticValidationError(f"semantic support is stale because {path} changed; run `kgmaker semantic update`")
@@ -297,14 +338,18 @@ def _validated_semantic_layer(data: Any, graph: KnowledgeGraph, root: Path) -> t
                     "sha256": citation["sha256"], "note": citation["evidence"].strip(),
                     "source": source, "target": target, "relation": relation,
                     "confidence": confidence, "confidence_score": score,
-                    "support": "ALTERNATIVE", "freshness": "CONTENT_VERIFIED",
+                    "support": "ALL_OF" if grouped else "ALTERNATIVE", "freshness": "CONTENT_VERIFIED",
                 }
-                encoded = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()
-                evidence_id = "evidence:semantic-support:" + hashlib.sha256(encoded).hexdigest()
-                evidence_ids.append(evidence_id)
-                support_evidence.append({"id": evidence_id, **record})
+                evidence_id = "evidence:semantic-support:" + _semantic_digest(record)
+                member_ids.append(evidence_id)
+                evidence_ids.add(evidence_id)
+                support_evidence[evidence_id] = {"id": evidence_id, **record}
+            if grouped:
+                member_ids = tuple(sorted(member_ids))
+                groups.append(SupportGroup(support_group_id(key, member_ids), member_ids))
         semantic_edges.append(Edge(source, target, relation, evidence.strip(), confidence, score,
-                                   source_file, source_line, evidence_ids=tuple(sorted(evidence_ids))))
+                                   source_file, source_line, evidence_ids=tuple(sorted(evidence_ids)),
+                                   support_groups=tuple(sorted(groups, key=lambda group: group.id))))
 
     structural_keys = {(edge.source, edge.target, edge.kind) for edge in graph.edges}
     duplicates = [edge for edge in semantic_edges if (edge.source, edge.target, edge.kind) in structural_keys]
@@ -327,9 +372,9 @@ def _validated_semantic_layer(data: Any, graph: KnowledgeGraph, root: Path) -> t
             node, edges = project_episode(episode, current_ids, graph.files)
             semantic_nodes.append(node)
             semantic_edges.extend(edges)
-    if support_evidence and {record["id"] for record in support_evidence} & {record["id"] for record in graph.evidence}:
+    if support_evidence and support_evidence.keys() & {record["id"] for record in graph.evidence}:
         raise SemanticValidationError("semantic support evidence duplicates an existing graph evidence ID")
-    return semantic_nodes, semantic_edges, support_evidence
+    return semantic_nodes, semantic_edges, list(support_evidence.values())
 
 
 def _run_git(root: Path, *args: str, check: bool = True) -> str:
@@ -493,10 +538,12 @@ def build_semantic_update(
     all_semantic_ids = {
         item.get("id") for item in old_semantic_nodes if isinstance(item, dict) and isinstance(item.get("id"), str)
     }
-    edge_support_paths = {
-        index: {citation["source_file"] for citation in (_supports(item, artifact.get("files", {})) or [])}
+    edge_supports = {
+        index: _supports(item, artifact.get("files", {})) or []
         for index, item in enumerate(old_semantic_edges) if isinstance(item, dict)
     }
+    edge_support_paths = {index: {citation["source_file"] for citation in _citations(supports)}
+                          for index, supports in edge_supports.items()}
     affected_semantic_edges = [
         item for index, item in enumerate(old_semantic_edges) if isinstance(item, dict)
         and (legacy_artifact or item.get("source_file") in changed_paths or bool(edge_support_paths[index] & changed_paths)
@@ -585,7 +632,7 @@ def build_semantic_update(
         # Affected rows are a partial view. This compact index also binds which
         # untouched edges existed and which logical keys were absent.
         core["semantic_edge_state"] = {
-            _semantic_digest(_edge_key(item)): [_semantic_digest(item), len(edge_support_paths[index])]
+            _semantic_digest(_edge_key(item)): [_semantic_digest(item), len(edge_supports[index])]
             for index, item in enumerate(old_semantic_edges) if isinstance(item, dict)
         }
     core["update_id"] = _semantic_digest(core)
@@ -749,10 +796,10 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
     observed_raw = raw_hashes if isinstance(raw_hashes, dict) else {}
     required_paths = {
         row["source_file"] for item in [*prior_edges, *new_edges]
-        for row in (_supports(item, expected_hashes) or [])
+        for row in _citations(_supports(item, expected_hashes))
     }
     observed_paths = {
-        row["source_file"] for _, supports in captured_rows for row in (supports or [])
+        row["source_file"] for _, supports in captured_rows for row in _citations(supports)
         if row["source_file"] in observed_raw
     }
     raw_paths = required_paths | observed_paths
@@ -786,7 +833,7 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
             if (not live_supports or not 0 < support_count <= len(live_supports)
                     or not requested or "supports" not in requested or removed_with_endpoint(key, True)
                     or any(observed_raw.get(row["source_file"]) != row["sha256"]
-                           or not _current_support(row, graph, old_snapshots) for row in live_supports)):
+                           or not _current_support(row, graph, old_snapshots) for row in _citations(live_supports))):
                 raise SemanticValidationError("semantic support changed after the update packet was prepared")
             # Merging adds new paths after the existing ordered citations.
             # Recover the exact prior prefix to recognise an unchanged retry.
@@ -802,7 +849,7 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
             continue  # An exact removal retry has no remaining row to withdraw.
         retained = [] if removed_with_endpoint(key, bool(prior_supports)) else [
             row for row in (prior_supports or [])
-            if _current_support(row, graph, expected_hashes)
+            if _current_alternative(row, graph, expected_hashes)
         ]
         expected = requested
         if retained:
@@ -821,8 +868,9 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
             if not removed and key not in allowed_remove_edges and item.get("source_file") not in changed_paths:
                 edges.append(item)
             continue
-        current = [] if removed else [row for row in supports if _current_support(row, graph, old_snapshots)]
-        if any(row not in current and row["source_file"] not in observed_raw for row in supports):
+        current = [] if removed else [row for row in supports if _current_alternative(row, graph, old_snapshots)]
+        if any((removed or not _current_support(member, graph, old_snapshots))
+               and member["source_file"] not in observed_raw for member in _citations(supports)):
             raise SemanticValidationError("semantic patch cannot withdraw a support outside its source capture")
         if current:
             remaining_supported[key] = len(edges)
@@ -834,7 +882,7 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
         if isinstance(item, dict) and isinstance(item.get("source_file"), str)
     }
     for item in prior_edges:
-        allowed_evidence.update(citation["source_file"] for citation in (_supports(item, expected_hashes) or []))
+        allowed_evidence.update(citation["source_file"] for citation in _citations(_supports(item, expected_hashes)))
     for kind, entries in (("nodes", new_nodes), ("edges", new_edges)):
         for index, item in enumerate(entries):
             if not isinstance(item, dict) or item.get("source_file") not in allowed_evidence:
@@ -843,7 +891,7 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
         supports = _supports(item, graph.files)
         if supports and any(
             row["source_file"] not in allowed_evidence or observed_raw.get(row["source_file"]) != row["sha256"]
-            for row in supports
+            for row in _citations(supports)
         ):
             raise SemanticValidationError("semantic patch supports must cite changed or previously affected sources in the exact update packet")
         prior = remaining_supported.get(key)
@@ -863,7 +911,7 @@ def apply_semantic_patch(patch: Any, update: Any, graph: KnowledgeGraph, root: P
     if source_witnesses is not None:
         source_witnesses.update((path, observed_raw[path]) for path in raw_paths)
         source_witnesses.update((row["source_file"], row["sha256"])
-                                for item in edges for row in item.get("supports", []))
+                                for item in edges for row in _citations(item.get("supports")))
     return candidate
 
 
@@ -900,11 +948,13 @@ def apply_semantic_layer(graph: KnowledgeGraph, root: Path, *,
                 supports = _supports(item, snapshots) if data["schema_version"] == SEMANTIC_SCHEMA_VERSION else None
                 if supports:
                     current = []
-                    for citation in supports:
-                        if _current_support(citation, graph, snapshots):
-                            current.append(citation)
+                    for alternative in supports:
+                        if _current_alternative(alternative, graph, snapshots):
+                            current.append(alternative)
                         else:
-                            stale_support_sources.add(citation["source_file"])
+                            for citation in _members(alternative):
+                                if not _current_support(citation, graph, snapshots):
+                                    stale_support_sources.add(citation["source_file"])
                     if not current:
                         continue
                     item = _with_supports(item, current)
