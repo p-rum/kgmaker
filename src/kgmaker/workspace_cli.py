@@ -98,9 +98,11 @@ def workspace_command(args):
             result = {'baseline': baseline, 'coverage': coverage, 'output_root': str(args.root.resolve())}
         elif command == 'status':
             old = load_graph(args.root.resolve())
-            source_current = (old is not None and old.nodes == graph.nodes
-                              and old.edges == graph.edges and old.files == graph.files
-                              and old.contexts == graph.contexts)
+            ordered_old = old.canonical_order() if old is not None else None
+            ordered_live = graph.canonical_order()
+            source_current = (ordered_old is not None and ordered_old.nodes == ordered_live.nodes
+                              and ordered_old.edges == ordered_live.edges and ordered_old.files == ordered_live.files
+                              and ordered_old.contexts == ordered_live.contexts)
             stale_contexts = [
                 {key: context.get(key) for key in (
                     'id', 'repo_id', 'module', 'source_set', 'scope', 'stale_reason', 'next_command')}

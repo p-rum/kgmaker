@@ -19,7 +19,7 @@ from .compiler_sources import (
     jvm_raw_capture_id, normalized_source_projection, unsupported_kotlin_source,
 )
 from .control_flow import from_body
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 from .scanner import IMPORT_RESOLUTION_VERSION, scan_repository
 from .store import graph_revision, save_graph
 from .worker_protocol import WorkerError, handshake, request_worker
@@ -581,7 +581,7 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
     selected_context = {**selected_context, "project": response.get("project"), "coverage": response["coverage"], "status": response["status"],
                         "diagnostics": selected_context.get("diagnostics", []) + response["diagnostics"]}
     graph = KnowledgeGraph(3, base.root, base.generated_at, sorted(nodes.values(), key=lambda n: n.id),
-        sorted(edges, key=lambda e: (e.source, e.kind, e.target, e.evidence_ids)), base.files,
+        sorted(edges, key=edge_order_key), base.files,
         base.contexts + [selected_context], base.diagnostics + selected_context.get("diagnostics", []) + classifier.diagnostics + ui_diagnostics + [d for cfg in cfgs for d in cfg.get("diagnostics", [])],
         [evidence[i] for i in sorted(evidence)], metadata, call_sites, cfgs)
     from .return_flow import augment_return_flow
@@ -723,7 +723,7 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     model_base = scan_repository(root, project_model=model, strict=strict)
     graph = stages.run('compiler-graph',
         lambda: graph_payload(graph_from_response(root, model_base, response, selected, project_model=model)),
-        lambda value: _stage_graph(value, model_base, selected, response), base=model_base, upstream=response)
+        lambda value: _stage_graph(value, model_base, selected, response), base=model_base, upstream=response).canonical_order()
     result = {"status": _inspection_status(graph, response),
               "mode": selected["mode"], "context": selected, "coverage": response["coverage"],
               "diagnostics": graph.diagnostics, "graph": graph.to_dict()}
@@ -758,7 +758,7 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
         previous = graph_revision(root)
         flyway_plan = _prepare_local_flyway_plan(root, flyway_inputs, previous, 'frontend')
         graph = merge_compiler_context(root, stages.attach(graph), selected)
-        graph = _attach_local_flyway(graph, root, flyway_plan, 'frontend')
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'frontend').canonical_order()
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}
 
@@ -941,7 +941,7 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
         selected_retry = next(c for c in augmented.contexts if c.get("id") == selected["id"])
         return graph_payload(augment_retry_graph(root, augmented, selected_retry))
     graph = stages.run('framework-graph', augment,
-        lambda value: _stage_graph(value, base, selected, response), base=graph, upstream=response)
+        lambda value: _stage_graph(value, base, selected, response), base=graph, upstream=response).canonical_order()
     result = {"status": _inspection_status(graph, response),
               "mode": selected["mode"], "context": selected, "coverage": response["coverage"], "diagnostics": graph.diagnostics,
               "graph": graph.to_dict()}
@@ -990,6 +990,6 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
             graph, retired_paths, deleted_paths = _prepare_compiler_context(root, graph, selected, initial_scan=base)
         else:
             graph = merge_compiler_context(root, graph, selected)
-        graph = _attach_local_flyway(graph, root, flyway_plan, 'JVM')
+        graph = _attach_local_flyway(graph, root, flyway_plan, 'JVM').canonical_order()
         save_graph(graph, root, before_replace=final_guard, expected_revision=previous)
     return {**result, "graph": graph.to_dict(), "cache": stages.report(), "exit_code": 0}

@@ -964,3 +964,46 @@ const modulePath = import("./owner.service" + suffix);
         ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@service'),
         ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@different'),
     }
+
+
+def test_jsx_markup_and_control_regex_are_not_import_declarations(tmp_path):
+    sources = {
+        'core.ts': 'export function core() {}',
+        'index.ts': 'export const index = 1;',
+        'actual.tsx': '''import "./core";
+export function Banner() {
+  return <div data-example='import "."'>import ".";<span>{`import "."`}</span>
+    {true ? <strong>import ".";</strong> : <em>from "."</em>}
+    <Child<{value: string}> />
+  </div>;
+}
+const identity = <T,>(x: T) => x;
+const constrained = <T extends { id: string }>(x: T) => x;
+const load = () => import("./core");
+export {core} from "./core";
+''',
+        'plain.jsx': '''export function Banner() { return <div>import "./core";</div>; }
+const actual = require("./index");
+''',
+        'regex.ts': '''declare const condition: boolean, s: string;
+if (condition) /import "."/.test(s);
+while (condition) /require(".")/.test(s);
+if ((condition)) import("./core");
+import './core';
+''',
+        'generic.ts': '''const identity = <T>(x:T) => x;
+import "./core";
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {
+        ('actual.tsx', 'core.ts', 1), ('actual.tsx', 'core.ts', 10), ('actual.tsx', 'core.ts', 11),
+        ('plain.jsx', 'index.ts', 2), ('regex.ts', 'core.ts', 4), ('regex.ts', 'core.ts', 5),
+        ('generic.ts', 'core.ts', 2),
+    }
+    assert any(d.get('code') == 'IMPORT_JSX_EXPRESSION_UNSUPPORTED' and d['path'] == 'actual.tsx'
+               for d in graph.diagnostics)

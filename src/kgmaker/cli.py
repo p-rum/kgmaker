@@ -441,7 +441,8 @@ def status(root: Path) -> int:
     changed = sorted(path for path, digest in live.files.items() if indexed.get(path) != digest)
     removed = sorted(set(indexed) - set(live.files))
     source = without_captured_export(graph)
-    graph_changed = source.nodes != live.nodes or source.edges != live.edges
+    ordered_source, ordered_live = source.canonical_order(), live.canonical_order()
+    graph_changed = ordered_source.nodes != ordered_live.nodes or ordered_source.edges != ordered_live.edges
     if not changed and not removed and not graph_changed and not semantic_error and not stale_contexts:
         print(f"Graph is current: {len(indexed)} files, {len(graph.nodes)} nodes, {len(graph.edges)} relationships.")
         if source is not graph:
@@ -487,7 +488,9 @@ def check(root: Path) -> int:
         return 2
     source = without_captured_export(saved) if saved is not None else None
     if source is not saved:
-        if source.files != graph.files or source.nodes != graph.nodes or source.edges != graph.edges:
+        ordered_source, ordered_live = source.canonical_order(), graph.canonical_order()
+        if (source.files != graph.files or ordered_source.nodes != ordered_live.nodes
+                or ordered_source.edges != ordered_live.edges):
             print("Source graph is stale. Run `kgmaker scan` before checking captured Confluence views.")
             return 2
         # The captured documentation facts extend the current graph. Keep

@@ -291,3 +291,20 @@ def test_dynamic_ambiguous_and_wrong_arity_fragments_have_diagnostics_and_no_edg
     assert "TEMPLATE_FRAGMENT_UNRESOLVED" in codes
     assert "TEMPLATE_FRAGMENT_AMBIGUOUS" in codes
     assert "TEMPLATE_FRAGMENT_ARITY_MISMATCH" in codes
+
+
+def test_template_attachment_preserves_tied_provenance_under_input_permutation(tmp_path):
+    from dataclasses import replace
+
+    fixture(tmp_path)
+    graph = scan_repository(tmp_path)
+    base = graph.edges[0]
+    # Distinct, valid syntax witnesses sharing the same endpoint/relation key.
+    tied = [replace(base, source_line=1, evidence='first source citation', evidence_ids=()),
+            replace(base, source_line=2, evidence='second source citation', evidence_ids=())]
+    left = replace(graph, edges=[*graph.edges, *tied])
+    right = replace(graph, edges=[*reversed(left.edges)], nodes=[*reversed(left.nodes)])
+    first, second = [attach_templates(tmp_path, item) for item in (left, right)]
+    assert first.edges == second.edges
+    assert set(tied) <= set(first.edges)
+    assert first.fingerprint() == second.fingerprint()

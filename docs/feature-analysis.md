@@ -145,6 +145,24 @@ The previously applied revision and receipt stay available for historical
 reporting. Regenerate and validate the candidate against the new packet.
 [Change record](changes/275_guideFeatureContextRecovery.md).
 
+### Graph fingerprint compatibility
+
+New analysis and test-proposal baselines record `graph_fingerprint_version: 2`.
+The fingerprint covers the complete selected graph inventory with deterministic
+ordering of records and unordered support references, but excludes the capture
+clock and internal extraction cache. Exact proof payloads, scope, source lines,
+ordered classpaths and ordered parameter lists remain significant. A second
+interpreter can validate the same packet without refreshing the graph. Changes to
+source bytes, evidence, contexts or removed support still invalidate the baseline.
+
+Legacy graph schemas remain readable. The absence of the version field on an old
+packet means its prior fingerprint is not comparable; feature status or testgen
+validation reports a stale baseline instead of silently adopting new bytes.
+Use the original scope/selection and an explicit `feature prepare` or
+`testgen prepare` to obtain a new packet. Regenerate the candidate and obtain any
+required approval for the new revision. History is kept; validation never modifies
+its packet or journal. See [change 295](changes/295_canonicalGraphOrder.md).
+
 ## Candidate contract, schema version 1
 
 Start from candidate-template.json and the checked-in

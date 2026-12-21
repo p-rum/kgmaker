@@ -17,7 +17,7 @@ from .analysis_model import (
     read_regular_bytes, safe_path,
 )
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key, GRAPH_FINGERPRINT_VERSION
 
 _REPO_CACHE = {}
 _CONTENT_HASH = re.compile(r'[0-9a-f]{64}\Z')
@@ -85,6 +85,14 @@ def _qualified_node(repo: str, node):
     elif node.kind in {'kafka_code_listener','kafka_code_producer'}:metadata=_qualified_kafka_metadata(repo,metadata or {})
     elif node.kind=='kafka_retry_policy':metadata=_qualified_retry_metadata(repo,metadata or {})
     return replace(node,id=qualified(repo,node.id),path=source_key(repo,node.path),metadata=metadata)
+
+
+def _qualified_edge(repo: str, edge: Edge) -> Edge:
+    """The exact public edge projection, with unordered support IDs canonicalized."""
+    return replace(edge, source=qualified(repo, edge.source), target=qualified(repo, edge.target),
+                   context_ids=tuple(qualified(repo, c) for c in edge.context_ids),
+                   evidence_ids=tuple(sorted(qualified(repo, e) for e in edge.evidence_ids)),
+                   source_file=source_key(repo, edge.source_file) if edge.source_file else None)
 
 
 def _qualified_context(repo: str, value: dict, *, redact_kafka_properties=False) -> dict:
@@ -209,9 +217,11 @@ def _qualified_call_site(repo: str, value: dict) -> dict:
         if isinstance(value.get(key), str):
             result[key] = qualified(repo, value[key])
     result['context_id'] = qualified(repo, value['context_id'])
-    result['dispatch_candidates'] = [qualified(repo, item)
-                                     for item in value.get('dispatch_candidates', [])]
-    result['evidence_ids'] = [qualified(repo, item) for item in value.get('evidence_ids', [])]
+    # Escaping the public IDs is not order preserving for Unicode names.
+    # Match the canonical graph inventory used by exact proof validation.
+    result['dispatch_candidates'] = sorted(qualified(repo, item)
+                                           for item in value.get('dispatch_candidates', []))
+    result['evidence_ids'] = sorted(qualified(repo, item) for item in value.get('evidence_ids', []))
     if isinstance(value.get('path'), str):
         result['path'] = source_key(repo, value['path'])
     return result
@@ -973,10 +983,7 @@ def _snapshot_workspace(
             sources[source_key(identity, path)] = {**item, 'repo_id': identity, 'path': path}
         exclusions += [{'repo_id': identity, **item} for item in excluded]
         nodes += [_qualified_node(identity,n) for n in local.nodes]
-        edges += [replace(e, source=qualified(identity, e.source), target=qualified(identity, e.target),
-                          context_ids=tuple(qualified(identity, c) for c in e.context_ids),
-                          evidence_ids=tuple(qualified(identity, c) for c in e.evidence_ids),
-                          source_file=source_key(identity, e.source_file) if e.source_file else None) for e in local.edges]
+        edges += [_qualified_edge(identity, edge) for edge in local.edges]
         realm_by_context = {context.get('id'): context.get('repo_id') for context in local.contexts}
         symbols += [_qualified_compiler_symbol(identity, item, realm_by_context.get(item['context_id']))
                     for item in local.symbols]
@@ -1023,7 +1030,7 @@ def _snapshot_workspace(
             write_json(safe_path(cache_root, f'.kgmaker/workspace-cache/{key}.json'),
                        {'schema_version': 1, 'cache_key': key, 'payload': payload, 'payload_hash': digest(payload)})
     graph = KnowledgeGraph(3, '.', '', sorted(nodes, key=lambda n: n.id),
-                           sorted(set(edges), key=lambda e: (e.source, e.kind, e.target)),
+                           sorted(set(edges), key=edge_order_key),
                            {k: v['sha256'] for k, v in sources.items()},
                            [{**_qualified_context(repo, context, redact_kafka_properties=workspace.get('kafka_bindings') is not None), 'repo_id': repo}
                             for repo, local in graphs.items() for context in local.contexts if 'id' in context] + kafka_contexts,
@@ -1038,8 +1045,10 @@ def _snapshot_workspace(
                            cfgs=sorted(cfgs, key=lambda item: (item['method'], item.get('representation', ''))),
                            analysis_annotations=sorted(annotations, key=lambda item: item['id']))
     graph.files['@workspace/manifest.json'] = workspace['_manifest_hash']
+    graph = graph.canonical_order()
     KnowledgeGraph.from_dict(graph.to_dict())
-    baseline = {'git_commit': None, 'graph_fingerprint': digest(graph.to_dict()),
+    baseline = {'git_commit': None, 'graph_fingerprint': graph.fingerprint(),
+                'graph_fingerprint_version': GRAPH_FINGERPRINT_VERSION,
                 'working_tree_fingerprint': digest(sources), 'parser_version': 'workspace-1',
                 'semantic_hash': None, 'manifest_hash': workspace['_manifest_hash'], 'repositories': baseline_repos}
     coverage = {'roots': [r['id'] for r in workspace['repositories']], 'artifacts': sorted(sources),

@@ -527,3 +527,39 @@ class FeatureTests(unittest.TestCase):
         candidate['requirements'][0]['text'] = 'Tampered after apply'
         write_json(self.directory / 'analysis.json', candidate)
         self.assertEqual(2, self.cli('report', '--analysis', 'hedge')[0])
+
+
+def test_legacy_graph_fingerprint_packets_remain_readable_but_are_not_rebound(tmp_path):
+    from kgmaker import testgen
+    from kgmaker.analysis_model import digest
+
+    source = tmp_path / 'src/calculate.py'
+    source.parent.mkdir()
+    source.write_text('def calculate():\n    return 3\n')
+    (tmp_path / 'requirement.md').write_text('Calculate the result.')
+    packet = feature.prepare(tmp_path, 'requirement.md', 'legacy')
+    packet['baseline'].pop('graph_fingerprint_version')
+    packet['packet_id'] = feature.packet_identity(packet)
+    packet_path = tmp_path / '.kgmaker/analyses/legacy/packet.json'
+    write_json(packet_path, packet)
+    proposal = testgen.prepare(tmp_path, 'legacy', 'src/calculate.py')
+    state_path = testgen.directory(tmp_path, 'legacy') / 'state.json'
+    state = read_json(state_path)['data']
+    stored_proposal = state['packets'][-1]
+    stored_proposal['baseline'].pop('graph_fingerprint_version')
+    stored_proposal['packet_id'] = digest({k: v for k, v in stored_proposal.items() if k != 'packet_id'})
+    write_json(state_path, {'data': state, 'sha256': digest(state)})
+    before = {path: path.read_bytes() for path in (packet_path, state_path)}
+    assert feature.load_packet(tmp_path, 'legacy') == packet
+    assert 'graph_fingerprint_version' in ' '.join(feature.freshness(tmp_path, packet))
+    assert testgen.load_packet(tmp_path, 'legacy') == stored_proposal
+    assert 'fingerprint version changed' in ' '.join(testgen.freshness(tmp_path, stored_proposal))
+    assert before == {path: path.read_bytes() for path in before}
+    new_packet = feature.prepare(tmp_path, 'requirement.md', 'legacy')
+    new_proposal = testgen.prepare(tmp_path, 'legacy', 'src/calculate.py')
+    assert new_packet['packet_id'] != packet['packet_id']
+    assert new_packet['revision'] == packet['revision'] + 1
+    assert new_proposal['packet_id'] != stored_proposal['packet_id']
+    assert new_proposal['revision'] == proposal['revision'] + 1
+    assert not feature.freshness(tmp_path, new_packet)
+    assert not testgen.freshness(tmp_path, new_proposal)

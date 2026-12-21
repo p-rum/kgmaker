@@ -108,3 +108,25 @@ def test_unsafe_relationship_and_archive_limit_fail_closed(tmp_path, monkeypatch
     graph = feature.current_graph(tmp_path)[0]
     assert any(item["code"] == "XLSX_PARSE_FAILED" and "entries" in item["reason"]
                for item in graph.diagnostics)
+
+
+def test_workbook_attachment_preserves_tied_provenance_under_input_permutation(tmp_path):
+    from dataclasses import replace
+
+    from kgmaker.scanner import scan_repository
+    from kgmaker.workbooks import attach_workbooks
+
+    source = tmp_path / 'src/example.py'
+    source.parent.mkdir()
+    source.write_text('def calculate():\n    return 3\n')
+    write_xlsx(tmp_path / 'scenarios.xlsx')
+    graph = scan_repository(tmp_path)
+    base = graph.edges[0]
+    tied = [replace(base, evidence_ids=(), source_file='src/example.py', source_line=line)
+            for line in (1, 2)]
+    left = replace(graph, edges=[*graph.edges, *tied])
+    right = replace(graph, edges=[*reversed(left.edges)], nodes=[*reversed(left.nodes)])
+    first, second = [attach_workbooks(tmp_path, item) for item in (left, right)]
+    assert first.edges == second.edges
+    assert set(tied) <= set(first.edges)
+    assert first.fingerprint() == second.fingerprint()

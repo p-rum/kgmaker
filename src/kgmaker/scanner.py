@@ -19,14 +19,14 @@ from itertools import islice
 from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
-from .model import Edge, KnowledgeGraph, Node
+from .model import Edge, KnowledgeGraph, Node, edge_order_key
 from .dataflow import extract_dataflow
 from .classification import Classifier
 from .analysis_model import AnalysisError, digest, publication_metadata, read_regular_bytes
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-3"
+IMPORT_RESOLUTION_VERSION = "import-paths-4"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -207,42 +207,122 @@ def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
     return None
 
 
-# Slash literals can appear after these expression-start tokens. This is a
-# bounded source lexer, not a substitute for TS's contextual grammar.
-_JS_REGEX_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
-                            "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
-                            "case", "yield", "await", "void", "typeof", "delete", "of", "in"})
+# Slash and JSX literals can start expressions after these tokens. Contextual
+# grammar (including arbitrary automatic semicolon insertion) belongs to the
+# compiler; this scanner only claims bounded source-level import evidence.
+_JS_EXPRESSION_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
+                                  "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
+                                  "case", "yield", "await", "void", "typeof", "delete", "of", "in",
+                                  "else", "do", "<control-end>"})
+_JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch"})
+_TSX_TYPE_PARAM = re.compile(r"<[A-Za-z_$][\w$]*\s*(?:(extends)\b|[,=])")
 
 
-def _javascript_tokens(text: str) -> Iterator[tuple[str, str, int]]:
-    """Yield code and ordinary string tokens with original offsets.
+@dataclass
+class _JSFrame:
+    mode: str
+    offset: int = 0
+    braces: int = 0
+    angles: int = 0
+    previous: str = ""
+    control_parens: list[bool] = field(default_factory=list)
 
-    Comments, regex literals in expression-start contexts and complete template
-    literals (including nested interpolation/templates) cannot supply module
-    tokens. Interpolations are conservatively opaque to source navigation;
-    compiler evidence can resolve code and dynamic expressions inside them.
+
+def _jsx_start(text: str, pos: int, *, tsx: bool) -> bool:
+    if pos + 1 >= len(text):
+        return False
+    next_char = text[pos + 1]
+    if not (next_char.isalpha() or next_char in "_$>"):
+        return False
+    if tsx:
+        # TSX's disambiguating comma/default/constraint makes a generic
+        # arrow parameter list code, not markup. Attribute "extends=" and
+        # boolean "extends" at the end of a tag remain JSX.
+        generic = _TSX_TYPE_PARAM.match(text, pos)
+        if generic:
+            if generic.group(1) is None:
+                return False
+            following = text[generic.end():].lstrip()
+            if following and following[0] not in "=>/":
+                return False
+    return True
+
+
+def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iterator[tuple[str, str, int]]:
+    """Yield root code and ordinary string tokens with original offsets.
+
+    Comments, string bodies, regex literals, templates and JSX markup cannot
+    supply module tokens. Template interpolations and JSX expression bodies
+    are opaque in this source-only pass; JSX expression gaps are reported.
+    The stack handles nested JSX and templates without recursion.
     """
     pos = 0
-    # -1 denotes template text; positive numbers are interpolation brace depth.
-    # The bottom frame is ordinary source code. A stack avoids recursion on
-    # nested templates, and each character is scanned in its lexical context.
-    frames = [0]
-    previous = [""]
+    suffix = PurePosixPath(path).suffix.lower()
+    frames = [_JSFrame("code")]
+
+    def gap(offset: int, code: str, reason: str) -> None:
+        diagnostics.append({"path": path, "source_line": _line_for(text, offset),
+                            "code": code, "reason": reason, "extractor": IMPORT_RESOLUTION_VERSION})
+
+    def jsx_expression(*, report: bool = True) -> None:
+        if report:
+            gap(pos, "IMPORT_JSX_EXPRESSION_UNSUPPORTED",
+                "JSX expression imports require compiler inspection")
+        frames.append(_JSFrame("code", pos, braces=1))
+
     while pos < len(text):
         char = text[pos]
-        if frames[-1] == -1:
+        frame = frames[-1]
+        if frame.mode == "template":
             if char == "\\":
                 pos += 2
             elif char == "`":
                 frames.pop()
-                previous.pop()
                 pos += 1
             elif text.startswith("${", pos):
-                frames.append(1)
-                previous.append("")
+                frames.append(_JSFrame("code", pos, braces=1))
                 pos += 2
             else:
                 pos += 1
+            continue
+        if frame.mode == "jsx-tag":
+            if char in ("'", '"'):
+                # JSX attribute strings may span physical lines; unlike
+                # JS strings, a backslash does not escape their delimiter.
+                end = (_js_quoted_end(text, pos) if frame.angles else text.find(char, pos + 1) + 1)
+                if not end:
+                    break
+                pos = end
+                continue
+            if char == "{":
+                jsx_expression(report=not frame.angles)
+            elif char == "<":
+                frame.angles += 1
+            elif char == ">" and frame.angles:
+                frame.angles -= 1
+            elif text.startswith("/>", pos) and not frame.angles:
+                frames.pop()
+                pos += 2
+                continue
+            elif char == ">":
+                frame.mode = "jsx-text"
+            pos += 1
+            continue
+        if frame.mode == "jsx-text":
+            if char == "{":
+                jsx_expression()
+            elif text.startswith("</", pos):
+                frame.mode = "jsx-close"
+                pos += 2
+                continue
+            elif char == "<" and _jsx_start(text, pos, tsx=False):
+                frames.append(_JSFrame("jsx-tag", pos))
+            pos += 1
+            continue
+        if frame.mode == "jsx-close":
+            if char == ">":
+                frames.pop()
+            pos += 1
             continue
         if char.isspace():
             pos += 1
@@ -258,9 +338,8 @@ def _javascript_tokens(text: str) -> Iterator[tuple[str, str, int]]:
         if char == "`":
             if len(frames) == 1:
                 yield "opaque", "", pos
-            previous[-1] = "<literal>"
-            frames.append(-1)
-            previous.append("")
+            frame.previous = "<literal>"
+            frames.append(_JSFrame("template", pos))
             pos += 1
             continue
         if char in ("'", '"'):
@@ -268,28 +347,35 @@ def _javascript_tokens(text: str) -> Iterator[tuple[str, str, int]]:
             if end is None:
                 # Malformed input: do not recognize a fake import within an
                 # unclosed literal. Compiler inspection owns syntax errors.
-                return
+                break
             if len(frames) == 1:
                 yield "string", text[pos + 1:end - 1], pos + 1
-            previous[-1] = "<literal>"
+            frame.previous = "<literal>"
             pos = end
             continue
-        if char == "/" and previous[-1] in _JS_REGEX_AFTER:
+        if char == "/" and frame.previous in _JS_EXPRESSION_AFTER:
             end = _js_quoted_end(text, pos, regex=True)
             if end is not None:
                 if len(frames) == 1:
                     yield "opaque", "", pos
-                previous[-1] = "<literal>"
+                frame.previous = "<literal>"
                 pos = end
                 continue
+        if (char == "<" and suffix != ".ts" and frame.previous in _JS_EXPRESSION_AFTER
+                and _jsx_start(text, pos, tsx=suffix == ".tsx")):
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            frame.previous = "<literal>"
+            frames.append(_JSFrame("jsx-tag", pos))
+            pos += 1
+            continue
         if len(frames) > 1:
             if char == "{":
-                frames[-1] += 1
+                frame.braces += 1
             elif char == "}":
-                frames[-1] -= 1
-                if frames[-1] == 0:
+                frame.braces -= 1
+                if frame.braces == 0:
                     frames.pop()
-                    previous.pop()
                     pos += 1
                     continue
         start = pos
@@ -301,29 +387,41 @@ def _javascript_tokens(text: str) -> Iterator[tuple[str, str, int]]:
         else:
             kind = "punct"
         value = text[start:pos]
-        previous[-1] = value
+        if value == "(":
+            frame.control_parens.append(frame.previous in _JS_CONTROL_HEADERS)
+        control_end = value == ")" and frame.control_parens and frame.control_parens.pop()
+        frame.previous = "<control-end>" if control_end else value
         if len(frames) == 1:
             yield kind, value, start
+    unfinished_jsx = next((frame for frame in frames if frame.mode.startswith("jsx-")), None)
+    if unfinished_jsx is not None:
+        gap(unfinished_jsx.offset, "IMPORT_JSX_BOUNDARY_UNSUPPORTED",
+            "Unterminated or unsupported JSX boundary requires compiler inspection")
 
 
-def _javascript_imports(text: str) -> list[tuple[str, int]]:
+def _javascript_imports(text: str, *, path: str, diagnostics: list[dict]) -> list[tuple[str, int]]:
     """Recognize literal side-effect, from-clause, dynamic and require imports."""
-    tokens = iter(_javascript_tokens(text))
+    tokens = iter(_javascript_tokens(text, path=path, diagnostics=diagnostics))
     window = deque(islice(tokens, 4))
     imports: list[tuple[str, int]] = []
     previous = None
     from_clause = False
+    depth = 0
     while window:
-        kind, value, _ = window[0]
+        kind, value, offset = window[0]
         following = window[1] if len(window) > 1 else None
+        member = previous is not None and previous[:2] == ("punct", ".")
+        module_boundary = depth == 0 and (
+            previous is None or previous[:2] in {("punct", ";"), ("punct", "}")}
+            or "\n" in text[previous[2]:offset])
         specifier = None
         if kind == "punct" and value == ";":
             from_clause = False
-        elif kind == "word" and previous != ".":
-            if value == "from" and from_clause and following and following[0] == "string":
+        elif kind == "word" and not member:
+            if value == "from" and from_clause and depth == 0 and following and following[0] == "string":
                 specifier = following
                 from_clause = False
-            elif value == "import" and following and following[0] == "string":
+            elif value == "import" and module_boundary and following and following[0] == "string":
                 specifier = following
                 from_clause = False
             elif value in {"import", "require"} and following and following[:2] == ("punct", "("):
@@ -333,13 +431,18 @@ def _javascript_imports(text: str) -> list[tuple[str, int]]:
                         and (window[3][:2] == ("punct", ")")
                              or (value == "import" and window[3][:2] == ("punct", ",")))):
                     specifier = window[2]
-            elif value == "import" and following and following[:2] != ("punct", "."):
+            elif module_boundary and value == "import" and following and following[:2] != ("punct", "."):
                 from_clause = True
-            elif value == "export" and following and following[1] in {"{", "*", "type"}:
+            elif module_boundary and value == "export" and following and following[1] in {"{", "*", "type"}:
                 from_clause = True
         if specifier is not None and specifier[1]:
             imports.append((specifier[1], _line_for(text, specifier[2])))
-        previous = value if kind == "punct" else None
+        if kind == "punct":
+            if value in {"{", "(", "["}:
+                depth += 1
+            elif value in {"}", ")", "]"}:
+                depth = max(0, depth - 1)
+        previous = window[0]
         window.popleft()
         successor = next(tokens, None)
         if successor is not None:
@@ -347,9 +450,9 @@ def _javascript_imports(text: str) -> list[tuple[str, int]]:
     return imports
 
 
-def _imports(text: str, language: str) -> list[tuple[str, int]]:
+def _imports(text: str, language: str, *, path: str, diagnostics: list[dict]) -> list[tuple[str, int]]:
     if language == "javascript":
-        return _javascript_imports(text)
+        return _javascript_imports(text, path=path, diagnostics=diagnostics)
     pattern = {
         "python": PY_IMPORT,
         "jvm": JVM_IMPORT,
@@ -613,7 +716,7 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
 
     for relative, text in content_by_file.items():
         language = EXTENSIONS[Path(relative).suffix.lower()]
-        for imported, line in _imports(text, language):
+        for imported, line in _imports(text, language, path=relative, diagnostics=classifier.diagnostics):
             allowed = paths_by_scope[file_nodes[relative].scope]
             for target in _candidate_paths(root, relative, imported, allowed, diagnostics=classifier.diagnostics, line=line):
                 if target != relative:
@@ -711,7 +814,7 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
         root=".",
         generated_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         nodes=nodes,
-        edges=sorted(edges, key=lambda edge: (edge.source, edge.kind, edge.target, edge.evidence or "")),
+        edges=sorted(edges, key=edge_order_key),
         files=file_hashes,
         contexts=contexts,
         diagnostics=classifier.diagnostics,
