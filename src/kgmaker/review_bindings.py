@@ -468,7 +468,7 @@ def _confirmation(artifact, task, journal, authors):
     if not supplied:
         return False
     ref = next((r for r in provenance.artifact_references(task, current_only=False) if r['id'] == artifact['id']), None)
-    if ref is None:
+    if ref is None or ref['payload']['review'] != artifact:
         return False
     decisions = _decisions_for(ref['key'], journal)
     if not decisions:

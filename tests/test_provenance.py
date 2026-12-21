@@ -201,3 +201,54 @@ def test_captured_change_approval_cannot_cross_request_revision(tmp_path):
         p.connect(journal, first, p.task_references(task)[1]['key'], 'implements')
     old = next(row for row in p.trace(tmp_path, first)['references'] if row['key'] == first)
     assert old['request_revision_status'] == 'SUPERSEDED' and old['stale'] and not old['approved']
+
+
+def test_strict_trace_reports_self_review_without_approval(tmp_path):
+    from kgmaker import review_bindings
+    from test_workflow_profiles import strict_review_target, artifact
+    task = strict_review_target(tmp_path)
+    evidence = review_bindings.evidence(tmp_path, task, p.load(tmp_path), 'builder')
+    task = artifact(tmp_path, task, 'review', review_evidence=evidence)
+    with p.transaction(tmp_path) as journal:
+        refs = p.sync_task(journal, task)
+        review = next(r for r in refs if r['id'] == task['artifact_ids'][-1])
+        journal['identity'] = {'kind':'human','id':'builder'}
+        p.event(journal, review['key'], 'approved','Declared approval by same implementing actor')
+    before = (tmp_path/p.JOURNAL).read_bytes()
+    report = p.trace(tmp_path, review['key'])
+    row = next(r for r in report['references'] if r['key'] == review['key'])
+    assert row['review_origin'] == 'LOCAL_DECLARED'
+    assert row['review_independence'] == 'SELF_REVIEW'
+    assert row['review_freshness'] == 'CURRENT'
+    assert row['review_gate_eligible'] is False
+    assert row['approved'] is False
+    assert 'SELF_REVIEW' in p.markdown(report)
+    assert (tmp_path/p.JOURNAL).read_bytes() == before
+
+
+def test_review_trace_imported_claim_cannot_borrow_native_artifact_confirmation(tmp_path):
+    from kgmaker import review_bindings
+    from test_workflow_profiles import strict_review_target, artifact
+    task = strict_review_target(tmp_path)
+    evidence = review_bindings.evidence(tmp_path, task, p.load(tmp_path), 'reviewer')
+    task = artifact(tmp_path, task, 'review', review_evidence=evidence)
+    with p.transaction(tmp_path) as journal:
+        refs = p.sync_task(journal, task)
+        native = next(r for r in refs if r['id'] == task['artifact_ids'][-1])
+        journal['identity'] = {'kind':'human','id':'reviewer'}
+        p.event(journal, native['key'], 'approved','Actual native review confirmation')
+        # Import/redeclare a review of the same artifact ID but different
+        # local payload. It must not be interpreted as the native review.
+        changed = copy.deepcopy(native['payload'])
+        changed['review']['summary'] = 'Different imported narrative, reused ID'
+        imported = p.reference('review',native['id'],digest(changed),changed)
+        p.put(journal, imported)
+        p.connect(journal, imported['key'], refs[1]['key'], 'verifies')
+        p.event(journal, imported['key'], 'approved','Local decision on imported claim')
+    report = p.trace(tmp_path, task['id'])
+    rows = {r['key']:r for r in report['references']}
+    assert rows[native['key']]['review_independence'] == 'LOCAL_DISTINCT_CONFIRMED'
+    assert rows[imported['key']]['review_origin'] == 'IMPORTED'
+    assert rows[imported['key']]['review_independence'] == 'UNCONFIRMED'
+    assert rows[imported['key']]['review_gate_eligible'] is False
+    assert rows[imported['key']]['approved'] is False

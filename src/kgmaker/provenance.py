@@ -368,21 +368,31 @@ def trace(root, selector=None, *, data=None):
                 stale = file_hash(safe_path(root, ref['locator']['path'])) != ref['locator']['sha256']
             except (OSError, AnalysisError):
                 stale = True
-        if ref['kind'] == 'review' and isinstance(ref['payload'],dict) and ref['payload'].get('binding'):
+        if ref['kind'] == 'review' and isinstance(ref['payload'], dict) and ref['payload'].get('binding'):
             from .feature import source_inventory
-            from .workflow import _git_head
-            binding = ref['payload']['binding']
-            stale = stale or digest(source_inventory(root)[0]) != binding['source_fingerprint'] or binding['head_commit'] != _git_head(root)
+            from .workflow import _git_head, load_task, WorkflowError
             from .review_bindings import trace_status
-            from .workflow import load_task, WorkflowError
-            artifact = ref['payload']['review']
-            try:
-                task = load_task(root, artifact['task_id'])
-            except WorkflowError:
-                verification = {'review_origin': 'AGENT_DECLARED', 'review_independence': 'UNCONFIRMED', 'review_freshness': 'UNKNOWN'}
+            binding = ref['payload']['binding']
+            if not isinstance(binding, dict):
+                stale = True
             else:
-                verification = trace_status(root, task, artifact, data)
-                stale = stale or verification['review_freshness'] == 'STALE'
+                stale = stale or digest(source_inventory(root)[0]) != binding.get('source_fingerprint') or binding.get('head_commit') != _git_head(root)
+            # A local declaration or imported reference may reuse an artifact
+            # ID. Only the exact native artifact reference (including payload,
+            # origin, binding and revision) owns its confirmation evidence.
+            artifact = ref['payload'].get('review')
+            verification = {'review_origin': 'IMPORTED', 'review_independence': 'UNCONFIRMED',
+                            'review_freshness': 'UNKNOWN', 'review_gate_eligible': False}
+            if isinstance(artifact, dict):
+                try:
+                    task = load_task(root, artifact.get('task_id'))
+                except WorkflowError:
+                    pass
+                else:
+                    actual = next((r for r in artifact_references(task, current_only=False) if r['key'] == key), None)
+                    if actual == ref:
+                        verification = trace_status(root, task, artifact, data)
+            stale = stale or verification['review_freshness'] == 'STALE'
         if ref['kind'] == 'test_suite':
             try:
                 from . import testgen
