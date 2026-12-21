@@ -248,3 +248,66 @@ def test_public_testgen_qualified_test_scope_name_fallback(tmp_path, scope):
     assert packet["target"]["name"] == "uniqueSearches"
     assert packet["target"]["scope"] == "test"
     assert packet["framework"] == "junit"
+
+
+def test_s17_task_context_exact_bytes_guard_inventory_and_no_write(tmp_path):
+    import io
+    import json
+    import hashlib
+    from contextlib import redirect_stdout
+    from kgmaker.context import prepare_packet, ContextError, verify_packet_inventory
+    from kgmaker.cli import task_context
+    from kgmaker.scanner import scan_repository
+    from kgmaker.store import save_graph
+    from kgmaker.workflow import add_task, packet_path, packet_id
+    from kgmaker.analysis_model import read_json, write_json
+
+    target = tmp_path / 'src/main/python/owners.py'
+    target.parent.mkdir(parents=True)
+    target.write_text('def find_owner():\n    return 1\n')
+    save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
+    task = add_task(tmp_path, 'find_owner; authorization must be verified — "řádek"')
+    task["accepted_paths"] = ["src/main/python/owners.py", "missing.py"]
+    wide = prepare_packet(tmp_path, task, "implementation", token_budget=4000)
+    assert wide["request"] == task["request"]
+    assert wide["safeguards"].startswith("UNKNOWN")
+    assert [e["path"] for e in wide["accepted_path_context"]] == task["accepted_paths"]
+    assert wide["accepted_path_context"][1]["status"] == "not_in_selected_graph"
+    path = packet_path(tmp_path, task, "implementation", 0)
+    digest = wide["inventory_digest"]
+    local = path.with_name(path.stem + "-" + digest + ".inventory.json")
+    assert hashlib.sha256(local.read_bytes()).hexdigest() == digest
+    verify_packet_inventory(path, wide)
+    def files():
+        return {p.relative_to(tmp_path): p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    before = files()
+    with pytest.raises(ContextError, match="minimum_tokens=") as blocked:
+        prepare_packet(tmp_path, task, "implementation", token_budget=128)
+    minimum = int(str(blocked.value).split("minimum_tokens=")[1].split(";")[0])
+    assert files() == before
+    exact = prepare_packet(tmp_path, task, "implementation", token_budget=minimum)
+    raw = path.read_bytes()
+    assert (len(raw)+3)//4 == exact["token_estimate"] == minimum
+    assert exact["accepted_path_context"] == wide["accepted_path_context"]
+    assert exact["request"] == wide["request"]
+    assert exact["warnings"] == wide["warnings"]
+    before = files()
+    with pytest.raises(ContextError, match="minimum_tokens"):
+        prepare_packet(tmp_path, task, "implementation", token_budget=minimum-1)
+    assert files() == before
+    # A recomputed outer identity cannot silently drop a required guard/anchor.
+    edited = deepcopy(exact)
+    edited["accepted_path_context"] = []
+    from kgmaker.model_payload import settle
+    edited["packet_id"] = packet_id(edited)
+    settle(edited)
+    with pytest.raises(ContextError, match="required task context"):
+        verify_packet_inventory(path, edited)
+    # The exact CLI output is the bounded role packet, not a pretty duplicate.
+    # Use the saved task's actual request/anchors (the local test changed its
+    # in-memory accepted paths), and compare its persisted payload.
+    out = io.StringIO()
+    with redirect_stdout(out):
+        assert task_context(tmp_path, task["id"], "implementation", 4000) == 0
+    assert out.getvalue().encode() == path.read_bytes()
+    assert json.loads(out.getvalue())["token_estimate"] == (len(path.read_bytes())+3)//4

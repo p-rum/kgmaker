@@ -949,7 +949,8 @@ def task_context(root: Path, task_id_value: str, role: str, token_budget: int) -
     except (OSError, ValueError, WorkflowError) as error:
         print(f"Task context could not be prepared: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(packet, indent=2, ensure_ascii=False))
+    from .model_payload import render
+    print(render(packet), end="")
     return 0
 
 

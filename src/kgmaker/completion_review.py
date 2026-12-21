@@ -69,6 +69,11 @@ def review_packet(root, task, binding):
         packet = read_json(path)
     except AnalysisError as exc:
         raise WorkflowError('Review attribution requires a readable source-bound packet') from exc
+    from .context import verify_packet_inventory, ContextError
+    try:
+        verify_packet_inventory(path, packet)
+    except ContextError as exc:
+        raise WorkflowError(str(exc)) from exc
     workflow = packet.get('workflow') if isinstance(packet, dict) else None
     profile = task['workflow']
     if (not isinstance(workflow, dict) or packet_id(packet) != packet.get('packet_id')

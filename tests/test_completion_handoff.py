@@ -362,6 +362,10 @@ def test_legacy_unbound_packet_cannot_be_attributed(tmp_path):
     task = _reach(tmp_path, 'review')
     _attributed_change(tmp_path, task)
     packet = coordinator.handoff(tmp_path, task['id'], apply=True)['packet']
+    # Actual legacy context format predated the payload/audit split.
+    for key in ('payload_version', 'estimator', 'source_snapshot', 'role_citations', 'role_selection',
+                'safeguards', 'retrieval', 'inventory_digest', 'inventory_bytes', 'omitted'):
+        packet.pop(key)
     del packet['workflow']['source_binding']
     packet['packet_id'] = packet_id(packet)
     write_json(packet_path(tmp_path, task, 'review', task['iteration']), packet)

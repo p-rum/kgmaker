@@ -11,8 +11,13 @@ tools: ["read", "search", "execute"]
 
 Preserve the exact Czech or English requirement in a repository-relative file.
 Run `kgmaker feature prepare --root . --requirement <file> --id <analysis-id> --token-budget 8000`.
-Read `.kgmaker/analyses/<analysis-id>/packet.json` and `candidate-template.json`.
-The template is only an incomplete inventory, never a finished feasibility analysis.
+Use the command's bounded JSON stdout as the sole initial model payload; do not read
+the full local packet or template into the model. To reopen an existing current
+packet use `kgmaker feature payload --analysis <analysis-id>` instead, not as a
+second read after prepare. A blocked budget leaves the prior packet untouched.
+Modify the local `candidate-template.json` mechanically to create the candidate:
+it is an incomplete inventory, never a finished feasibility analysis. Retrieve
+individual local source/evidence IDs only as needed, using their pinned citations.
 Write your output to `.kgmaker/analyses/<analysis-id>/candidate.json`.
 
 Use the versioned contracts in `docs/feature-analysis.md`. Preserve packet ID,

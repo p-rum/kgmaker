@@ -174,11 +174,11 @@ class WorkflowContextTests(unittest.TestCase):
             root = Path(directory)
             self._repo(root)
             task = add_task(root, "refund invoice workflow", title="Refund invoice")
-            packet = prepare_packet(root, task, "architect", token_budget=400)
+            packet = prepare_packet(root, task, "architect", token_budget=1000)
             self.assertEqual(packet["graph_status"], "current")
             self.assertEqual(packet["task_id"], task["id"])
             self.assertTrue(packet["packet_id"].startswith("packet:"))
-            self.assertLessEqual(packet["token_estimate"], 400)
+            self.assertLessEqual(packet["token_estimate"], 1000)
             names = {node["name"] for node in packet["nodes"]}
             self.assertTrue({"refund_invoice", "billing.py", "test_refund_invoice"} & names)
             self.assertTrue(all(node["origin"] in {"scan", "semantic", "episode"} for node in packet["nodes"]))
@@ -192,11 +192,13 @@ class WorkflowContextTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             task = add_task(root, "no graph yet", title="Missing graph")
-            packet = prepare_packet(root, task, "orchestrator", token_budget=128)
+            with self.assertRaisesRegex(ValueError, "minimum_tokens"):
+                prepare_packet(root, task, "orchestrator", token_budget=128)
+            packet = prepare_packet(root, task, "orchestrator", token_budget=400)
             self.assertEqual(packet["graph_status"], "missing")
             self.assertEqual(packet["nodes"], [])
             self.assertEqual(packet["legal_next"], ["analyze"])
-            self.assertLessEqual(packet["token_estimate"], 128)
+            self.assertLessEqual(packet["token_estimate"], 400)
             with self.assertRaisesRegex(ValueError, "token budget"):
                 prepare_packet(root, task, "orchestrator", token_budget=8)
 
@@ -207,7 +209,7 @@ class WorkflowContextTests(unittest.TestCase):
             task = add_task(root, "refund invoice", title="Stale graph")
             (root / "src" / "billing.py").write_text("def refund_invoice():\n    return False\n", encoding="utf-8")
             before = (root / ".kgmaker/graph.json").read_bytes()
-            packet = prepare_packet(root, task, "implementation", token_budget=200)
+            packet = prepare_packet(root, task, "implementation", token_budget=800)
             self.assertEqual(packet["graph_status"], "stale")
             self.assertEqual((root / ".kgmaker/graph.json").read_bytes(), before)
 
@@ -309,7 +311,7 @@ class WorkflowCliTests(unittest.TestCase):
             self.assertEqual(task_record(root, task_identifier, "architect", artifact_path), 0)
             context_out = io.StringIO()
             with redirect_stdout(context_out):
-                self.assertEqual(task_context(root, task_identifier, "architect", 200), 0)
+                self.assertEqual(task_context(root, task_identifier, "architect", 800), 0)
             self.assertIn("packet_id", context_out.getvalue())
             self.assertEqual(task_stop(root, task_identifier, "pause work"), 0)
             self.assertFalse((root / SEMANTIC_FILE).exists())
