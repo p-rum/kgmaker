@@ -31,6 +31,103 @@ class Node:
 
 
 @dataclass(frozen=True)
+class SafeguardSource:
+    """One exact, byte-bound local source citation for a derived safeguard."""
+
+    path: str
+    line: int
+    sha256: str
+
+    def __post_init__(self):
+        if not isinstance(self.path, str) or not isinstance(self.sha256, str):
+            raise ValueError("Invalid safeguard source citation")
+        path = PurePosixPath(self.path)
+        if (not self.path or not path.parts or path.is_absolute() or ".." in path.parts or path.as_posix() != self.path
+                or "\\" in self.path or ":" in self.path or type(self.line) is not int or self.line < 1
+                or not re.fullmatch(r"[a-f0-9]{64}", self.sha256)):
+            raise ValueError("Invalid safeguard source citation")
+
+
+@dataclass(frozen=True)
+class Safeguard:
+    """Static applicability, not a runtime guarantee or vulnerability verdict.
+
+    This is a versioned derived record, not another stored graph authority.
+    Only selected compiler/framework proofs can establish PROVEN_STATIC.
+    """
+
+    target_id: str
+    kind: str
+    enforcement: str
+    applicability: str
+    origin: str
+    context_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    sources: tuple[SafeguardSource, ...]
+    conditions: tuple[str, ...]
+    coverage_gaps: tuple[str, ...]
+    rule: str
+
+    def __post_init__(self):
+        fields = (self.target_id, self.kind, self.enforcement, self.applicability, self.origin, self.rule)
+        if (any(not isinstance(value, str) or not value.strip() for value in fields)
+                or any(not isinstance(values, tuple) or any(not isinstance(value, str) or not value.strip() for value in values)
+                       for values in (self.context_ids, self.evidence_ids, self.conditions, self.coverage_gaps))
+                or not isinstance(self.sources, tuple) or any(not isinstance(source, SafeguardSource) for source in self.sources)
+                or self.kind not in {"AUTHORIZATION", "INPUT_VALIDATION", "TENANT_ISOLATION", "DATA_ACCESS"}
+                or self.enforcement not in {"SERVER", "CLIENT", "UNKNOWN"}
+                or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL", "UNKNOWN"}
+                or self.origin not in {"COMPILER_FRAMEWORK", "USER_DECLARED", "NO_PROOF"}
+                or not self.rule or len(self.context_ids) != 1
+                or tuple(sorted(set(self.evidence_ids))) != self.evidence_ids
+                or tuple(sorted(set(self.sources), key=lambda source: (source.path, source.line, source.sha256))) != self.sources
+                or not self.coverage_gaps):
+            raise ValueError("Invalid safeguard record")
+        if self.origin == "COMPILER_FRAMEWORK" and (self.enforcement != "SERVER" or not self.evidence_ids
+                or not self.sources or not self.conditions or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL"}):
+            raise ValueError("Compiler safeguard requires bound server evidence")
+        if self.applicability == "PROVEN_STATIC" and self.origin != "COMPILER_FRAMEWORK":
+            raise ValueError("Static safeguard requires bound server evidence")
+        if self.origin == "NO_PROOF" and (self.enforcement != "UNKNOWN" or self.applicability != "UNKNOWN"
+                or self.evidence_ids or self.sources or self.conditions):
+            raise ValueError("Unknown safeguard cannot contain positive evidence")
+        if self.origin == "USER_DECLARED" and (self.applicability != "CONDITIONAL" or not self.sources
+                                                or not self.conditions or self.evidence_ids):
+            raise ValueError("User safeguard is a sourced declaration, not compiler proof")
+
+    def to_dict(self) -> dict:
+        body = asdict(self)
+        # JSON-shaped deterministic, versioned data and content fingerprint.
+        for name in ("context_ids", "evidence_ids", "sources", "conditions", "coverage_gaps"):
+            body[name] = list(body[name])
+        body["schema_version"] = 1
+        identity = "safeguard:" + digest([self.target_id, self.kind, self.context_ids, self.rule, self.origin])
+        return {"id": identity, **body, "fingerprint": digest(body)}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Safeguard":
+        if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+            raise ValueError("Unsupported safeguard schema")
+        from dataclasses import fields
+        values = {f.name for f in fields(cls)}
+        if set(data) != values | {"schema_version", "id", "fingerprint"}:
+            raise ValueError("Invalid safeguard record fields")
+        args = {key: data[key] for key in values}
+        try:
+            for key in ("context_ids", "evidence_ids", "conditions", "coverage_gaps", "sources"):
+                if not isinstance(args[key], list):
+                    raise ValueError("Invalid safeguard inventory")
+                args[key] = tuple(args[key])
+            args["sources"] = tuple(SafeguardSource(**source) for source in args["sources"])
+            result = cls(**args)
+        except (TypeError, KeyError) as error:
+            raise ValueError("Invalid safeguard record") from error
+        if result.to_dict() != data:
+            raise ValueError("Safeguard content fingerprint mismatch")
+        return result
+
+
+@dataclass(frozen=True)
 class SupportGroup:
     """One complete all-of alternative, owned by direct evidence leaves."""
     id: str
@@ -221,6 +318,38 @@ def _decode_dependency_publication(value) -> dict:
                     and (selection["context_id"] is None or text(selection["context_id"]))
                     and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
                             for row in value["source_observations"]))
+        if kind == "CONTRACT_LOOKUP":
+            from .contract_lookups import valid_lookup, lookup_identity
+            lookup = reason.get("lookup")
+            return (set(reason) == {"reason", "path", "before_sha256", "after_sha256", "lookup", "after_status"}
+                    and reason["reason"] == "MAPPED_CONTRACT_INPUT_CHANGED" and valid_lookup(lookup)
+                    and lookup_identity(lookup) == identity and reason["path"] == lookup["contract_path"]
+                    and reason["before_sha256"] == lookup["contract_sha256"] and sha256(reason["after_sha256"])
+                    and reason["before_sha256"] != reason["after_sha256"]
+                    and reason["after_status"] in ("DECLARED", "NOT_DECLARED_IN_CONTRACT", "UNKNOWN")
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
+                            and reason["before_sha256"] in row["before_raw_sha256"] for row in value["source_observations"]))
+        if kind == "COMPILER_LOOKUP":
+            from .compiler_lookups import valid_lookup
+            realm = reason.get("realm")
+            evidence = reason.get("evidence_ids")
+            return (set(reason) == {"reason", "path", "before_raw_sha256", "after_raw_sha256", "caller_id",
+                                    "call_site_id", "context_id", "realm", "conditions_fingerprint",
+                                    "caller_raw_sha256", "lookup", "resolution_reason", "evidence_ids"}
+                    and reason["reason"] in ("CAPTURED_INPUT_CHANGED", "CAPTURED_CLASSPATH_CHANGED",
+                                            "SELECTED_SOURCE_ADDED", "CAPTURED_NEGATIVE_FILE_PROBE_APPEARED",
+                                            "CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED")
+                    and all(text(reason[key]) for key in ("path", "call_site_id", "context_id", "resolution_reason"))
+                    and reason["caller_id"] == identity and hash_or_absent(reason["before_raw_sha256"])
+                    and hash_or_absent(reason["after_raw_sha256"]) and reason["before_raw_sha256"] != reason["after_raw_sha256"]
+                    and sha256(reason["conditions_fingerprint"]) and sha256(reason["caller_raw_sha256"])
+                    and isinstance(realm, dict) and set(realm) == {"repo_id", "module", "source_set", "scope", "language"}
+                    and all(text(item) for item in realm.values()) and realm["language"] in ("jvm", "typescript")
+                    and (reason["lookup"] is None or valid_lookup(reason["lookup"]))
+                    and isinstance(evidence, list) and len(evidence) >= 2 and all(text(item) for item in evidence)
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_raw_sha256"]
+                            and (reason["before_raw_sha256"] is None or reason["before_raw_sha256"] in row["before_raw_sha256"])
+                            for row in value["source_observations"]))
         if not sha256(reason.get("before_sha256")):
             return False
         if kind == "FEATURE_CONCLUSION":
@@ -245,6 +374,8 @@ def _decode_dependency_publication(value) -> dict:
     reprojected = ("REPROJECTED", "REMOVED_FROM_PROJECTION")
     variants = {
         "COMPILER_CALLER": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "COMPILER_LOOKUP": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "CONTRACT_LOOKUP": ("RECHECK", reprojected),
         "SCHEMA_DEPENDENT": ("RECHECK", reprojected),
         "CONTRACT_DECLARATION": ("RECHECK", reprojected),
         "FEATURE_CONCLUSION": ("STALE", ("STALE_RECEIPT_INPUT",)),
@@ -261,6 +392,11 @@ def _decode_dependency_publication(value) -> dict:
                 or (row["path"] is not None if kind == "FEATURE_CONCLUSION" else not text(row["path"]))
                 or not isinstance(row["reasons"], list) or not row["reasons"]
                 or not all(valid_reason(kind, row["id"], reason) for reason in row["reasons"])):
+            return {}
+        if kind == "CONTRACT_LOOKUP" and any(
+                row["path"] != reason["lookup"]["consumer_path"] or
+                (row["publication_outcome"] == "REMOVED_FROM_PROJECTION") != (reason["after_status"] == "UNKNOWN")
+                for reason in row["reasons"]):
             return {}
     try:
         expected = digest({k: v for k, v in value.items() if k != "record_sha256"})

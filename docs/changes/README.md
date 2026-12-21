@@ -6,6 +6,14 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [327](327_recordSafeguardMergeReceipt.md) | Record the actual merged bounded safeguard evidence checkpoint |
+| [326](326_extractBoundedSafeguardEvidence.md) | Extract bounded server safeguard evidence from selected compiler context |
+| [325](325_recordIncomingLookupMergeReceipt.md) | Record the actual merged scoped compiler and mapped-contract lookup checkpoint |
+| [324](324_qualifyIncomingLookupRechecks.md) | Qualify historical compiler and mapped-contract lookup rechecks |
+| [323](323_recordFilesystemMutationMergeReceipt.md) | Record the actual merged filesystem mutation parity checkpoint and W05 readiness |
+| [322](322_verifyFilesystemMutationEquivalence.md) | Verify independent filesystem mutation parity, receipt rechecks and atomic rollback |
+| [321](321_recordProportionateWorkflowMergeReceipt.md) | Record the actual merged proportionate workflow checkpoint |
+| [320](320_recommendProportionateWorkflow.md) | Recommend the smallest workflow consistent with evidence and mandatory team policy |
 | [319](319_recordIndependentReviewMergeReceipt.md) | Record the actual merged independent review checkpoint and T061-S01 readiness |
 | [318](318_bindIndependentReviewToActualChange.md) | Bind independent review to exact current local change, command evidence and distinct confirmation |
 | [317](317_recordGroupedSupportMergeReceipt.md) | Record the actual merged grouped semantic support checkpoint and S07 readiness |

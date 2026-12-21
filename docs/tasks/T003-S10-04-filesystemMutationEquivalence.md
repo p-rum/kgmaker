@@ -75,3 +75,5 @@ must survive a supported local edit. An unprovable closure must explain a safe
 fallback. Inject cancellation and stale metadata, assert no half-published
 generation and no silently reused stale result. Repeat the one-file case on
 Spring Kafka or explicitly report the missing external run.
+
+Current scoped implementation and actual product evidence: [Change322](../changes/322_verifyFilesystemMutationEquivalence.md), [AC05 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct. Actual merged receipt: [Change323](../changes/323_recordFilesystemMutationMergeReceipt.md).

@@ -242,6 +242,18 @@ not certify general compiler AND producers, S04 dirty closure or W04 parity.
 - **T047-R04 / T047-AC04:** Po podporovaném explicitním refreshi je nezměněný caller zachován pro platný cíl, odstraněn/označen unresolved pro zaniklý cíl a nově vyřešen po přidání dříve chybějícího cíle; stejně přes dvě repo. Nezávislý modul zůstává použitelný.
 - Ověření: `tests/test_incoming_invalidation.py`, negativa rename/overload/profile/classpath/nový provider; test nulového subprocess během scan/context.
 
+Scoped delivery: [#307](https://github.com/p-rum/kgmaker/pull/307) MERGED `7d8a53980738a64f32eb7d644642e47381d0d0a6`; T047-AC04 VERIFIED_IN_SCOPE on the actual
+integrated base and exact tested product recorded in [Change324](../changes/324_qualifyIncomingLookupRechecks.md).
+[Actual canonical merge receipt](../changes/325_recordIncomingLookupMergeReceipt.md) binds the reviewed head, actual merge and scope.
+The independent supported Javac/TypeScript request and explicit refresh,
+same-context historical incoming closure, retained independent context,
+and unique static HTTP contract add/remove across two actual local repos
+are evidenced. W03 complete applied local feature inventory membership
+remains a separate owner; no duplicate acceptance. Unknown or unsupported
+resolver/contract boundaries remain PARTIAL. Contract declaration candidates
+are not runtime availability, deployment or arbitrary cross-repo symbol
+proof. Parent T003-AC10 is still PARTIAL.
+
 ### T047-S05 — Atomická generace a souběh
 
 - Větev: `feat/t047-s05-atomic-generations`.
@@ -274,6 +286,15 @@ not certify general compiler AND producers, S04 dirty closure or W04 parity.
 - Custom guard mapping obsahuje target, podmínky a konkrétní zdroje; je deklarací uživatele, ne automaticky compiler proof. TS guard je CLIENT.
 - **T047-R07 / T047-AC07:** Podporovaný endpoint má dohledatelnou ochranu; vypnuté method security nebo změna profilu ji zneplatní/podmíní. Stejnojmenná vlastní anotace, pouhý tenantId a TS-only validace neprojdou jako prokázaná serverová ochrana.
 - Ověření: `tests/test_safeguards.py`, skutečné compiler fixtures a explicitní negativní runtime fixture tests v samostatně povoleném test běhu.
+
+The bounded static implementation contract and input-selection requirements are
+in [Safeguard evidence](../compiler-inspection.md#bounded-static-safeguard-evidence).
+The [local fixture](../../fixtures/safeguards/README.md) provides compiler and
+separately approved in-process runtime verification. This specification does
+not equate static assignment with runtime enforcement or completeness.
+The exact scoped implementation and verification are recorded in
+[Change326](../changes/326_extractBoundedSafeguardEvidence.md); its actual
+merged delivery is recorded in [Change327](../changes/327_recordSafeguardMergeReceipt.md).
 
 ### T047-S08 — Řízený průchod a bezpečnostní kontext pod rozpočtem
 

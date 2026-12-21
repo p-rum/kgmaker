@@ -128,11 +128,13 @@ static dispatch are diagnostic boundaries, not incoming consumer edges. There
 is no claim of complete runtime reachability or cross-contract propagation.
 
 `impact --entity ID --include-data-flow` and `impact --evidence-only --format json
-FILE` retain their existing directional and saved-positive-evidence contracts.
+FILE` retain their directional and saved-evidence contracts.
 The latter is for saved dependency revalidation, not this current navigation
 report. See [change 297](changes/297_resolveScopedFileImpact.md). The saved
-positive history of a local graph write may additionally appear as
-`last_publication` in the JSON report; it has no authority to establish current
+positive and bounded negative-lookup history of a local graph write may
+additionally appear as `last_publication` in the JSON report. Unresolved
+compiler lookup rechecks are historical input/caller witnesses, not new
+incoming consumer edges; the history has no authority to establish current
 facts or selectively validate a feature packet. See [generation-bound local
 invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 

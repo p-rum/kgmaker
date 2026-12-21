@@ -241,6 +241,11 @@ See the [CLI reference](docs/cli-reference.md) for all public command paths and 
 - `scan` writes `.kgmaker/graph.json`, generated architecture documentation in `.kgmaker/GRAPH.md`, and a standalone Mermaid diagram in `.kgmaker/GRAPH.mmd`. The Markdown embeds the diagram for GitHub rendering; verified human or Copilot notes are kept separately in `.kgmaker/NOTES.md`. Use `--no-docs` to update only the machine index and skip both generated views; `kgmaker docs` can create them later.
 - `build` and `update` currently perform a full scan, like `scan`.
   Local publication preserves the previous graph and view contents when the final source check detects a source edit or a newly selected source.
+  An interrupted replacement restores outputs still owned by that publication;
+  it does not overwrite an independently changed output. Eligible, unchanged
+  compiler contexts retain their existing evidence, while stale contexts need
+  explicit inspection rather than an implicit build or worker run.
+  [Mutation equivalence and publication](docs/stage-content-cache.md#filesystem-mutation-equivalence).
   [Local publication check](docs/changes/284_guardLateOrdinarySourceSelection.md).
 - `--confluence-dir` adds a local, read-only multi-file Confluence HTML export. The path may be absolute or relative to the repository root; configuration under `documentation.confluence.directory` is used when the flag is absent. No Confluence API, credentials, crawling, or write-back is performed. Code-derived implementation facts take precedence over documentation.
 - `docs check` (or `docs report`) validates the export without requiring a full graph rebuild. It parses HTML structurally, resolves local links, detects Mermaid/Draw.io/XML and image attachments, writes `docs/generated/confluence-inconsistencies.md` by default, and keeps `.kgmaker/confluence-index.json` hashes plus a reverse documentation index for focused revalidation. HTML and diagrams remain unchanged.
@@ -336,7 +341,7 @@ into UI/assertion value paths. Runtime availability and payload equivalence stay
 UNKNOWN. See [the supported workflow and limits](docs/backend-frontend-value-flow.md)
 and [change125](docs/changes/125_backendFrontendValueFlow.md).
 
-`imports` are parsed from source. `calls` are heuristic and can be wrong when names collide. The default scanner uses pattern-based SQL, YAML, Kotlin and TypeScript extraction. Separate opt-in JVM/TypeScript workers use compiler APIs; they are not invoked by scan/hook/feature. Explicit JVM inspection can project imported Spring/JPA annotations into `FRAMEWORK_DERIVED` nodes and edges, including bean candidates, HTTP/listener entrypoints, proxy boundaries, entity/table/column bindings, and simple Spring Data repository/query declarations. Dynamic URLs, custom frameworks, indirect Kafka topic names, jOOQ-generated schemas, and complex OpenAPI YAML may not resolve. The graph is a navigation aid; inspect source before relying on it. Raw file contents are not copied into the graph. `.kgmaker/graph.json` is intended to stay local; the human-readable map can be committed if the repository wants a shared snapshot.
+`imports` are parsed from source. `calls` are heuristic and can be wrong when names collide. The default scanner uses pattern-based SQL, YAML, Kotlin and TypeScript extraction. Separate opt-in JVM/TypeScript workers use compiler APIs; they are not invoked by scan/hook/feature. Explicit JVM inspection can project imported Spring/JPA annotations into `FRAMEWORK_DERIVED` nodes and edges, including bean candidates, HTTP/listener entrypoints, proxy boundaries, entity/table/column bindings, and simple Spring Data repository/query declarations. Dynamic URLs, custom frameworks, indirect Kafka topic names, jOOQ-generated schemas, and complex OpenAPI YAML may not resolve. The graph is a navigation aid; inspect source before relying on it. The read-only `kgmaker safeguards` command projects bounded static authorization and input-validation assignments from one current compiler context, with explicit conditional/unknown limits and user-declared mappings. It does not certify runtime security; see [safeguard evidence](docs/compiler-inspection.md#bounded-static-safeguard-evidence). Raw file contents are not copied into the graph. `.kgmaker/graph.json` is intended to stay local; the human-readable map can be committed if the repository wants a shared snapshot.
 
 Explicit `kgmaker inspect frontend --root /path/to/repo --tsconfig tsconfig.json`
 also analyzes solution-style TypeScript project references within that root.
@@ -444,9 +449,17 @@ kgmaker task add "Extend the existing export" --workflow existing-feature
 kgmaker task add "Fix the empty-input regression" --workflow bugfix
 ```
 
+For a small, source-backed cleanup or a bounded defect, use proportionate checks
+without automatically dispatching specialists. Read-only
+`kgmaker workflow recommend --input routing-evidence.json` explains a recommended
+route and its evidence; it does not create tasks or execute commands. See the
+[versioned routing input guide](docs/project-workflows.md#recommend-only-the-necessary-work).
+
 Version `.kgmaker/workflows.json` to configure role instructions, required test
 commands, iteration limits and packet budgets. Each profiled task pins its exact
-configuration and requires completed role artifacts, passed required checks and
+configuration; an optional `required_profile` mandates that profile for new
+tasks, separately from the overridable default. Profiled tasks require completed
+role artifacts, passed required checks and
 current test/review evidence before completion. Commands in a profile are data;
 kgmaker does not execute them. Legacy tasks keep their existing behavior.
 Use a persisted profile when requested or required by your project. After local
@@ -1385,6 +1398,18 @@ The `NEGATIVE_SCOPE_ADDITION` reason is a conservative stale receipt witness,
 not a new symbol resolution or availability proof. For example, after adding
 a provider, run `kgmaker impact --root ./service --evidence-only --format json src/main/provider.py`.
 Receipt bytes and global feature validity rules are unchanged.
+
+A `COMPILER_LOOKUP / RECHECK` identifies historical unresolved compiler
+requests whose captured JVM/TypeScript inputs changed. It binds the old caller,
+resolver realm and conditions; an attributable Javac member or TypeScript
+relative named-import request may supply an additional exact request key.
+Neither an input change nor the key proves that the new file supplies the
+target. Offline publication withdraws the affected proof, and only explicit
+inspection may resolve it again. A workspace scan can also retain historical
+`CONTRACT_LOOKUP / RECHECK` for an unchanged static HTTP request mapped by an
+unchanged explicit service declaration to changed OpenAPI 3 JSON contract
+bytes. This is a declared contract candidate, not runtime availability.
+Workspace history is graph metadata, not local evidence-only impact.
 
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and

@@ -273,3 +273,20 @@ def test_portable_analysis_skill_matches_installed_template(skill):
     relative = Path(skill) / "SKILL.md"
     portable = repository / "examples/rovo/skills" / relative
     assert portable.read_text(encoding="utf-8") == SKILL_FILES[Path(".agents/skills") / relative]
+
+
+def test_proportionate_route_installed_instructions_preserve_custom_edits(tmp_path):
+    from kgmaker.installation import run
+    from kgmaker.cli import bundled_init_files
+    assert init(tmp_path) == 0
+    architect = Path('.github/agents/kgmaker-architect.agent.md')
+    content = (tmp_path / architect).read_text()
+    assert 'proven internal cleanup does not require this specialist' in content
+    assert 'Always consult before implementing' not in content
+    assert (tmp_path / architect).read_bytes() == bundled_init_files()[architect].encode('utf-8')
+    instructions = tmp_path / '.github/copilot-instructions.md'
+    assert 'kgmaker workflow recommend --input' in instructions.read_text()
+    (tmp_path / architect).write_text('Team-owned architecture guidance\n')
+    before = {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*') if path.is_file()}
+    assert run(tmp_path, 'upgrade') == 2
+    assert {path.relative_to(tmp_path): path.read_bytes() for path in tmp_path.rglob('*') if path.is_file()} == before
