@@ -255,6 +255,8 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     write('src/default.tsx', 'export default <div>require("./core")</div>;')
     write('src/fragment.tsx', 'export default <>\nimport "./core";\n</>;')
     write('src/default-regex.js', 'export default /require(".")/;')
+    write('src/division.js', 'const result = 1 / /require(".")/.test(s);')
+    write('src/instanceof.js', 'const result = value instanceof /require(".")/;')
     write('src/restricted.js', 'while (condition) { break\n /require(".")/.test(s); }')
     write('src/index.ts', 'export const index = true;')
     write('src/regex.ts', 'declare const condition: boolean, s: string; if (condition) /import "."/.test(s);')

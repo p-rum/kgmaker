@@ -1044,6 +1044,12 @@ const object = {} <value > other;
 import "./core";
 ''',
         'default-regex.js': 'export default /require(".")/;\nrequire("./core");',
+        'operators.js': '''const division = 1 / /require(".")/.test(s);
+const predicate = value instanceof /require(".")/;
+const constructed = new /require(".")/;
+const actual = divisor / require("./core");
+''',
+        'operator-jsx.tsx': 'const division = 1 / <div>require(".")</div>;\nimport "./core";',
         'restricted.js': '''outer: while (condition) {
   if (condition) break
   /require(".")/.test(s);
@@ -1063,5 +1069,6 @@ import "./core";
     assert actual == {
         ('default.tsx', 'core.ts', 2), ('fragment.tsx', 'core.ts', 5),
         ('expressions.tsx', 'core.ts', 6), ('default-regex.js', 'core.ts', 2),
-        ('restricted.js', 'core.ts', 9),
+        ('restricted.js', 'core.ts', 9), ('operators.js', 'core.ts', 4),
+        ('operator-jsx.tsx', 'core.ts', 2),
     }

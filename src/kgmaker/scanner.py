@@ -26,7 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-6"
+IMPORT_RESOLUTION_VERSION = "import-paths-7"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -211,8 +211,8 @@ def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
 # grammar (including arbitrary automatic semicolon insertion) belongs to the
 # compiler; this scanner only claims bounded source-level import evidence.
 _JS_EXPRESSION_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
-                                  "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
-                                  "case", "yield", "await", "void", "typeof", "delete", "of", "in",
+                                  "|", "^", "%", "+", "-", "*", "/", "<", ">", "return", "throw",
+                                  "case", "yield", "await", "void", "typeof", "delete", "of", "in", "instanceof", "new",
                                   "else", "do", "=>", "...", "<<", ">>", ">>>", "<=", ">=",
                                   "<control-end>", "<block-end>", "<export-default>", "<statement-end>"})
 _JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch", "<for-await>"})
