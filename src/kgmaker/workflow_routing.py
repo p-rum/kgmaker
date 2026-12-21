@@ -7,11 +7,13 @@ absence of external consumers. Target instructions and existing gates prevail.
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path, PurePosixPath
 import re
+import subprocess
 
 from .analysis_model import decode_json, digest, read_regular_bytes, safe_path
-from .memory import CaptureError, _git, is_sensitive_path
+from .memory import is_sensitive_path
 from .workflow import WorkflowError, load_task, task_path, TERMINAL_STATUSES
 from .workflow_profiles import catalog, profile_snapshot
 
@@ -19,6 +21,33 @@ _FIELDS = {'schema_version', 'intent', 'requested_paths', 'scope_complete', 'imp
 _IMPACT = ('api', 'database', 'messaging')
 _HEX64 = re.compile(r'[0-9a-f]{64}\Z')
 _HEX40 = re.compile(r'[0-9a-f]{40}\Z')
+_MAX_GIT_METADATA = 16_000_000
+
+
+def _local_git(root, *args, allow_no_match=False):
+    # This advice must not use ambient Git settings, refresh the index, run a
+    # filesystem monitor, or access a remote (including implicit lazy fetch).
+    env = {key: value for key, value in os.environ.items() if not key.upper().startswith('GIT_')}
+    env.update(GIT_OPTIONAL_LOCKS='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1',
+               GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
+    try:
+        run = subprocess.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
+                              '-C', str(root), *args], env=env, capture_output=True,
+                             check=False, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise WorkflowError('Routing Git metadata unavailable') from error
+    if run.returncode != 0 and not (allow_no_match and run.returncode == 1 and not run.stdout and not run.stderr):
+        raise WorkflowError('Routing Git metadata unavailable')
+    if len(run.stdout) > _MAX_GIT_METADATA:
+        raise WorkflowError('Routing Git metadata exceeds bound')
+    return run.stdout
+
+
+def _has_gitlink(raw):
+    # ls-tree and ls-files --stage have different fields after mode, but both
+    # use a NUL delimiter and start every entry with the six-digit Git mode.
+    return any(row.startswith(b'160000 ') for row in raw.split(b'\0'))
 
 
 def _path(value):
@@ -109,22 +138,37 @@ def _evidence(root, entries):
 def _diff_paths(root, base):
     """Observe path names only, including staged/unstaged and untracked paths.
 
-    No external diff, text conversion, optional index locks, graph or mutation.
+    No external diff, text conversion, optional index locks, fsmonitor, remote
+    transport, graph or mutation. Unsupported checkout/filter scope is refused.
     Exact SHA prevents interpreting caller input as Git options. The result is
     an observation, not an atomic diff/review approval or permission grant.
     """
     if not isinstance(base, str) or not _HEX40.fullmatch(base):
         return {'status': 'BASELINE_REQUIRED', 'base_commit': None, 'paths': [], 'excluded_count': 0}
     try:
-        def git(*args):
-            return _git(root, '--no-optional-locks', *args)
+        def git(*args, **kwargs):
+            return _local_git(root, *args, **kwargs)
         actual_root = Path(git('rev-parse', '--show-toplevel').decode('utf-8').strip()).resolve()
         if actual_root != root.resolve():
             raise WorkflowError('Diff observation requires exact repository root')
+        # Even old Git versions that ignore GIT_NO_LAZY_FETCH must not
+        # initiate lazy transport. Reject configured promisor checkouts before
+        # reading objects. Worktree diff may apply configured clean/process
+        # filters despite --no-ext-diff/--no-textconv; reject those settings
+        # as well (name only, no command or remote URL in the output).
+        if git('config', '--includes', '--name-only', '--get-regexp',
+               r'^(extensions\.partialclone|remote\..*\.promisor|filter\..*\.(clean|smudge|process))$',
+               allow_no_match=True):
+            return {'status': 'UNSUPPORTED_GIT_SCOPE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
         resolved = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').decode('ascii').strip()
         if resolved != base:
             raise WorkflowError('Diff observation baseline is not an exact commit')
-        options = ('--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=none')
+        # A nested submodule has independent configuration and worktree state.
+        # Do not silently hide it or invoke a nested Git comparison.
+        if (_has_gitlink(git('ls-tree', '-r', '-z', '--full-tree', base))
+                or _has_gitlink(git('ls-files', '--stage', '-z'))):
+            return {'status': 'UNSUPPORTED_GIT_SCOPE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
+        options = ('--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all')
         # Observe both the base-relative working tree and the index: a staged
         # change reverted in the working tree must not disappear from advice.
         paths = set()
@@ -141,7 +185,7 @@ def _diff_paths(root, base):
             except WorkflowError:
                 excluded += 1
         return {'status': 'OBSERVED', 'base_commit': base, 'paths': included, 'excluded_count': excluded}
-    except (OSError, UnicodeError, CaptureError, WorkflowError):
+    except (OSError, UnicodeError, WorkflowError):
         return {'status': 'BASELINE_UNAVAILABLE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
 
 
@@ -183,6 +227,8 @@ def _intrinsic(data, evidence, observation, accepted_paths):
     known_scope = {item['path'] for item in evidence if item['kind'] == 'scope' and item['freshness'] == 'CURRENT'}
     unknown = next((key for key in _IMPACT if impact[key] == 'unknown'), None)
     questions = [
+        (observation['status'] == 'UNSUPPORTED_GIT_SCOPE', 'DIFF_SCOPE_UNSUPPORTED',
+         'Can the scope be established directly from current source without the unsupported Git comparison?'),
         (observation['status'] in {'BASELINE_REQUIRED', 'BASELINE_UNAVAILABLE', 'BASELINE_CONFLICT'},
          'DIFF_BASELINE_UNAVAILABLE', 'Which exact available baseline should the requested diff comparison use?'),
         (not data['scope_complete'] or not paths, 'SCOPE_UNRESOLVED', 'Which paths are in the complete affected scope?'),

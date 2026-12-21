@@ -129,6 +129,12 @@ paths are excluded and their count triggers conservative advice. No observation
 is attempted when not requested. Conventional contract filenames and additional
 changed paths are grounds for escalation, not proof of actual contract changes.
 A requested comparison with no usable exact baseline returns uncertainty.
+This limited local comparison disables inherited Git configuration overrides,
+filesystem monitors, remote transport and lazy fetch, with a time and metadata
+bound per Git command. Checkouts declaring partial/promisor configuration,
+external filter settings or submodule entries are not compared. The result
+requests clarification instead of silently omitting those paths or starting
+external tooling.
 Keep the routing input outside tracked source scope (or in an existing ignored
 working area) when comparing diffs. The existing task's accepted paths and
 profile are retained if scope grows; use the existing task's coordination

@@ -1,6 +1,7 @@
 """Profile handoffs reuse task persistence; commands are never executed here."""
 from copy import deepcopy
 import json
+import os
 import subprocess
 import sys
 
@@ -932,4 +933,168 @@ def test_routing_cli_text_and_json_from_explicit_input(tmp_path, monkeypatch, ca
     text = invoke('--format', 'text')
     assert projection['effective_route'] == 'DIRECT' and 'Route: DIRECT' in text
     assert projection['evidence'][0]['sha256'] in text
+    assert _tree_bytes(tmp_path) == before
+
+
+def _routing_git_baseline(root):
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    proposal = routing_input(root)
+    git('add', '--', 'app.py', 'known_pattern.py')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'Fixture baseline')
+    return proposal, git('rev-parse', 'HEAD'), git
+
+
+def test_routing_local_git_scope_ignores_ambient_settings_and_binds_limits(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    # A configured fsmonitor is not consulted. The placeholder is not an
+    # executable fixture; the subprocess spy verifies the command override.
+    git('config', 'core.fsmonitor', 'fixture-monitor-not-executed')
+    original_run = subprocess.run
+    inspected = []
+    monkeypatch.setenv('GIT_DIR', str(tmp_path / 'unused'))
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', 'core.fsmonitor')
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', 'fixture-unused')
+    monkeypatch.setenv('GIT_INDEX_FILE', str(tmp_path / 'unused-index'))
+    monkeypatch.setenv('GIT_ALLOW_PROTOCOL', 'fixture-unused')
+
+    def spy(command, *args, **kwargs):
+        assert command[0] == 'git' and '--no-optional-locks' in command
+        assert 'core.fsmonitor=false' in command
+        env = kwargs['env']
+        assert env['GIT_OPTIONAL_LOCKS'] == '0'
+        assert env['GIT_CONFIG_NOSYSTEM'] == '1'
+        assert env['GIT_CONFIG_GLOBAL'] == os.devnull
+        assert env['GIT_TERMINAL_PROMPT'] == '0'
+        assert env['GIT_NO_REPLACE_OBJECTS'] == '1'
+        assert env['GIT_NO_LAZY_FETCH'] == '1'
+        assert env['GIT_ALLOW_PROTOCOL'] == ''
+        assert all(key not in env for key in ('GIT_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0',
+                                              'GIT_CONFIG_VALUE_0', 'GIT_INDEX_FILE'))
+        assert kwargs['timeout'] == 30
+        assert not any(command_part in ('fetch', 'clone', 'pull', 'push') for command_part in command)
+        inspected.append(command)
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'DIRECT'
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert any('diff' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize('config', [
+    ('remote.fixture.promisor', 'true'),
+    ('extensions.partialclone', 'fixture'),
+    ('filter.fixture.clean', 'fixture-filter-not-executed'),
+    ('filter.fixture.process', 'fixture-filter-not-executed'),
+    ('filter.fixture.smudge', 'fixture-filter-not-executed'),
+])
+def test_routing_git_filter_or_promisor_scope_is_conservative(tmp_path, monkeypatch, config):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    git('config', *config)
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert result['reason_codes'] == ['DIFF_SCOPE_UNSUPPORTED']
+    assert any('config' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_gitlink_precludes_nested_diff(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    # Stage local gitlink metadata only; no nested checkout or remote setup.
+    git('update-index', '--add', '--cacheinfo', '160000,' + base + ',nested')
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'fetch', 'submodule') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert any('ls-files' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before and not (tmp_path / 'nested').exists()
+
+
+def test_routing_metadata_timeout_is_unavailable_not_direct(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    def timeout(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+    monkeypatch.setattr(subprocess, 'run', timeout)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'BASELINE_UNAVAILABLE'
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_detects_included_local_filter_configuration(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    (tmp_path / '.git' / 'fixture-config').write_text('[filter "fixture"]\nclean = fixture-placeholder\n')
+    git('config', 'include.path', 'fixture-config')
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert any('config' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_ambiguous_config_error_is_not_no_match(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    original_run = subprocess.run
+    def spy(command, *args, **kwargs):
+        if 'config' in command:
+            return subprocess.CompletedProcess(command, 1, b'', b'fixture config read failure')
+        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'BASELINE_UNAVAILABLE'
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_excluded_sensitive_path_cannot_be_direct(tmp_path):
+    from kgmaker.workflow_routing import recommend, render_text
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    (tmp_path / '.env').write_text('fixture marker, no real secret\n')
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['excluded_count'] == 1
+    assert 'DIFF_SCOPE_EXPANDED' in result['reason_codes']
+    assert '.env' not in json.dumps(result) and '.env' not in render_text(result)
     assert _tree_bytes(tmp_path) == before
