@@ -26,6 +26,7 @@ UTC = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\Z')
 PATH = re.compile(r'[A-Za-z0-9_./-]{1,500}\Z')
 TASK = re.compile(r'task:[0-9a-f]{64}\Z')
 RECORD = 't061_incident_lineage'
+RELEASE_TRUST = 'LOCAL_DECLARED_HISTORICAL'
 
 
 def _error(message, code=2):
@@ -218,11 +219,33 @@ def _release_refs(journal, snapshot):
                 or captured['payload']['result'] != row['result']
                 or captured['payload']['command_sha256'] != row['command_sha256']):
             raise _error('Release test receipt does not match local historical evidence')
-    return local['repository_sha256']
 
 
 def _repo(root):
     return review_bindings.repository_identity(root)
+
+
+def _matches_checkout(root, snapshot, repo, trees):
+    """Match historical commits without requiring today's HEAD or working tree."""
+    local = _release_local(snapshot)
+    if local['repository_sha256'] != repo:
+        return False
+    for side in ('base', 'head'):
+        oid = local[side + '_commit']
+        if not isinstance(oid, str) or not release.HEX40.fullmatch(oid):
+            return False
+        if oid not in trees:
+            # Reuse the transport-disabled, no-replace local review reader.
+            # ls-tree alone would also accept tree objects and annotated tags.
+            try:
+                if review_bindings._git(root, 'cat-file', '-t', oid).strip() != b'commit':
+                    return False
+                trees[oid] = digest(review_bindings._tree(root, oid))
+            except (workflow.WorkflowError, ValueError, OSError):
+                return False
+        if trees[oid] != local[side + '_tree_sha256']:
+            return False
+    return True
 
 
 def _read(root, relative, limit):
@@ -270,7 +293,8 @@ def _resolve_release(root, journal, sha, artifact):
         snapshot = supplied
     if snapshot is None:
         raise _error('Supply an exact local release export or retained release digest')
-    if _release_refs(journal, snapshot) != _repo(root):
+    _release_refs(journal, snapshot)
+    if not _matches_checkout(root, snapshot, _repo(root), {}):
         raise _error('Release belongs to another local repository')
     return _ref('release', sha, snapshot)
 
@@ -333,7 +357,7 @@ def _cas(journal, expected):
 
 def _preview_result(journal, ref, retry, **fields):
     return {'schema_version': VERSION, 'journal_revision': journal['revision'], 'reference': ref['key'],
-            'retry': retry, **fields}
+            'retry': retry, 'release_trust': RELEASE_TRUST, **fields}
 
 
 def observation(root, value, artifact=None, *, expected_revision=None, write=False):
@@ -406,14 +430,20 @@ def _case(root, journal, key, value, status):
     return matches[0]
 
 
-def _plan_paths(task):
-    return {path for artifact in active_artifacts(task)
-            if artifact.get('phase') == 'plan' and artifact.get('role') == 'architect'
-            for step in artifact.get('steps', []) for path in (*step['paths'], *step['tests'])}
+def _plan_paths(task, *, tests_only=False):
+    plan = next((item for item in reversed(active_artifacts(task))
+                 if item['phase'] == 'plan' and item['role'] == 'architect'), None)
+    if not plan or plan['status'] != 'completed':
+        return set()
+    fields = ('tests',) if tests_only else ('paths', 'tests')
+    return {path for step in plan['steps'] for field in fields for path in step[field]}
 
 
 def _current_paths(task):
-    return _plan_paths(task) | (set(task['accepted_paths']) if not task.get('amendments') else set())
+    # accepted_paths accumulates older plan revisions in legacy tasks.
+    if task['plan_revision'] or task.get('amendments'):
+        return _plan_paths(task)
+    return set(task['accepted_paths'])
 
 
 def _check_pair(journal, data, task_ref):
@@ -439,7 +469,7 @@ def _current_regression(root, journal, data, regression):
         current = p.task_reference(task)['key']
         if (current != regression['task_reference']
                 or p.requirement_reference(task)['key'] != regression['requirement_reference']
-                or value['test_path'] not in _plan_paths(task)):
+                or value['test_path'] not in _plan_paths(task, tests_only=True)):
             return {**result, 'status': 'STALE', 'reason': 'CORRECTIVE_REQUEST_OR_PLAN_CHANGED'}
         # A newer opaque, skipped or failing receipt must not fall back to a
         # previously passing record; use the existing exact-task selector.
@@ -486,10 +516,10 @@ def _historical_command(plan):
 def _followup_candidate(root, journal, value):
     incident = _get(journal, value['incident_reference'], 'incident')
     released = _get(journal, incident['release_reference'], 'release')
-    if _release_local(released)['repository_sha256'] != _repo(root):
+    if not _matches_checkout(root, released, _repo(root), {}):
         raise _error('Incident belongs to another local repository')
     task = workflow.load_task(root, value['corrective_task'])
-    if task['id'] == released['task']['id'] or value['test_path'] not in _plan_paths(task):
+    if task['id'] == released['task']['id'] or value['test_path'] not in _plan_paths(task, tests_only=True):
         raise _error('Corrective task must be distinct and carry exact planned test path')
     task_ref, req_ref = p.task_reference(task)['key'], p.requirement_reference(task)['key']
     _require_link(journal, task_ref, req_ref, 'implements')
@@ -524,7 +554,9 @@ def followup(root, value, *, expected_revision=None, write=False):
             if data['observation'] != value:
                 raise _error('Immutable incident record ID has different content', 3)
             regression = _get(journal, data['regression_reference'], 'regression')
-            if regression['repository_sha256'] != _repo(root):
+            incident = _get(journal, value['incident_reference'], 'incident')
+            released = _get(journal, incident['release_reference'], 'release')
+            if not _matches_checkout(root, released, _repo(root), {}):
                 raise _error('Follow-up belongs to another local repository')
             return existing, journal['references'][data['regression_reference']], _current_regression(root, journal, data, regression), True
         ref, regression, current = _followup_candidate(root, journal, value)
@@ -674,7 +706,7 @@ def _chain(root, journal, ref, followups):
                      'coverage': current})
     return {'incident_reference': ref['key'], 'incident': observed,
             'release': {'reference': data['release_reference'], 'digest': released['snapshot_sha256'],
-                        'readiness_at_export': released['readiness'], 'deployment_at_export': 'UNKNOWN',
+                        'trust': RELEASE_TRUST, 'readiness_at_export': released['readiness'], 'deployment_at_export': 'UNKNOWN',
                         'task': released['task'], 'changed_paths': local['changed_paths']},
             'deployment_status': _deployment_status(journal, observed, data['release_reference']),
             'resolution': _current_resolution(journal, ref),
@@ -686,8 +718,9 @@ def _local_incidents(root, journal):
     candidates = [r for r in journal['references'].values() if _typed(r, 'incident')]
     if not candidates:
         return []
-    repo = _repo(root)
-    return [r for r in candidates if _release_local(_get(journal, r['payload']['data']['release_reference'], 'release'))['repository_sha256'] == repo]
+    repo, trees = _repo(root), {}
+    return [r for r in candidates if _matches_checkout(
+        root, _get(journal, r['payload']['data']['release_reference'], 'release'), repo, trees)]
 
 
 def _followups(journal, incident_key):
@@ -726,10 +759,29 @@ def lessons(root, task, journal):
     ref = p.task_reference(task)['key']
     paths = _current_paths(task)
     result = []
-    for incident in sorted(_local_incidents(root, journal), key=lambda r: r['id']):
+    incidents = _local_incidents(root, journal)
+    if not incidents:
+        return result
+    # A caller can supply a canonical export. Restrict its path hints to
+    # independently recorded implementation artifacts of that task revision.
+    changes = {}
+    for link in journal['links']:
+        source = journal['references'][link['source']]
+        change = source['payload']
+        target = journal['references'][link['target']]
+        if (link['relation'] == 'depends_on' and source['repo_id'] == 'local'
+                and source['kind'] == 'change' and source['locator'] is None
+                and isinstance(change, dict) and change.get('role') == 'implementation'
+                and change.get('task_id') == target['id'] and change.get('status') == 'completed'
+                and isinstance(change.get('changed_paths'), list)):
+            changes.setdefault(target['key'], set()).update(
+                path for path in change['changed_paths'] if isinstance(path, str))
+    for incident in sorted(incidents, key=lambda r: r['id']):
         released = _get(journal, incident['payload']['data']['release_reference'], 'release')
         rows = _followups(journal, incident['key'])
-        affected = {path for path in _release_local(released)['changed_paths'] if PATH.fullmatch(path) and not is_sensitive_path(path)}
+        recorded = changes.get(released['task']['source_reference'], set())
+        affected = {path for path in _release_local(released)['changed_paths']
+                    if path in recorded and PATH.fullmatch(path) and not is_sensitive_path(path)}
         for row in rows:
             reg = _get(journal, row['payload']['data']['regression_reference'], 'regression')
             affected.update(reg['affected_paths'])
@@ -745,6 +797,7 @@ def lessons(root, task, journal):
         result.append({'incident_reference': chain['incident_reference'], 'incident_id': chain['incident']['id'],
                        'symptom': chain['incident']['symptom'], 'cause': chain['incident']['cause'],
                        'owner': chain['incident']['owner'], 'release_digest': chain['release']['digest'],
+                       'release_trust': RELEASE_TRUST,
                        'original_requirement_reference': chain['release']['task']['requirement_reference'],
                        'resolution': chain['resolution'], 'deployment_status': chain['deployment_status'],
                        'outstanding_followup': chain['outstanding_followup'], 'followups': chain['followups'][:MAX_LESSONS]})

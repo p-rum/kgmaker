@@ -367,3 +367,102 @@ def test_public_input_schema_and_examples():
             validate(bad)
         with pytest.raises(jsonschema.ValidationError):
             validator.validate(bad)
+
+
+def test_latest_plan_excludes_superseded_tests_and_accepted_paths(reviewed):
+    root, original, _ = reviewed
+    released, path = export(root, original)
+    save_observation(root, released, path)
+    task = plan_task(root, 'Replace the initial plan', phase='plan')
+    task = artifact(root, task, 'plan', steps=[{
+        'id': 'two', 'intent': 'Different scope', 'paths': ['other.py'], 'tests': ['test_other.py']}])
+    assert task['plan_revision'] == 2 and 'app.py' in task['accepted_paths']
+    assert incident._plan_paths(task) == {'other.py', 'test_other.py'}
+    assert not incident_lessons(root, task, p.load(root))
+    with pytest.raises(AnalysisError, match='planned test path'):
+        incident.followup(root, {
+            'schema_version': 1, 'id': 'old-plan', 'incident_reference': incident.lookup(
+                root, incident='duplicate-publication')['chains'][0]['incident_reference'],
+            'corrective_task': task['id'], 'test_path': TEST_PATH, 'case_id': 'a' * 64,
+            'failing_reference': 'ref:' + 'b' * 64, 'passing_reference': 'ref:' + 'c' * 64, 'owner': 'maintainer'})
+
+
+def test_same_path_replaced_checkout_cannot_adopt_retained_release(regression):
+    root, original, _, released, value, _ = regression
+    linked = incident.followup(root, value, write=True, expected_revision=p.load(root)['revision'])
+    other = root.parent / 'other'
+    other.mkdir()
+    (other / 'unrelated.py').write_text('pass\n')
+    checkout(other)
+    (root / '.git').rename(root.parent / 'prior-git')
+    (other / '.git').rename(root / '.git')
+    before = state(root)
+    with pytest.raises(AnalysisError, match='repository'):
+        save_observation(root, released, identity='wrong-checkout')
+    with pytest.raises(AnalysisError, match='repository'):
+        incident.followup(root, value)
+    with pytest.raises(AnalysisError, match='No exact local'):
+        incident.lookup(root, test=linked['regression_reference'])
+    assert not incident_lessons(root, original, p.load(root))
+    assert state(root) == before
+
+
+def test_supplied_snapshot_paths_and_readiness_are_local_declarations(reviewed):
+    root, original, _ = reviewed
+    released, path = export(root, original)
+    local = incident._release_local(released)
+    local['changed_paths'] = sorted(set(local['changed_paths']) | {'unrelated.py'})
+    released['snapshot_sha256'] = digest({k: v for k, v in released.items() if k != 'snapshot_sha256'})
+    (root / path).write_text(release.render(released, 'json'))
+    recorded = save_observation(root, released, path)
+    assert recorded['release_trust'] == 'LOCAL_DECLARED_HISTORICAL'
+    row = incident.lookup(root, incident=recorded['reference'])['chains'][0]['release']
+    assert row['trust'] == recorded['release_trust'] and row['deployment_at_export'] == 'UNKNOWN'
+    unrelated = plan_task(root, 'Unrelated', 'unrelated.py', 'other-test.py', phase='plan')
+    assert not incident_lessons(root, unrelated, p.load(root))
+    related = plan_task(root, 'Related', phase='plan')
+    assert incident_lessons(root, related, p.load(root))[0]['release_trust'] == row['trust']
+
+
+def test_real_surefire_incident_reproduction_and_repair(reviewed, monkeypatch):
+    from kgmaker.inspection import worker_home
+    from test_verification_records import write_surefire_project
+
+    tools = worker_home(None)
+    repository = os.environ.get('KGMAKER_TEST_MAVEN_REPOSITORY')
+    maven = shutil.which('mvn')
+    if not (maven and repository and shutil.which('javac') and
+            (tools / 'build/maven/target/kgmaker-build-export.jar').is_file()):
+        pytest.skip('Requires the prepared offline Surefire repository and Maven exporter')
+    monkeypatch.setenv('MAVEN_OPTS', f'-Dmaven.repo.local={repository}')
+    root, original, _ = reviewed
+    snapshot, path = export(root, original)
+    recorded = save_observation(root, snapshot, path)
+    write_surefire_project(root)
+    source = 'src/main/java/example/Publisher.java'
+    for name in (source, TEST_PATH):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+    (root / TEST_PATH).write_text('''package example;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+class PublishTest {
+    @Test void onlyOnce() { assertEquals(1, Publisher.afterTakeover()); }
+}
+''')
+    task = plan_task(root, 'Prevent duplicate publication on takeover', source)
+    receipts = []
+    for count, expected in ((2, 'FAIL'), (1, 'PASS')):
+        (root / source).write_text('package example; class Publisher { static int afterTakeover() { return '
+                                   + str(count) + '; } }\n')
+        receipt = run((root, task, tools, maven))['verification']
+        assert receipt['result'] == expected
+        receipts.append(receipt['reference'])
+    case, = incident_cases.observe(root, p.load(root), receipts[0])
+    assert case['status'] == 'FAILED' and case['path'] == TEST_PATH
+    value = {'schema_version': 1, 'id': 'real-repair', 'incident_reference': recorded['reference'],
+             'corrective_task': task['id'], 'test_path': TEST_PATH, 'case_id': case['id'],
+             'failing_reference': receipts[0], 'passing_reference': receipts[1], 'owner': 'maintainer'}
+    linked = incident.followup(root, value, write=True, expected_revision=p.load(root)['revision'])
+    chain, = incident.lookup(root, test=linked['regression_reference'])['chains']
+    assert chain['followups'][0]['coverage']['status'] == 'VERIFIED_REGRESSION'
+    assert chain['resolution'] == 'OPEN'

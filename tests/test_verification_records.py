@@ -567,6 +567,20 @@ def test_workspace_verification_is_rejected_before_build_or_journal_writes(fixtu
     assert all(path.read_bytes() == before for path, before in journals.items())
 
 
+def write_surefire_project(root):
+    (root / 'pom.xml').write_text('''<project xmlns="http://maven.apache.org/POM/4.0.0">
+      <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId>
+      <artifactId>verification</artifactId><version>1.0.0</version>
+      <properties><maven.compiler.release>17</maven.compiler.release></properties>
+      <dependencies><dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId>
+        <version>5.11.4</version><scope>test</scope></dependency></dependencies>
+      <build><plugins>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
+        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
+      </plugins></build></project>''')
+
+
 def test_actual_maven_surefire_pass_and_fail(tmp_path, monkeypatch):
     from kgmaker.inspection import worker_home
 
@@ -584,17 +598,7 @@ def test_actual_maven_surefire_pass_and_fail(tmp_path, monkeypatch):
     root = tmp_path / 'actual'
     package = root / 'src/test/java/fixture'
     package.mkdir(parents=True)
-    (root / 'pom.xml').write_text('''<project xmlns="http://maven.apache.org/POM/4.0.0">
-      <modelVersion>4.0.0</modelVersion><groupId>fixture</groupId>
-      <artifactId>verification</artifactId><version>1.0.0</version>
-      <properties><maven.compiler.release>17</maven.compiler.release></properties>
-      <dependencies><dependency><groupId>org.junit.jupiter</groupId><artifactId>junit-jupiter</artifactId>
-        <version>5.11.4</version><scope>test</scope></dependency></dependencies>
-      <build><plugins>
-        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-resources-plugin</artifactId><version>3.3.1</version></plugin>
-        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.13.0</version></plugin>
-        <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.2</version></plugin>
-      </plugins></build></project>''')
+    write_surefire_project(root)
     test = package / 'CapturedTest.java'
     source = '''package fixture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
