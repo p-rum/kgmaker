@@ -361,7 +361,11 @@ def _local_graph_for_publication(root: Path, previous, publisher: str):
 
 def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = None, report: str | None = None) -> int:
     from .worker_protocol import WorkerError
+    from .graph_provider import capture_source_read_snapshot, prepare_source_read_snapshot
 
+    # Only an explicit full scan can issue this private read witness. Other
+    # publishers remain conservative and never inherit a prior witness.
+    read_capture = capture_source_read_snapshot(root)
     previous = graph_revision(root)
     try:
         captured, check_flyway_inputs, check_publication_inputs = _local_graph_for_publication(root, previous, 'scan')
@@ -393,11 +397,20 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
                         (CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache)))
 
     try:
+        read_snapshot = (prepare_source_read_snapshot(graph, read_capture)
+                         if export_root is None and not semantic_error and semantic_counts == (0, 0)
+                         else None)
+
+        def final_check():
+            check_publication_inputs(report_source)
+
         graph_path, markdown_path = save_graph(graph, root, generate_docs=generate_docs,
                                                before_replace=check_flyway_inputs,
-                                               before_final_replace=lambda: check_publication_inputs(report_source),
+                                               before_final_replace=final_check,
                                                expected_revision=previous,
-                                               side_outputs=side_outputs)
+                                               side_outputs=side_outputs, _read_snapshot=read_snapshot,
+                                               _read_snapshot_guard=lambda: prepare_source_read_snapshot(
+                                                   graph, capture_source_read_snapshot(root)) == read_snapshot)
     except (GraphPublicationConflict, WorkerError) as error:
         print(str(error), file=sys.stderr)
         return error.code
@@ -751,40 +764,58 @@ def impact(root: Path, changed_files: list[str], output_format: str = "text",
 
 
 def query(root: Path, terms: str, limit: int = 10, scope: str = "production",
-          context_id: str | None = None) -> int:
-    graph = load_graph(root)
-    if graph is None:
-        print("No readable graph found. Run `kgmaker scan` first.", file=sys.stderr)
-        return 1
-    try:
-        from .feature import current_graph
-        graph, _, _ = current_graph(root)
-        from .views import select_context
-        context_id = select_context(graph, scope, context_id)
-    except ValueError as error:
-        print(str(error), file=sys.stderr)
-        return 2
-    diagnostic = {}
-    matches = query_nodes(graph, terms, limit, scope, context_id, diagnostics=diagnostic)
+          context_id: str | None = None, *, read_timings: bool = False) -> int:
+    from .graph_provider import QueryReadRace, QueryReadTrace, read_query_graph
+    from .views import select_context
     from .analysis_model import safe_path
     from .navigation import attach_test_frameworks
-    attach_test_frameworks(diagnostic["test_suggestions"], lambda path: safe_path(root, path),
-                           graph.files, normalized=True)
+
+    trace = QueryReadTrace()
+    try:
+        for attempt in range(2):
+            try:
+                graph, verify = read_query_graph(root, trace)
+                with trace.stage("ranking"):
+                    chosen = select_context(graph, scope, context_id)
+                    diagnostic = {}
+                    matches = query_nodes(graph, terms, limit, scope, chosen, diagnostics=diagnostic)
+                    attach_test_frameworks(diagnostic["test_suggestions"], lambda path: safe_path(root, path),
+                                           graph.files, normalized=True)
+                with trace.stage("rendering"):
+                    output = _render_query(terms, matches, diagnostic)
+                verify()
+            except QueryReadRace as error:
+                trace.paths.append("RACE_RETRY" if attempt == 0 else "STALE")
+                if attempt == 0:
+                    continue
+                print(str(error), file=sys.stderr)
+                return error.code
+            except (OSError, ValueError) as error:
+                print(str(error), file=sys.stderr)
+                return 1 if getattr(error, 'code', None) == 1 else 2
+            print(output)
+            return 0
+        raise AssertionError("query must return after at most one retry")
+    finally:
+        if read_timings:
+            print(json.dumps(trace.report(), sort_keys=True), file=sys.stderr)
+
+
+def _render_query(terms, matches, diagnostic):
     if not matches and not diagnostic["test_suggestions"]:
-        print(f"No graph entries matched: {terms}")
-        return 0
-    print(f"Matches for {terms!r}:")
+        return f"No graph entries matched: {terms}"
+    lines = [f"Matches for {terms!r}:"]
     for (node, score), reason in zip(matches, diagnostic["matches"]):
         location = f":{node.line}" if node.line else ""
         signature = f" — {node.signature}" if node.signature else ""
-        print(f"- [{node.kind}] {node.path}{location}: {node.name}{signature} (score {score}; {reason['reason']}; {reason['provenance']})")
+        lines.append(f"- [{node.kind}] {node.path}{location}: {node.name}{signature} (score {score}; {reason['reason']}; {reason['provenance']})")
     for ambiguity in diagnostic["ambiguities"]:
-        print(f"Tied definitions ({ambiguity['count']} at score {ambiguity['score']}): " +
-              ", ".join(ambiguity["ids"]))
-    print("Test suggestions (not production nodes): " + diagnostic["test_suggestion_status"])
+        lines.append(f"Tied definitions ({ambiguity['count']} at score {ambiguity['score']}): " +
+                     ", ".join(ambiguity["ids"]))
+    lines.append("Test suggestions (not production nodes): " + diagnostic["test_suggestion_status"])
     for item in diagnostic["test_suggestions"]:
-        print(f"- {item['path']}:{item['line'] or '?'} {item['id']} ({item['linkage']}; framework={item['framework_status']})")
-    return 0
+        lines.append(f"- {item['path']}:{item['line'] or '?'} {item['id']} ({item['linkage']}; framework={item['framework_status']})")
+    return "\n".join(lines)
 
 
 def memory_capture(root: Path, base: str, validation_values: list[str]) -> int:
@@ -1124,6 +1155,7 @@ def build_parser() -> argparse.ArgumentParser:
     query_parser.add_argument("--scope", choices=("production", "test", "test_fixture", "development", "unknown", "all"), default="production")
     query_parser.add_argument("--context")
     query_parser.add_argument("--analysis", help="explicitly include one isolated proposal")
+    query_parser.add_argument("--read-timings", action="store_true", help="report local read stages and fallback reason on stderr")
 
     hook_parser = sub.add_parser("hook-context", help=argparse.SUPPRESS)
     hook_parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -1146,6 +1178,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "impact" and args.evidence_only and args.workspace is not None:
         parser.error("--evidence-only cannot be combined with --workspace")
+    if args.command == "query" and args.read_timings and (args.analysis or args.workspace):
+        parser.error("--read-timings is supported only for local source queries")
     if args.command == "excel":
         from .excel.cli import run as run_excel
         raise SystemExit(run_excel(args))
@@ -1239,7 +1273,7 @@ def main() -> None:
                 parser.error("file impact needs files; data-flow output requires --entity")
             code = impact(root, args.files, args.format, args.scope, args.context)
     elif args.command == "query":
-        code = feature_cli.query_analysis(root, args.analysis, " ".join(args.terms), args.limit, args.scope, args.context) if args.analysis else query(root, " ".join(args.terms), args.limit, args.scope, args.context)
+        code = feature_cli.query_analysis(root, args.analysis, " ".join(args.terms), args.limit, args.scope, args.context) if args.analysis else query(root, " ".join(args.terms), args.limit, args.scope, args.context, read_timings=args.read_timings)
     elif args.command == "hook-context":
         code = hook_context(root, args.token_budget)
     else:

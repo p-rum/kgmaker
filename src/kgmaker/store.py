@@ -10,7 +10,7 @@ import tempfile
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from .analysis_model import AnalysisError, safe_path
+from .analysis_model import AnalysisError, digest, safe_path
 from .model import KnowledgeGraph
 
 STATE_DIR = Path(".kgmaker")
@@ -128,7 +128,8 @@ def _publication_lock(root: Path):
 
 def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
                before_replace=None, before_graph_replace=None, before_final_replace=None,
-               expected_revision=_ANY_REVISION, side_outputs: tuple[tuple[Path, str], ...] = ()) -> tuple[Path, Path]:
+               expected_revision=_ANY_REVISION, side_outputs: tuple[tuple[Path, str], ...] = (),
+               _read_snapshot: dict | None = None, _read_snapshot_guard=None) -> tuple[Path, Path]:
     """Publish a validated graph/cache generation, rejecting stale writers.
 
     Side outputs supply prepared text. Relative paths stay within the repository;
@@ -141,17 +142,21 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
         if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
             raise GraphPublicationConflict("Graph generation changed before publication")
         return _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace,
-                           side_outputs)
+                           side_outputs, _read_snapshot, _read_snapshot_guard)
 
 
-def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace, side_outputs):
+def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace, side_outputs,
+                read_snapshot=None, read_snapshot_guard=None):
     # Graph JSON is the sole authoritative commit and is replaced last.
     graph_path = root / GRAPH_FILE
     markdown_path = root / MARKDOWN_FILE
     mermaid_path = root / MERMAID_FILE
     # Serialization, validation and both renders happen before the first write.
     graph = graph.canonical_order()
-    payload = json.dumps(graph.to_dict(include_cache=True), indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
+    graph_data = graph.to_dict(include_cache=True)
+    if read_snapshot is not None:
+        graph_data["validated_source_read"] = {**read_snapshot, "graph_sha256": digest(graph_data)}
+    payload = json.dumps(graph_data, indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
     KnowledgeGraph.from_dict(json.loads(payload))
     outputs = []
     if generate_docs:
@@ -212,6 +217,17 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
             if original is not None:
                 backups[path] = temporary(path.parent, original[3], original[2])
         for destination, path, _ in targets:
+            if (destination == GRAPH_FILE and read_snapshot is not None and read_snapshot_guard is not None
+                    and not read_snapshot_guard()):
+                # Optional proof drift need not invalidate otherwise sound
+                # graph facts (e.g. changed, still-undecodable source bytes).
+                # Discard the proof BEFORE the ordinary final source guard.
+                graph_data.pop("validated_source_read")
+                proofless = json.dumps(graph_data, indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
+                original = originals[path]
+                replacement = temporary(path.parent, proofless.encode('utf-8'), original[2] if original else None)
+                old, prepared[path] = prepared[path], replacement
+                old.unlink(missing_ok=True)
             guard(destination)
             # Capture ownership before the commit operation: no fallible read
             # may turn a successful final graph replacement into an exception.
@@ -244,14 +260,24 @@ def load_graph(root: Path) -> KnowledgeGraph | None:
         return None
 
 
-def load_graph_generation(root: Path) -> tuple[KnowledgeGraph, str] | None:
+def load_graph_generation(root: Path, *, _read_metadata: dict | None = None) -> tuple[KnowledgeGraph, str] | None:
     """Read the graph and its generation identity from the same atomic file."""
     from .analysis_model import read_regular_bytes
 
     try:
         graph_path = _graph_target(root, GRAPH_FILE)
         payload = read_regular_bytes(graph_path)
-        graph = KnowledgeGraph.from_dict(json.loads(payload.decode("utf-8")))
+        data = json.loads(payload.decode("utf-8"))
+        if _read_metadata is not None:
+            proof = data.pop("validated_source_read", None)
+            if isinstance(proof, dict) and set(proof) == {"version", "inputs_sha256", "graph_sha256"}:
+                if proof.get("graph_sha256") == digest(data):
+                    _read_metadata.update(proof)
+                else:
+                    _read_metadata["invalid"] = True
+            elif proof is not None:
+                _read_metadata["invalid"] = True
+        graph = KnowledgeGraph.from_dict(data)
         if graph.schema_version >= 2:
             # The evidence index uses these fields as keys. Dataclass loading
             # alone does not enforce the scalar types of stored nodes and edges.

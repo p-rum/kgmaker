@@ -244,3 +244,368 @@ def test_explicit_context_refresh_replaces_same_id_stored_evidence(tmp_path):
     save_graph(stored, tmp_path)
     merged = merge_compiler_context(tmp_path, fresh, context)
     assert next(item for item in merged.evidence if item["id"] == evidence["id"]) == evidence
+
+
+def _read_fixture(root):
+    path = root / 'src/main/python/core.py'
+    path.parent.mkdir(parents=True)
+    path.write_text('def alpha():\n    return 1\n', encoding='utf-8')
+    # Invalid text is still an admitted, bounded input. The pinned Kotlin
+    # fixture includes a non-UTF8 message bundle with this boundary.
+    (path.parent / 'messages.properties').write_bytes(b'key=\xff')
+    return path
+
+
+def _read_bytes(root):
+    return {p.relative_to(root).as_posix(): p.read_bytes()
+            for p in root.rglob('*') if p.is_file()}
+
+
+def test_validated_query_has_zero_extraction_and_matches_full_read(tmp_path, monkeypatch, capsys):
+    from kgmaker import cli, feature, templates, workbooks
+
+    _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    before = _read_bytes(tmp_path)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(tmp_path, 'alpha') == 0
+        first = capsys.readouterr().out
+        assert cli.query(tmp_path, 'alpha') == 0
+        assert capsys.readouterr().out == first
+        assert extraction.call_count == 0
+    assert _read_bytes(tmp_path) == before
+
+    # A sibling legacy generation intentionally lacks the optional proof.
+    sibling = tmp_path / 'legacy'
+    _read_fixture(sibling)
+    save_graph(current_graph(sibling)[0], sibling, generate_docs=False)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(sibling, 'alpha') == 0
+        assert capsys.readouterr().out == first
+        assert extraction.call_count == 1
+
+
+def test_validated_query_detects_same_size_mtime_edit_and_membership(tmp_path, capsys):
+    import os
+    from kgmaker import cli, feature
+
+    path = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    saved = (tmp_path / '.kgmaker/graph.json').read_bytes()
+    metadata = path.stat()
+    path.write_text('def bravo():\n    return 1\n', encoding='utf-8')
+    os.utime(path, ns=(metadata.st_atime_ns, metadata.st_mtime_ns))
+    assert path.stat().st_size == metadata.st_size and path.stat().st_mtime_ns == metadata.st_mtime_ns
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(tmp_path, 'bravo') == 0
+        assert 'bravo' in capsys.readouterr().out
+        assert extraction.call_count == 1
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == saved
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    saved = (tmp_path / '.kgmaker/graph.json').read_bytes()
+    added = path.with_name('added.py')
+    added.write_text('def added(): pass')
+    assert cli.query(tmp_path, 'added') == 0
+    assert 'added.py' in capsys.readouterr().out
+    moved = path.with_name('moved.py')
+    path.rename(moved)
+    assert cli.query(tmp_path, 'bravo') == 0
+    assert 'moved.py' in capsys.readouterr().out
+    moved.unlink()
+    assert cli.query(tmp_path, 'bravo') == 0
+    assert 'moved.py' not in capsys.readouterr().out
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == saved
+
+
+def test_validated_query_config_and_corruption_use_conservative_read(tmp_path, capsys):
+    import json
+    from kgmaker import cli, feature
+
+    path = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    graph_path = tmp_path / '.kgmaker/graph.json'
+    original = graph_path.read_bytes()
+    config_path = tmp_path / '.kgmaker/classification.json'
+    config_path.write_text(json.dumps({'schema_version': 1, 'overrides': [
+        {'path': path.relative_to(tmp_path).as_posix(), 'scope': 'test', 'reason': 'changed selection'}
+    ]}))
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(tmp_path, 'alpha') == 0
+        assert 'core.py:1: alpha' not in capsys.readouterr().out
+        assert extraction.call_count == 1
+    assert graph_path.read_bytes() == original
+    config_path.unlink()
+    data = json.loads(original)
+    assert 'validated_source_read' in data
+    data['validated_source_read']['inputs_sha256'] = '0' * 64
+    graph_path.write_text(json.dumps(data))
+    before = _read_bytes(tmp_path)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(tmp_path, 'alpha') == 0
+        assert 'alpha' in capsys.readouterr().out
+        assert extraction.call_count == 1
+    assert _read_bytes(tmp_path) == before
+
+
+def test_validated_query_retries_race_and_rejects_interruption(tmp_path, monkeypatch, capsys):
+    from kgmaker import cli, store
+
+    path = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    saved = (tmp_path / '.kgmaker/graph.json').read_bytes()
+    rank = cli.query_nodes
+    calls = 0
+
+    def race_once(*args, **kwargs):
+        nonlocal calls
+        result = rank(*args, **kwargs)
+        calls += 1
+        if calls == 1:
+            path.write_text('def bravo():\n    return 1\n')
+        return result
+
+    monkeypatch.setattr(cli, 'query_nodes', race_once)
+    assert cli.query(tmp_path, 'alpha') == 0
+    assert 'core.py:1: alpha' not in capsys.readouterr().out
+    assert calls == 2
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == saved
+
+    lock = tmp_path / store.PUBLICATION_LOCK
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_bytes(b'interrupted writer')
+    before = _read_bytes(tmp_path)
+    assert cli.query(tmp_path, 'bravo') == 3
+    assert capsys.readouterr().out == ''
+    assert _read_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize('damage', ['body', 'proof', 'toolchain', 'omitted_bytes'])
+def test_validated_read_proof_integrity_and_toolchain(tmp_path, monkeypatch, capsys, damage):
+    import json
+    from kgmaker import cli, feature, graph_provider
+
+    source = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    target = tmp_path / '.kgmaker/graph.json'
+    data = json.loads(target.read_bytes())
+    assert 'validated_source_read' in data
+    if damage == 'body':
+        node = next(n for n in data['nodes'] if n['name'] == 'alpha')
+        node['name'] = 'fabricated'
+        target.write_text(json.dumps(data))
+    elif damage == 'proof':
+        data['validated_source_read'] = ['malformed']
+        target.write_text(json.dumps(data))
+    elif damage == 'toolchain':
+        monkeypatch.setattr(graph_provider, 'source_read_engine', lambda: 'different engine')
+    else:
+        source.with_name('messages.properties').write_bytes(b'key=ok')
+    before = _read_bytes(tmp_path)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(tmp_path, 'alpha', read_timings=True) == 0
+        output = capsys.readouterr()
+        assert 'alpha' in output.out and 'fabricated' not in output.out
+        trace = json.loads(output.err.splitlines()[-1])
+        assert trace['full_extractions'] == extraction.call_count == 1
+        assert trace['paths'][0].startswith('FULL_EXTRACTION:')
+    assert _read_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize('change', ['omitted', 'supported'])
+def test_scan_drops_proof_or_rejects_late_input_change(tmp_path, monkeypatch, capsys, change):
+    import json
+    from kgmaker import cli, store
+
+    source = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    path = tmp_path / store.GRAPH_FILE
+    original = path.read_bytes()
+    real = store.render_markdown
+
+    def mutate(graph):
+        if change == 'omitted':
+            source.with_name('messages.properties').write_bytes(b'key=\xfe')
+        else:
+            source.write_text('def bravo(): pass')
+        return real(graph)
+
+    monkeypatch.setattr(store, 'render_markdown', mutate)
+    if change == 'omitted':
+        assert cli.scan(tmp_path) == 0
+        assert 'validated_source_read' not in json.loads(path.read_bytes())
+    else:
+        assert cli.scan(tmp_path) == 3
+        assert path.read_bytes() == original
+
+
+def test_scan_proof_requires_source_stability_across_template_projection(tmp_path, monkeypatch, capsys):
+    import json
+    from kgmaker import cli, templates
+
+    _read_fixture(tmp_path)
+    template = tmp_path / 'src/main/resources/templates/example.html'
+    template.parent.mkdir(parents=True)
+    original = '<p th:text="${original}"></p>'
+    template.write_text(original)
+    real = templates.attach_templates
+
+    def changing_template(root, graph):
+        template.write_text('<p th:text="${transient}"></p>')
+        try:
+            return real(root, graph)
+        finally:
+            template.write_text(original)
+
+    monkeypatch.setattr(templates, 'attach_templates', changing_template)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    state = tmp_path / '.kgmaker/graph.json'
+    assert 'validated_source_read' not in json.loads(state.read_bytes())
+    monkeypatch.setattr(templates, 'attach_templates', real)
+    assert cli.query(tmp_path, 'original') == 0
+    assert 'original' in capsys.readouterr().out
+
+
+def test_query_retries_generation_replacement_and_reports_repeated_stale(tmp_path, monkeypatch, capsys):
+    import json
+    from kgmaker import cli
+
+    source = _read_fixture(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    rank = cli.query_nodes
+    calls = 0
+
+    def replace_once(*args, **kwargs):
+        nonlocal calls
+        result = rank(*args, **kwargs)
+        calls += 1
+        if calls == 1:
+            # A different authoritative generation, intentionally proofless.
+            save_graph(current_graph(tmp_path)[0], tmp_path, generate_docs=False)
+        return result
+
+    monkeypatch.setattr(cli, 'query_nodes', replace_once)
+    assert cli.query(tmp_path, 'alpha', read_timings=True) == 0
+    output = capsys.readouterr()
+    assert 'alpha' in output.out and calls == 2
+    assert 'RACE_RETRY' in json.loads(output.err.splitlines()[-1])['paths']
+
+    def change_every_time(*args, **kwargs):
+        result = rank(*args, **kwargs)
+        source.write_text(source.read_text() + '\n# changed again')
+        return result
+
+    monkeypatch.setattr(cli, 'query_nodes', change_every_time)
+    state = _read_bytes(tmp_path / '.kgmaker')
+    assert cli.query(tmp_path, 'alpha', read_timings=True) == 3
+    output = capsys.readouterr()
+    assert output.out == ''
+    assert json.loads(output.err.splitlines()[-1])['paths'][-1] == 'STALE'
+    assert _read_bytes(tmp_path / '.kgmaker') == state
+
+
+def test_query_stale_compiler_does_not_replay_saved_layer(tmp_path, capsys):
+    import json
+    from kgmaker import cli, feature
+
+    _, source = indexed(tmp_path)
+    assert cli.scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    content = (tmp_path / '.kgmaker/graph.json').read_bytes()
+    assert 'validated_source_read' not in json.loads(content)
+    source.write_text('class Example { void changed() {} }')
+    before = _read_bytes(tmp_path)
+    with patch('subprocess.Popen', side_effect=AssertionError('offline read spawned process')):
+        assert cli.query(tmp_path, 'changed', read_timings=True) == 0
+    output = capsys.readouterr()
+    assert 'changed' in output.out and 'compiler:run' not in output.out
+    assert json.loads(output.err.splitlines()[-1])['full_extractions'] == 1
+    live, _, _ = feature.current_graph(tmp_path)
+    assert not live.symbols and any(c.get('freshness') == 'STALE' for c in live.contexts)
+    assert _read_bytes(tmp_path) == before
+
+
+def test_legacy_query_retries_racing_classifier_configuration(tmp_path, monkeypatch, capsys):
+    import json
+    from kgmaker import cli
+
+    source = _read_fixture(tmp_path)
+    save_graph(current_graph(tmp_path)[0], tmp_path, generate_docs=False)
+    rank = cli.query_nodes
+    calls = 0
+
+    def configure(*args, **kwargs):
+        nonlocal calls
+        result = rank(*args, **kwargs)
+        calls += 1
+        if calls == 1:
+            (tmp_path / '.kgmaker/classification.json').write_text(json.dumps({
+                'schema_version': 1, 'overrides': [{'path': source.relative_to(tmp_path).as_posix(),
+                                                   'scope': 'test', 'reason': 'racing override'}]}))
+        return result
+
+    monkeypatch.setattr(cli, 'query_nodes', configure)
+    before = (tmp_path / '.kgmaker/graph.json').read_bytes()
+    assert cli.query(tmp_path, 'alpha', read_timings=True) == 0
+    output = capsys.readouterr()
+    assert 'core.py:1: alpha' not in output.out and calls == 2
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == before
+
+
+@pytest.mark.parametrize('flag', ['--analysis', '--workspace'])
+def test_read_timings_rejects_nonlocal_read_modes(tmp_path, monkeypatch, capsys, flag):
+    from kgmaker import cli
+
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'query', '--root', str(tmp_path), flag, 'unused',
+                                    '--read-timings', 'alpha'])
+    with pytest.raises(SystemExit) as error:
+        cli.main()
+    assert error.value.code == 2
+    assert 'only for local source queries' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('language', ['jvm', 'typescript'])
+def test_real_compiler_query_remains_conservative_and_offline(tmp_path, capsys, language):
+    import json
+    import os
+    from kgmaker import cli, inspection
+
+    if language == 'jvm':
+        source = tmp_path / 'src/main/java/Example.java'
+        source.parent.mkdir(parents=True)
+        source.write_text('class Example { int alpha() { return 7; } }')
+        inspect = lambda: inspection.inspect_jvm(tmp_path, classpath=[], publish=True)
+        changed = 'class Example { int bravo() { return 7; } }'
+    else:
+        source = tmp_path / 'src/index.ts'
+        source.parent.mkdir(parents=True)
+        source.write_text('export function alpha(): number { return 7; }')
+        (tmp_path / 'tsconfig.json').write_text(json.dumps({'include': ['src/**/*.ts']}))
+        inspect = lambda: inspection.inspect_frontend(tmp_path, publish=True)
+        changed = 'export function bravo(): number { return 7; }'
+    try:
+        result = inspect()
+    except WorkerError as error:
+        if error.status == 'TOOLCHAIN_UNAVAILABLE' and os.environ.get('KGMAKER_REQUIRE_WORKERS') != '1':
+            pytest.skip(str(error))
+        raise
+    assert result['context']['analyzer_version']
+    saved = _read_bytes(tmp_path / '.kgmaker')
+    with patch('subprocess.Popen', side_effect=AssertionError('offline query spawned process')):
+        assert cli.query(tmp_path, 'alpha', context_id=result['context']['id'], read_timings=True) == 0
+        output = capsys.readouterr()
+        assert 'alpha' in output.out
+        assert json.loads(output.err.splitlines()[-1])['full_extractions'] == 1
+        source.write_text(changed)
+        assert cli.query(tmp_path, 'bravo', read_timings=True) == 0
+        output = capsys.readouterr()
+        assert 'bravo' in output.out and json.loads(output.err.splitlines()[-1])['full_extractions'] == 1
+    assert _read_bytes(tmp_path / '.kgmaker') == saved
