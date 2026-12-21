@@ -29,7 +29,7 @@ records actual current scoped evidence; S16 must still validate freshness before
 | T051-AC07 | [T051-S05](tasks/51_connectProjectWorkflows.md#t051-s05--show-one-current-task-and-next-action) | NOT_RUN | One current task projection and next legal action |
 | T051-AC08 | [T051-S06](tasks/51_connectProjectWorkflows.md#t051-s06--recommend-a-proportionate-workflow) | NOT_RUN | Proportionate routing under team rules |
 | T047-AC19 | [T047-S19](tasks/47_addReliableIncrementalContext.md#t047-s19--captured-npm-and-vitest-runs) | NOT_RUN | Captured npm and Vitest test evidence |
-| T051-AC09 | [T051-S07](tasks/51_connectProjectWorkflows.md#t051-s07--bind-independent-review-to-the-current-diff) | NOT_RUN | Review bound to revision and actual diff |
+| T051-AC09 | [T051-S07](tasks/51_connectProjectWorkflows.md#t051-s07--bind-independent-review-to-the-current-diff) | PARTIAL | Local strict review bindings implemented; specific source/receipt/identity/finding cases exercised in isolated fixtures. Final integration, independent review and merge receipt pending. [Guide](project-workflows.md#independent-review-of-the-actual-change). |
 | T061-AC01 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Reproducible release handoff |
 | T061-AC02 | [T061-S01](tasks/61_connectReleaseEvidence.md#t061-s01--export-a-revision-bound-release-handoff) | NOT_RUN | Blocked drafts and stale export protection |
 | T061-AC03 | [T061-S02](tasks/61_connectReleaseEvidence.md#t061-s02--link-an-incident-to-a-regression-and-a-follow-up) | NOT_RUN | Incident and regression traceability |

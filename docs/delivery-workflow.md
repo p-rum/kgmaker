@@ -164,6 +164,8 @@ kgmaker trace check
 
 ## Verification and optional policy
 
+For strict local independent review, see [the separate opt-in review binding and policy](project-workflows.md#independent-review-of-the-actual-change). New JVM verification records use v4 with a content-bound runner-owned `plan.json`; legacy records remain readable. The stricter command matching uses those plan bytes, never free-text test declarations.
+
 <a id="dokumentace-skutečného-testovacího-běhu"></a>
 
 ### Record a test run

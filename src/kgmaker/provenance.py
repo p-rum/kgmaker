@@ -16,6 +16,7 @@ from .memory import is_sensitive_path
 
 JOURNAL = '.kgmaker/workflow/lineage.json'
 VERIFICATION_POLICY = 'verification_before_done'
+INDEPENDENT_REVIEW_POLICY = 'independent_review_before_done'
 KINDS = {'requirement', 'analysis', 'task', 'plan', 'change', 'test_suite', 'test_case',
          'dataset', 'test_run', 'review', 'document'}
 RELATIONS = {'analyzes', 'implements', 'verifies', 'uses_dataset', 'depends_on', 'supersedes'}
@@ -88,7 +89,7 @@ def _validate_data(data):
     policy = data['policy']
     approvals = {'before_implement', 'before_done'}
     if (not isinstance(policy, dict) or not approvals <= policy.keys()
-            or not policy.keys() <= approvals | {VERIFICATION_POLICY}
+            or not policy.keys() <= approvals | {VERIFICATION_POLICY, INDEPENDENT_REVIEW_POLICY}
             or any(type(v) is not bool for v in policy.values())):
         raise AnalysisError('Invalid approval policy')
     return data
@@ -372,6 +373,16 @@ def trace(root, selector=None, *, data=None):
             from .workflow import _git_head
             binding = ref['payload']['binding']
             stale = stale or digest(source_inventory(root)[0]) != binding['source_fingerprint'] or binding['head_commit'] != _git_head(root)
+            from .review_bindings import trace_status
+            from .workflow import load_task, WorkflowError
+            artifact = ref['payload']['review']
+            try:
+                task = load_task(root, artifact['task_id'])
+            except WorkflowError:
+                verification = {'review_origin': 'AGENT_DECLARED', 'review_independence': 'UNCONFIRMED', 'review_freshness': 'UNKNOWN'}
+            else:
+                verification = trace_status(root, task, artifact, data)
+                stale = stale or verification['review_freshness'] == 'STALE'
         if ref['kind'] == 'test_suite':
             try:
                 from . import testgen
@@ -406,7 +417,10 @@ def trace(root, selector=None, *, data=None):
             verification['request_revision_status'] = 'SUPERSEDED'
         stale = stale or superseded
         events = [e for e in data['events'] if e['subject'] == key]
-        result.append({**ref, 'stale': stale, 'approved': approved(data,key) and not stale,
+        approval = approved(data,key) and not stale
+        if ref['kind'] == 'review' and data['policy'].get(INDEPENDENT_REVIEW_POLICY):
+            approval = approval and verification.get('review_gate_eligible', False)
+        result.append({**ref, 'stale': stale, 'approved': approval,
                        **verification,
                        'requested_by': next((e['actor'] for e in events if e['action']=='requested'), 'UNKNOWN'),
                        'decisions': events})
@@ -451,6 +465,12 @@ def markdown(report):
             lines.append(f"- `{row['id']}` — workflow `{row['workflow_status']}`, iterace "
                          f"{row['workflow_iteration']}, ověření `{verification['status']}` "
                          f"(`{verification['reason']}`).")
+    reviews = [row for row in report['references'] if 'review_freshness' in row]
+    if reviews:
+        lines += ['', '## Independent review', '']
+        for row in reviews:
+            lines.append(f"- `{row['id']}` — {row['review_origin']}; {row['review_independence']}; "
+                         f"{row['review_freshness']}; reviewer local declaration: {row.get('reviewer', 'UNKNOWN')}.")
     lines += ['', '## Vazby', '']
     lines += [f"- `{l['source']}` — {l['relation']} → `{l['target']}`" for l in report['links']]
     lines += ['', '## Rozhodnutí', '']

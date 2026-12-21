@@ -242,8 +242,14 @@ def validate_artifact(record: Any, index: int | None = None) -> dict[str, Any]:
     if phase not in ROLE_PHASES[role]:
         raise WorkflowError(f"{prefix} role {role} cannot record phase {phase}")
     expected_fields = _artifact_fields(role, phase)
-    if set(record) not in (expected_fields, expected_fields | {'request_revision'}):
+    optional = {'request_revision'}
+    if role == 'review':
+        optional.add('review_evidence')
+    if not expected_fields <= set(record) or set(record) - expected_fields - optional:
         raise WorkflowError(f"{prefix} must contain exactly the {role} artifact fields")
+    if 'review_evidence' in record:
+        from .review_bindings import validate_evidence
+        validate_evidence(record['review_evidence'])
     if 'request_revision' in record and (not isinstance(record['request_revision'], str)
             or not _HEX_64.fullmatch(record['request_revision'])):
         raise WorkflowError(f"{prefix}.request_revision must be a SHA-256 digest")
@@ -557,9 +563,13 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
     elif existing is not None and any(validated[k] != existing[k]
                                      for k in ('head_commit', 'worktree_fingerprint')):
         raise WorkflowError('Source observations require a new implementation/review artifact')
+    from .review_bindings import record_artifacts, enforce as enforce_independent_review
+    record_artifacts(root, validated, added, journal)
     if existing is not None and ('workflow' in validated or validated['schema_version'] == 4):
         from .workflow_profiles import enforce_handoff
-        enforce_handoff(root, existing, validated)
+        enforce_handoff(root, existing, validated, journal=journal)
+    elif existing is not None and existing['status'] != 'done' and validated['status'] == 'done':
+        enforce_independent_review(root, validated, journal)
     if validated['status'] in {'implement', 'done'}:
         enforce_gate(root, validated, validated['status'], data=journal)
     elif any(artifact['phase'] == 'implement' for artifact in added):

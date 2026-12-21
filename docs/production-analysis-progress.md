@@ -501,7 +501,7 @@ bajtů. T034 zůstává `PARTIAL`. [Doklad Mermaid CLI](changes/285_renderCurren
 | [T051-S05](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC07](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · One current task projection and next legal action. |
 | [T051-S06](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC08](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Proportionate routing under team rules. |
 | [T047-S19](tasks/47_addReliableIncrementalContext.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T047-AC19](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Captured npm and Vitest test evidence. |
-| [T051-S07](tasks/51_connectProjectWorkflows.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T051-AC09](acceptance-inventory.md#real-project-audit-criteria) | — | P1 · Review bound to revision and actual diff. |
+| [T051-S07](tasks/51_connectProjectWorkflows.md) | IN_PROGRESS | PARTIAL | Reconstruction base `b251e8e2` | [T051-AC09](acceptance-inventory.md#real-project-audit-criteria) | — | Strict local review binding and regression evidence; final integration/review pending. |
 | [T061-S01](tasks/61_connectReleaseEvidence.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T061-AC01, T061-AC02](acceptance-inventory.md#real-project-audit-criteria) | — | P2 · Reproducible release handoff and Blocked drafts and stale export protection. |
 | [T061-S02](tasks/61_connectReleaseEvidence.md) | PLANNED | NOT_RUN | Baseline `ab176ebd` | [T061-AC03, T061-AC04](acceptance-inventory.md#real-project-audit-criteria) | — | P2 · Incident and regression traceability and Idempotent observations and provenance. |
 

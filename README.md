@@ -458,6 +458,8 @@ task digest and registered decision source. This preserves the original request
 and task identity, keeps independent current evidence and invalidates affected
 plan/test/review approvals. See [in-place amendments and migration](docs/project-workflows.md#amend-a-requirement-in-place).
 
+An optional [independent review gate](docs/project-workflows.md#independent-review-of-the-actual-change) binds the exact local Git diff, effective request, plan, actual captured required tests and distinct explicit local reviewer confirmation. It is off by default; local declarations are not signatures or authorization to publish.
+
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).

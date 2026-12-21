@@ -370,6 +370,9 @@ def run_plan(plan: dict, *, cancel_file: Path | None=None, verification_task: st
     report_status='PARTIAL' if state=='SUCCESS' and (manifest['diagnostics'] or any(c.get('diagnostics') for c in contexts)) else state
     report = {'status':report_status,'build_id':plan['build_id'],'result':result,'manifest_path':str(run/'manifest.json'),'diagnostics':manifest['diagnostics']}
     if task is not None:
+        # Preserve the exact runner-owned plan for local strict review.
+        # It is already bound to this run and validated before execution.
+        write_json(run/'plan.json', plan)
         after = verification.observation(root, current)
         try:
             copied_after = verification.input_fingerprint(work, snapshot(work))

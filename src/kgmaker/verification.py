@@ -159,9 +159,11 @@ def validate_record(record):
             'schema_version', 'record_type', 'run_id', 'task_id', 'task_reference', 'runner', 'command_sha256',
             'before', 'after', 'scope', 'exit_code', 'build_status', 'counts', 'reports',
             'report_coverage', 'copied_unchanged', 'result', 'origin'}
-    if version == 2:
+    if version in (2, 4):
         fields |= {'task_iteration', 'task_phase'}
-    if (type(version) is not int or version not in (1, 2) or set(record) != fields
+    if version == 4:
+        fields |= {'jvm_plan_sha256'}
+    if (type(version) is not int or version not in (1, 2, 4) or set(record) != fields
             or record['record_type'] != KIND or record['origin'] != 'RUNNER_CAPTURED'
             or record['scope'] != INVENTORY or not _hex(record['run_id'], 32)
             or not isinstance(record['task_id'], str) or not record['task_id'].startswith('task:')
@@ -173,9 +175,11 @@ def validate_record(record):
             or type(record['copied_unchanged']) is not bool
             or (record['exit_code'] is not None and type(record['exit_code']) is not int)):
         raise AnalysisError('Invalid verification record')
-    if version == 2 and (type(record['task_iteration']) is not int or record['task_iteration'] < 0
+    if version in (2, 4) and (type(record['task_iteration']) is not int or record['task_iteration'] < 0
                          or not isinstance(record['task_phase'], str) or record['task_phase'] not in STATUSES):
         raise AnalysisError('Invalid verification task observation')
+    if version == 4 and not _hex(record['jvm_plan_sha256'], 64):
+        raise AnalysisError('Invalid JVM plan binding')
     runner = record['runner']
     if (not isinstance(runner, dict) or set(runner) != {'build_system', 'plan_version', 'executable_sha256'}
             or runner['build_system'] not in ('maven', 'gradle') or runner['plan_version'] != 'build-plan-1'
@@ -187,7 +191,7 @@ def validate_record(record):
                 or not _hex(snapshot['inputs_sha256'], 64) or not isinstance(snapshot['at'], str)
                 or not re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{6})?\+00:00', snapshot['at'])):
             raise AnalysisError('Invalid verification input observation')
-    if version == 2:
+    if version in (2, 4):
         try:
             before = datetime.fromisoformat(record['before']['at'])
             after = datetime.fromisoformat(record['after']['at'])
@@ -214,7 +218,7 @@ def record_execution(root, task, plan, before, after, result, reports, copied_un
 
     tests = result['tests']
     record = {
-        'schema_version': 2, 'record_type': KIND, 'run_id': plan['build_id'], 'task_id': task['id'],
+        'schema_version': 4, 'jvm_plan_sha256': plan['plan_hash'], 'record_type': KIND, 'run_id': plan['build_id'], 'task_id': task['id'],
         'task_reference': provenance.task_references(task)[1]['key'],
         'task_iteration': task['iteration'], 'task_phase': task['status'],
         'runner': {'build_system': plan['build_system'], 'plan_version': plan['version'],
@@ -253,6 +257,10 @@ def _input_freshness(root, observed):
 
 
 def freshness(root, record):
+    if record['schema_version'] == 4:
+        from .review_commands import captured_plan
+        if captured_plan(root, record) is None:
+            return 'STALE'
     before, after = record['before'], record['after']
     if after['head'] is None:
         return 'UNKNOWN'
@@ -296,7 +304,7 @@ def summary(root, journal, task, *, observed_freshness=None):
         if not is_verification(ref):
             continue
         record = ref['payload']
-        if (record['schema_version'] != 2 or record['task_iteration'] != task['iteration']
+        if (record['schema_version'] not in (2, 4) or record['task_iteration'] != task['iteration']
                 or record['task_phase'] not in {'test', 'review'}):
             continue
         started = datetime.fromisoformat(record['before']['at'])
