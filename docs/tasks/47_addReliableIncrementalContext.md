@@ -308,6 +308,8 @@ merged delivery is recorded in [Change327](../changes/327_recordSafeguardMergeRe
 - **T047-R08 / T047-AC08:** FE → client → endpoint → service → persistence cesta je vysvětlitelná ve fixture; cyklus skončí; výsledek je deterministický; různé profily se nepromíchají. Povinná ochrana je obsažena nebo je její vynechání explicitní.
 - Ověření: `tests/test_context_paths.py`, rozpočty 2k/4k/8k (nad skutečným minimem API), hranice hloubky 1/2/4/6, citlivé cesty a stale kontext. Dokumentuj co je omezený statický průchod.
 
+Implementation and scoped checks for T047-AC08 are recorded in [Change 332](../changes/332_boundAgentContext.md).
+
 ### T047-S09 — Fingerprint kontraktů a vysvětlitelná hranice dopadu
 
 - Větev: `feat/t047-s09-contract-impact-boundaries`.
