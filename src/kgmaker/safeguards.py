@@ -216,8 +216,8 @@ class _Selected:
             sources += cites
             enabled = (direct_active and meta.get("activation_status") == "ACTIVE" and meta.get("mode") == "PROXY"
                        and meta.get("strategy") == "CGLIB_SUBCLASS" and members.get("proxyTargetClass") is True
-                       and (members.get("prePostEnabled", True) is True if declared[0]["name"] == PRE
-                            else members.get("securedEnabled", False) is True))
+                       and (members.get("prePostEnabled") is True if declared[0]["name"] == PRE
+                            else members.get("securedEnabled") is True))
         else:
             # Inactive policy sources are still useful conditional citations.
             for _, _, refs, cites, _ in policy:
@@ -228,7 +228,11 @@ class _Selected:
             return set(values) if isinstance(values, list) and all(isinstance(value, str) for value in values) else set()
         modifiers = modifiers_of(method)
         owner_modifiers = modifiers_of(owner or {})
-        interceptable = bool(owner and "public" in modifiers and "public" in owner_modifiers
+        # No inferred inherited/interface proxy dispatch, missing compiler
+        # hierarchy, or class-level authorization combination is certified.
+        plain_class = (owner and owner.get("jvm_superclass") in {"java/lang/Object", "java.lang.Object"}
+                       and owner.get("jvm_interfaces") == [] and not self.annotations(owner, {PRE, SECURED}))
+        interceptable = bool(plain_class and "public" in modifiers and "public" in owner_modifiers
                              and not {"final", "static", "private", "abstract"} & modifiers
                              and not {"final", "abstract"} & owner_modifiers)
         self_calls = any(site.get("context_id") == self.id and site.get("declared_target") == method["id"]
@@ -237,7 +241,7 @@ class _Selected:
         if not enabled:
             gaps.append("Method-security activation, matching enabled annotation family, profile or proxy strategy is absent, inactive, ambiguous or unknown.")
         if not interceptable or self_calls:
-            gaps.append("Interceptable selected controller/external proxy path not established; self-invocation is not certified.")
+            gaps.append("Plain interceptable selected controller/external proxy path not established; hierarchy, class-level advice or self-invocation is not certified.")
         simple = len(declared) == 1 and _simple_authorization(declared[0])
         if not simple:
             gaps.append("Dynamic or unsupported authorization expression/annotation combination is not evaluated.")
@@ -342,10 +346,11 @@ def _mappings(root, selected, mapping, target):
             sources.append(source)
         if len(set(sources)) != len(sources):
             raise AnalysisError("Duplicate safeguard mapping citation")
+        canonical_mapping = {**item, "sources": sorted(item["sources"], key=lambda s: (s["path"], s["line"], s["sha256"]))}
         record = _record(item["target_id"], item["kind"], selected.id, applicability="CONDITIONAL", origin="USER_DECLARED",
                          enforcement=item["enforcement"], sources=sources, conditions=item["conditions"],
                          gaps=("Explicit user declaration with byte-bound citations; not automatic compiler proof or runtime evidence.",),
-                         rule="custom:" + digest(item))
+                         rule="custom:" + digest(canonical_mapping))
         if record["id"] in seen:
             raise AnalysisError("Duplicate safeguard mapping")
         seen.add(record["id"])

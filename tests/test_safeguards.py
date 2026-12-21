@@ -68,6 +68,11 @@ def test_model_validates_origin_and_fingerprint():
     with pytest.raises(ValueError):
         Safeguard("endpoint", "AUTHORIZATION", "SERVER", "PROVEN_STATIC", "USER_DECLARED", ("context",),
                   (), (cite,), ("declared",), ("runtime unknown",), "custom")
+    from dataclasses import replace
+    with pytest.raises(ValueError):
+        replace(base, evidence_ids=("z", "a"))
+    with pytest.raises(ValueError):
+        replace(base, sources=(cite, SafeguardSource("A.java", 1, "b" * 64)))
     for value in ("../A.java", "/A.java", "src\\A.java", "src/./A.java"):
         with pytest.raises(ValueError):
             SafeguardSource(value, 1, "a" * 64)
@@ -171,6 +176,53 @@ def test_actual_javac_unknown_boundaries_and_mapping(tmp_path):
     method = next(s for s in tampered.symbols if s.get("owner") == "example.NoteController" and s.get("name") == "save" and s.get("path"))
     method["annotations"][-1]["values"]["value"] = "isAuthenticated()"
     assert _rows(_report(root, tampered, context, target))["AUTHORIZATION"]["applicability"] == "UNKNOWN"
+
+
+def test_actual_kotlin_omitted_enablement_member_stays_conditional(tmp_path):
+    root = _fixture(tmp_path / "app")
+    (root / "src/main/java/example/MethodSecurityConfig.java").unlink()
+    path = root / "src/main/kotlin/example/MethodSecurityConfig.kt"
+    path.parent.mkdir(parents=True)
+    path.write_text('''package example
+import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Profile
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
+@Configuration
+@Profile("guarded")
+@EnableMethodSecurity(proxyTargetClass = true)
+open class MethodSecurityConfig
+''')
+    graph, context = _capture(root)
+    config = next(s for s in graph.symbols if s.get("owner") == "example.MethodSecurityConfig" and s.get("kind") == "class" and s.get("path"))
+    annotation = next(a for a in config["annotations"] if a["name"].endswith(".EnableMethodSecurity"))
+    # K1 supplies the explicit argument but does not supply the omitted default.
+    assert annotation["values"].get("proxyTargetClass") is True and "prePostEnabled" not in annotation["values"]
+    assert _rows(_report(root, graph, context))["AUTHORIZATION"]["applicability"] == "CONDITIONAL"
+
+
+def test_actual_javac_hierarchy_and_self_invocation_stay_conditional(tmp_path):
+    root = _fixture(tmp_path / "app")
+    source = root / "src/main/java/example/NoteController.java"
+    source.write_text(source.read_text().replace('    @PostMapping("/notes")', '''    @PostMapping("/self")
+    @PreAuthorize("hasRole('WRITER')")
+    public String local(@RequestBody @Valid NoteInput input) { return input.label; }
+    public String invokeLocally(NoteInput input) { return local(input); }
+    @PostMapping("/notes")'''))
+    (source.parent / "ChildController.java").write_text('''package example;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RestController;
+class ParentController { }
+@RestController
+public class ChildController extends ParentController {
+    @PostMapping("/child") @PreAuthorize("hasRole('WRITER')")
+    public String save() { return "note"; }
+}
+''')
+    graph, context = _capture(root)
+    assert _rows(_report(root, graph, context))["AUTHORIZATION"]["applicability"] == "PROVEN_STATIC"
+    for target in (_endpoint(graph, "POST /self"), _endpoint(graph, "POST /child")):
+        assert _rows(_report(root, graph, context, target))["AUTHORIZATION"]["applicability"] == "CONDITIONAL"
 
 
 def test_actual_kotlin_field_target_and_parameter_binding(tmp_path):

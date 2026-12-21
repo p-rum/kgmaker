@@ -79,7 +79,8 @@ class Safeguard:
                 or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL", "UNKNOWN"}
                 or self.origin not in {"COMPILER_FRAMEWORK", "USER_DECLARED", "NO_PROOF"}
                 or not self.rule or len(self.context_ids) != 1
-                or len(set(self.evidence_ids)) != len(self.evidence_ids)
+                or tuple(sorted(set(self.evidence_ids))) != self.evidence_ids
+                or tuple(sorted(set(self.sources), key=lambda source: (source.path, source.line, source.sha256))) != self.sources
                 or not self.coverage_gaps):
             raise ValueError("Invalid safeguard record")
         if self.origin == "COMPILER_FRAMEWORK" and (self.enforcement != "SERVER" or not self.evidence_ids

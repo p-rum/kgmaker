@@ -104,9 +104,13 @@ effect of reading safeguards.
 Supported first subset: direct managed Spring MVC controller endpoint with
 resolved `@PreAuthorize` simple literal role/authority or authenticated check
 (or bounded `@Secured` role list), unique directly active
-`@EnableMethodSecurity` with matching enabled family and explicit class-proxy
-strategy, public interceptable method/class. Profile-disabled, ambiguous,
-unsupported proxy, self-invocation or dynamic authorization remains conditional.
+`@EnableMethodSecurity` with compiler-resolved `prePostEnabled=true` or
+`securedEnabled=true` for the matching annotation family and explicit class-proxy
+strategy; a plain public directly declared interceptable class/method without
+superclass/interface ambiguity. An omitted enablement member for which the
+compiler does not supply the actual value stays conditional. Profile-disabled,
+ambiguous, unsupported proxy, hierarchy, class-level authorization combinations,
+self-invocation or dynamic authorization remain conditional.
 Exact resolved MVC `@RequestBody @Valid` parameter with a local non-generic DTO
 and a directly declared matching default-group field constraint is a static
 validation assignment, not proof of provider invocation. Javac and K1 Kotlin
