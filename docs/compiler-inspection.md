@@ -114,7 +114,10 @@ compiler context STALE. See [XML checks](changes/153_classifyLoopedJpaXmlInputs.
 
 For an explicit test-phase plan in a single Git checkout use
 `project build-run --record-verification TASK_ID` with the plan. Inspect the
-[verification record](delivery-workflow.md#record-a-test-run) before relying on it.
+[verification record](delivery-workflow.md#record-a-test-run) before relying on it. The optional POSIX Angular/Vitest
+[npm capture](delivery-workflow.md#explicit-angularvitest-npm-capture)
+requires a distinct approved npm plan and records test evidence only; it does not
+provide a compiler/exporter manifest.
 
 ## T003-S03-W02: explicit custom source sets
 

@@ -459,6 +459,14 @@ task digest and registered decision source. This preserves the original request
 and task identity, keeps independent current evidence and invalidates affected
 plan/test/review approvals. See [in-place amendments and migration](docs/project-workflows.md#amend-a-requirement-in-place).
 
+Resume one current task with `kgmaker task status TASK_ID --format json` (or
+the default text view). Select exact linked feature revisions, test proposals,
+trace keys and sanitized offline T060 snapshot references when needed. The
+read-only view distinguishes local decisions and approvals from reported
+external evidence, proposals marked NOT_RUN, and evidence requiring
+revalidation. It previews the legal transition without running anything.
+See [task status and next action](docs/project-workflows.md#resume-one-current-task).
+
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).
@@ -537,6 +545,14 @@ descriptor and Apache license. Explicit `project build-plan` / `build-run`
 verify the adapter bytes, descriptor and output protocol before publishing a
 manifest. Release builders must run `workers/build/build.py` explicitly before
 packaging the optional Maven exporter. See [exporter distribution](docs/compiler-inspection.md#explicit-build-workflow).
+
+Explicit Angular/Vitest npm test capture additionally supports a constrained
+already-prepared local Angular CI script, selected spec paths, an exact
+content-bound plan and a separate local human consent decision. The adapter
+records runner-captured, redacted case evidence and current input freshness;
+it does not install dependencies or turn external test reports into captured
+results. See [npm capture](docs/delivery-workflow.md#explicit-angularvitest-npm-capture)
+for its supported scope, approval commands and limitations.
 
 ```bash
 python -m pip install --no-deps /path/to/kgmaker-0.1.0-py3-none-any.whl
@@ -1356,12 +1372,17 @@ Use repository-relative paths for evidence-only impact.
 kgmaker impact --root ./service --evidence-only --format json src/main/java/Api.java
 ```
 
-A successful local source publication records the latest positive historical
+A successful local source publication records the latest captured historical
 invalidation in the graph generation. The JSON evidence-only report can expose
 it as `last_publication`; this is not a current dependency or completeness
 claim. Independently validated compiler contexts keep their proof; a changed
-capture loses its old authority. Receipt bytes and global feature validity
-rules are unchanged.
+capture loses its old authority. A complete, applied local
+`NOT_FOUND_IN_SCOPE` input is also rechecked when a newly admitted source was
+absent from its exact searched inventory, even if its caller is unchanged.
+The `NEGATIVE_SCOPE_ADDITION` reason is a conservative stale receipt witness,
+not a new symbol resolution or availability proof. For example, after adding
+a provider, run `kgmaker impact --root ./service --evidence-only --format json src/main/provider.py`.
+Receipt bytes and global feature validity rules are unchanged.
 
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and

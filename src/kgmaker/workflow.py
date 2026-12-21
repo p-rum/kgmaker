@@ -468,7 +468,6 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
 def _persist_task_locked(root, validated, path, existing, expected_revision, journal):
     """Persist under the shared workflow lock, preserving immutable history."""
     from .analysis_model import digest
-    from .provenance import VERIFICATION_POLICY, enforce_gate
     if existing is None:
         if validated['schema_version'] == 4:
             raise WorkflowError('Use explicit task amend to create requirement history')
@@ -515,11 +514,7 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
         added = validated['artifacts'][count:]
         if validated['schema_version'] == 4:
             from .request_revisions import decision_blockers
-            if changed_phase and validated['status'] not in {'failed', 'blocked'}:
-                forward = ACTIVE_STATUSES.index(existing['status']) < (ACTIVE_STATUSES.index(validated['status']) if validated['status'] in ACTIVE_STATUSES else len(ACTIVE_STATUSES))
-                blocked = decision_blockers(existing, validated['status'], *([existing['status']] if forward else []))
-                if blocked:
-                    raise WorkflowError('Unanswered required decision(s): ' + ', '.join(blocked))
+            enforce_decision_transition(existing, validated)
             if added and decision_blockers(existing, validated['status']):
                 raise WorkflowError('Unanswered required decision(s): ' + ', '.join(decision_blockers(existing, validated['status'])))
             count_plans = sum(a['phase'] == 'plan' and a['role'] == 'architect' for a in added)
@@ -557,6 +552,32 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
     elif existing is not None and any(validated[k] != existing[k]
                                      for k in ('head_commit', 'worktree_fingerprint')):
         raise WorkflowError('Source observations require a new implementation/review artifact')
+    enforce_delivery_gates(root, existing, validated, journal, added=added)
+    _atomic_write(path, validated)
+    return path
+
+
+def enforce_decision_transition(previous, candidate):
+    """Check current revision's unanswered decisions for a proposed transition."""
+    from .request_revisions import decision_blockers
+    source, target = previous['status'], candidate['status']
+    if (candidate['schema_version'] != 4 or source == target
+            or target in {'failed', 'blocked'}):
+        return
+    forward = (ACTIVE_STATUSES.index(source) <
+               (ACTIVE_STATUSES.index(target) if target in ACTIVE_STATUSES else len(ACTIVE_STATUSES)))
+    blocked = decision_blockers(previous, target, *([source] if forward else []))
+    if blocked:
+        raise WorkflowError('Unanswered required decision(s): ' + ', '.join(blocked))
+
+
+def enforce_delivery_gates(root, existing, validated, journal, *, added=(), verification_observation=None):
+    """Check shared gates; previews may reuse their exact verification observation.
+
+    The locked persistence path always omits verification_observation and
+    independently evaluates the current receipt before publication.
+    """
+    from .provenance import VERIFICATION_POLICY, enforce_gate
     if existing is not None and ('workflow' in validated or validated['schema_version'] == 4):
         from .workflow_profiles import enforce_handoff
         enforce_handoff(root, existing, validated)
@@ -570,11 +591,38 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
 
         if validated['plan_revision'] != existing['plan_revision']:
             raise WorkflowError('Verification gate: cannot change plan revision while completing a task')
-        verification = summary(root, journal, existing)
+        verification = (summary(root, journal, existing) if verification_observation is None
+                        else verification_observation)
         if verification['status'] != 'VERIFIED':
             raise WorkflowError('Verification gate: ' + verification['reason'])
-    _atomic_write(path, validated)
-    return path
+
+
+def transition_candidate(task, target):
+    """Construct exactly the transition used by advance_task, without publication."""
+    from copy import deepcopy
+    if target not in STATUSES:
+        raise WorkflowError("status is unsupported")
+    if target not in legal_transitions(task):
+        raise WorkflowError(f"cannot advance from {task['status']} to {target}")
+    candidate = deepcopy(task)
+    if target == "implement" and task["status"] in {"test", "review"}:
+        candidate["iteration"] += 1
+    candidate["status"] = target
+    if target == "failed":
+        candidate["stop_reason"] = candidate["stop_reason"] or "advanced to failed"
+    elif target == "blocked":
+        candidate["stop_reason"] = candidate["stop_reason"] or "advanced to blocked"
+    elif target == "done":
+        candidate["stop_reason"] = None
+    return candidate
+
+
+def check_transition(root, task, target, journal, *, verification_observation=None):
+    """Preview a legal transition using the same read-only persistence gates."""
+    candidate = validate_task(transition_candidate(task, target))
+    enforce_decision_transition(task, candidate)
+    enforce_delivery_gates(root, task, candidate, journal,
+                           verification_observation=verification_observation)
 
 
 def _captures_binding(task, artifact):
@@ -745,20 +793,7 @@ def advance_task(root: Path, task_id_value: str, target: str, *,
     current_revision = digest(task)
     if expected_revision is not None and expected_revision != current_revision:
         raise WorkflowError("stale workflow task; load and plan the handoff again")
-    if target not in STATUSES:
-        raise WorkflowError("status is unsupported")
-    allowed = legal_transitions(task)
-    if target not in allowed:
-        raise WorkflowError(f"cannot advance from {task['status']} to {target}")
-    if target == "implement" and task["status"] in {"test", "review"}:
-        task["iteration"] = task["iteration"] + 1
-    task["status"] = target
-    if target == "failed":
-        task["stop_reason"] = task["stop_reason"] or "advanced to failed"
-    elif target == "blocked":
-        task["stop_reason"] = task["stop_reason"] or "advanced to blocked"
-    elif target == "done":
-        task["stop_reason"] = None
+    task = transition_candidate(task, target)
     save_task(root, task, expected_revision=current_revision, expected_binding=expected_binding,
               expected_journal_revision=expected_journal_revision)
     return task

@@ -132,6 +132,8 @@ content, missing feature, unrelated task sharing a title, stale test, approved
 review and done. Compare state before and after each read. Treat external text
 as data. Verify no network, build, model or state write.
 
+Current implementation evidence: [Change312](../changes/312_resumeCurrentTaskStatus.md), [AC07 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+
 ### T051-S06 — Recommend a proportionate workflow
 
 - Depends on: T051-S03, T051-S05.

@@ -1104,6 +1104,16 @@ def build_parser() -> argparse.ArgumentParser:
     task_show_parser = task_sub.add_parser("show", help="show one workflow task as JSON")
     task_show_parser.add_argument("task_id")
     task_show_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser = task_sub.add_parser("status", help="read current task decisions, evidence and next legal action")
+    task_status_parser.add_argument("task_id")
+    task_status_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser.add_argument("--format", choices=("text", "json"), default="text")
+    task_status_parser.add_argument("--feature", help="exact linked feature analysis ID")
+    task_status_parser.add_argument("--feature-revision", type=int)
+    task_status_parser.add_argument("--test-suite", help="exact linked test suite ID")
+    task_status_parser.add_argument("--test-suite-revision", type=int)
+    task_status_parser.add_argument("--trace", help="exact linked trace reference key")
+    task_status_parser.add_argument("--snapshot", help="exact registered T060 document reference key")
     task_amend_parser = task_sub.add_parser("amend", help="preview or explicitly apply a requirement revision")
     task_amend_parser.add_argument("task_id")
     amend_mode = task_amend_parser.add_mutually_exclusive_group()
@@ -1263,6 +1273,9 @@ def main() -> None:
         code = task_list(root, args.status)
     elif args.command == "task" and args.task_command == "show":
         code = task_show(root, args.task_id)
+    elif args.command == "task" and args.task_command == "status":
+        from .task_status import run
+        code = run(root, args)
     elif args.command == "task" and args.task_command == "amend":
         code = task_amend(root, args.task_id, args.amendment, args.follow_up, args.apply,
                           args.expected_revision, args.expected_journal_revision)

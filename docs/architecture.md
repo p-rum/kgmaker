@@ -264,7 +264,10 @@ facts; `framework.py` adds only annotation-backed Spring/JPA projections with se
 `RUNTIME_OBSERVED` edges. `control_flow.py` constructs CFG and `flow.py` renders it
 without LLM ordering. Schema v3 extends v2 while old source-only indices stay readable. `build_runner.py`
 executes only an explicit content-bound plan; `build_model.py` validates/imports the
-same manifest path. Maven EventSpy and Gradle source-set exports belong to that
+same manifest path. The constrained `npm_runner.py` adapter uses the same build-plan
+entry points and the versioned local `verification.py`/provenance journal for
+approved Angular/Vitest test outcomes, without producing a compiler manifest.
+Maven EventSpy and Gradle source-set exports belong to that
 execution workflow, while `build_maven.py` provides a read-only declared Maven model
 for project inspection. This is a partial supported matrix, documented in
 [compiler inspection](compiler-inspection.md); complete Spring conditions, Hibernate

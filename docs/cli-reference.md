@@ -227,11 +227,11 @@ kgmaker project build-import [-h] [--root ROOT] [--workspace WORKSPACE] [--repo 
 ```
 
 ```text
-kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle}] [--executable EXECUTABLE] [--profile PROFILE] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
+kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle,npm}] [--executable EXECUTABLE] [--profile PROFILE] [--script SCRIPT] [--test-file TEST_FILE] [--node NODE] [--node-version NODE_VERSION] [--request-approval] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
 ```
 
 ```text
-kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--record-verification TASK_ID]
+kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--consent-reference CONSENT_REFERENCE] [--record-verification TASK_ID]
 ```
 
 ```text
@@ -385,6 +385,13 @@ kgmaker task show [-h] [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task status [-h] [--root ROOT] [--format {text,json}] [--feature FEATURE] [--feature-revision FEATURE_REVISION] [--test-suite TEST_SUITE] [--test-suite-revision TEST_SUITE_REVISION] [--trace TRACE] [--snapshot SNAPSHOT] task_id
+```
+
+See [one current task and next legal action](project-workflows.md#resume-one-current-task).
+
+
+```text
 kgmaker task amend [-h] [--amendment AMENDMENT | --follow-up FOLLOW_UP] [--apply] [--expected-revision EXPECTED_REVISION] [--expected-journal-revision EXPECTED_JOURNAL_REVISION] [--root ROOT] task_id
 ```
 
@@ -471,8 +478,18 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 ```
 
 With `--evidence-only --format json`, use local file paths. The optional
-`last_publication` field describes the saved historical positive invalidation
-record, separate from current path-scoped `affected` results. See
+`last_publication` field describes the saved historical invalidation record,
+separate from current path-scoped `affected` results. If a requested path was
+newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
+inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
+`reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
+not proof that the new file supplies the missing symbol or value.
+
+```sh
+kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
+```
+
+See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
 ## query
