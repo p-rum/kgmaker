@@ -1,0 +1,178 @@
+{
+  "schema_version": 1,
+  "owner": "T051-S04",
+  "criterion": "T051-AC06",
+  "base": "faf6a72ee015ad392745f0688f02221461f8aedd",
+  "product_head": "0ef7fe95e7b5745d1a7d8011be515815aec585e7",
+  "product_tree": "9b9eb9e2de4c47a5eff241934f2bc70ea44bdde0",
+  "python": "3.12.16",
+  "wheel": {
+    "name": "kgmaker-0.1.0-py3-none-any.whl",
+    "sha256": "ceffbf7ca94c4b6b884360715a297977093e8bbf8f8ad362776458e6d9549416"
+  },
+  "fixture": {
+    "kind": "disposable installed CLI Python quote-age policy",
+    "original_boundary_seconds": 60,
+    "corrected_boundary_seconds": 30,
+    "task_id": "task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1",
+    "final_request_revision": "b38a7e47a22eb4daa786f8fd1e6bf78c09226a78f16f513561ba263b925b9fee"
+  },
+  "observations": {
+    "status": "PASS",
+    "count": 83,
+    "raw_exit_counts": {
+      "0": 79,
+      "1": 1,
+      "2": 3
+    },
+    "raw_log_sha256": "d8031f88879c87462c2e98bbbea641546fef9ba5fcfb8ba97ffe628be919db04",
+    "expected_nonzero": [
+      {
+        "command": "task advance task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1 review",
+        "exit": 2,
+        "diagnostic": "Task was not advanced: Unanswered required decision(s): publicity"
+      },
+      {
+        "command": "task advance task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1 plan",
+        "exit": 2,
+        "diagnostic": "Task was not advanced: workflow requires a completed architect/analyze artifact"
+      },
+      {
+        "command": "from quote import valid; assert valid(30) and not valid(31)",
+        "exit": 1,
+        "diagnostic": "Traceback (most recent call last):"
+      },
+      {
+        "command": "task advance task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1 done",
+        "exit": 2,
+        "diagnostic": "Task was not advanced: Approval gate: current requirement, plan or review lacks local approval"
+      }
+    ],
+    "amendment_previews": [
+      {
+        "task_id": "task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1",
+        "request_revision": "73a0104e03874f8248cca76b1be53da0faaa990b0a6d2cb43e1247f6df00daba",
+        "original_request": "Quote expires after 60 seconds.\nKeep currency rounding.",
+        "effective_request": "Quote expires after 60 seconds.\nKeep currency rounding.",
+        "phase": "intake",
+        "earliest_required_phase": "plan",
+        "retained_artifact_ids": [],
+        "invalidated_artifact_ids": [],
+        "superseded_requirements": {},
+        "answers": [
+          {
+            "id": "rounding",
+            "question": "Rounding?",
+            "answer": "HALF_UP",
+            "required_phases": [
+              "plan"
+            ],
+            "source_reference": "ref:0edd8008b0710cd830739835694841896c9c9b2209b08caa6144a72e13c1d170",
+            "author": "customer"
+          }
+        ],
+        "unresolved_decisions": [
+          {
+            "id": "publicity",
+            "question": "Disclose quote policy?",
+            "required_phases": [
+              "review"
+            ],
+            "source_reference": "ref:0edd8008b0710cd830739835694841896c9c9b2209b08caa6144a72e13c1d170",
+            "author": "customer"
+          }
+        ]
+      },
+      {
+        "task_id": "task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1",
+        "request_revision": "ef2adc7468b01608751b5482643a6b2f2087aea2050351c32eaf8bc3bf56c8a9",
+        "original_request": "Quote expires after 60 seconds.\nKeep currency rounding.",
+        "effective_request": "Quote expires after 60 seconds.\nKeep currency rounding.",
+        "phase": "test",
+        "earliest_required_phase": "review",
+        "retained_artifact_ids": [
+          "artifact:efb2f09296d23d583a604a5a074e9d26ea5cb10456180e34ff8e4883f25aabc1",
+          "artifact:5ac7794fad6d28d8bfcafd715af4210c1c0c8947bb36b81286d6a05e1df4fe37",
+          "artifact:dcb3dd82b15451f329f2fe0fdbb1127171f7b2ac302be5ff955dde8bd8e652df",
+          "artifact:ea3a3def3f65ab2090f0384a5f81d807f18ad738aae18a235ba200bb876bb117"
+        ],
+        "invalidated_artifact_ids": [],
+        "superseded_requirements": {},
+        "answers": [
+          {
+            "id": "publicity",
+            "question": "Disclose quote policy?",
+            "required_phases": [
+              "review"
+            ],
+            "answer": "No",
+            "source_reference": "ref:6d78de6b6cc11395ee074d26b72334aacb9f8df646e4d8a75d8d5bb8f283d6ef",
+            "author": "customer"
+          },
+          {
+            "id": "rounding",
+            "question": "Rounding?",
+            "answer": "HALF_UP",
+            "required_phases": [
+              "plan"
+            ],
+            "source_reference": "ref:0edd8008b0710cd830739835694841896c9c9b2209b08caa6144a72e13c1d170",
+            "author": "customer"
+          }
+        ],
+        "unresolved_decisions": []
+      },
+      {
+        "task_id": "task:4d7bdc0367e51861c7a27f24f681777ccf46a97f9c714841d22d49bafbb616a1",
+        "request_revision": "b38a7e47a22eb4daa786f8fd1e6bf78c09226a78f16f513561ba263b925b9fee",
+        "original_request": "Quote expires after 60 seconds.\nKeep currency rounding.",
+        "effective_request": "Quote expires after 30 seconds.\nKeep currency rounding.",
+        "phase": "analyze",
+        "earliest_required_phase": "analyze",
+        "retained_artifact_ids": [],
+        "invalidated_artifact_ids": [
+          "artifact:efb2f09296d23d583a604a5a074e9d26ea5cb10456180e34ff8e4883f25aabc1",
+          "artifact:5ac7794fad6d28d8bfcafd715af4210c1c0c8947bb36b81286d6a05e1df4fe37",
+          "artifact:dcb3dd82b15451f329f2fe0fdbb1127171f7b2ac302be5ff955dde8bd8e652df",
+          "artifact:ea3a3def3f65ab2090f0384a5f81d807f18ad738aae18a235ba200bb876bb117",
+          "artifact:ecf1f728c2530b72d0bbb3ffc2275d0e39e2f119fd54f0f1bd50993f2e58456f"
+        ],
+        "superseded_requirements": {
+          "R001": "Quote expires after 60 seconds."
+        },
+        "answers": [
+          {
+            "id": "publicity",
+            "question": "Disclose quote policy?",
+            "required_phases": [
+              "review"
+            ],
+            "answer": "No",
+            "source_reference": "ref:6d78de6b6cc11395ee074d26b72334aacb9f8df646e4d8a75d8d5bb8f283d6ef",
+            "author": "customer"
+          },
+          {
+            "id": "rounding",
+            "question": "Rounding?",
+            "answer": "HALF_UP",
+            "required_phases": [
+              "plan"
+            ],
+            "source_reference": "ref:0edd8008b0710cd830739835694841896c9c9b2209b08caa6144a72e13c1d170",
+            "author": "customer"
+          }
+        ],
+        "unresolved_decisions": []
+      }
+    ],
+    "asserted_invariants": [
+      "read-only preview and exact duplicate retry preserve bytes",
+      "unanswered review-only policy blocked review, not preceding phases",
+      "review-only answer retained positively bound prior artifacts",
+      "same task original request and rounding decision survive quote correction",
+      "old source boundary fails new check, corrected source passes",
+      "old approval cannot complete new request; explicit current approval required",
+      "no implicit test execution or publication"
+    ]
+  }
+}
