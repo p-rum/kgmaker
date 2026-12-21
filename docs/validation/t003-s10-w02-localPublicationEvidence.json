@@ -1,0 +1,2746 @@
+{
+  "acceptance": [
+    "T003-S10-W02-AC01",
+    "T003-S10-W02-AC02",
+    "T003-S10-W02-AC03",
+    "T003-S10-W02-AC04"
+  ],
+  "actual_base": "3e85406412ae9e84a1ac0436af7e9515b0f5bb0d",
+  "checks": {
+    "full": {
+      "command": "PYTHONPATH=$PWD/src python -m pytest -q -rs",
+      "passed": 3511,
+      "raw_exit": 0,
+      "seconds": 313.06,
+      "skipped": 1446,
+      "xfailed": 1
+    },
+    "installed": {
+      "command": "wheel-python -m pytest -o pythonpath= -q -rs tests/test_reverse_dependency_index.py -k 'actual_javac_records_historical_callers_only or local_source_publication_records or raw_contract_publication or publication_qualifies_raw_receipts or malformed_dependency_publication_history or publication_history_coexists or write_gate_rejects_historical'",
+      "deselected": 211,
+      "passed": 25,
+      "raw_exit": 0,
+      "seconds": 25.42,
+      "skipped": 0
+    },
+    "native": {
+      "command": "PYTHONPATH=$PWD/src KGMAKER_REQUIRE_WORKERS=1 KGMAKER_REQUIRE_K2=1 python -m pytest -q -rs tests/test_reverse_dependency_index.py tests/test_graph_provider.py -k 'actual_javac_records_historical_callers_only or actual_jvm_isolated_stale_peer_publication_and_guards or actual_javac_signature_change_reaches_transitive_callers or local_source_publication_records or write_gate_rejects_historical or raw_contract_publication or publication_qualifies_raw_receipts or actual_frontend_publication_retains_javac_flyway_and_index_owner or malformed_dependency_publication_history or publication_history_coexists or real_compiler_query_remains_conservative_and_offline'",
+      "deselected": 241,
+      "passed": 31,
+      "raw_exit": 0,
+      "seconds": 186.75,
+      "skipped": 0
+    }
+  },
+  "hosted_ci_observation": {
+    "all_green": false,
+    "pending_other_jobs": 7,
+    "success": [
+      "Gradle",
+      "rendering"
+    ],
+    "test_run": 50745022838,
+    "utc": "2026-12-21T06:44:00Z"
+  },
+  "installed_byte_identical_python_modules": 126,
+  "interpreter": "CPython 3.12.16",
+  "local_exact_product": "ccb6358d8b4c392644b860709953eaad1560ac5b",
+  "log_sha256": {
+    "w02-final-full.log": "5beaa6bb099c16b1ea2f5838753462b467ec2efc9bbe663dcf25e0ebb281c0fe",
+    "w02-final-installed.log": "ebd355eff3a743bc2267cc6fe826c057776ece5170df9c636a2fedf392100f6a",
+    "w02-final-kafka-measure.log": "4b39b039624a7356bc4a7a62e06334d5bce46e7e4b95d3a68ec587470b997bc9",
+    "w02-final-native.log": "8ea94039880b532b00a2e9298bb5d1310acda44a3283e0c20fab3608f4700474",
+    "w02-final-pet-measure.log": "b4a00beae904c2848ace7f43858cc251e647655125754d9bf8e620adb2a67a35",
+    "w02-final-wheel-build.log": "88cfe8ab9f734bc216e16259161d4e7becb34666fd0272924d8e4e62bd897075",
+    "w02-red-receipt-only.log": "d892226daf1c7f327c03c286749f6c6a95da1815e57a79c57bed7f1cabf317ee",
+    "w02-red-source.log": "08e7a2e2dbd71c23945ca59b9e6fb41c055014f8293c9760c30b8c53e12dd8b3",
+    "w02-v4-red-late-independent.log": "590125a8a2629a8aaca01e6c6aafb2deb43143952a8cad7bb2863d64beba563c",
+    "w02-v5-concurrency-source.log": "34ce0e4f7e9e22d3f67edd22eb22c3caca73be19468f02581ad4068225259b4d",
+    "w02-v5-malformed-green-final.log": "f3f50c1b0856f23d0755520845c5ac7ecdda96295c64b5e4cc49bfddb1b7598d",
+    "w02-v5-malformed-red.log": "b0c62d0145121785e072d927d1166b5c374760a641cf3e85aa9aec9148dcb15f",
+    "w02-v5-native.log": "7987fa0d470a1a4bd4d03dfd229d5f7c1f8842eea8fdd1a41f48daa6e9348176"
+  },
+  "native_toolchains": "Temurin 21.0.6+7, actual prepared Javac/K1/K2 and TypeScript workers, Node 24.24.0",
+  "pinned_repeated_reads_after_second_scan": {
+    "kafka": {
+      "cold_scan": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "scan",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+          "--no-docs"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          1.91259765625,
+          1.2412109375,
+          1.892578125
+        ],
+        "peak_rss_kib": 205512,
+        "stdout_sha256": "cf5508e55e7b8ca31811d0d9033324e74f78ff27f7b02e65bc71342e8d73f611",
+        "wall_seconds": 61.71384829299859
+      },
+      "cold_scan_stdout": "Indexed 684 files, 10910 declarations/sections, and 13820 relationships.\nMachine index: .kgmaker/graph.json\nDocumentation and diagram generation skipped (--no-docs).\n",
+      "fixture": "/workspace/scratch/957593fd6ee0/spring-kafka-pinned",
+      "fixture_commit": "5c9c927e187f432025df3b7158e7d02559c8b866",
+      "fixture_source_manifest_sha256": "766f55b0d8939c0a82f4ac681b6f19b3090d35e077f5e36706d072d694396269",
+      "full_recompute": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "query",
+          "KafkaTemplate",
+          "--limit",
+          "6",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka-full",
+          "--read-timings"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          4.03759765625,
+          2.3662109375,
+          2.23193359375
+        ],
+        "peak_rss_kib": 141696,
+        "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+        "trace": {
+          "full_extractions": 1,
+          "paths": [
+            "FULL_EXTRACTION:MISSING_READ_PROOF"
+          ],
+          "seconds": {
+            "compiler_validation": 7.161001121858135e-06,
+            "extraction": 53.78670897600023,
+            "graph_load": 0.4551176260029024,
+            "hashing": 0.22822482300034608,
+            "inventory": 0.2031292849969759,
+            "ranking": 0.3491145180014428,
+            "rendering": 2.7771002351073548e-05
+          },
+          "version": "source-read-1"
+        },
+        "wall_seconds": 55.22569861100055
+      },
+      "graph_counts": {
+        "edges": 13820,
+        "evidence": 13820,
+        "files": 684,
+        "nodes": 11594
+      },
+      "graph_size_bytes": 33088049,
+      "host": {
+        "affinity_cpus": 9,
+        "available_cpus": 9,
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "filesystem": "Filesystem     Type 1K-blocks     Used Available Use% Mounted on\n/dev/vdb       ext4  20466256 12532068   6869228  65% /workspace",
+        "interpreter": "Python 3.12.16",
+        "load": "shared executor; loadavg before each process recorded, no exclusivity claimed",
+        "memory": [
+          "MemTotal:       10206448 kB",
+          "MemFree:         4793364 kB",
+          "MemAvailable:    6715480 kB"
+        ],
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "workers": "not packaged or invoked in source-only wheel run"
+      },
+      "max_peak_rss_kib": 178252,
+      "ordered_evidence_identical_and_no_extraction_all_samples": true,
+      "ordered_stdout": "Matches for 'KafkaTemplate':\n- [type] spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:99: KafkaTemplate \u2014 KafkaTemplate(<K, V> implements KafkaOperations<K, V>, ApplicationContextAware, BeanNameAware,) (score 1000; exact_type_definition; declaration)\n- [function] spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:160: KafkaTemplate \u2014 KafkaTemplate(ProducerFactory<K, V> producerFactory) (score 950; exact_constructor_definition; declaration)\n- [function] spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:173: KafkaTemplate \u2014 KafkaTemplate(ProducerFactory<K, V> producerFactory, @Nullable Map<String, Object> configOverrides) (score 950; exact_constructor_definition; declaration)\n- [function] spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:188: KafkaTemplate \u2014 KafkaTemplate(ProducerFactory<K, V> producerFactory, boolean autoFlush) (score 950; exact_constructor_definition; declaration)\n- [function] spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:214: KafkaTemplate \u2014 KafkaTemplate(ProducerFactory<K, V> producerFactory, boolean autoFlush,\n\t\t\t@Nullable Map<String, Object> configOverrides) (score 950; exact_constructor_definition; declaration)\n- [function] spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java:66: kafkaTemplate \u2014 kafkaTemplate(ProducerFactory<Object, Object> pf) (score 900; exact_definition; declaration)\nTied definitions (4 at score 950): function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160, function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173, function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188, function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214\nTied definitions (3 at score 900): function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java:kafkaTemplate::66, function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java:kafkaTemplate::91, function:spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt:kafkaTemplate::65\nTest suggestions (not production nodes): outside_requested_scope\n",
+      "p50_seconds": 1.4767154620003566,
+      "p95_nearest_rank_seconds": 1.8694841420001467,
+      "product_commit": "ccb6358d8b4c392644b860709953eaad1560ac5b",
+      "query": "KafkaTemplate",
+      "reference_host_status": "UNAVAILABLE (not the W06 declared reference host; shared executor concurrent load, observations only)",
+      "samples": [
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.08251953125,
+            2.39013671875,
+            2.24853515625
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002530822999688098,
+              "graph_load": 0.6381424119972507,
+              "hashing": 0.073389381999732,
+              "inventory": 0.12018602500029374,
+              "ranking": 0.2585183959999995,
+              "rendering": 2.9443999665090814e-05,
+              "toolchain": 0.04144432500106632
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3821343960007653
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.99560546875,
+            2.38330078125,
+            2.2470703125
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002280241998960264,
+              "graph_load": 0.9740405669981556,
+              "hashing": 0.0723153340004501,
+              "inventory": 0.12617046399827814,
+              "ranking": 0.32088321299670497,
+              "rendering": 2.7690999559126794e-05,
+              "toolchain": 0.03962063799917814
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.7629735090013128
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.99560546875,
+            2.38330078125,
+            2.2470703125
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0024424920011369977,
+              "graph_load": 0.7344080679977196,
+              "hashing": 0.16178082300029928,
+              "inventory": 0.12760030400022515,
+              "ranking": 0.33739745400089305,
+              "rendering": 2.928400135715492e-05,
+              "toolchain": 0.043753702000685735
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.6361566380001022
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.99560546875,
+            2.38330078125,
+            2.2470703125
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0024624420002510305,
+              "graph_load": 0.6699353550029628,
+              "hashing": 0.05315364900161512,
+              "inventory": 0.12406129599548876,
+              "ranking": 0.25424209799894015,
+              "rendering": 2.1731997549068183e-05,
+              "toolchain": 0.0475494290003553
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3387407429981977
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.076171875,
+            2.41015625,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0022261820013227407,
+              "graph_load": 0.9135266210032569,
+              "hashing": 0.049371459001122275,
+              "inventory": 0.10497814800328342,
+              "ranking": 0.2436710239999229,
+              "rendering": 2.1391999325715005e-05,
+              "toolchain": 0.038638385995000135
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.535972221998236
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.076171875,
+            2.41015625,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.004749194002215518,
+              "graph_load": 0.8372090039993054,
+              "hashing": 0.05494451200138428,
+              "inventory": 0.13058961799833924,
+              "ranking": 0.28496597800040036,
+              "rendering": 3.229700087103993e-05,
+              "toolchain": 0.042036652001115726
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.5642879029983305
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.076171875,
+            2.41015625,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0027637079983833246,
+              "graph_load": 0.7043107400022564,
+              "hashing": 0.06676953100031824,
+              "inventory": 0.13484473799690022,
+              "ranking": 0.2611539819990867,
+              "rendering": 2.2342999727698043e-05,
+              "toolchain": 0.03959510999993654
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4083547580012237
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.076171875,
+            2.41015625,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002177640999434516,
+              "graph_load": 0.7711030980026408,
+              "hashing": 0.04888143599964678,
+              "inventory": 0.1343351249997795,
+              "ranking": 0.2604258729988942,
+              "rendering": 2.488599784555845e-05,
+              "toolchain": 0.03983026000423706
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4521790740000142
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.98974609375,
+            2.4033203125,
+            2.25537109375
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0028933190005773213,
+              "graph_load": 0.702563831997395,
+              "hashing": 0.056602364002174,
+              "inventory": 0.12795630100299604,
+              "ranking": 0.2737420330013265,
+              "rendering": 2.3925000277813524e-05,
+              "toolchain": 0.03930437999952119
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.398169334002887
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.98974609375,
+            2.4033203125,
+            2.25537109375
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0021132549991307314,
+              "graph_load": 0.5904683389999263,
+              "hashing": 0.048462073998962296,
+              "inventory": 0.11050903299837955,
+              "ranking": 0.24766891800027224,
+              "rendering": 2.2574000468011945e-05,
+              "toolchain": 0.039038046004861826
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3320005950008635
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.98974609375,
+            2.4033203125,
+            2.25537109375
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.003620964998845011,
+              "graph_load": 0.8172799540043343,
+              "hashing": 0.05930179499773658,
+              "inventory": 0.11324663699269877,
+              "ranking": 0.2965404239985219,
+              "rendering": 2.3344997316598892e-05,
+              "toolchain": 0.04155931400237023
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.5654183770020609
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.91015625,
+            2.396484375,
+            2.25390625
+          ],
+          "peak_rss_kib": 178188,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0030409169994527474,
+              "graph_load": 0.7290340540021134,
+              "hashing": 0.05424035899704904,
+              "inventory": 0.13251485300133936,
+              "ranking": 0.25390589499875205,
+              "rendering": 2.3194999812403694e-05,
+              "toolchain": 0.041056537000258686
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3950382780021755
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.91015625,
+            2.396484375,
+            2.25390625
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002479476999724284,
+              "graph_load": 0.6315431900002295,
+              "hashing": 0.051952511003037216,
+              "inventory": 0.13258020099965506,
+              "ranking": 0.2860240939990035,
+              "rendering": 2.5909001124091446e-05,
+              "toolchain": 0.09076493900283822
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3864175059970876
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.91015625,
+            2.396484375,
+            2.25390625
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002090912003041012,
+              "graph_load": 0.7209148939982697,
+              "hashing": 0.051034160002018325,
+              "inventory": 0.11387407900110702,
+              "ranking": 0.2560220150007808,
+              "rendering": 2.3445001716027036e-05,
+              "toolchain": 0.038395766001485754
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3690826399979414
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.91015625,
+            2.396484375,
+            2.25390625
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002169288000004599,
+              "graph_load": 0.7092052699990745,
+              "hashing": 0.05066395099856891,
+              "inventory": 0.11797051699977601,
+              "ranking": 0.2700564469996607,
+              "rendering": 3.4721000702120364e-05,
+              "toolchain": 0.0419511229993077
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.3833572809999168
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8369140625,
+            2.3896484375,
+            2.25244140625
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002847350999218179,
+              "graph_load": 0.5603127139984281,
+              "hashing": 0.04852676900191,
+              "inventory": 0.10984039900358766,
+              "ranking": 0.24356189900208847,
+              "rendering": 2.3474000045098364e-05,
+              "toolchain": 0.037934154002869036
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.1759629939988372
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8369140625,
+            2.3896484375,
+            2.25244140625
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0021693080016120803,
+              "graph_load": 0.8198285029975523,
+              "hashing": 0.04614105099972221,
+              "inventory": 0.11224635900362046,
+              "ranking": 0.25790597400191473,
+              "rendering": 3.122600173810497e-05,
+              "toolchain": 0.04013662199940882
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4567887789999077
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8369140625,
+            2.3896484375,
+            2.25244140625
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0022562770027434453,
+              "graph_load": 0.7440731949973269,
+              "hashing": 0.05087660500066704,
+              "inventory": 0.14151680799841415,
+              "ranking": 0.32268642599956365,
+              "rendering": 2.36550004046876e-05,
+              "toolchain": 0.04785360800087801
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4942659209991689
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.85009765625,
+            2.39990234375,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0022902770033397246,
+              "graph_load": 0.5909481100025005,
+              "hashing": 0.048099177998665255,
+              "inventory": 0.10988105399883352,
+              "ranking": 0.28896569199787336,
+              "rendering": 2.6178997359238565e-05,
+              "toolchain": 0.03892409999752999
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.2684122800019395
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.85009765625,
+            2.39990234375,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178148,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0038167450002219994,
+              "graph_load": 0.8059030690019426,
+              "hashing": 0.07119328899716493,
+              "inventory": 0.1613999200053513,
+              "ranking": 0.4066086610000639,
+              "rendering": 3.43510000675451e-05,
+              "toolchain": 0.044229730003280565
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.7183746179980517
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.85009765625,
+            2.39990234375,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178104,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002207484998507425,
+              "graph_load": 0.6630711979960324,
+              "hashing": 0.0710467869976128,
+              "inventory": 0.11996809999982361,
+              "ranking": 0.28535761700186413,
+              "rendering": 2.5107001420110464e-05,
+              "toolchain": 0.04067134199794964
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.364786780999566
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.85009765625,
+            2.39990234375,
+            2.2568359375
+          ],
+          "peak_rss_kib": 178232,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002440468997519929,
+              "graph_load": 0.6251622389972908,
+              "hashing": 0.0514205480030796,
+              "inventory": 0.12202931700085173,
+              "ranking": 0.30331514999852516,
+              "rendering": 3.0694998713443056e-05,
+              "toolchain": 0.0436317199964833
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4591650030015444
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8623046875,
+            2.41015625,
+            2.26123046875
+          ],
+          "peak_rss_kib": 178252,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.003701413999806391,
+              "graph_load": 0.6646824600029504,
+              "hashing": 0.05777842699899338,
+              "inventory": 0.1503693970043969,
+              "ranking": 0.38399002000005567,
+              "rendering": 3.072500112466514e-05,
+              "toolchain": 0.0429481780010974
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.540059195998765
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8623046875,
+            2.41015625,
+            2.26123046875
+          ],
+          "peak_rss_kib": 178096,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.004825436997634824,
+              "graph_load": 1.0150795240006119,
+              "hashing": 0.07794583899885765,
+              "inventory": 0.14976035900326679,
+              "ranking": 0.3457639849984844,
+              "rendering": 2.641900209710002e-05,
+              "toolchain": 0.044386687004589476
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.8694841420001467
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.8623046875,
+            2.41015625,
+            2.26123046875
+          ],
+          "peak_rss_kib": 178148,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002714685000682948,
+              "graph_load": 0.6890501069974562,
+              "hashing": 0.07268542200108641,
+              "inventory": 0.3399092620020383,
+              "ranking": 0.28358129799744347,
+              "rendering": 2.6008001441368833e-05,
+              "toolchain": 0.05288860099972226
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.672701961997518
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.712890625,
+            2.38671875,
+            2.25439453125
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0032987090016831644,
+              "graph_load": 0.8391848449973622,
+              "hashing": 0.062098081998556154,
+              "inventory": 0.14631301699773758,
+              "ranking": 0.3474405109991494,
+              "rendering": 2.7049998607253656e-05,
+              "toolchain": 0.0434328059964173
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.809269082998071
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.712890625,
+            2.38671875,
+            2.25439453125
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0032979169991449453,
+              "graph_load": 0.8421899929962819,
+              "hashing": 0.05677459199796431,
+              "inventory": 0.1299281190003967,
+              "ranking": 0.29581000600228435,
+              "rendering": 2.4296001356560737e-05,
+              "toolchain": 0.04393521299425629
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.6369876329990802
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.712890625,
+            2.38671875,
+            2.25439453125
+          ],
+          "peak_rss_kib": 177988,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0035047530000156257,
+              "graph_load": 0.8363437480002176,
+              "hashing": 0.07724288100143895,
+              "inventory": 0.17860713700429187,
+              "ranking": 0.2712228230011533,
+              "rendering": 2.5167002604575828e-05,
+              "toolchain": 0.0400333670040709
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.6231019830011064
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.65576171875,
+            2.3798828125,
+            2.2529296875
+          ],
+          "peak_rss_kib": 178220,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0030057959993428085,
+              "graph_load": 0.9162571540000499,
+              "hashing": 0.0574440680029511,
+              "inventory": 0.16432052600430325,
+              "ranking": 0.2863828250010556,
+              "rendering": 2.3063999833539128e-05,
+              "toolchain": 0.04284163199918112
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.7125954879993515
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            2.65576171875,
+            2.3798828125,
+            2.2529296875
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002284438996866811,
+              "graph_load": 0.8243407879999722,
+              "hashing": 0.0673107410002558,
+              "inventory": 0.1685496830032207,
+              "ranking": 0.5383366589994694,
+              "rendering": 0.00010439499965286814,
+              "toolchain": 0.05009986700679292
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.9033143119995657
+        }
+      ],
+      "scope": "T047-S18 local SOURCE_ONLY query, production, no worker/compiler execution",
+      "second_scan_stdout": "Indexed 684 files, 10910 declarations/sections, and 13820 relationships.\nMachine index: .kgmaker/graph.json\nDocumentation and diagram generation skipped (--no-docs).\n",
+      "second_scan_with_previous_generation": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "scan",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+          "--no-docs"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          3.82373046875,
+          1.94775390625,
+          2.09521484375
+        ],
+        "peak_rss_kib": 290768,
+        "stdout_sha256": "cf5508e55e7b8ca31811d0d9033324e74f78ff27f7b02e65bc71342e8d73f611",
+        "wall_seconds": 63.2236976369968
+      },
+      "target_file_manifest_sha256_before_and_after": "6f4dd86cdc3350d33cfcbdfd85a0135c2d5489f4ac86cc4d3199c92fc16a007a",
+      "warmups": [
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.00244140625,
+            2.36279296875,
+            2.23876953125
+          ],
+          "peak_rss_kib": 178140,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002615138000692241,
+              "graph_load": 0.8013217600018834,
+              "hashing": 0.06438940200314391,
+              "inventory": 0.13438952199430787,
+              "ranking": 0.26266599299924565,
+              "rendering": 2.4345998099306598e-05,
+              "toolchain": 0.04159912499744678
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.5169907399977092
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.08251953125,
+            2.39013671875,
+            2.24853515625
+          ],
+          "peak_rss_kib": 178228,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.00267758000336471,
+              "graph_load": 0.7488059349998366,
+              "hashing": 0.05075730899989139,
+              "inventory": 0.129432652000105,
+              "ranking": 0.2972232960019028,
+              "rendering": 2.2123000235296786e-05,
+              "toolchain": 0.04002083000159473
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.4702806710010918
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "KafkaTemplate",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-kafka",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            3.08251953125,
+            2.39013671875,
+            2.24853515625
+          ],
+          "peak_rss_kib": 178224,
+          "stdout_sha256": "be0c82c8a901c840c1fadc0f12b5692faf05702741fb2867a56aafae56c4fc7e",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0033953620004467666,
+              "graph_load": 0.8143725560003077,
+              "hashing": 0.055408277999958955,
+              "inventory": 0.15695340700403904,
+              "ranking": 0.28914391700163833,
+              "rendering": 2.6689998776419088e-05,
+              "toolchain": 0.04514717100028065
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 1.577616777998628
+        }
+      ],
+      "wheel_sha256": "da3ebcf39793018ca12273ac66e7aeb702f3143312e2a17917a784e62b3733f0"
+    },
+    "pet": {
+      "cold_scan": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "scan",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+          "--no-docs"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          1.71484375,
+          1.18115234375,
+          1.8798828125
+        ],
+        "peak_rss_kib": 46364,
+        "stdout_sha256": "c1d04a74a47f4f7f7750d7f07ddf766d1f4eaaa7860d579792fc2d9b349f1bf6",
+        "wall_seconds": 0.7228302540024742
+      },
+      "cold_scan_stdout": "Indexed 70 files, 351 declarations/sections, and 430 relationships.\nMachine index: .kgmaker/graph.json\nDocumentation and diagram generation skipped (--no-docs).\n",
+      "fixture": "/workspace/scratch/957593fd6ee0/petclinic-jvm",
+      "fixture_commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+      "fixture_source_manifest_sha256": "9625b434408ec283440828f5bd821b559d84aa363e6622fbaaeb464ea83eef58",
+      "full_recompute": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "query",
+          "findByLastName",
+          "--limit",
+          "6",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet-full",
+          "--read-timings"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          1.71484375,
+          1.18115234375,
+          1.8798828125
+        ],
+        "peak_rss_kib": 27692,
+        "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+        "trace": {
+          "full_extractions": 1,
+          "paths": [
+            "FULL_EXTRACTION:MISSING_READ_PROOF"
+          ],
+          "seconds": {
+            "compiler_validation": 7.611000910401344e-06,
+            "extraction": 0.30656520500269835,
+            "graph_load": 0.01951774599729106,
+            "hashing": 0.022846629999548895,
+            "inventory": 0.039784709999366896,
+            "ranking": 0.010456785999849671,
+            "rendering": 1.9629002053989097e-05
+          },
+          "version": "source-read-1"
+        },
+        "wall_seconds": 0.6389911189980921
+      },
+      "graph_counts": {
+        "edges": 430,
+        "evidence": 430,
+        "files": 70,
+        "nodes": 421
+      },
+      "graph_size_bytes": 1026538,
+      "host": {
+        "affinity_cpus": 9,
+        "available_cpus": 9,
+        "cpu": "AMD EPYC 9V74 80-Core Processor",
+        "filesystem": "Filesystem     Type 1K-blocks     Used Available Use% Mounted on\n/dev/vdb       ext4  20466256 12447256   6954040  65% /workspace",
+        "interpreter": "Python 3.12.16",
+        "load": "shared executor; loadavg before each process recorded, no exclusivity claimed",
+        "memory": [
+          "MemTotal:       10206448 kB",
+          "MemFree:         5009564 kB",
+          "MemAvailable:    6917160 kB"
+        ],
+        "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+        "workers": "not packaged or invoked in source-only wheel run"
+      },
+      "max_peak_rss_kib": 39392,
+      "ordered_evidence_identical_and_no_extraction_all_samples": true,
+      "ordered_stdout": "Matches for 'findByLastName':\n- [function] src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:44: findByLastName \u2014 findByLastName(lastName: String) (score 900; exact_definition; declaration)\n- [function] src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:71: processFindForm \u2014 processFindForm(owner: Owner, result: BindingResult, model: Model) (score 750; syntax_caller_lead; SYNTAX_CANDIDATE)\nTest suggestions (not production nodes): outside_requested_scope\n",
+      "p50_seconds": 0.2843778660007956,
+      "p95_nearest_rank_seconds": 0.4478252760018222,
+      "product_commit": "ccb6358d8b4c392644b860709953eaad1560ac5b",
+      "query": "findByLastName",
+      "reference_host_status": "UNAVAILABLE (not the W06 declared reference host; shared executor concurrent load, observations only)",
+      "samples": [
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.71484375,
+            1.18115234375,
+            1.8798828125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.00342463499691803,
+              "graph_load": 0.04979660900426097,
+              "hashing": 0.003629278002335923,
+              "inventory": 0.022356474000844173,
+              "ranking": 0.01673709399983636,
+              "rendering": 1.39499970828183e-05,
+              "toolchain": 0.09035064599447651
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.4199587360017176
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.71484375,
+            1.18115234375,
+            1.8798828125
+          ],
+          "peak_rss_kib": 39312,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0027551950006454717,
+              "graph_load": 0.027269900998362573,
+              "hashing": 0.0051109790001646616,
+              "inventory": 0.0184567970027274,
+              "ranking": 0.010168959997827187,
+              "rendering": 1.1526997695909813e-05,
+              "toolchain": 0.05644916600067518
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2898217219990329
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0023051280004438013,
+              "graph_load": 0.017992049004533328,
+              "hashing": 0.003608615999837639,
+              "inventory": 0.013427616002445575,
+              "ranking": 0.010406035999039887,
+              "rendering": 1.1265998182352632e-05,
+              "toolchain": 0.046892154994566226
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2815249480008788
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0020442230015760288,
+              "graph_load": 0.0177521780024108,
+              "hashing": 0.0035405150010774378,
+              "inventory": 0.013928473996202229,
+              "ranking": 0.01002031700045336,
+              "rendering": 1.1697000445565209e-05,
+              "toolchain": 0.04820123900208273
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.23213866200239863
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002082999999402091,
+              "graph_load": 0.01793703099974664,
+              "hashing": 0.0034399770011077635,
+              "inventory": 0.01556602700293297,
+              "ranking": 0.014201668000168866,
+              "rendering": 1.325999983237125e-05,
+              "toolchain": 0.05255088200283353
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2755509240014362
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39312,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0025048839997907635,
+              "graph_load": 0.021216320998064475,
+              "hashing": 0.003874329002428567,
+              "inventory": 0.015444576998561388,
+              "ranking": 0.010843653999472735,
+              "rendering": 1.0985997505486012e-05,
+              "toolchain": 0.049310070997307776
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.27439386900005047
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39324,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002806930002407171,
+              "graph_load": 0.025713108996569645,
+              "hashing": 0.005515065000508912,
+              "inventory": 0.021931648996542208,
+              "ranking": 0.015302157000405714,
+              "rendering": 1.4520999684464186e-05,
+              "toolchain": 0.0529606669988425
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.29248154400193016
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002810134999890579,
+              "graph_load": 0.024068196998996427,
+              "hashing": 0.004768770999362459,
+              "inventory": 0.018767410001601093,
+              "ranking": 0.013465069001540542,
+              "rendering": 1.4531997294398025e-05,
+              "toolchain": 0.04938527100239298
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.27646658300000126
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0027789589985331986,
+              "graph_load": 0.022175243004312506,
+              "hashing": 0.0039167209979495965,
+              "inventory": 0.01511484900402138,
+              "ranking": 0.010411774997919565,
+              "rendering": 1.0905998351518065e-05,
+              "toolchain": 0.049433622996730264
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.4478252760018222
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39312,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.001985916998819448,
+              "graph_load": 0.018217586999526247,
+              "hashing": 0.004545271000097273,
+              "inventory": 0.014289927996287588,
+              "ranking": 0.010294179999618791,
+              "rendering": 1.3009001122554764e-05,
+              "toolchain": 0.05056985399642144
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.24180342099862173
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39324,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0023512570005550515,
+              "graph_load": 0.01936328100055107,
+              "hashing": 0.004760529001941904,
+              "inventory": 0.016464143998746295,
+              "ranking": 0.014510575998428976,
+              "rendering": 1.5072000678628683e-05,
+              "toolchain": 0.052796894997300114
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2679449190000014
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39304,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0024483810011588503,
+              "graph_load": 0.018497608001780463,
+              "hashing": 0.007163201000366826,
+              "inventory": 0.02341196500492515,
+              "ranking": 0.012502320001658518,
+              "rendering": 1.1006999557139352e-05,
+              "toolchain": 0.05156940899905749
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.26999925700147287
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002505855998606421,
+              "graph_load": 0.019176551002601627,
+              "hashing": 0.0037050299979455303,
+              "inventory": 0.014438825000979705,
+              "ranking": 0.010118074998899829,
+              "rendering": 1.1546999303391203e-05,
+              "toolchain": 0.054203846000746125
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.25204927600134397
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002794082996842917,
+              "graph_load": 0.02027942299901042,
+              "hashing": 0.0038974739982222673,
+              "inventory": 0.016161082003236515,
+              "ranking": 0.010501160999410786,
+              "rendering": 1.0284999007126316e-05,
+              "toolchain": 0.05310394099797122
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.26442103999943356
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39324,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002057983998383861,
+              "graph_load": 0.019388284999877214,
+              "hashing": 0.0037353449988586362,
+              "inventory": 0.014710707004269352,
+              "ranking": 0.010375034999015043,
+              "rendering": 9.785002475837246e-06,
+              "toolchain": 0.04918287200052873
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.25344752500313916
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.003211990999261616,
+              "graph_load": 0.022529320001922315,
+              "hashing": 0.0035208080007578246,
+              "inventory": 0.017148372000519885,
+              "ranking": 0.010300062996975612,
+              "rendering": 1.1246000212850049e-05,
+              "toolchain": 0.048087740997289075
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.26512379400082864
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0027462020007078536,
+              "graph_load": 0.019077534998359624,
+              "hashing": 0.0037013140026829205,
+              "inventory": 0.014880589002132183,
+              "ranking": 0.011037394000595668,
+              "rendering": 9.824001608649269e-06,
+              "toolchain": 0.05665237300127046
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.37003394899875275
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0023379480007861275,
+              "graph_load": 0.01829377599642612,
+              "hashing": 0.003570750999642769,
+              "inventory": 0.013901228998292936,
+              "ranking": 0.00975343500249437,
+              "rendering": 1.0675998055376112e-05,
+              "toolchain": 0.047756489999301266
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2590602160016715
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.81787109375,
+            1.21142578125,
+            1.88623046875
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002796906999719795,
+              "graph_load": 0.02417064799738,
+              "hashing": 0.004905595000309404,
+              "inventory": 0.017941456000698963,
+              "ranking": 0.014499454002361745,
+              "rendering": 1.3930999557487667e-05,
+              "toolchain": 0.0605529070016928
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2997245879996626
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0026980509974237066,
+              "graph_load": 0.02726197999800206,
+              "hashing": 0.005687101001967676,
+              "inventory": 0.01919855300002382,
+              "ranking": 0.010226995997072663,
+              "rendering": 4.012900171801448e-05,
+              "toolchain": 0.05889923199720215
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.3161933949995728
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.003262504997110227,
+              "graph_load": 0.04782804700153065,
+              "hashing": 0.0066916159994434565,
+              "inventory": 0.023530971997388406,
+              "ranking": 0.01881773100103601,
+              "rendering": 1.6154001059476286e-05,
+              "toolchain": 0.0911022479958774
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.4651225730012811
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39392,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0034040149985230528,
+              "graph_load": 0.02883132100032526,
+              "hashing": 0.0037094460021762643,
+              "inventory": 0.01854333400115138,
+              "ranking": 0.013985494002554333,
+              "rendering": 4.553799954010174e-05,
+              "toolchain": 0.058264541999960784
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.31403198299813084
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.003431454999372363,
+              "graph_load": 0.02812157200241927,
+              "hashing": 0.004148345000430709,
+              "inventory": 0.018207437999080867,
+              "ranking": 0.014828981999016833,
+              "rendering": 1.4572000509360805e-05,
+              "toolchain": 0.052621864997490775
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.32907792100013467
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39304,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0027167280022695195,
+              "graph_load": 0.023765337999066105,
+              "hashing": 0.005544539999391418,
+              "inventory": 0.019381624999368796,
+              "ranking": 0.014666071001556702,
+              "rendering": 1.4371998986462131e-05,
+              "toolchain": 0.053419716998178046
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.28723078400071245
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002496291999705136,
+              "graph_load": 0.019579487001465168,
+              "hashing": 0.004906647001917008,
+              "inventory": 0.0201732079985959,
+              "ranking": 0.015086783001606818,
+              "rendering": 1.5772999176988378e-05,
+              "toolchain": 0.09054672700222
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.32772900100098923
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002206192999437917,
+              "graph_load": 0.047100430998398224,
+              "hashing": 0.003597661001549568,
+              "inventory": 0.01453033999496256,
+              "ranking": 0.016349069999705534,
+              "rendering": 1.589399835211225e-05,
+              "toolchain": 0.09230389499862213
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.37622154200289515
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.002822954997100169,
+              "graph_load": 0.018983756999659818,
+              "hashing": 0.00741991299946676,
+              "inventory": 0.014067905001866166,
+              "ranking": 0.009302858001319692,
+              "rendering": 1.0165000276174396e-05,
+              "toolchain": 0.04700441999739269
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.2941629720007768
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0025178840005537495,
+              "graph_load": 0.021246832999167964,
+              "hashing": 0.004951923998305574,
+              "inventory": 0.015993780001736013,
+              "ranking": 0.011514760000864044,
+              "rendering": 1.0935997124761343e-05,
+              "toolchain": 0.05164811800204916
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.26869889099907596
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39324,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0021344870001485106,
+              "graph_load": 0.017859534000308486,
+              "hashing": 0.0038234750027186237,
+              "inventory": 0.014766460004466353,
+              "ranking": 0.009606067000277108,
+              "rendering": 1.107700154534541e-05,
+              "toolchain": 0.04865386899837176
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.26144399699842324
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.91259765625,
+            1.2412109375,
+            1.892578125
+          ],
+          "peak_rss_kib": 39316,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0023351739982899744,
+              "graph_load": 0.021783885997137986,
+              "hashing": 0.004416362000483787,
+              "inventory": 0.015682191002269974,
+              "ranking": 0.009869855999568244,
+              "rendering": 1.197800156660378e-05,
+              "toolchain": 0.07235497399960877
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.29689895900082774
+        }
+      ],
+      "scope": "T047-S18 local SOURCE_ONLY query, production, no worker/compiler execution",
+      "second_scan_stdout": "Indexed 70 files, 351 declarations/sections, and 430 relationships.\nMachine index: .kgmaker/graph.json\nDocumentation and diagram generation skipped (--no-docs).\n",
+      "second_scan_with_previous_generation": {
+        "argv": [
+          "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+          "scan",
+          "--root",
+          "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+          "--no-docs"
+        ],
+        "exit_code": 0,
+        "loadavg_before": [
+          1.71484375,
+          1.18115234375,
+          1.8798828125
+        ],
+        "peak_rss_kib": 48068,
+        "stdout_sha256": "c1d04a74a47f4f7f7750d7f07ddf766d1f4eaaa7860d579792fc2d9b349f1bf6",
+        "wall_seconds": 0.7610767839978507
+      },
+      "target_file_manifest_sha256_before_and_after": "26431932020f2255f10a0e53ba5d4e55f1505232665133815e4f82d3d5f5fcbc",
+      "warmups": [
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.71484375,
+            1.18115234375,
+            1.8798828125
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.00342940200062003,
+              "graph_load": 0.05164320900075836,
+              "hashing": 0.006431781999708619,
+              "inventory": 0.023387761000776663,
+              "ranking": 0.016568863997235894,
+              "rendering": 5.889699968975037e-05,
+              "toolchain": 0.056117616997653386
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.3962987939994491
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.71484375,
+            1.18115234375,
+            1.8798828125
+          ],
+          "peak_rss_kib": 39320,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0028576060030900408,
+              "graph_load": 0.030885488999047084,
+              "hashing": 0.006691717000649078,
+              "inventory": 0.023404704003041843,
+              "ranking": 0.016950758999882964,
+              "rendering": 1.5563000488327816e-05,
+              "toolchain": 0.05451249199904851
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.36963480900158174
+        },
+        {
+          "argv": [
+            "/workspace/scratch/957593fd6ee0/w02-final-wheel-env/bin/kgmaker",
+            "query",
+            "findByLastName",
+            "--limit",
+            "6",
+            "--root",
+            "/workspace/scratch/957593fd6ee0/w02-final-pinned-pet",
+            "--read-timings"
+          ],
+          "exit_code": 0,
+          "loadavg_before": [
+            1.71484375,
+            1.18115234375,
+            1.8798828125
+          ],
+          "peak_rss_kib": 39324,
+          "stdout_sha256": "6f4eb6d451452c8d52838869c84b6f9d6c9a449922b56c39efee23c39ebe025a",
+          "trace": {
+            "full_extractions": 0,
+            "paths": [
+              "VALIDATED_SOURCE_READ"
+            ],
+            "seconds": {
+              "configuration": 0.0025997350021498278,
+              "graph_load": 0.0198145399990608,
+              "hashing": 0.00469861899910029,
+              "inventory": 0.01987577500040061,
+              "ranking": 0.01809819100162713,
+              "rendering": 1.834700015024282e-05,
+              "toolchain": 0.05603224099832005
+            },
+            "version": "source-read-1"
+          },
+          "wall_seconds": 0.33709856800123816
+        }
+      ],
+      "wheel_sha256": "da3ebcf39793018ca12273ac66e7aeb702f3143312e2a17917a784e62b3733f0"
+    }
+  },
+  "product_tree": "89e53e37339018a240e0b300666089a08b2549d8",
+  "published_exact_product": "a8eb7fb82a87e78532e8d394b0cc7e9d3d36a208",
+  "task": "T003-S10-W02",
+  "wheel_sha256": "da3ebcf39793018ca12273ac66e7aeb702f3143312e2a17917a784e62b3733f0"
+}

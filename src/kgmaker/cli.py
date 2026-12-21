@@ -410,7 +410,8 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
                                                before_replace=check_flyway_inputs,
                                                before_final_replace=final_check,
                                                expected_revision=previous,
-                                               side_outputs=side_outputs, _read_snapshot=read_snapshot,
+                                               side_outputs=side_outputs, audit_dependencies=True,
+                                               _read_snapshot=read_snapshot,
                                                _read_snapshot_guard=lambda: prepare_source_read_snapshot(
                                                    graph, capture_source_read_snapshot(root)) == read_snapshot)
     except (GraphPublicationConflict, WorkerError) as error:
@@ -1022,7 +1023,7 @@ def hook_context(root: Path, token_budget: int | None = None) -> int:
         if semantic_error:
             print(f"kgmaker omitted stale semantic entries: {semantic_error}", file=sys.stderr)
         save_graph(graph, root, before_replace=check_flyway_inputs, before_final_replace=check_publication_inputs,
-                   expected_revision=previous)
+                   expected_revision=previous, audit_dependencies=True)
         context_limit = max(80, token_budget * CHARS_PER_TOKEN_ESTIMATE) if token_budget else 8_000
         context = render_bootstrap(graph, limit=context_limit)
         sys.stdout.write(json.dumps({"additionalContext": context}, ensure_ascii=False) + "\n")

@@ -129,6 +129,7 @@ def _publication_lock(root: Path):
 def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
                before_replace=None, before_graph_replace=None, before_final_replace=None,
                expected_revision=_ANY_REVISION, side_outputs: tuple[tuple[Path, str], ...] = (),
+               audit_dependencies: bool = False,
                _read_snapshot: dict | None = None, _read_snapshot_guard=None) -> tuple[Path, Path]:
     """Publish a validated graph/cache generation, rejecting stale writers.
 
@@ -136,11 +137,35 @@ def save_graph(graph: KnowledgeGraph, root: Path, generate_docs: bool = True, *,
     absolute paths allow caller-selected destinations outside it.
     The optional graph check runs once before the ordinary guard at the final
     destination. Pass before_final_replace to replace that last ordinary guard.
+    Source publishers opt into dependency qualification with an observed graph
+    and their existing snapshot/final guards. Its historical record shares the
+    graph transaction and is excluded from the logical graph fingerprint.
     """
     root = Path(root)
     with _publication_lock(root):
         if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
             raise GraphPublicationConflict("Graph generation changed before publication")
+        if audit_dependencies:
+            from dataclasses import replace
+            from .graph_provider import dependency_publication, observe_dependency_publication
+            previous = load_graph_generation(root)
+            if previous is not None:
+                history, observations = dependency_publication(root, previous, graph)
+                graph = replace(graph, dependency_publication=history)
+                if observations:
+                    original_guard = before_final_replace if before_final_replace is not None else before_replace
+
+                    def check_final():
+                        unchanged = observe_dependency_publication(root, observations)
+                        if original_guard is not None:
+                            original_guard()
+                        unchanged()
+
+                    before_final_replace = check_final
+            else:
+                graph = replace(graph, dependency_publication={})
+            if expected_revision is not _ANY_REVISION and graph_revision(root) != expected_revision:
+                raise GraphPublicationConflict("Graph generation changed during dependency qualification")
         return _save_graph(graph, root, generate_docs, before_replace, before_graph_replace, before_final_replace,
                            side_outputs, _read_snapshot, _read_snapshot_guard)
 

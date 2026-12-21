@@ -130,7 +130,11 @@ is no claim of complete runtime reachability or cross-contract propagation.
 `impact --entity ID --include-data-flow` and `impact --evidence-only --format json
 FILE` retain their existing directional and saved-positive-evidence contracts.
 The latter is for saved dependency revalidation, not this current navigation
-report. See [change 297](changes/297_resolveScopedFileImpact.md).
+report. See [change 297](changes/297_resolveScopedFileImpact.md). The saved
+positive history of a local graph write may additionally appear as
+`last_publication` in the JSON report; it has no authority to establish current
+facts or selectively validate a feature packet. See [generation-bound local
+invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
 ## Ranking and migration
 

@@ -171,8 +171,14 @@ def test_actual_jvm_isolated_stale_peer_publication_and_guards(tmp_path, backend
     assert _store_bytes(tmp_path) == previous
     java.write_bytes(java_bytes)
 
+    impact = dependency_impact(tmp_path, [peers[key].relative_to(tmp_path).as_posix() for key in ('selected', 'edited')])
     result = inspect_jvm(tmp_path, module='selected', **options)
     graph = store.load_graph(tmp_path)
+    transition = graph.dependency_publication
+    assert transition['previous_graph_sha256'] == impact['graph_sha256']
+    assert transition['published_graph_fingerprint'] == graph.fingerprint()
+    assert len(impact['affected']) == 2
+    assert transition['affected'] == [{**row, 'publication_outcome': 'WITHDRAWN_HISTORICAL_PROOF'} for row in impact['affected']]
     stale, symbols, calls, cfgs, edges, evidence = _compiler_layer(graph, edited)
     assert stale[0]['freshness'] == 'STALE' and 'source/config inputs changed' in stale[0]['stale_reason']
     assert not any((symbols, calls, cfgs, edges, evidence))
@@ -781,8 +787,15 @@ def test_actual_javac_records_historical_callers_only_in_local_publication(tmp_p
     _write(tmp_path, control, 'class Control { static int read() { return Math.abs(-2); } }\n')
     migration = _write(tmp_path, 'src/main/resources/db/migration/V1__account.sql',
                        'CREATE TABLE account (balance INTEGER);\n')
+    _write(tmp_path, 'src/main/resources/db/migration/R__view.sql',
+           'CREATE OR REPLACE VIEW balances AS SELECT balance FROM account;')
+    _write(tmp_path, 'src/main/resources/db/migration/V2__control.sql',
+           'CREATE TABLE control (balance INTEGER);')
     contract = _write(tmp_path, 'openapi.json',
                       '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    _write(tmp_path, 'independent.openapi.json',
+           '{"openapi":"3.0.3","paths":{"/health":{"get":{"operationId":"getHealth"}}}}')
+    _write(tmp_path, 'requirement.md', 'Use both declarations.')
     model = {'source_sets': [
         {'module': 'app', 'id': 'main', 'scope': 'production', 'files': [api, bridge, consumer, independent]},
         {'module': 'service', 'id': 'main', 'scope': 'production', 'files': [control]},
@@ -791,6 +804,8 @@ def test_actual_javac_records_historical_callers_only_in_local_publication(tmp_p
     peer = inspect_jvm(tmp_path, module='service', project_model=model)
     assert selected['exit_code'] == peer['exit_code'] == 0
     old_id, control_id = selected['context']['id'], peer['context']['id']
+    feature.prepare(tmp_path, 'requirement.md', 'contracts', scope='production', context_id=old_id)
+    _apply_openapi_inputs(tmp_path, 'contracts')
     old_graph = store.load_graph(tmp_path)
     old_payload = read_json(tmp_path / GRAPH_FILE)
     context = selected['context']
@@ -833,7 +848,7 @@ def test_actual_javac_records_historical_callers_only_in_local_publication(tmp_p
     source.write_text('class Api { static int value(long x) { return (int)x; } }\n', encoding='utf-8')
     migration.write_text('CREATE TABLE account (balance BIGINT);\n', encoding='utf-8')
     contract.write_text(contract.read_text(encoding='utf-8').replace('getBalance', 'fetchBalance'), encoding='utf-8')
-    prior_impact = dependency_impact(tmp_path, [api])
+    prior_impact = dependency_impact(tmp_path, [api, migration.relative_to(tmp_path).as_posix(), contract.name])
     expected = [item for item in prior_impact['affected'] if item['kind'] == 'COMPILER_CALLER']
     assert [(item['path'], symbols[item['id']]['name']) for item in expected] == [(bridge, 'through'), (consumer, 'read')]
     assert expected[1]['reasons'][0]['dependency_id'] == expected[0]['id']
@@ -862,6 +877,16 @@ def test_actual_javac_records_historical_callers_only_in_local_publication(tmp_p
     expected_history = [{**item, 'reasons': [{**reason, 'dependency_raw_sha256': context['source_files'][reason['dependency_path']]}
                                             for reason in item['reasons']]} for item in expected]
     assert history == expected_history
+    transition = graph.dependency_publication
+    assert transition['previous_graph_sha256'] == prior_impact['graph_sha256']
+    assert transition['published_graph_fingerprint'] == graph.fingerprint()
+    assert [{k: v for k, v in row.items() if k != 'publication_outcome'} for row in transition['affected']] == prior_impact['affected']
+    assert {row['kind'] for row in transition['affected']} == {'COMPILER_CALLER', 'SCHEMA_DEPENDENT', 'CONTRACT_DECLARATION', 'FEATURE_CONCLUSION'}
+    assert {row['publication_outcome'] for row in transition['affected']} == {
+        'WITHDRAWN_HISTORICAL_PROOF', 'REPROJECTED', 'STALE_RECEIPT_INPUT'}
+    assert _compiler_layer(graph, control_id) == old_control
+    assert all((tmp_path / path).read_bytes() == payload for path, payload in previous_bytes.items()
+               if path.parts[:2] == ('.kgmaker', 'analyses'))
     assert any(node.kind == 'db_column' and 'BIGINT' in (node.signature or '').upper() for node in graph.nodes)
     assert any(item.get('operation_id') == 'fetchBalance' for node in graph.nodes
                for item in (node.metadata or {}).get('http_registrations', []))
@@ -1544,6 +1569,13 @@ def test_local_publication_preserves_historical_flyway_owner_recheck(tmp_path, c
     publish()
     assert history() == []
     cold = payload()
+    # The generation-bound publication reason is store history, not a
+    # current schema fact. Assert it separately before comparing the entire
+    # logical graph to a clean rebuild.
+    transition = current.pop('dependency_publication')
+    assert transition['previous_graph_sha256'] == hashlib.sha256(previous_bytes[GRAPH_FILE]).hexdigest()
+    assert transition['affected'] == [{**historical, 'publication_outcome': 'REPROJECTED'}]
+    assert 'dependency_publication' not in cold
     for item in (current, cold):
         item.pop('generated_at')
         item['diagnostics'] = [row for row in item['diagnostics'] if row['code'] != history_code]
@@ -3902,3 +3934,302 @@ def test_local_composite_fk_replay_assigned_identity_keeps_historical_roles(tmp_
         assert scan(tmp_path) == 0
         replayed, = [node for node in store.load_graph(tmp_path).nodes if node.id == fk.id]
         assert replayed.name == fk.name
+
+
+def test_local_source_publication_records_exact_generation_bound_dependency_transition(tmp_path):
+    """Actual local write: old positive schema & contract witnesses, latest receipt untouched."""
+    migrations = 'src/main/resources/db/migration/'
+    owner = _write(tmp_path, migrations + 'V1__customer.sql', 'CREATE TABLE customer (balance INTEGER);\n')
+    _write(tmp_path, migrations + 'V2__control.sql', 'CREATE TABLE control (balance INTEGER);\n')
+    _write(tmp_path, migrations + 'R__view.sql', 'CREATE OR REPLACE VIEW balances AS SELECT balance FROM customer;\n')
+    contract = _write(tmp_path, 'openapi.json', json.dumps({'openapi': '3.0.3', 'paths': {'/balance': {'get': {'operationId': 'getBalance'}}}}))
+    _write(tmp_path, 'independent.openapi.json', json.dumps({'openapi': '3.0.3', 'paths': {'/health': {'get': {'operationId': 'getHealth'}}}}))
+    _write(tmp_path, 'requirement.md', 'Use both declarations.')
+    assert scan(tmp_path, generate_docs=False) == 0
+    _apply_openapi_inputs(tmp_path, 'contracts')
+    baseline = _store_bytes(tmp_path)
+    owner.write_text('CREATE TABLE customer (balance BIGINT);\n')
+    contract.write_text(contract.read_text().replace('getBalance', 'fetchBalance'))
+    paths = [owner.relative_to(tmp_path).as_posix(), contract.name]
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        before = dependency_impact(tmp_path, paths)
+        assert scan(tmp_path, generate_docs=False) == 0
+    after, after_sha = store.load_graph_generation(tmp_path)
+    published = read_json(tmp_path / GRAPH_FILE)['dependency_publication']
+    assert published['previous_graph_sha256'] == hashlib.sha256(baseline[GRAPH_FILE]).hexdigest()
+    assert published['published_graph_fingerprint'] == after.fingerprint()
+    assert published['coverage'] == 'PARTIAL'
+    assert [{k: v for k, v in row.items() if k != 'publication_outcome'} for row in published['affected']] == before['affected']
+    assert {row['kind'] for row in published['affected']} == {'SCHEMA_DEPENDENT', 'CONTRACT_DECLARATION', 'FEATURE_CONCLUSION'}
+    assert {row['publication_outcome'] for row in published['affected']} == {'REPROJECTED', 'STALE_RECEIPT_INPUT'}
+    assert not any('health' in row['id'].lower() or 'control' in row['id'].lower() for row in published['affected'])
+    assert after_sha != published['previous_graph_sha256']
+    assert 'dependency_publication' not in after.to_dict()
+    assert all((tmp_path / path).read_bytes() == payload for path, payload in baseline.items() if path != GRAPH_FILE)
+    assert any(n.kind == 'db_column' and 'BIGINT' in (n.signature or '').upper() for n in after.nodes)
+    assert any(m.get('operation_id') == 'fetchBalance' for n in after.nodes for m in (n.metadata or {}).get('http_registrations', []))
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        report = dependency_impact(tmp_path, paths)
+        assert report['last_publication'] == published
+        assert scan(tmp_path, generate_docs=False) == 0
+    assert read_json(tmp_path / GRAPH_FILE)['dependency_publication'] == published
+
+
+@pytest.mark.parametrize("kind", ["schema", "contract"])
+def test_write_gate_rejects_historical_projection_relabelled_as_fresh(tmp_path, kind):
+    if kind == "schema":
+        source = _write(tmp_path, "src/main/resources/db/migration/V1__customer.sql",
+                        "CREATE TABLE customer (balance INTEGER);")
+        _write(tmp_path, "src/main/resources/db/migration/R__view.sql",
+               "CREATE OR REPLACE VIEW balances AS SELECT balance FROM customer;")
+        replacement = "CREATE TABLE customer (balance BIGINT);"
+    else:
+        source = _write(tmp_path, "openapi.json",
+                        '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+        replacement = source.read_text().replace("getBalance", "fetchBalance")
+    assert scan(tmp_path) == 0
+    old = store.load_graph(tmp_path)
+    previous = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    source.write_text(replacement)
+    syntax = scan_repository(tmp_path)
+    # A stale candidate has contemporary file hashes but retains earlier
+    # captured technical facts. The positive dependency write gate rejects it.
+    stale = replace(old, files=syntax.files, raw_file_hashes=syntax.raw_file_hashes)
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        with pytest.raises(WorkerError, match="Changed " + kind) as rejected:
+            save_graph(stale, tmp_path, expected_revision=revision, audit_dependencies=True)
+        assert rejected.value.status == "STALE"
+        assert _store_bytes(tmp_path) == previous and store.graph_revision(tmp_path) == revision
+        assert scan(tmp_path) == 0
+    assert store.load_graph(tmp_path).dependency_publication["affected"]
+
+
+@pytest.mark.parametrize("corruption", ["checksum", "receipt-revision"])
+def test_raw_contract_publication_preserves_exact_receipt_reasons_and_ignores_corrupt_audit(tmp_path, openapi_input_dependencies, corruption):
+    contract, _ = openapi_input_dependencies
+    before = store.load_graph_generation(tmp_path)[1]
+    old_raw = hashlib.sha256(contract.read_bytes()).hexdigest()
+    contract.write_bytes(contract.read_bytes() + b"\n")
+    # First publication records normalized and raw input changes.
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        assert scan(tmp_path, generate_docs=False) == 0
+    old = store.load_graph(tmp_path)
+    audit = old.dependency_publication
+    assert audit["previous_graph_sha256"] == before
+    assert audit["published_graph_fingerprint"] == old.fingerprint()
+    assert audit["source_observations"] == [{
+        "path": contract.name, "before_raw_sha256": [old_raw],
+        "after_raw_sha256": hashlib.sha256(contract.read_bytes()).hexdigest()
+    }]
+    # A raw-only CRLF change is still witnessed by the exact fresh contract
+    # registration; it must not invent normalized graph changes.
+    contract.write_bytes(contract.read_bytes().replace(b"\n", b"\r\n"))
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        impact = dependency_impact(tmp_path, [contract.name])
+        assert not impact["changed_sources"]
+        assert scan(tmp_path, generate_docs=False) == 0
+    newest = store.load_graph(tmp_path)
+    audit = newest.dependency_publication
+    assert audit["previous_graph_sha256"] == impact["graph_sha256"]
+    assert audit["changed_sources"] == []
+    assert audit["source_observations"][0]["after_raw_sha256"] == hashlib.sha256(contract.read_bytes()).hexdigest()
+    assert audit["affected"] == [{**row, "publication_outcome": "STALE_RECEIPT_INPUT" if row["kind"] == "FEATURE_CONCLUSION" else "REPROJECTED"}
+                                 for row in impact["affected"]]
+    payload = read_json(tmp_path / GRAPH_FILE)
+    history = payload["dependency_publication"]
+    if corruption == "checksum":
+        history["record_sha256"] = "0" * 64
+    else:
+        receipt = next(row for row in history["affected"] if row["kind"] == "FEATURE_CONCLUSION")
+        receipt["reasons"][0]["revision"] = True
+        history["record_sha256"] = digest({key: value for key, value in history.items() if key != "record_sha256"})
+    write_json(tmp_path / GRAPH_FILE, payload)
+    recovered = store.load_graph(tmp_path)
+    assert recovered.fingerprint() == newest.fingerprint() and not recovered.dependency_publication
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        assert "last_publication" not in dependency_impact(tmp_path, [contract.name])
+        assert scan(tmp_path, generate_docs=False) == 0
+    # A new publication can reconstruct the independently validated stale
+    # receipt, but must not resurrect corrupted historical technical reasons.
+    reconstructed = store.load_graph(tmp_path).dependency_publication
+    assert reconstructed and all(row["kind"] == "FEATURE_CONCLUSION" for row in reconstructed["affected"])
+
+
+def test_publication_qualifies_raw_receipts_without_structural_dependency_witnesses(tmp_path):
+    indexed = _write(tmp_path, "policy.md", "Policy evidence.\n")
+    external = _write(tmp_path, "manual.txt", "Manual evidence.\n")
+    control = _write(tmp_path, "control.txt", "Independent evidence.\n")
+    _write(tmp_path, "requirement.md", "Read the three evidence sources.")
+    assert scan(tmp_path) == 0
+    packet = feature.prepare(tmp_path, "requirement.md", "raw-receipts")
+    graph = store.load_graph(tmp_path)
+    assert indexed.name in graph.files and external.name not in graph.files
+    candidate = inventory_candidate(packet)
+    for name, quote in [("policy.md", "Policy evidence."), ("manual.txt", "Manual evidence."),
+                        ("control.txt", "Independent evidence.")]:
+        assert packet["source_manifest"][name]["kind"] == "DOCUMENTATION"
+        evidence = "analysis:raw-receipts:evidence:" + name
+        candidate["evidence"].append({
+            "id": evidence, "source_id": name, "kind": "DOCUMENTATION", "path": name,
+            "sha256": packet["source_manifest"][name]["sha256"],
+            "location": {"type": "lines", "start": 1, "end": 1}, "quote": quote,
+            "supports": "Exact local document evidence.", "method": "EXTRACTED",
+            "confidence": 1, "validity": "VALID"})
+        candidate["test_plan"].append({
+            "id": "analysis:raw-receipts:test:" + name, "text": quote, "state": "TO_BE",
+            "requirement_ids": [candidate["requirements"][0]["id"]], "entity_ids": [], "evidence_ids": [evidence]})
+    assert feature.apply(tmp_path, "raw-receipts", candidate)["valid"]
+    previous = _store_bytes(tmp_path)
+    revision = store.graph_revision(tmp_path)
+    originals = {p: p.read_bytes() for p in (indexed, external, control)}
+    replace_output = store.os.replace
+    interrupted = []
+
+    def drift_unchanged(candidate, destination):
+        replace_output(candidate, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not interrupted:
+            interrupted.append(destination)
+            control.write_bytes(b"New independently stale evidence.\n")
+
+    # Initially no receipt is affected. A late mutation of a non-indexed
+    # independent input cannot pass an otherwise unchanged publication.
+    with (patch.object(store.os, "replace", drift_unchanged),
+          patch("subprocess.Popen", side_effect=AssertionError("implicit process"))):
+        assert scan(tmp_path) == 3
+    assert interrupted and store.graph_revision(tmp_path) == revision
+    assert _store_bytes(tmp_path) == previous
+    control.write_bytes(originals[control])
+    for path in (indexed, external):
+        path.write_bytes(originals[path].replace(b"\n", b"\r\n"))
+    impact = dependency_impact(tmp_path, [indexed.name, external.name, "control.txt"])
+    assert not impact["changed_sources"]
+    assert {row["id"] for row in impact["affected"]} == {
+        "analysis:raw-receipts:test:policy.md", "analysis:raw-receipts:test:manual.txt"}
+    interrupted.clear()
+
+    def drift(candidate, destination):
+        replace_output(candidate, destination)
+        if destination == tmp_path / store.MERMAID_FILE and not interrupted:
+            interrupted.append(destination)
+            external.write_bytes(b"Late replacement.\n")
+
+    with (patch.object(store.os, "replace", drift),
+          patch("subprocess.Popen", side_effect=AssertionError("implicit process"))):
+        assert scan(tmp_path) == 3
+    assert interrupted and store.graph_revision(tmp_path) == revision
+    assert _store_bytes(tmp_path) == previous
+    external.write_bytes(originals[external].replace(b"\n", b"\r\n"))
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        assert scan(tmp_path) == 0
+    published = store.load_graph(tmp_path)
+    audit = published.dependency_publication
+    assert audit["previous_graph_sha256"] == impact["graph_sha256"]
+    assert audit["published_graph_fingerprint"] == published.fingerprint() == graph.fingerprint()
+    assert audit["changed_sources"] == []
+    assert audit["affected"] == [{**row, "publication_outcome": "STALE_RECEIPT_INPUT"} for row in impact["affected"]]
+    assert {row["path"] for row in audit["source_observations"]} == {external.name, indexed.name}
+    assert all((tmp_path / path).read_bytes() == payload for path, payload in previous.items()
+               if path.parts[:2] == (".kgmaker", "analyses"))
+    for path, original in originals.items():
+        path.write_bytes(original)
+    _write(tmp_path, "independent.py", "def unrelated(): return 1\n")
+    with patch("subprocess.Popen", side_effect=AssertionError("implicit process")):
+        assert scan(tmp_path) == 0
+        current = dependency_impact(tmp_path, [indexed.name, external.name, "control.txt"])
+    assert not current["affected"]
+    assert current["last_publication"] == audit
+    assert current["last_publication"]["published_graph_fingerprint"] != store.load_graph(tmp_path).fingerprint()
+
+
+@pytest.mark.parametrize(('field', 'invalid'), [
+    (('schema_version',), True),
+    (('previous_graph_sha256',), 'not-a-hash'),
+    (('published_graph_fingerprint',), []),
+    (('changed_sources',), [None]),
+    (('changed_sources', 0, 'after_sha256'), 3),
+    (('source_observations', 0, 'before_raw_sha256'), ['bad-hash']),
+    (('source_observations', 0, 'after_raw_sha256'), {}),
+    (('diagnostics',), [None]),
+    (('affected',), [None]),
+    (('affected',), []),
+    (('affected', 0, 'path'), None),
+    (('affected', 0, 'status'), 'VERIFIED'),
+    (('affected', 0, 'publication_outcome'), 'STALE_RECEIPT_INPUT'),
+    (('affected', 0, 'reasons'), []),
+    (('affected', 0, 'reasons'), [None]),
+    (('affected', 0, 'reasons', 0, 'dependency_path'), None),
+    (('affected', 0, 'reasons', 0, 'before_sha256'), 'bad-hash'),
+], ids=lambda value: '.'.join(map(str, value)) if isinstance(value, tuple) else None)
+def test_malformed_dependency_publication_history_is_ignored_even_with_valid_checksum(tmp_path, field, invalid):
+    contract = _write(tmp_path, 'openapi.json',
+                      '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    assert scan(tmp_path, generate_docs=False) == 0
+    contract.write_text(contract.read_text().replace('getBalance', 'fetchBalance'))
+    assert scan(tmp_path, generate_docs=False) == 0
+    valid = store.load_graph(tmp_path)
+    assert valid.dependency_publication['affected']
+    payload = read_json(tmp_path / GRAPH_FILE)
+    history = payload['dependency_publication']
+    location = history
+    for key in field[:-1]:
+        location = location[key]
+    location[field[-1]] = invalid
+    # A matching integrity checksum is not permission to skip schema checks.
+    history['record_sha256'] = digest({key: value for key, value in history.items() if key != 'record_sha256'})
+    write_json(tmp_path / GRAPH_FILE, payload)
+    before = _store_bytes(tmp_path)
+    recovered = store.load_graph(tmp_path)
+    assert recovered.fingerprint() == valid.fingerprint()
+    assert not recovered.dependency_publication
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert 'last_publication' not in dependency_impact(tmp_path, [contract.name])
+        assert _store_bytes(tmp_path) == before
+        assert scan(tmp_path, generate_docs=False) == 0
+    assert 'dependency_publication' not in read_json(tmp_path / GRAPH_FILE)
+
+
+def test_publication_history_coexists_with_validated_source_query(tmp_path, capsys):
+    from shutil import copytree
+    from kgmaker import cli
+
+    target = tmp_path / 'target'
+    legacy = tmp_path / 'legacy'
+    _write(target, 'src/main/python/core.py', 'def alpha():\n    return 1\n')
+    contract = _write(target, 'openapi.json',
+                      '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}')
+    assert scan(target, generate_docs=False) == 0
+    previous = hashlib.sha256((target / GRAPH_FILE).read_bytes()).hexdigest()
+    contract.write_text(contract.read_text().replace('getBalance', 'fetchBalance'))
+    assert scan(target, generate_docs=False) == 0
+    capsys.readouterr()
+    published = read_json(target / GRAPH_FILE)
+    transition = published['dependency_publication']
+    assert transition['previous_graph_sha256'] == previous
+    assert transition['published_graph_fingerprint'] == store.load_graph(target).fingerprint()
+    assert published['validated_source_read']['graph_sha256'] == digest(
+        {key: value for key, value in published.items() if key not in {'validated_source_read', 'generated_at'}})
+    before = _store_bytes(target)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(target, 'alpha', read_timings=True) == 0
+        result = capsys.readouterr()
+        assert 'core.py:1: alpha' in result.out
+        assert json.loads(result.err)['paths'] == ['VALIDATED_SOURCE_READ']
+        assert json.loads(result.err)['full_extractions'] == 0 and extraction.call_count == 0
+    assert _store_bytes(target) == before
+
+    copytree(target, legacy)
+    proof_free = read_json(legacy / GRAPH_FILE)
+    proof_free.pop('validated_source_read')
+    write_json(legacy / GRAPH_FILE, proof_free)
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(legacy, 'alpha', read_timings=True) == 0
+        baseline = capsys.readouterr()
+        assert json.loads(baseline.err)['full_extractions'] == 1 and extraction.call_count == 1
+    assert baseline.out == result.out
+    assert scan(target, generate_docs=False) == 0
+    capsys.readouterr()
+    assert read_json(target / GRAPH_FILE)['dependency_publication'] == transition
+    with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
+        assert cli.query(target, 'alpha', read_timings=True) == 0
+        assert capsys.readouterr().out == result.out and extraction.call_count == 0

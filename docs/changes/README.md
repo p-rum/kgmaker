@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [308](308_qualifyLocalDependencyPublication.md) | Qualify positive dependency invalidation in the local graph transaction and record the merged S18 checkpoint |
 | [307](307_validateUnchangedLocalQueries.md) | Validate unchanged local query reads |
 | [306](306_recordRequirementAmendmentMergeReceipt.md) | Record the merged requirement amendment checkpoint |
 | [305](305_amendWorkflowRequirements.md) | Amend requirements in place with explicit revision and current evidence gates |
