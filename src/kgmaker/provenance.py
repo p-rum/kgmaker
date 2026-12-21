@@ -278,6 +278,25 @@ def known_task_reference_keys(task, *, current_request_only=False):
     return keys
 
 
+def scoped_task_links(journal, task):
+    """Select exact direct task links without traversing unrelated shared evidence."""
+    known = known_task_reference_keys(task)
+    current = known_task_reference_keys(task, current_request_only=True)
+    anchors = known & journal['references'].keys()
+    connected = {key: 'CURRENT_REQUEST' if key in current else 'HISTORICAL_REQUEST'
+                 for key in anchors}
+    for link in journal['links']:
+        if link['relation'] == 'supersedes':
+            continue
+        for anchor, other in ((link['source'], link['target']), (link['target'], link['source'])):
+            if anchor not in anchors:
+                continue
+            status = 'CURRENT_REQUEST' if anchor in current else 'HISTORICAL_REQUEST'
+            if connected.get(other) != 'CURRENT_REQUEST':
+                connected[other] = status
+    return anchors, connected
+
+
 def sync_task(data, task):
     refs = task_references(task)
     keys = [put(data, r) for r in refs]

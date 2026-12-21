@@ -1,0 +1,72 @@
+{
+  "compatibility": [
+    {
+      "area": "API",
+      "owner": "release-owner",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "COMPATIBLE"
+    },
+    {
+      "area": "SCHEMA",
+      "owner": "release-owner",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "COMPATIBLE"
+    },
+    {
+      "area": "MESSAGE",
+      "owner": "release-owner",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "COMPATIBLE"
+    }
+  ],
+  "consumers": [
+    {
+      "owner": "release-owner",
+      "repo_id": "local",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+      "status": "NONE"
+    }
+  ],
+  "migration": {
+    "owner": "release-owner",
+    "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+    "status": "NONE",
+    "steps": []
+  },
+  "observation": {
+    "owner": "release-owner",
+    "signal": "Application health",
+    "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+    "threshold": "No failures in synthetic example",
+    "window_seconds": 600
+  },
+  "rollback": {
+    "actions": [
+      {
+        "action": "Restore previous reviewed artifact",
+        "order": 1,
+        "owner": "release-owner",
+        "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000"
+      }
+    ],
+    "mode": "ROLLBACK",
+    "owner": "release-owner",
+    "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000",
+    "trigger": "Synthetic threshold violated"
+  },
+  "rollout": [
+    {
+      "action": "Prepare reviewed artifact",
+      "order": 1,
+      "owner": "release-owner",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "action": "Apply application change",
+      "order": 2,
+      "owner": "release-owner",
+      "source_reference": "ref:0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "schema_version": 1
+}

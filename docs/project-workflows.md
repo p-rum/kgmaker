@@ -537,3 +537,16 @@ are not serialized by the KGMAKER journal lock. Reinspect stale evidence; no
 read-only operation updates the target. No Git write, checkout, test execution,
 installation, agent spawn, external request or merge is performed. Strict completed tasks cannot be rewritten through a direct save. The user or
 host remains responsible for authorization and any OS-level actor assurance.
+
+## Preview and export an application release handoff
+
+The completed task and an application release are separate: the exporter
+observes the current task revision, exact local Git scope and linked evidence,
+then checks declared compatibility, consumers, migration order, rollout,
+rollback or forward-fix decisions, and post-release observation. An old
+completion or generic review declaration is not a current release approval.
+Release readiness requires the exact independent review binding and actual
+captured required commands even when the optional task-completion review
+policy was off (older completions can still yield a blocked draft).
+Deployment remains UNKNOWN. See [release input and output contracts, local CLI
+examples and limits](delivery-workflow.md#application-release-handoff).
