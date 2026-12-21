@@ -104,7 +104,8 @@ def data_check(root: Path, analysis_id: str, specification: dict) -> dict:
         _ids(explicit, set(packet['allowed_graph_ids']), 'candidate_entity_ids')
         selected = [nodes[identity] for identity in explicit]
         if not explicit:
-            matches = [n for n, _ in query_nodes(graph, item['name'], len(graph.nodes))
+            matches = [n for n, _ in query_nodes(graph, item['name'], len(graph.nodes),
+                                             scope=packet.get('graph_selection', {}).get('scope', 'all'), intent='inventory')
                        if n.kind in {'data_field', 'contract_field', 'db_column', 'workbook_cell',
                                      'template_variable'}]
             selected = matches[:10]

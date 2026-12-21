@@ -250,3 +250,18 @@ not optimize large-repository read latency (T047-S18), negative-lookup refresh o
 cross-contract propagation (T047-S04/S09). Integrated pilot and optional JVM,
 Windows and deployment combinations require their owning steps. No missing
 worker/toolchain check is presented as a PASS.
+
+
+## Verified merge receipt (2026-12-21)
+
+The earlier PR_OPEN/pending-review entries remain the historical handoff.
+[#282](https://github.com/p-rum/kgmaker/pull/282) was independently
+[approved](https://github.com/p-rum/kgmaker/pull/282#pullrequestreview-6434829771)
+on exact head `0608f3cf304fb55dc053d3bc0b5cf754c0fb0e0f` against
+`a84f76c3e5ac16827ebe29c88cdf77e871868d35`. Verified actual merge/main
+`2947beb564ef5c1fbad1a15d6fa00423c02e0226` has the approved head's tree.
+The tested product `6d630329` has tree `6b113999`. Delivery MERGED;
+verification VERIFIED_IN_SCOPE, as supported by the exact pinned fixture,
+real TypeScript worker and local regression receipts above. GitHub CI was
+pending at review/merge and is not claimed passed. Partial compiler
+coverage and unrun native combinations remain as noted above.

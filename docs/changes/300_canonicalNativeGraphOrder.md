@@ -37,3 +37,20 @@ The tested local product `33f901014833fb10d24564b01808c605ae6e22da` and the publ
 Additional optional native expansion (not a mandatory correction gate): `KGMAKER_REQUIRE_WORKERS=1 KGMAKER_REQUIRE_K2=1 KGMAKER_TEST_MAVEN_REPOSITORY=<pinned repository> JAVA_HOME=<JDK21> PYTHONPATH=src python -m pytest -q -rs tests/test_jpql_hql_grammar.py tests/test_named_query_containers.py tests/test_criteria_queries.py tests/test_schema_compatibility.py tests/test_spring_proxy_async.py` completed **exit 1, 117 passed / 19 failed / 27 errors (186.67 s)**. All 46 failures/errors are exclusively the same absent-prerequisite exception at `tests/test_criteria_queries.py:37`; the collected Criteria module has exactly 46 items, and all 117 non-Criteria cases in the four other modules passed. No code assertion failed. QueryDSL fixture tests were blocked before worker execution. The isolated setup reproduction (`KGMAKER_REQUIRE_WORKERS=1 KGMAKER_TEST_MAVEN_REPOSITORY=<pinned repository> PYTHONPATH=src python -m pytest -q --tb=short tests/test_criteria_queries.py::test_actual_criteria_specification_querydsl_and_fragment`) exited 1 with one setup error at `tests/test_criteria_queries.py:37`: absent Jakarta Annotation 2.1.1; QueryDSL core, JPA Jakarta, APT, codegen and codegen-utils 5.1.0; mysema commons-lang 0.2.4; javax.inject 1; ECJ 3.26.0. These optional Criteria fixtures are not in the original compiler-workers job command; this is a **BLOCKED optional prerequisite**, not a passing check. No optional QueryDSL dependencies downloaded to mask setup failures.
 
 Documentation evidence: completion parser `PYTHONPATH=src python -m pytest -q tests/test_completion.py` passed (16 passed, exit 0), and `git diff --check` on this evidence-only update passed. The original merged delivery remains PARTIAL pending corrective integration; the published corrective product is VERIFIED_IN_SCOPE by the mandatory checks above. The new PR's remote full native CI remains unverified. Independent current-head review and merge remain pending. No claim of a complete platform/native framework matrix or completed delivery.
+
+
+## Verified corrective merge receipt (2026-12-21)
+
+The earlier PR_OPEN/PARTIAL status records the state before the corrective
+integration. [PR #285](https://github.com/p-rum/kgmaker/pull/285) was independently
+[approved](https://github.com/p-rum/kgmaker/pull/285#pullrequestreview-6434939473)
+on exact head `4fe254fbfb65522bbbb616d214fdd303311d0afc` against
+`2947beb564ef5c1fbad1a15d6fa00423c02e0226`. The actual main merge
+`bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39` has the approved head tree
+`d32a77b004001edca47f2a8d45b29c3323cece64`. Product
+`8b77060fdea09cebdd751b1a876abe0bd6a27c7f` / tree
+`c9ac31ffa005d865c896c67b0d5d76c4444012d1` passed the scoped checks
+recorded above, including all five previously failed cases. Delivery now
+MERGED, verification VERIFIED_IN_SCOPE. Previously blocked optional QueryDSL
+coverage and the broader remote native matrix remain unverified; they are
+not reclassified as PASS. The #284 integration is rechecked separately.

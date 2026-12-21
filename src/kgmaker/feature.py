@@ -312,9 +312,22 @@ def graph_for_packet(root: Path, packet: dict):
     return project(graph, selection["scope"], context_id=context_id)
 
 
+def _navigation_details(graph, query, scope, details):
+    if query is None or details is None:
+        return
+    from .navigation import rank_navigation
+    ranking = rank_navigation(graph, query, scope=scope)
+    details["ranking"] = ranking.diagnostic(12)
+    # Preserve node order before grouping by file. Unmatched eligible files
+    # are a deterministic fallback, not ranked hits or evidence.
+    matched = list(dict.fromkeys(hit.node.path for hit in ranking.matches))
+    details["_ranking_paths"] = matched + sorted(ranking.eligible_paths.difference(matched))
+
+
 def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
              context_id: str | None = None, _details: dict | None = None,
-             _persist_cache: bool = False, _select_context: bool = True) -> tuple[dict, dict, dict, list]:
+             _persist_cache: bool = False, _select_context: bool = True,
+             _ranking_query: str | None = None) -> tuple[dict, dict, dict, list]:
     if workspace is not None:
         from .workspace import snapshot_workspace
         baseline, coverage, sources, graph, metadata = snapshot_workspace(workspace, cache_root=root, persist_cache=_persist_cache)
@@ -334,6 +347,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         if _details is not None:
             _details['workspace'] = metadata
             _details.update(details)
+        _navigation_details(graph, _ranking_query, scope, _details)
         return baseline, coverage, sources, graph.nodes
     schema = None
 
@@ -407,6 +421,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         coverage['schemas'] = {'.': [schema]}
         coverage['parser_capabilities']['flyway'] = schema['schema_parser_version']
         coverage['pending'] = schema['diagnostics'] + [d['reason'] for d in schema['mapping_diagnostics']]
+    _navigation_details(graph, _ranking_query, scope, _details)
     return baseline, coverage, sources, graph.nodes
 
 
@@ -503,7 +518,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     try:
         baseline, coverage, manifest, nodes = snapshot(
             root, workspace=workspace, scope=scope, context_id=context_id,
-            _details=details, _persist_cache=True)
+            _details=details, _persist_cache=True, _ranking_query=text)
     except ValueError as exc:
         raise AnalysisError(str(exc), 2) from exc
     if file_hash(source) != requirement_file_hash:
@@ -521,19 +536,22 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
                                      for n in nodes if n.path in manifest and n.line],
               "budget": {"requested_tokens": token_budget, "estimator": "ceil(UTF-8 context bytes / 4)"},
               "context": []}
+    ranked = details.pop("_ranking_paths")
     packet.update(details)
+    from .navigation import attach_test_frameworks
+    attach_test_frameworks(packet["ranking"]["test_suggestions"],
+                           lambda path: source_path(root, path, packet),
+                           {path: item["sha256"] for path, item in manifest.items()})
     # Commit changes alone do not invalidate identical working-tree content.
     if old and all(baseline[k] == old["baseline"].get(k) for k in baseline if k != "git_commit"):
         packet["baseline"]["git_commit"] = old["baseline"]["git_commit"]
-    terms = set(text.lower().split())
-    ranked = sorted(manifest, key=lambda p: (-sum(t in p.lower() for t in terms if len(t) > 3), p))
     # The full manifest is mandatory. The budget applies to optional source context;
     # explicitly account for mandatory metadata that can itself exceed the budget.
     mandatory_tokens = (len(canonical(packet).encode("utf-8")) + 3) // 4
     remaining = max(0, token_budget - mandatory_tokens)
     included = []
     for path in ranked:
-        if not manifest[path]["supported"]:
+        if path not in manifest or not manifest[path]["supported"]:
             continue
         content = source_path(root, path, packet).read_text(encoding="utf-8", errors="replace")
         # Config provenance uses raw hashes, but credentials never enter model context.

@@ -1,0 +1,2282 @@
+{
+  "task": "T047-S16/T047-AC16",
+  "baseline": "bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39",
+  "previous_published_evidence": "81eaa9f320109e84e772499e1b66d8a14086dd1b",
+  "integrated_product": "54e3da597e3fe1b951adc6b3d34b89eedb466e1c",
+  "local_tested_merge": "1c8a9338a3785b189d44c05929ef703048841bbc",
+  "tested_tree": "a75e3b00a9476eb36ff3a31b3867b7574fcbed3b",
+  "oracle_sha256": "de8af76b3a224cd312e30227555f6d19516d6442356c60d423ffbd30692059ad",
+  "source_toolchain": "SOURCE_ONLY pinned fixture scan; installed wheel for after; base detached PYTHONPATH before; no builds/tests in target repositories",
+  "wheel_sha256": "041c9da5727cfdf276dd5c0576ca11ed0676496c68eb9b7777a5480104c65f6b",
+  "targets": {
+    "kafka": {
+      "pin": "5c9c927e187f432025df3b7158e7d02559c8b866",
+      "query": "KafkaTemplate",
+      "candidate_sets": {
+        "all": {
+          "before_count": 11594,
+          "after_count": 11594,
+          "before_ids_sha256": "f1f3630ce7cbd1c80b38cfa43b4d319337c18e90f43fec278101efc4dce4ceb5",
+          "after_ids_sha256": "f1f3630ce7cbd1c80b38cfa43b4d319337c18e90f43fec278101efc4dce4ceb5",
+          "equal_ids": true
+        },
+        "production": {
+          "before_count": 5176,
+          "after_count": 5176,
+          "before_ids_sha256": "8364f8df8eafcb11ec5a603209632f098eed87eb52f3a2240771d389209ee5fe",
+          "after_ids_sha256": "8364f8df8eafcb11ec5a603209632f098eed87eb52f3a2240771d389209ee5fe",
+          "equal_ids": true
+        },
+        "feature_allowed_ids": {
+          "before_count": 5176,
+          "after_count": 5176,
+          "before_ids_sha256": "8364f8df8eafcb11ec5a603209632f098eed87eb52f3a2240771d389209ee5fe",
+          "after_ids_sha256": "8364f8df8eafcb11ec5a603209632f098eed87eb52f3a2240771d389209ee5fe",
+          "equal_ids": true
+        }
+      },
+      "before_graph": {
+        "nodes": 11594,
+        "edges": 13820,
+        "files": 684,
+        "scopes": {
+          "unknown": 50,
+          "production": 5176,
+          "test": 6368
+        },
+        "production_nodes": 5176,
+        "production_edges": 6816,
+        "context_id": null,
+        "contexts": [
+          {
+            "id": "36697c0265e152a55278f32a019da3280f359da1259081519e2e2221d79f7a51",
+            "mode": "SOURCE_ONLY",
+            "scope": "production"
+          },
+          {
+            "id": "bd842c34fe4834251ab72840fb3e558dcb7474bc7eb4210dbc136f677fb6fd84",
+            "mode": "SOURCE_ONLY",
+            "scope": "test"
+          },
+          {
+            "id": "8b470700aec0bca2756f8c46d1883bbbde8fce5420d55cd2c8109e996864d4ec",
+            "mode": "SOURCE_ONLY",
+            "scope": "unknown"
+          }
+        ]
+      },
+      "after_graph": {
+        "nodes": 11594,
+        "edges": 13820,
+        "files": 684,
+        "scopes": {
+          "unknown": 50,
+          "production": 5176,
+          "test": 6368
+        },
+        "production_nodes": 5176,
+        "production_edges": 6816,
+        "context_id": null,
+        "contexts": [
+          {
+            "id": "36697c0265e152a55278f32a019da3280f359da1259081519e2e2221d79f7a51",
+            "mode": "SOURCE_ONLY",
+            "scope": "production"
+          },
+          {
+            "id": "bd842c34fe4834251ab72840fb3e558dcb7474bc7eb4210dbc136f677fb6fd84",
+            "mode": "SOURCE_ONLY",
+            "scope": "test"
+          },
+          {
+            "id": "8b470700aec0bca2756f8c46d1883bbbde8fce5420d55cd2c8109e996864d4ec",
+            "mode": "SOURCE_ONLY",
+            "scope": "unknown"
+          }
+        ]
+      },
+      "store_production": {
+        "before": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "K-D1",
+            "K-D2"
+          ],
+          "top5": [
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java:kafkaTemplate::66",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java",
+              "line": 66,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "score": 4,
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java:kafkaTemplate::91",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java",
+              "line": 91,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "score": 4,
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt:kafkaTemplate::65",
+              "path": "spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt",
+              "line": 65,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "score": 4,
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "score": 4,
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D1"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 173,
+              "kind": "function",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "score": 4,
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D2"
+            }
+          ]
+        },
+        "after": {
+          "precision_at_5": 1.0,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1",
+            "K-D2",
+            "K-D3",
+            "K-D4"
+          ],
+          "top5": [
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1000,
+              "reason": "exact_type_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D1"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 173,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D2"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 188,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D3"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 214,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D4"
+            }
+          ]
+        }
+      },
+      "direct_context_production_split_terms": {
+        "before": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1"
+          ],
+          "top5": [
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java:kafkaTemplate::66",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java",
+              "line": 66,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java:kafkaTemplate::91",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java",
+              "line": 91,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt:kafkaTemplate::65",
+              "path": "spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt",
+              "line": 65,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "kind": "type",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D1"
+            }
+          ]
+        },
+        "after": {
+          "precision_at_5": 1.0,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1",
+            "K-D2",
+            "K-D3",
+            "K-D4"
+          ],
+          "top5": [
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1000,
+              "reason": "exact_type_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D1"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 173,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D2"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 188,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D3"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 214,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D4"
+            }
+          ]
+        }
+      },
+      "public_task_context_all": {
+        "before": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1"
+          ],
+          "top5": [
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java:kafkaTemplate::66",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/requestreply/Application.java",
+              "line": 66,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java:kafkaTemplate::91",
+              "path": "spring-kafka-docs/src/main/java/org/springframework/kafka/jdocs/started/noboot/Config.java",
+              "line": 91,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "function:spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt:kafkaTemplate::65",
+              "path": "spring-kafka-docs/src/main/kotlin/org/springframework/kafka/kdocs/started/noboot/Config.kt",
+              "line": 65,
+              "kind": "function",
+              "scope": "production",
+              "name": "kafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "kind": "type",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "name": "KafkaTemplate",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "kafkatemplate",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "K-D1"
+            }
+          ]
+        },
+        "after": {
+          "precision_at_5": 1.0,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1",
+            "K-D2",
+            "K-D3",
+            "K-D4"
+          ],
+          "top5": [
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "name": "KafkaTemplate",
+              "kind": "type",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1000,
+              "reason": "exact_type_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "name": "KafkaTemplate",
+              "kind": "function",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D1"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+              "name": "KafkaTemplate",
+              "kind": "function",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 173,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D2"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188",
+              "name": "KafkaTemplate",
+              "kind": "function",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 188,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D3"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214",
+              "name": "KafkaTemplate",
+              "kind": "function",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 214,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D4"
+            }
+          ]
+        },
+        "before_token_estimate": 1654,
+        "after_token_estimate": 3961
+      },
+      "task_production_additive_api_after": {
+        "precision_at_5": 1.0,
+        "relevant_unique_labels": [
+          "K-D0",
+          "K-D1",
+          "K-D2",
+          "K-D3",
+          "K-D4"
+        ],
+        "top5": [
+          {
+            "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+            "name": "KafkaTemplate",
+            "kind": "type",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "line": 99,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 1000,
+            "reason": "exact_type_definition",
+            "provenance": "declaration",
+            "matched_symbol": "kafkatemplate",
+            "qualification": "unqualified",
+            "oracle_label": "K-D0"
+          },
+          {
+            "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+            "name": "KafkaTemplate",
+            "kind": "function",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "line": 160,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 950,
+            "reason": "exact_constructor_definition",
+            "provenance": "declaration",
+            "matched_symbol": "kafkatemplate",
+            "qualification": "unqualified",
+            "oracle_label": "K-D1"
+          },
+          {
+            "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+            "name": "KafkaTemplate",
+            "kind": "function",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "line": 173,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 950,
+            "reason": "exact_constructor_definition",
+            "provenance": "declaration",
+            "matched_symbol": "kafkatemplate",
+            "qualification": "unqualified",
+            "oracle_label": "K-D2"
+          },
+          {
+            "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188",
+            "name": "KafkaTemplate",
+            "kind": "function",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "line": 188,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 950,
+            "reason": "exact_constructor_definition",
+            "provenance": "declaration",
+            "matched_symbol": "kafkatemplate",
+            "qualification": "unqualified",
+            "oracle_label": "K-D3"
+          },
+          {
+            "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214",
+            "name": "KafkaTemplate",
+            "kind": "function",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "line": 214,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 950,
+            "reason": "exact_constructor_definition",
+            "provenance": "declaration",
+            "matched_symbol": "kafkatemplate",
+            "qualification": "unqualified",
+            "oracle_label": "K-D4"
+          }
+        ]
+      },
+      "feature_production": {
+        "before_symbol_ranking": "not implemented; old path ordering shown below; no symbol precision claimed",
+        "before_prebudget_supported_paths": [
+          {
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "rank_score": 1,
+            "kind": "CODE"
+          },
+          {
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java",
+            "rank_score": 1,
+            "kind": "CODE"
+          },
+          {
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/requestreply/AggregatingReplyingKafkaTemplate.java",
+            "rank_score": 1,
+            "kind": "CODE"
+          },
+          {
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplate.java",
+            "rank_score": 1,
+            "kind": "CODE"
+          },
+          {
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/support/micrometer/KafkaTemplateObservation.java",
+            "rank_score": 1,
+            "kind": "CODE"
+          }
+        ],
+        "after_prebudget_symbol_ranking": {
+          "precision_at_5": 1.0,
+          "relevant_unique_labels": [
+            "K-D0",
+            "K-D1",
+            "K-D2",
+            "K-D3",
+            "K-D4"
+          ],
+          "top5": [
+            {
+              "id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 99,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1000,
+              "reason": "exact_type_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D0"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 160,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D1"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::173",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 173,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D2"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::188",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 188,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D3"
+            },
+            {
+              "id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::214",
+              "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+              "line": 214,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 950,
+              "reason": "exact_constructor_definition",
+              "provenance": "declaration",
+              "matched_symbol": "kafkatemplate",
+              "qualification": "unqualified",
+              "oracle_label": "K-D4"
+            }
+          ]
+        },
+        "before_actual_optional_context": [],
+        "after_actual_optional_context": [],
+        "actual_emitted_precision_at_5_before": 0.0,
+        "actual_emitted_precision_at_5_after": 0.0,
+        "before_budget": {
+          "requested_tokens": 8000,
+          "estimator": "ceil(UTF-8 context bytes / 4)",
+          "mandatory_metadata_tokens": 760238,
+          "included_count": 0,
+          "omitted_count": 817
+        },
+        "after_budget": {
+          "requested_tokens": 8000,
+          "estimator": "ceil(UTF-8 context bytes / 4)",
+          "mandatory_metadata_tokens": 761793,
+          "included_count": 0,
+          "omitted_count": 817
+        }
+      },
+      "after_task_test_suggestions": [
+        {
+          "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:KafkaTemplateTests::103",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+          "line": 103,
+          "ranking": {
+            "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:KafkaTemplateTests::103",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "line": 103,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 202,
+            "reason": "test_file_name_lead",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "path": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+                "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 46
+              }
+            ]
+          }
+        },
+        {
+          "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTransactionTests.java:KafkaTemplateTransactionTests::88",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTransactionTests.java",
+          "line": 88,
+          "ranking": {
+            "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTransactionTests.java:KafkaTemplateTransactionTests::88",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTransactionTests.java",
+            "line": 88,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 202,
+            "reason": "test_file_name_lead",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "path": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTransactionTests.java",
+                "sha256": "af4315205a2865f2ba57b489c58f93e00afa0ec80aa5ffc05299c700d07e4c09",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 35
+              }
+            ]
+          }
+        },
+        {
+          "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/RoutingKafkaTemplateTests.java:RoutingKafkaTemplateTests::36",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/core/RoutingKafkaTemplateTests.java",
+          "line": 36,
+          "ranking": {
+            "id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/RoutingKafkaTemplateTests.java:RoutingKafkaTemplateTests::36",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/RoutingKafkaTemplateTests.java",
+            "line": 36,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 202,
+            "reason": "test_file_name_lead",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "path": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/core/RoutingKafkaTemplateTests.java",
+                "sha256": "8b82c3e89efddf0303b0d9a427a189e0c0048b2a6a13de8a133c0900015d822f",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 16
+              }
+            ]
+          }
+        },
+        {
+          "id": "type:spring-kafka/src/test/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplateTests.java:ReplyingKafkaTemplateTests::138",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplateTests.java",
+          "line": 138,
+          "ranking": {
+            "id": "type:spring-kafka/src/test/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplateTests.java:ReplyingKafkaTemplateTests::138",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplateTests.java",
+            "line": 138,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 202,
+            "reason": "test_file_name_lead",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "path": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/requestreply/ReplyingKafkaTemplateTests.java",
+                "sha256": "b0d2defda8c22ed04334a47453dc8c0ee7336d5f0306c9b7516b062795703ef5",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 48
+              }
+            ]
+          }
+        },
+        {
+          "id": "function:spring-kafka/src/test/java/org/springframework/kafka/annotation/AsyncMonoDefaultErrorHandlerRetryTests.java:kafkaTemplate::83",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/annotation/AsyncMonoDefaultErrorHandlerRetryTests.java",
+          "line": 83,
+          "ranking": {
+            "id": "function:spring-kafka/src/test/java/org/springframework/kafka/annotation/AsyncMonoDefaultErrorHandlerRetryTests.java:kafkaTemplate::83",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/annotation/AsyncMonoDefaultErrorHandlerRetryTests.java",
+            "line": 83,
+            "kind": "function",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 104,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/annotation/AsyncMonoDefaultErrorHandlerRetryTests.java",
+                "sha256": "1837bbfa2700c81a36a94d0a376648839b1215d49e8842ab09a81b063c90a349",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 12
+              }
+            ]
+          }
+        },
+        {
+          "id": "function:spring-kafka/src/test/java/org/springframework/kafka/listener/DeliveryAttemptAwareRetryListenerIntegrationTests.java:kafkaTemplate::221",
+          "path": "spring-kafka/src/test/java/org/springframework/kafka/listener/DeliveryAttemptAwareRetryListenerIntegrationTests.java",
+          "line": 221,
+          "ranking": {
+            "id": "function:spring-kafka/src/test/java/org/springframework/kafka/listener/DeliveryAttemptAwareRetryListenerIntegrationTests.java:kafkaTemplate::221",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/listener/DeliveryAttemptAwareRetryListenerIntegrationTests.java",
+            "line": 221,
+            "kind": "function",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 104,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "kafkatemplate"
+              ],
+              "signature": [
+                "kafkatemplate"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "spring-kafka/src/test/java/org/springframework/kafka/listener/DeliveryAttemptAwareRetryListenerIntegrationTests.java",
+                "sha256": "58598d148d115494e92fdfc3b06adc0b9b24f80084d80df1362005c8ae17888c",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 18
+              }
+            ]
+          }
+        }
+      ],
+      "scope_note": "Public task default all in both runs; explicitly projected scope comparisons store and direct context use production. New task production API shown separately; tests recommended only under permitted scope.",
+      "repeat_clean_scan": {
+        "repeated_calls_equal": true,
+        "prior_clean_scan_equal": true,
+        "diagnostic_sha256": "44b2f3015d36f4dcc65640fd2d834173dfaf8f795dadea7330ef98499a8f2164"
+      }
+    },
+    "pet": {
+      "pin": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+      "query": "OwnerRepository.findByLastName",
+      "candidate_sets": {
+        "all": {
+          "before_count": 421,
+          "after_count": 421,
+          "before_ids_sha256": "236560963188e0f95e6364dce6d188fdf84e24fb4e834947337149a19497ade4",
+          "after_ids_sha256": "236560963188e0f95e6364dce6d188fdf84e24fb4e834947337149a19497ade4",
+          "equal_ids": true
+        },
+        "production": {
+          "before_count": 237,
+          "after_count": 237,
+          "before_ids_sha256": "33d6fe1940e7e8bf4bb086a7a4ad13300849270f99bbe2b6637e721cb11566c7",
+          "after_ids_sha256": "33d6fe1940e7e8bf4bb086a7a4ad13300849270f99bbe2b6637e721cb11566c7",
+          "equal_ids": true
+        },
+        "feature_allowed_ids": {
+          "before_count": 237,
+          "after_count": 237,
+          "before_ids_sha256": "33d6fe1940e7e8bf4bb086a7a4ad13300849270f99bbe2b6637e721cb11566c7",
+          "after_ids_sha256": "33d6fe1940e7e8bf4bb086a7a4ad13300849270f99bbe2b6637e721cb11566c7",
+          "equal_ids": true
+        }
+      },
+      "before_graph": {
+        "nodes": 421,
+        "edges": 430,
+        "files": 70,
+        "scopes": {
+          "unknown": 54,
+          "production": 237,
+          "test": 130
+        },
+        "production_nodes": 237,
+        "production_edges": 274,
+        "context_id": null,
+        "contexts": [
+          {
+            "id": "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed",
+            "mode": "SOURCE_ONLY",
+            "scope": "production"
+          },
+          {
+            "id": "5777beda09028835da40a46c4d37923f5182333dd78f7fc1bdbda8d7b30727ea",
+            "mode": "SOURCE_ONLY",
+            "scope": "test"
+          },
+          {
+            "id": "03b9fa15bee1adf04df885c0c876ee913f9b1ae1e5607a82584e376385de7bc4",
+            "mode": "SOURCE_ONLY",
+            "scope": "unknown"
+          }
+        ]
+      },
+      "after_graph": {
+        "nodes": 421,
+        "edges": 430,
+        "files": 70,
+        "scopes": {
+          "unknown": 54,
+          "production": 237,
+          "test": 130
+        },
+        "production_nodes": 237,
+        "production_edges": 274,
+        "context_id": null,
+        "contexts": [
+          {
+            "id": "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed",
+            "mode": "SOURCE_ONLY",
+            "scope": "production"
+          },
+          {
+            "id": "5777beda09028835da40a46c4d37923f5182333dd78f7fc1bdbda8d7b30727ea",
+            "mode": "SOURCE_ONLY",
+            "scope": "test"
+          },
+          {
+            "id": "03b9fa15bee1adf04df885c0c876ee913f9b1ae1e5607a82584e376385de7bc4",
+            "mode": "SOURCE_ONLY",
+            "scope": "unknown"
+          }
+        ]
+      },
+      "store_production": {
+        "before": {
+          "precision_at_5": 0.0,
+          "relevant_unique_labels": [],
+          "top5": []
+        },
+        "after": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "O-C1",
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1100,
+              "reason": "exact_qualified_definition",
+              "provenance": "declaration",
+              "matched_symbol": "ownerrepository.findbylastname",
+              "qualification": "source_file_unique_type_candidate",
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 71,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 750,
+              "reason": "syntax_caller_lead",
+              "provenance": "SYNTAX_CANDIDATE",
+              "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "source_id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.kt",
+              "source_line": 73,
+              "context_ids": [
+                "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed"
+              ],
+              "evidence_ids": [
+                "evidence:83f4e286f9298c19dd2498907dcde9aedb84d161d5f4fdc704a7c4fbec1b14ad"
+              ],
+              "caller_attribution": "name-match edge; nearest preceding declaration, not compiler-resolved",
+              "oracle_label": "O-C1"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 304,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ],
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 302,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "kind": "data_field",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 301,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            }
+          ]
+        }
+      },
+      "direct_context_production_split_terms": {
+        "before": {
+          "precision_at_5": 0.2,
+          "relevant_unique_labels": [
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "kind": "function",
+              "scope": "production",
+              "name": "findByLastName",
+              "ranking_score": 5,
+              "direct_score": 5,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 1,
+                  "fields": [
+                    "path"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "kind": "type",
+              "scope": "production",
+              "name": "OwnerRepository",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "production",
+              "name": "OwnerRepository.kt",
+              "ranking_score": 2,
+              "direct_score": 2,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 2,
+                  "fields": [
+                    "name",
+                    "path"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "kind": "data_field",
+              "scope": "production",
+              "name": "OwnerController.owners",
+              "ranking_score": 1,
+              "direct_score": 1,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 1,
+                  "fields": [
+                    "signature"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController::42",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "kind": "type",
+              "scope": "production",
+              "name": "OwnerController",
+              "ranking_score": 1,
+              "direct_score": 1,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 1,
+                  "fields": [
+                    "signature"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            }
+          ]
+        },
+        "after": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "O-C1",
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1100,
+              "reason": "exact_qualified_definition",
+              "provenance": "declaration",
+              "matched_symbol": "ownerrepository.findbylastname",
+              "qualification": "source_file_unique_type_candidate",
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1000,
+              "reason": "exact_type_definition",
+              "provenance": "declaration",
+              "matched_symbol": "ownerrepository",
+              "qualification": "unqualified",
+              "oracle_label": null
+            },
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 71,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 750,
+              "reason": "syntax_caller_lead",
+              "provenance": "SYNTAX_CANDIDATE",
+              "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "source_id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.kt",
+              "source_line": 73,
+              "context_ids": [
+                "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed"
+              ],
+              "evidence_ids": [
+                "evidence:83f4e286f9298c19dd2498907dcde9aedb84d161d5f4fdc704a7c4fbec1b14ad"
+              ],
+              "caller_attribution": "name-match edge; nearest preceding declaration, not compiler-resolved",
+              "oracle_label": "O-C1"
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 302,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "kind": "data_field",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 301,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            }
+          ]
+        }
+      },
+      "public_task_context_all": {
+        "before": {
+          "precision_at_5": 0.2,
+          "relevant_unique_labels": [
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "kind": "function",
+              "scope": "production",
+              "name": "findByLastName",
+              "ranking_score": 5,
+              "direct_score": 5,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 1,
+                  "fields": [
+                    "path"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "signature"
+                  ]
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "kind": "type",
+              "scope": "production",
+              "name": "OwnerRepository",
+              "ranking_score": 4,
+              "direct_score": 4,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 4,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "production",
+              "name": "OwnerRepository.kt",
+              "ranking_score": 2,
+              "direct_score": 2,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 2,
+                  "fields": [
+                    "name",
+                    "path"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest.kt",
+              "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "test",
+              "name": "OwnerRepositoryTest.kt",
+              "ranking_score": 2,
+              "direct_score": 2,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 2,
+                  "fields": [
+                    "name",
+                    "path"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest.owners",
+              "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+              "line": 9,
+              "kind": "data_field",
+              "scope": "test",
+              "name": "OwnerRepositoryTest.owners",
+              "ranking_score": 2,
+              "direct_score": 2,
+              "lexical_reasons": [
+                {
+                  "term": "ownerrepository",
+                  "points": 2,
+                  "fields": [
+                    "name",
+                    "path",
+                    "signature"
+                  ]
+                },
+                {
+                  "term": "findbylastname",
+                  "points": 0,
+                  "fields": []
+                }
+              ],
+              "edge_score_reason": null,
+              "oracle_label": null
+            }
+          ]
+        },
+        "after": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "O-C1",
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "name": "findByLastName",
+              "kind": "function",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1100,
+              "reason": "exact_qualified_definition",
+              "provenance": "declaration",
+              "matched_symbol": "ownerrepository.findbylastname",
+              "qualification": "source_file_unique_type_candidate",
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+              "name": "processFindForm",
+              "kind": "function",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 71,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 750,
+              "reason": "syntax_caller_lead",
+              "provenance": "SYNTAX_CANDIDATE",
+              "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "source_id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.kt",
+              "source_line": 73,
+              "context_ids": [
+                "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed"
+              ],
+              "evidence_ids": [
+                "evidence:83f4e286f9298c19dd2498907dcde9aedb84d161d5f4fdc704a7c4fbec1b14ad"
+              ],
+              "caller_attribution": "name-match edge; nearest preceding declaration, not compiler-resolved",
+              "oracle_label": "O-C1"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "name": "OwnerRepository",
+              "kind": "type",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 304,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ],
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "name": "OwnerRepository.kt",
+              "kind": "file",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 302,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+              "name": "OwnerController.owners",
+              "kind": "data_field",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "scope": "production",
+              "role": "executable_code",
+              "score": 301,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            }
+          ]
+        },
+        "before_token_estimate": 1899,
+        "after_token_estimate": 2801
+      },
+      "task_production_additive_api_after": {
+        "precision_at_5": 0.4,
+        "relevant_unique_labels": [
+          "O-C1",
+          "O-D0"
+        ],
+        "top5": [
+          {
+            "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+            "name": "findByLastName",
+            "kind": "function",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "line": 44,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 1100,
+            "reason": "exact_qualified_definition",
+            "provenance": "declaration",
+            "matched_symbol": "ownerrepository.findbylastname",
+            "qualification": "source_file_unique_type_candidate",
+            "oracle_label": "O-D0"
+          },
+          {
+            "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+            "name": "processFindForm",
+            "kind": "function",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "line": 71,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 750,
+            "reason": "syntax_caller_lead",
+            "provenance": "SYNTAX_CANDIDATE",
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+            "source_id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.kt",
+            "source_line": 73,
+            "context_ids": [
+              "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed"
+            ],
+            "evidence_ids": [
+              "evidence:83f4e286f9298c19dd2498907dcde9aedb84d161d5f4fdc704a7c4fbec1b14ad"
+            ],
+            "caller_attribution": "name-match edge; nearest preceding declaration, not compiler-resolved",
+            "oracle_label": "O-C1"
+          },
+          {
+            "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+            "name": "OwnerRepository",
+            "kind": "type",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "line": 33,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 304,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "ownerrepository"
+              ],
+              "path": [
+                "ownerrepository"
+              ],
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "oracle_label": null
+          },
+          {
+            "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+            "name": "OwnerRepository.kt",
+            "kind": "file",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "line": null,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 302,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "ownerrepository"
+              ],
+              "path": [
+                "ownerrepository"
+              ]
+            },
+            "oracle_label": null
+          },
+          {
+            "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+            "name": "OwnerController.owners",
+            "kind": "data_field",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "line": 42,
+            "scope": "production",
+            "role": "executable_code",
+            "score": 301,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "oracle_label": null
+          }
+        ]
+      },
+      "feature_production": {
+        "before_symbol_ranking": "not implemented; old path ordering shown below; no symbol precision claimed",
+        "before_prebudget_supported_paths": [
+          {
+            "path": "AGENTS.md",
+            "rank_score": 0,
+            "kind": "DOCUMENTATION"
+          },
+          {
+            "path": "build.gradle.kts",
+            "rank_score": 0,
+            "kind": "CODE"
+          },
+          {
+            "path": "config/detekt/detekt.yml",
+            "rank_score": 0,
+            "kind": "CONFIG"
+          },
+          {
+            "path": "docker-compose.yml",
+            "rank_score": 0,
+            "kind": "CONFIG"
+          },
+          {
+            "path": "gradle/wrapper/gradle-wrapper.properties",
+            "rank_score": 0,
+            "kind": "CONFIG"
+          }
+        ],
+        "after_prebudget_symbol_ranking": {
+          "precision_at_5": 0.4,
+          "relevant_unique_labels": [
+            "O-C1",
+            "O-D0"
+          ],
+          "top5": [
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 44,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 1100,
+              "reason": "exact_qualified_definition",
+              "provenance": "declaration",
+              "matched_symbol": "ownerrepository.findbylastname",
+              "qualification": "source_file_unique_type_candidate",
+              "oracle_label": "O-D0"
+            },
+            {
+              "id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 71,
+              "kind": "function",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 750,
+              "reason": "syntax_caller_lead",
+              "provenance": "SYNTAX_CANDIDATE",
+              "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+              "source_id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.kt",
+              "source_line": 73,
+              "context_ids": [
+                "7c0bcfaba25c77e5d053f53bcb832950b9aa6d13e9e186091777c08335ae03ed"
+              ],
+              "evidence_ids": [
+                "evidence:83f4e286f9298c19dd2498907dcde9aedb84d161d5f4fdc704a7c4fbec1b14ad"
+              ],
+              "caller_attribution": "name-match edge; nearest preceding declaration, not compiler-resolved",
+              "oracle_label": "O-C1"
+            },
+            {
+              "id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": 33,
+              "kind": "type",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 304,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ],
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "file:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository.kt",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+              "line": null,
+              "kind": "file",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 302,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "name": [
+                  "ownerrepository"
+                ],
+                "path": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            },
+            {
+              "id": "data_field:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:OwnerController.owners",
+              "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "line": 42,
+              "kind": "data_field",
+              "scope": "production",
+              "role": "executable_code",
+              "score": 301,
+              "reason": "lexical_match",
+              "provenance": "text_only",
+              "matched_fields": {
+                "signature": [
+                  "ownerrepository"
+                ]
+              },
+              "oracle_label": null
+            }
+          ]
+        },
+        "before_actual_optional_context": [],
+        "after_actual_optional_context": [],
+        "actual_emitted_precision_at_5_before": 0.0,
+        "actual_emitted_precision_at_5_after": 0.0,
+        "before_budget": {
+          "requested_tokens": 8000,
+          "estimator": "ceil(UTF-8 context bytes / 4)",
+          "mandatory_metadata_tokens": 30715,
+          "included_count": 0,
+          "omitted_count": 103
+        },
+        "after_budget": {
+          "requested_tokens": 8000,
+          "estimator": "ceil(UTF-8 context bytes / 4)",
+          "mandatory_metadata_tokens": 31906,
+          "included_count": 0,
+          "omitted_count": 103
+        }
+      },
+      "after_task_test_suggestions": [
+        {
+          "id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+          "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+          "line": 9,
+          "ranking": {
+            "id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "line": 9,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 202,
+            "reason": "test_file_name_lead",
+            "provenance": "text_only",
+            "matched_fields": {
+              "name": [
+                "ownerrepository"
+              ],
+              "path": [
+                "ownerrepository"
+              ],
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+                "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 4
+              }
+            ]
+          }
+        },
+        {
+          "id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerControllerTest.kt:OwnerControllerTest.owners",
+          "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerControllerTest.kt",
+          "line": 29,
+          "ranking": {
+            "id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerControllerTest.kt:OwnerControllerTest.owners",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerControllerTest.kt",
+            "line": 29,
+            "kind": "data_field",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 101,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerControllerTest.kt",
+                "sha256": "0b58024e71aa3e3c71bd8dfe08ff6e2c64dfe5827d0ba3a84b55b2f5d4bed4ae",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 12
+              }
+            ]
+          }
+        },
+        {
+          "id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/owner/PetControllerTest.kt:PetControllerTest.owners",
+          "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetControllerTest.kt",
+          "line": 34,
+          "ranking": {
+            "id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/owner/PetControllerTest.kt:PetControllerTest.owners",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetControllerTest.kt",
+            "line": 34,
+            "kind": "data_field",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 101,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetControllerTest.kt",
+                "sha256": "8add816a0f8fdd7fe2281ab327793575b7664f8ecaade74ebf1e8f391bf23f00",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 9
+              }
+            ]
+          }
+        },
+        {
+          "id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/PetRepositoryTest.kt:PetRepositoryTest::10",
+          "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetRepositoryTest.kt",
+          "line": 10,
+          "ranking": {
+            "id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/PetRepositoryTest.kt:PetRepositoryTest::10",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetRepositoryTest.kt",
+            "line": 10,
+            "kind": "type",
+            "scope": "test",
+            "role": "executable_code",
+            "score": 101,
+            "reason": "lexical_match",
+            "provenance": "text_only",
+            "matched_fields": {
+              "signature": [
+                "ownerrepository"
+              ]
+            },
+            "linkage": "name_or_path_only; no caller witness",
+            "framework_status": "detected",
+            "framework_evidence": [
+              {
+                "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/PetRepositoryTest.kt",
+                "sha256": "c8e3bb57ed2a67a535466218c2e3073ecfa6c726998f15ccc4258b31be1aa5cb",
+                "framework": "junit",
+                "variant": "junit-jupiter",
+                "line": 4
+              }
+            ]
+          }
+        }
+      ],
+      "scope_note": "Public task default all in both runs; explicitly projected scope comparisons store and direct context use production. New task production API shown separately; tests recommended only under permitted scope.",
+      "repeat_clean_scan": {
+        "repeated_calls_equal": true,
+        "prior_clean_scan_equal": true,
+        "diagnostic_sha256": "73699a6b945c00a68f6bf79eb7177f771d81786c6b7743f1d1f5e452feb1c8dd"
+      }
+    }
+  },
+  "native_navigation_evidence": "t047-s16-integratedNativeNavigation.json"
+}

@@ -459,6 +459,13 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 kgmaker query [-h] [--root ROOT] [--limit LIMIT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--analysis ANALYSIS] [--workspace WORKSPACE] terms [terms ...]
 ```
 
+Defaults to code navigation; scores explain the declaration, caller lead or
+lexical match. Tied definitions remain visible. Test suggestions are a
+separate section when the selected scope permits them. Use `--scope test` for
+test lookup and `--scope all docs SYMBOL` for documentation lookup. Workspace
+JSON retains `matches` and adds `ranking`. See
+[source navigation](evidence-ranking.md#source-navigation).
+
 ## schema
 
 ```text

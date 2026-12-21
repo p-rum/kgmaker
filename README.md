@@ -112,8 +112,11 @@ Offline production classification, graph schema v2 and scoped evidence views are
 documented in [production scope](docs/production-scope.md). Use `kgmaker project
 classify --root . --explain --format json`, `kgmaker graph rank --profile execution
 --explain` and `kgmaker coverage report --format json`. Default query, generated
-architecture views and hook context use production scope; `query --scope all`
-includes unknown/test inventory. Without a valid compiler index these are partial source-only analyses. Explicit `inspect` adds compiler-backed calls/CFG for the supported matrix. See [implementation progress](docs/production-analysis-progress.md).
+architecture views and hook context use production scope. Exact code navigation
+prefers production declarations and evidenced caller leads; `query --scope all`
+may include other scopes and separately labeled test suggestions. Use
+`query --scope test` for test inventory or `query --scope all docs SYMBOL` for
+explicit documentation intent. [Navigation ranking and diagnostic API](docs/evidence-ranking.md#source-navigation). Without a valid compiler index these are partial source-only analyses. Explicit `inspect` adds compiler-backed calls/CFG for the supported matrix. See [implementation progress](docs/production-analysis-progress.md).
 
 The library API `kgmaker.architecture_model.ViewDocument` provides a versioned,
 deterministic JSON envelope for high-level interface, topology and process

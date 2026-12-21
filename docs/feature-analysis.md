@@ -522,3 +522,16 @@ Validation, application and export work offline. `kgmaker trace sync-analysis --
 records the revision and hash. Add explicit links with `kgmaker trace link`.
 These links provide lineage and do not establish runtime availability.
 See [delivery workflow](delivery-workflow.md).
+
+
+### Source relevance before excerpt selection
+
+Feature preparation uses the scope-selected graph and the shared
+[navigation policy](evidence-ranking.md#source-navigation). The additive
+`ranking` diagnostic describes top symbol candidates before the excerpt
+budget is applied. Optional excerpts follow this symbol ranking grouped by
+source path, with unmatched eligible paths in deterministic order. Explicit
+test/documentation intent and scope govern selection; test suggestions do not
+count as production hits. The complete manifest/evidence inventory is still
+mandatory. A ranking hit need not have a model excerpt if mandatory metadata
+consumes the budget; do not use the diagnostic to claim otherwise.
