@@ -181,7 +181,7 @@ kgmaker trace identity [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION
 ```
 
 ```text
-kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}]
+kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}] [--independent-review-before-done {on,off}]
 ```
 
 ```text
@@ -404,6 +404,12 @@ kgmaker task advance [-h] [--root ROOT] task_id {intake,analyze,plan,implement,t
 ```text
 kgmaker task stop [-h] --reason REASON [--root ROOT] task_id
 ```
+
+```text
+kgmaker task review-binding [-h] --reviewer REVIEWER [--council COUNCIL] [--root ROOT] task_id
+```
+
+Read-only exact local review evidence; see [independent review](project-workflows.md#independent-review-of-the-actual-change).
 
 ```text
 kgmaker task record [-h] --role {architect,implementation,test_expert,review,orchestrator} --artifact ARTIFACT [--root ROOT] task_id

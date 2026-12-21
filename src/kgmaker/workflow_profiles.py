@@ -150,7 +150,7 @@ def _latest(task, phase):
     return found[-1]
 
 
-def enforce_handoff(root, previous, task):
+def enforce_handoff(root, previous, task, *, journal=None, review_observation=None):
     """Enforce v3 forward handoffs in the shared persistence path, not only CLI."""
     source, target = previous['status'], task['status']
     forward = dict(zip(PHASES, (*PHASES[1:], 'done')))
@@ -186,6 +186,12 @@ def enforce_handoff(root, previous, task):
             f['severity'] in {'major', 'blocker'} and f['disposition'] == 'open'
             for f in artifact['findings'])):
         raise WorkflowError('workflow requires review approval without open major/blocker findings')
+    if source == 'review':
+        from .review_bindings import enforce
+        if journal is None:
+            from .provenance import load
+            journal = load(root)
+        enforce(root, task, journal, review_observation=review_observation)
 
 
 def register(sub):

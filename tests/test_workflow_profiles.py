@@ -172,7 +172,7 @@ def test_forward_handoff_rejects_stale_implementation(tmp_path, monkeypatch, sou
         if source_phase == 'review':
             with monkeypatch.context() as legacy:
                 # Construct persisted state accepted by the workflow before this guard.
-                legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+                legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_, **__: None)
                 task = advance_task(tmp_path, task['id'], 'review')
             task = artifact(tmp_path, task, 'review')
     path = task_path(tmp_path, task['id'])
@@ -718,3 +718,149 @@ def test_task_status_uses_current_review_and_never_promotes_old_approval(tmp_pat
     assert completed['next_action']['command'] is None
     assert completed['transitions'] == []
     assert _files(tmp_path) == before
+
+def strict_review_target(root):
+    from kgmaker import provenance, review_bindings
+    from test_verification_records import checkout
+    (root/'app.py').write_text('value = 1\n')
+    (root/'tests').mkdir(); (root/'tests/test_app.py').write_text('pass\n')
+    (root/'docs/adr').mkdir(parents=True); (root/'docs/adr/001.md').write_text('Decision A\n')
+    (root/'rename-me.txt').write_text('unchanged blob\n')
+    checkout(root)
+    with provenance.transaction(root) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'builder'}
+    return reach(root, phase='review')
+
+
+def test_independent_scope_staged_unstaged_rename_untracked_adr_and_cli(tmp_path, capsys, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    subprocess.run(['git', '-C', str(tmp_path), 'mv', 'rename-me.txt', 'renamed.txt'], check=True)
+    # A staged source change then reverted worktree must still appear in the index layer.
+    source = tmp_path/'stage-only.txt'; source.write_text('staged')
+    subprocess.run(['git', '-C', str(tmp_path), 'add', 'stage-only.txt'], check=True)
+    source.write_text('different worktree text')
+    (tmp_path/'.untracked-contract').write_text('new contract')
+    before = {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()}
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    monkeypatch.setattr('sys.argv', ['kgmaker','task','review-binding',task['id'],'--reviewer','reviewer','--root',str(tmp_path)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    assert json.loads(capsys.readouterr().out) == evidence
+    assert {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()} == before
+    scope = evidence['binding']['scope']
+    assert scope['renames'] == [{'from':'rename-me.txt','to':'renamed.txt','basis':'EXACT_BLOB'}]
+    rows = {r['path']:r for r in scope['changes']}
+    assert rows['rename-me.txt']['worktree'] is None
+    assert rows['stage-only.txt']['index']['oid'] != rows['stage-only.txt']['worktree']['oid']
+    assert rows['.untracked-contract']['untracked'] is True
+    assert 'docs/adr/001.md' in scope['adrs']
+    # Change an ADR after preview, then attempt a direct save under the lock.
+    (tmp_path/'docs/adr/001.md').write_text('Decision B\n')
+    record = {'task_id':task['id'],'role':'review','phase':'review','iteration':task['iteration'],
+              'summary':'Review','status':'completed','cited_paths':[],'cited_node_ids':[],'packet_id':None,
+              'disposition':None,'findings':[],'overall':'approve','review_evidence':evidence}
+    from kgmaker.workflow import artifact_id
+    record['id'] = artifact_id(record)
+    proposed = deepcopy(task)
+    proposed['artifacts'].append(record); proposed['artifact_ids'].append(record['id'])
+    with pytest.raises(WorkflowError, match='binding is stale'):
+        save_task(tmp_path, proposed, expected_revision=digest(task))
+    assert load_task(tmp_path, task['id']) == task
+    assert {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()} == before
+
+
+def test_independent_review_binding_rejects_replayed_task_and_bad_origin(tmp_path):
+    from kgmaker import provenance, review_bindings
+    first = strict_review_target(tmp_path)
+    evidence = review_bindings.evidence(tmp_path, first, provenance.load(tmp_path), 'reviewer')
+    second = add_task(tmp_path, 'A different request', workflow='existing-feature')
+    for phase in ('analyze','plan','implement','test','review'):
+        second = advance_task(tmp_path, second['id'], phase)
+        if phase != 'review': second = artifact(tmp_path, second, phase)
+    before = task_path(tmp_path, second['id']).read_bytes()
+    with pytest.raises(WorkflowError, match='binding is stale'):
+        artifact(tmp_path, second, 'review', review_evidence=evidence)
+    with pytest.raises(WorkflowError, match='Invalid independent review evidence'):
+        artifact(tmp_path, second, 'review', review_evidence={**evidence,'origin':'TRUSTED_GITHUB'})
+    with pytest.raises(WorkflowError, match='reviewer'):
+        artifact(tmp_path, second, 'review', review_evidence={**evidence,'reviewer':''})
+    assert task_path(tmp_path, second['id']).read_bytes() == before
+
+
+def test_independent_review_refuses_external_scope_linked_to_same_request_plan_zero(tmp_path):
+    from kgmaker import provenance, review_bindings
+    from test_verification_records import checkout
+    (tmp_path/'app.py').write_text('pass\n'); (tmp_path/'tests').mkdir(); (tmp_path/'tests/test_app.py').write_text('pass\n')
+    checkout(tmp_path)
+    task = add_task(tmp_path, 'Connect workflow', workflow='existing-feature')
+    with provenance.transaction(tmp_path) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'id':'builder','kind':'agent'}
+        task_ref = provenance.sync_task(journal, task)[1]
+        external = provenance.reference('document','external:contract','1',{'text':'External dependency'},repo_id='other-repo')
+        provenance.put(journal, external)
+        provenance.connect(journal, task_ref['key'], external['key'], 'depends_on')
+    current = reach(tmp_path, phase='review')
+    assert current['plan_revision'] == 1
+    assert current['id'] == task['id']
+    with pytest.raises(WorkflowError, match='external repository scope'):
+        review_bindings.evidence(tmp_path, current, provenance.load(tmp_path), 'reviewer')
+
+
+def test_independent_review_declared_citation_cannot_be_outside_scope(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('ignored-contract.md\n')
+    (tmp_path/'ignored-contract.md').write_text('Not in the reviewed scope')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'ignored-contract.md' in evidence['binding']['scope']['ignored_paths']
+    with pytest.raises(WorkflowError, match='required ignored path'):
+        artifact(tmp_path, task, 'review', review_evidence=evidence, cited_paths=['ignored-contract.md'])
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_independent_ignored_nested_adr_is_not_hidden_by_collapsed_git_directory(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('.private-design/\nnode_modules/\n')
+    adr = tmp_path/'.private-design/nested/architecture/decisions/001.md'
+    adr.parent.mkdir(parents=True); adr.write_text('Ignored actual ADR')
+    generated = tmp_path/'node_modules/dependency/docs/adr/001.md'
+    generated.parent.mkdir(parents=True); generated.write_text('Generated dependency docs')
+    with pytest.raises(WorkflowError, match='required ignored path, configuration or ADR'):
+        review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    import shutil
+    shutil.rmtree(tmp_path/'.private-design')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'node_modules/' in evidence['binding']['scope']['ignored_paths']
+    assert 'node_modules' in evidence['binding']['scope']['ignored_generated_directory_names']
+
+
+def test_independent_review_local_git_reads_disable_lazy_fetch(tmp_path, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    original_run = subprocess.run
+    inspected = []
+
+    def spy(command, *args, **kwargs):
+        if command[0] == 'git' and '--no-optional-locks' in command:
+            assert kwargs['env']['GIT_NO_LAZY_FETCH'] == '1'
+            assert kwargs['env']['GIT_ALLOW_PROTOCOL'] == ''
+            inspected.append(command)
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', spy)
+    journal = provenance.load(tmp_path)
+    review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert any('ls-tree' in command for command in inspected)
+    inspected.clear()
+    # Local-only configuration, no actual remote URL or missing object.
+    original_run(['git', '-C', str(tmp_path), 'config', 'remote.fixture.promisor', 'true'], check=True)
+    with pytest.raises(WorkflowError, match='partial/promisor Git checkout'):
+        review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert inspected and any('config' in command for command in inspected)
+    assert all('ls-tree' not in command and 'fetch' not in command and 'ls-files' not in command
+               for command in inspected)

@@ -467,6 +467,8 @@ external evidence, proposals marked NOT_RUN, and evidence requiring
 revalidation. It previews the legal transition without running anything.
 See [task status and next action](docs/project-workflows.md#resume-one-current-task).
 
+An optional [independent review gate](docs/project-workflows.md#independent-review-of-the-actual-change) binds the exact local Git diff, effective request, plan, actual captured required tests and distinct explicit local reviewer confirmation. It is off by default; local declarations are not signatures or authorization to publish.
+
 See the [project workflow guide](docs/project-workflows.md),
 [configuration example](examples/workflows/python-project.json) and
 [T051 change record](docs/changes/118_connectProjectWorkflows.md).

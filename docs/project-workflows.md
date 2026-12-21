@@ -332,3 +332,101 @@ human audit view, not another model input. If required context cannot fit,
 return a minimum and missing categories without replacing the prior packet.
 The existing handoff also counts its canonical JSON wrapper and preflights the
 exact next role payload before phase CAS.
+
+## Independent review of the actual change
+
+T051-S07 extends the existing role artifact and journal; it is not the KGMAKER
+repository's T045 PR-merging workflow. On an authorized target, opt in before
+recording the implementation. `JOURNAL_REVISION` is the current revision from
+`kgmaker trace show --format json`; stale revisions are rejected. The default
+is off, and older tasks and artifacts remain readable.
+
+```bash
+kgmaker trace policy --independent-review-before-done on --expected-revision JOURNAL_REVISION
+kgmaker trace identity --actor builder --kind agent
+# Record the implementation under this real local actor, then record test evidence.
+# Run only explicitly authorized supported tests with --record-verification TASK_ID.
+kgmaker task review-binding TASK_ID --reviewer independent-human
+```
+
+The preview is read-only. It includes the task/request revision, current plan
+and implementation artifact identities, source fingerprint, policy and the
+actual Git scope: task base, HEAD, repository-local identity, object/mode
+bindings for base/committed/index/worktree layers, new files, deletion pairs,
+exact-blob rename pairs, ADR and configuration digests and observed exclusions.
+Provide the preview JSON unchanged as `review_evidence` in the ordinary review
+artifact (the other fields remain `summary`, `status`, `cited_paths`,
+`cited_node_ids`, `packet_id`, `disposition`, `overall`, `findings`, and the
+existing v4 `request_revision` when required). Place temporary inputs in the
+excluded `.kgmaker/workflow/inputs/` runtime directory to avoid changing the
+implementation under review. Do not copy a previous task's binding.
+
+```bash
+kgmaker task record TASK_ID --role review --artifact .kgmaker/workflow/inputs/review.json
+kgmaker trace sync-task --id TASK_ID
+# Use the actual review reference from sync-task, not the artifact ID.
+kgmaker trace identity --actor independent-human --kind human
+kgmaker trace decide --subject REVIEW_REF --action approved --reason 'I reviewed this exact request, plan, test evidence and diff.'
+kgmaker trace show REVIEW_REF --format json
+kgmaker task advance TASK_ID done
+```
+
+Only the actual distinct human should locally confirm; do not make an agent
+impersonate a human. The journal captures implementation submission actor(s)
+under the same lock as role recording, and a distinct explicit confirmation of
+the precise bound review reference is required. Review claims, artifact digests,
+local identity strings and journal hashes are not authentication or external
+approval. Imported claims are never automatically authorized. A self-review,
+missing identity/evidence, changed binding, revoked confirmation or unresolved
+major/blocker fails the strict completion gate. A prior open finding survives
+an approving artifact that omits it; an explicit matching `resolved` finding
+in a locally confirmed current review is required. Neither a test PASS nor a
+new empty disposition resolves it. Trace shows freshness, origin, independence,
+current/historical selection and eligibility separately from local declarations.
+
+Strict required validation commands must match actual recorded runner plans;
+profile checks are not shell-executed. JVM receipts use v4 with a bound detached
+`plan.json` from the exact private plan used for validation and launch (older v1/v2 receipts remain readable but opaque for strict review).
+For example, `mvn -o test` matches the explicit offline Maven test plan; `mvn
+-Pother test` or `python -m unittest discover` cannot be satisfied by that
+receipt. The latest eligible matching command needs a current PASS. An opaque
+later receipt cannot be bypassed by selecting an older pass. Native supported
+Maven/Gradle test phases are normalized only by removing runner-owned export
+and logging arguments; offline/profile selection is retained. The same rule
+applies to S19 npm receipts with an exact `npm run SCRIPT -- --include=PATH`
+selection and bound detached plan when that runner is available. All Angular `.spec.ts` paths in the current plan must be covered by the matching current npm receipts. If there are
+no profile requirements, every declared passing check must match, and at least
+one needs current captured PASS. A stale input or report prevents completion.
+
+### Optional Review Council file
+
+A Council file is imported data, not a model or server operation. Native review
+works without it. Use a single local JSON file with schema version 1 and the
+exact `binding_sha256` from the preview. The [example](../examples/workflows/review-council.json)
+contains illustrative placeholders, not actual evidence. Distinct rounds are
+kept in order; a non-approving round must declare open major/blocker findings.
+A single conclusive approving round is supported. Import with:
+
+```bash
+kgmaker task review-binding TASK_ID --reviewer independent-human --council .kgmaker/workflow/inputs/council.json
+```
+
+Use the returned evidence in the artifact. A human local confirmation is still
+required and open Council dissent survives an approving round until an explicit
+current resolution. An imported file cannot establish identity.
+
+### Scope limitations
+
+The strict check covers a single local Git checkout, including all tracked and
+non-ignored untracked regular files. It fails closed for linked external repo
+scope, partial/promisor Git checkouts (no lazy fetch), unresolved index entries, symlinks, submodules, sensitive/unsupported
+paths, missing required paths, ignored required paths or ignored ADRs, and
+unavailable/oversized observations. Ignored untracked paths and generated
+KGMAKER runtime prefixes are disclosed; their contents are outside the review
+scope. Unknown ignored directory descendants are inspected by name, without reading ignored files, to detect hidden ADRs/configuration; recognized ignored dependency, cache and generated output directories remain explicit exclusions. An observation that exceeds the bound or encounters an ignored symlink in an unknown directory blocks completion. Explicit review citations must be covered as well. Exact-blob renames are identified; an edited or ambiguous rename is
+represented by deletion and addition, never silently skipped. The scope is
+recomputed under the save lock; independent concurrent external Git/FS writes
+are not serialized by the KGMAKER journal lock. Reinspect stale evidence; no
+read-only operation updates the target. No Git write, checkout, test execution,
+installation, agent spawn, external request or merge is performed. Strict completed tasks cannot be rewritten through a direct save. The user or
+host remains responsible for authorization and any OS-level actor assurance.
