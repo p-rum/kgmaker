@@ -149,14 +149,21 @@ New-Item -ItemType Directory -Path $work | Out-Null
 
 The offline branch bypasses the online preparation steps of the old CI harness.
 It checks the actual Windows client build, Python 3.14 and token information,
-including the Administrators SID even if membership is deny-only. It reports
-installation, source-only scan, managed-edit conflict and separate Java, K1,
-K2 and TypeScript probes plus the observed runtime version lines. Each probe
-uses a synthetic fixture and the installed interpreter. An incomplete bundle,
-missing local tool or failed probe gives a non-success status. The report
-explicitly labels network isolation as operator-required/not measured. Retain the
-sanitized JSON output alongside environmental evidence for actual native
-acceptance. The `--portable-linux-check` mode of `offline_pilot.py` is strictly
+including the Administrators SID even if membership is deny-only. A nonempty
+work root is rejected before installation. It reports installation, source-only
+scan, managed-edit conflict, and separate Java, K1, K2 and TypeScript probes
+plus the observed version tokens. Independent negative fixtures reject a corrupt
+wheel and a regular file as destination parent; the installed interpreter
+rejects an absent JDK and unsupported compiler selection without launching a
+worker or changing existing graph bytes. Permission-denied creation is
+**simulated**, not proof of actual Windows ACL denial. Each probe uses only
+fixtures under the specified work root. An incomplete bundle, missing local
+tool or failed probe gives a non-success status. The report explicitly labels
+network isolation as operator-required/not measured. Retain the JSON stdout
+report alongside environmental evidence for actual native acceptance. Failed
+stages use fixed reason codes and numeric outcomes, not raw exception strings,
+commands, paths or child stderr. Keep separately captured terminal or stderr
+logs local unless manually inspected and sanitized before attachment. The `--portable-linux-check` mode of `offline_pilot.py` is strictly
 Linux evidence, not a native Windows claim. Windows `BUILD_EXECUTE` remains
 unsupported; never interpret a bundled worker or imported report as an executed
 build or test.

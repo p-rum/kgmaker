@@ -191,6 +191,11 @@ def test_offline_install_detects_staged_copy_change_before_pip(offline_bundle, t
     (False, False, 0, 'ADMIN_OR_FILTERED_OR_UNKNOWN'),
 ])
 def test_direct_pilot_token_classification_not_just_enabled_admin(enabled, present, elevation, expected):
+    pilot = _pilot_tool()
+    assert pilot.token_scope(enabled_admin=enabled, admin_group_present=present, elevation_type=elevation) == expected
+
+
+def _pilot_tool():
     import importlib.util
     script = Path(__file__).resolve().parent / 'windows/offline_pilot.py'
     spec = importlib.util.spec_from_file_location('offline_pilot_test', script)
@@ -200,7 +205,7 @@ def test_direct_pilot_token_classification_not_just_enabled_admin(enabled, prese
         spec.loader.exec_module(pilot)
     finally:
         sys.path[:] = old_path
-    assert pilot.token_scope(enabled_admin=enabled, admin_group_present=present, elevation_type=elevation) == expected
+    return pilot
 
 
 def test_offline_bundle_rejects_reparse_attribute_even_if_regular_mode(offline_bundle):
@@ -217,3 +222,46 @@ def test_offline_bundle_rejects_reparse_attribute_even_if_regular_mode(offline_b
     with patch.object(Path, 'lstat', reparse_metadata):
         with pytest.raises(tool.BundleError, match='link, reparse'):
             tool.hashed(original)
+
+
+def test_pilot_report_preflight_error_does_not_export_local_path(capsys):
+    import json
+    pilot = _pilot_tool()
+    private = '/fixture only/private-user-name/approved bundle'
+    with patch.object(pilot, 'run', side_effect=FileNotFoundError(2, 'missing local input', private)):
+        rc = pilot.main(['--bundle', 'bundle', '--manifest-sha256', '0' * 64, '--work-root', 'work'])
+    assert rc == 2
+    output = capsys.readouterr().out
+    assert private not in output and 'private-user-name' not in output
+    assert json.loads(output) == {'status': 'BLOCKED', 'reason': 'LOCAL_IO_FAILURE',
+                                  'failed_stage': 'preflight', 'errno': 2}
+
+
+def test_pilot_report_process_error_and_runtime_output_are_bounded():
+    import json
+    import subprocess
+    pilot = _pilot_tool()
+    private = '/fixture only/private-user-name/installed executable'
+    for error in (subprocess.CalledProcessError(2, [private], output=private, stderr=private),
+                  subprocess.TimeoutExpired([private], 30, output=private, stderr=private),
+                  ValueError(private)):
+        report = pilot.failure(error, 'installation')
+        assert private not in json.dumps(report)
+        assert 'private-user-name' not in json.dumps(report)
+    assert pilot.runtime_version('java', 'openjdk version "21.0.6" ' + private) == '21.0.6'
+    assert pilot.runtime_version('node', private) is None
+    assert pilot.runtime_version('node', 'v24.24.0') == 'v24.24.0'
+
+
+def test_pilot_negative_bundle_probes_preserve_approved_source(offline_bundle, tmp_path):
+    pilot = _pilot_tool()
+    tool, _, bundle, sha = offline_bundle
+    manifest, _ = tool.verify(bundle, manifest_sha256=sha)
+    before = pilot.snapshot(bundle)
+    work = tmp_path / 'negative pilot příklad'
+    work.mkdir()
+    assert pilot.negative_bundle_probes(bundle, sha, manifest, work) == {
+        'corrupt_wheel_rejected': 'PASS', 'invalid_destination_rejected': 'PASS',
+        'simulated_permission_denial': 'PASS_SIMULATED_NOT_ACL_EVIDENCE'}
+    assert pilot.snapshot(bundle) == before
+    assert not (work / 'rejected venv').exists()
