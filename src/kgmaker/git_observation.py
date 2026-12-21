@@ -28,7 +28,7 @@ def read_local_git(root, *args, allow_no_match=False):
                GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
     try:
         run = subprocess.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
-                              '-C', str(root), *args], env=env, capture_output=True,
+                              '-c', 'diff.autoRefreshIndex=false', '-C', str(root), *args], env=env, capture_output=True,
                              check=False, timeout=30)
     except (OSError, subprocess.SubprocessError) as error:
         raise GitMetadataError('unavailable') from error

@@ -1093,6 +1093,76 @@ def _routing_git_baseline(root):
     return proposal, git('rev-parse', 'HEAD'), git
 
 
+def test_routing_observes_stale_stat_cache_without_index_write(tmp_path):
+    import shutil
+    from kgmaker.workflow_routing import recommend
+    source = tmp_path / 'source'
+    source.mkdir()
+    proposal, base, git = _routing_git_baseline(source)
+    for name in ('same.py', 'staged.py', 'unstaged.py'):
+        (source / name).write_text('pass\n')
+    git('add', '--', 'same.py', 'staged.py', 'unstaged.py')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'More tracked paths')
+    base = git('rev-parse', 'HEAD')
+    # Copy the independent repository with its already written stat cache.
+    # Force a different mtime as well, including on filesystems where inode
+    # information is not tracked, to exercise a clean but stale index.
+    target = tmp_path / 'target'
+    shutil.copytree(source, target)
+    def stale_stat():
+        entry = target / 'same.py'
+        st = entry.stat()
+        os.utime(entry, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000_000))
+    stale_stat()
+    before = _tree_bytes(target)
+    result = recommend(target, proposal, base=base)
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['paths'] == []
+    assert result['recommended_route'] == 'DIRECT'
+    assert _tree_bytes(target) == before
+
+    def target_git(*args):
+        return subprocess.run(['git', '-C', str(target), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    # HEAD intentionally differs from the original baseline. The staged-only
+    # deletion returns this path to the exact baseline, so it is not expanded
+    # scope unless the working tree is different from the index.
+    (target / 'head_only.py').write_text('pass\n')
+    target_git('add', '--', 'head_only.py')
+    target_git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+               'commit', '-qm', 'Later HEAD')
+    target_git('rm', '--', 'head_only.py')
+    (target / 'staged.py').write_text('x = 1\n')
+    target_git('add', '--', 'staged.py')
+    (target / 'staged.py').write_text('pass\n')  # working tree reverts staged edit
+    (target / 'unstaged.py').write_text('x = 2\n')
+    (target / 'untracked.py').write_text('x = 3\n')
+    stale_stat()
+    before = _tree_bytes(target)
+    result = recommend(target, proposal, base=base)
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['paths'] == ['staged.py', 'unstaged.py', 'untracked.py']
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert _tree_bytes(target) == before
+
+
+@pytest.mark.parametrize('flag', ['--assume-unchanged', '--skip-worktree'])
+def test_routing_refuses_paths_hidden_by_index_flags(tmp_path, flag):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    git('update-index', flag, 'known_pattern.py')
+    # The flagged source is changed independently of the declared evidence;
+    # Git's ordinary status/diff may suppress it. No DIRECT advice is valid.
+    (tmp_path / 'known_pattern.py').write_text('def changed(): return 42\n')
+    proposal = routing_input(tmp_path)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert _tree_bytes(tmp_path) == before
+
+
 def test_routing_local_git_scope_ignores_ambient_settings_and_binds_limits(tmp_path, monkeypatch):
     from kgmaker.workflow_routing import recommend
     proposal, base, git = _routing_git_baseline(tmp_path)
@@ -1111,6 +1181,7 @@ def test_routing_local_git_scope_ignores_ambient_settings_and_binds_limits(tmp_p
     def spy(command, *args, **kwargs):
         assert command[0] == 'git' and '--no-optional-locks' in command
         assert 'core.fsmonitor=false' in command
+        assert 'diff.autoRefreshIndex=false' in command
         env = kwargs['env']
         assert env['GIT_OPTIONAL_LOCKS'] == '0'
         assert env['GIT_CONFIG_NOSYSTEM'] == '1'
@@ -1131,7 +1202,9 @@ def test_routing_local_git_scope_ignores_ambient_settings_and_binds_limits(tmp_p
     result = recommend(tmp_path, proposal, base=base)
     assert result['recommended_route'] == 'DIRECT'
     assert result['diff_observation']['status'] == 'OBSERVED'
-    assert any('diff' in command for command in inspected)
+    assert any('diff' in command and '--cached' in command for command in inspected)
+    assert any('status' in command for command in inspected)
+    assert all('--cached' in command for command in inspected if 'diff' in command)
     assert _tree_bytes(tmp_path) == before
 
 
@@ -1150,7 +1223,7 @@ def test_routing_git_filter_or_promisor_scope_is_conservative(tmp_path, monkeypa
     inspected = []
     def spy(command, *args, **kwargs):
         inspected.append(command)
-        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
         return original_run(command, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', spy)
     before = _tree_bytes(tmp_path)
@@ -1171,7 +1244,7 @@ def test_routing_gitlink_precludes_nested_diff(tmp_path, monkeypatch):
     inspected = []
     def spy(command, *args, **kwargs):
         inspected.append(command)
-        assert not any(part in ('diff', 'fetch', 'submodule') for part in command)
+        assert not any(part in ('diff', 'status', 'fetch', 'submodule') for part in command)
         return original_run(command, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', spy)
     before = _tree_bytes(tmp_path)
@@ -1204,7 +1277,7 @@ def test_routing_detects_included_local_filter_configuration(tmp_path, monkeypat
     inspected = []
     def spy(command, *args, **kwargs):
         inspected.append(command)
-        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
         return original_run(command, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', spy)
     before = _tree_bytes(tmp_path)
@@ -1221,7 +1294,7 @@ def test_routing_ambiguous_config_error_is_not_no_match(tmp_path, monkeypatch):
     def spy(command, *args, **kwargs):
         if 'config' in command:
             return subprocess.CompletedProcess(command, 1, b'', b'fixture config read failure')
-        assert not any(part in ('diff', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
         return original_run(command, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', spy)
     before = _tree_bytes(tmp_path)
@@ -1261,7 +1334,7 @@ def test_shared_git_observer_review_uses_raw_scope_while_routing_refuses_filters
         if command[0] == 'git' and '--no-optional-locks' in command:
             assert kwargs['env']['GIT_NO_LAZY_FETCH'] == '1'
             assert kwargs['env']['GIT_ALLOW_PROTOCOL'] == ''
-            assert not any(part in ('diff', 'fetch') for part in command)
+            assert not any(part in ('diff', 'status', 'fetch') for part in command)
             inspected.append(command)
         return original_run(command, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', spy)

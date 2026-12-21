@@ -28,6 +28,31 @@ def _has_gitlink(raw):
     return any(row.startswith(b'160000 ') for row in raw.split(b'\0'))
 
 
+def _has_hidden_index_paths(raw):
+    # ls-files -v marks skip-worktree with S and assume-unchanged by
+    # lowercasing its tag. Either means ordinary status can omit local edits.
+    for row in raw.split(b'\0'):
+        if row:
+            if len(row) < 3 or row[1:2] != b' ':
+                raise WorkflowError('Unexpected index flag metadata')
+            if row[:1] == b'S' or row[:1].islower():
+                return True
+    return False
+
+
+def _worktree_status_paths(raw):
+    # NUL-delimited porcelain v1, no rename pairs or path quoting. Only the
+    # second status column describes index-relative working-tree changes;
+    # the first is HEAD-relative, whereas our explicit base may not be HEAD.
+    for row in raw.split(b'\0'):
+        if not row:
+            continue
+        if len(row) < 4 or row[2:3] != b' ' or any(code not in b' MTADU?' for code in row[:2]):
+            raise WorkflowError('Unexpected working tree status metadata')
+        if row[1:2] != b' ':
+            yield row[3:].decode('utf-8', errors='surrogateescape')
+
+
 def _path(value):
     if (not isinstance(value, str) or not value or len(value) > 500
             or any(ord(char) < 32 or ord(char) == 127 or 0xD800 <= ord(char) <= 0xDFFF for char in value)
@@ -142,15 +167,20 @@ def _diff_paths(root, base):
         # A nested submodule has independent configuration and worktree state.
         # Do not silently hide it or invoke a nested Git comparison.
         if (_has_gitlink(git('ls-tree', '-r', '-z', '--full-tree', base))
-                or _has_gitlink(git('ls-files', '--stage', '-z'))):
+                or _has_gitlink(git('ls-files', '--stage', '-z'))
+                or _has_hidden_index_paths(git('ls-files', '-v', '-z'))):
             return {'status': 'UNSUPPORTED_GIT_SCOPE', 'base_commit': base, 'paths': [], 'excluded_count': 0}
         options = ('--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all')
-        # Observe both the base-relative working tree and the index: a staged
-        # change reverted in the working tree must not disappear from advice.
-        paths = set()
-        for raw in (git('diff', *options, base, '--'), git('diff', *options, '--cached', base, '--'),
-                    git('ls-files', '--others', '--exclude-standard', '-z')):
-            paths.update(path for path in raw.decode('utf-8', errors='surrogateescape').split('\0') if path)
+        # Use status for index-relative worktree and untracked paths: its
+        # in-memory stat refresh obeys optional-lock suppression, unlike
+        # porcelain git diff's default automatic index write. Combine with
+        # the base-relative cached diff, preserving staged edits even when
+        # reverted in the worktree and without mistaking HEAD for the base.
+        cached = git('diff', *options, '--cached', base, '--')
+        paths = {path for path in cached.decode('utf-8', errors='surrogateescape').split('\0') if path}
+        status = git('status', '--porcelain=v1', '-z', '--untracked-files=all',
+                     '--no-renames', '--ignore-submodules=all')
+        paths.update(_worktree_status_paths(status))
         if len(paths) > 1000:
             raise WorkflowError('Diff observation exceeds bounded path count')
         included = []

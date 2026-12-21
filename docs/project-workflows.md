@@ -124,15 +124,19 @@ classification or absence of external consumers.
 
 Optional diff observation uses an exact 40-character local commit ID supplied
 with `--base`, or the existing task's pinned baseline. It reads names from the
-working tree, index and nonignored untracked paths, not file contents; sensitive
+working tree, index and nonignored untracked paths, not file contents in the
+returned result; sensitive
 paths are excluded and their count triggers conservative advice. No observation
 is attempted when not requested. Conventional contract filenames and additional
 changed paths are grounds for escalation, not proof of actual contract changes.
 A requested comparison with no usable exact baseline returns uncertainty.
 This limited local comparison disables inherited Git configuration overrides,
-filesystem monitors, remote transport and lazy fetch, with a time and metadata
-bound per Git command. Checkouts declaring partial/promisor configuration,
-external filter settings or submodule entries are not compared. The result
+filesystem monitors, remote transport, lazy fetch and automatic index refresh
+writes, with a time and metadata bound per Git command. It combines an
+index-to-baseline cached diff with index-relative working-tree status (including
+nonignored untracked paths); even stale stat caches are not written back.
+Checkouts declaring partial/promisor configuration, external filter settings,
+submodule entries or assume-unchanged/skip-worktree flags are not compared. The result
 requests clarification instead of silently omitting those paths or starting
 external tooling. Use a quiescent local checkout and configuration during the
 observation: this preflight is not an atomic lock against other processes
