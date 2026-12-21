@@ -195,13 +195,78 @@ kgmaker project build-run --plan /tmp/plan.json --record-verification TASK_ID
 kgmaker trace show REF --root /repo --format json
 ```
 
+### Explicit Angular/Vitest npm capture
+
+The opt-in [`npm-plan-1`](schemas/npm-plan-v1.schema.json) adapter supports a
+single local POSIX Git checkout and Angular project with the `@angular/build:unit-test` builder, Vitest 5.x, lockfile v3 and
+already installed dependencies. Specify a named script whose value is exactly
+`ng test --no-watch --no-progress`, with no matching pre/post lifecycle hooks,
+and one or more repository-relative `.spec.ts` paths. Custom selection/reporter
+options, npm workspaces, project npmrc, arbitrary npm scripts and other Vitest
+runners or non-POSIX platforms are not supported. Prepare Node/npm and
+dependencies independently; planning does not execute a script, install or
+download dependencies. The
+expected exact Node version must be supplied. For example:
+
+```bash
+kgmaker project build-plan --root /repo --build-system npm --phase test \
+  --script test:ci --test-file src/app/owner.service.spec.ts \
+  --node-version v24.24.0 --offline --output /tmp/npm-plan.json --request-approval
+# Review the returned plan, lifecycle entries, tool/input digests, selection and argv.
+# Copy the returned consent_reference into REF; a local human must decide.
+kgmaker trace decide --root /repo --subject REF --action approved --reason 'Exact plan reviewed'
+kgmaker project build-run --root /repo --plan /tmp/npm-plan.json \
+  --consent-reference REF --record-verification TASK_ID
+kgmaker trace show TASK_ID --root /repo --format json
+```
+
+Each separately approved plan is single-use. Denial, revocation, changed
+source/dependencies/tool identity or a mismatched plan prevents launch. The
+runner copies the bound input/dependency inventory into a fresh private run
+directory; recognized generated root `.angular` output is excluded, not copied
+or treated as evidence. The approved npm test command uses Angular JSON
+reporter flags and a new runner-owned report destination. The exact plan
+also shows both Node/npm `--version` probes, each bounded to 10 seconds and 256
+bytes of stdout. Every launch checks the current consent while holding the
+existing journal writer lock through process creation, and rechecks external
+Node/npm executable and npm distribution identities immediately before each
+launch. The lock is released for
+execution; a revocation between launches blocks all later launches, and a
+revocation during a launch's execution prevents current verification. Probes
+and the script share POSIX group cleanup; a probe error or lingering child
+prevents script launch, and no partial version output is retained. The environment
+uses private npm config/cache/home/temp paths and npm offline mode.
+`LOCAL_TRUSTED` is **not a security sandbox**, and the local trace approval is a
+declared human decision, not authenticated identity.
+
+The runner checks the bounded report's selection, timestamps, individual case
+identities/outcomes and aggregate counts (including consistent, nonzero
+selected suite counts) against the process result. A valid executed nonempty green run can yield RUNNER_CAPTURED / PASS / CURRENT; absent,
+malformed, inconsistent, cancelled or timed-out evidence cannot. Only the raw
+report digest and a bounded redacted receipt (hashed case identities and
+outcomes, no failure text or raw test names) are retained; stdout/stderr are
+discarded. The v3 test-run entry binds the plan, consent, Git HEAD, source and
+dependency inventories, tool identities and private receipt digest, and is
+rechecked on read. Editing inputs or revoking consent after execution prevents
+current verification. Selection is explicit and incomplete coverage of the
+task's latest current architect plan's required test files cannot satisfy
+required verification before done. Superseded plan artifacts remain in history
+but do not impose obsolete required test paths on an amended request.
+The result proves just the recorded local test selection, not the whole
+repository or deployability. Imported reports and agent declarations remain
+separate provenance; they are never promoted to runner-captured evidence.
+For an independently produced report, use the existing file-bound registration
+(`kgmaker trace register --kind test_run --id external-vitest --revision 1
+--path reports/test-summary.json`); it stays IMPORTED.
+
 <a id="aktuální-ověření-před-dokončením-t047-s11"></a>
 
 ### Verification before completion
 
 This policy defaults to off. Read the journal revision with `kgmaker trace show
 --format json` before updating it. Run the test plan in test or review. Completion
-checks the latest started v2 record for this exact task revision and iteration.
+checks the latest started v2 (JVM) or v3 (npm/Vitest) record for this exact task
+revision and iteration.
 It must be RUNNER_CAPTURED, PASS and CURRENT. Ties require a new unambiguous run.
 Returning to implementation starts a new iteration even at the same HEAD.
 An import, an agent declaration or a historical v1 record cannot satisfy this

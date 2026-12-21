@@ -1,0 +1,543 @@
+{
+  "schema_version": 1,
+  "owner": "T047-S19",
+  "criterion": "T047-AC19",
+  "date": "2026-12-21",
+  "base": "b251e8e209a562ed8240b90646ff1b01fbd049ed",
+  "product_head": "b2c8e5fbd1ef276ff9de00da58729c55deedf206",
+  "product_tree": "1b1301788bad67fdcec2073dbecb84d4e7c75f1e",
+  "local_exact_tree_commit": "664d0f92853b61ca4b0d10d640f609892dee77e2",
+  "python": "3.12.16",
+  "wheel": {
+    "name": "kgmaker-0.1.0-py3-none-any.whl",
+    "sha256": "d95b98dc0da5049c19d7148a53a77ac587a0c569b2f6d678f5521f1ff6f639c8",
+    "module_byte_comparison_count": 127
+  },
+  "fixture": {
+    "commit": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+    "repository": "https://github.com/spring-petclinic/spring-petclinic-angular",
+    "base_checkout_clean": true,
+    "lock_sha256": "a8600cfe65108819914883e123c689f31366392914bc9badbf72e4bf1dbedc7e",
+    "installed_packages": 419,
+    "preparation": "npm ci --ignore-scripts (explicit separate preparation)",
+    "versions": {
+      "@angular/build": "22.3.1",
+      "@angular/cli": "22.3.1",
+      "node": "v24.24.0",
+      "npm": "11.21.3",
+      "typescript": "6.0.3",
+      "vitest": "5.1.2"
+    },
+    "dependencies_sha256": "375bdc28235afc4b39aff1e0c48f4f7b976efc10b75e3c66c1c50ec773ea83ee",
+    "npm_distribution_sha256": "a114f84263a3fb98628c4b5bb66719e6867038de31aa55101fc1a0d50e47fcef",
+    "tool_identities": {
+      "node": {
+        "mode": 493,
+        "sha256": "564f3d4289b0ce68b048c6ec3555e7b37154ff4419409c7f1319ab211609d9cd"
+      },
+      "npm": {
+        "mode": 493,
+        "sha256": "8e5f6f3429f8cdbe693cdc29904e9d5a7b127a494bd15c804bd54c7403bfcbe7"
+      }
+    },
+    "selection": [
+      "src/app/owners/owner.service.spec.ts"
+    ],
+    "lifecycle": {
+      "posttest:ci": null,
+      "pretest:ci": null,
+      "test:ci": "ng test --no-watch --no-progress"
+    },
+    "normalized_argv": [
+      "npm",
+      "run",
+      "test:ci",
+      "--",
+      "--include=src/app/owners/owner.service.spec.ts",
+      "--reporters=json",
+      "--output-file=<private-run>/vitest.json"
+    ],
+    "normalized_version_probes": [
+      {
+        "argv": [
+          "node",
+          "--version"
+        ],
+        "stdout_limit": 256,
+        "timeout": 10,
+        "tool": "node"
+      },
+      {
+        "argv": [
+          "npm",
+          "--version"
+        ],
+        "stdout_limit": 256,
+        "timeout": 10,
+        "tool": "npm"
+      }
+    ],
+    "consent": "Declared simulated local fixture decision; not an authenticated human approval. Actual tests are real."
+  },
+  "capture_log_sha256": "b735aee747561266b3aa38660c099b59eabcbff64bd71fce10f08400a8f7ba6b",
+  "captures": [
+    {
+      "counts": {
+        "executed": 6,
+        "failed": 0,
+        "passed": 6,
+        "skipped": 0,
+        "total": 6
+      },
+      "coverage": "SUPPORTED_VITEST_JSON_V1",
+      "duration_seconds": 7.789,
+      "label": "baseline-six",
+      "origin": "RUNNER_CAPTURED",
+      "process_status": "SUCCESS",
+      "raw_report_removed": true,
+      "raw_sha256": "8fc02a045aa5b22c4e3208a20a609ea9efe71b66a7e8b3ff50140bc547159a43",
+      "receipt": {
+        "freshness": "CURRENT",
+        "reference": "ref:0ec9d4033afd1f2f0e68821bea413608abb6ab80fb6658a987752f8895829a7d",
+        "result": "PASS"
+      },
+      "redacted_sha256": {
+        "vitest-receipt.json": "e22bd4143c1205e0e452eaec2dae62b20f14c3b1f4dac069dd4e2c43f4b5f426"
+      },
+      "return_code": 0,
+      "run_id": "913b1e80cffb4f73b857d8f2e6515142",
+      "runner_status": "SUCCESS",
+      "summary": {
+        "freshness": "CURRENT",
+        "reason": "CURRENT_PASS",
+        "reference": "ref:0ec9d4033afd1f2f0e68821bea413608abb6ab80fb6658a987752f8895829a7d",
+        "result": "PASS",
+        "status": "VERIFIED"
+      },
+      "wall_seconds": 68.33,
+      "plan_hash": "72f6e028a0cf0213e107fed1a1aa6739884356493c96ae3853c539558c3f064a",
+      "consent_reference": "ref:f72180543b87dc175ef637ea634fdf909d56a4fd7933fbc76f9217636f45b6f5",
+      "command_sha256": "099780f91350130e0fdd96e07c33125db5abc50ca7e1e43ff30fe49c44a33c3d",
+      "source_snapshot_sha256": "15945d9b216257d68602e08bc6eb77408ad2e011670984fb04cf1a8f999b4526",
+      "input_sha256": "d01000cbc35c7cf1b4379bcc58a7cae67d133e4ff791f75036d66a271ecdc412",
+      "task_reference": "ref:30d2ab48dad46f848c24e1c142f8c3b93ee36e68c50e85cc6349b32666cc8884",
+      "task_phase": "test",
+      "cases": [
+        {
+          "id": "0ef97084e4666f4a56d18b6d84c3e2318cf96de66bc33fafb3d388d7d6eaae8b",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "7caa906074a49004f3b0f62b64c923611f97fd824aec4452bbe7d86aa91a70ec",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "a0f8fcd37dc926931bb8be0196e87d93d90cdf43847ed7196fa2d6c9f65d4e78",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "b08bedc8b104e3f59c6b9dceb7e60eb5499948bff89c4efa5e89654fa12ca369",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "f545a4298c24b6b00ca0335353b71199ca960ebc2dc72884dfee4d2b66259735",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "fbe2f51e14638b00647b954bb2192c937e8de9a8591e0cd0df1b1d96fe3a59d8",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "counts": {
+        "executed": 7,
+        "failed": 1,
+        "passed": 6,
+        "skipped": 0,
+        "total": 7
+      },
+      "coverage": "SUPPORTED_VITEST_JSON_V1",
+      "duration_seconds": 6.568,
+      "label": "red-seventh",
+      "origin": "RUNNER_CAPTURED",
+      "process_status": "FAILED",
+      "raw_report_removed": true,
+      "raw_sha256": "b6a48aa5353c928d0f939a62079ff88ecbc71036619bf1dd8d70b4bb7b25521d",
+      "receipt": {
+        "freshness": "CURRENT",
+        "reference": "ref:a89c68cc98944f3313d9870326d5c568ba5af37102d8d4f02f6cce654fbc1b43",
+        "result": "FAIL"
+      },
+      "redacted_sha256": {
+        "vitest-receipt.json": "a93982d9f34fbd013c397d3d5e1e93a6866a0cd78de092aab0059c9dc68c8046"
+      },
+      "return_code": 1,
+      "run_id": "47dd60d3ffc543fb95a989b8e4651f1a",
+      "runner_status": "FAILED",
+      "summary": {
+        "freshness": "CURRENT",
+        "reason": "LATEST_RUN_NOT_PASS",
+        "reference": "ref:a89c68cc98944f3313d9870326d5c568ba5af37102d8d4f02f6cce654fbc1b43",
+        "result": "FAIL",
+        "status": "UNVERIFIED"
+      },
+      "wall_seconds": 67.4,
+      "plan_hash": "0a196abb1ba3ca9e6387ab64094645747a04440cc0db51b942b36aac2b7fc3d9",
+      "consent_reference": "ref:c308ab2fc9f86bd6aec567f5860f957f9836865e6c6c0c6c6189c1ee877b8608",
+      "command_sha256": "7ec4a201cd300944d0496e3c4d45d746f2b7afb9ccc643a92900a107ca968592",
+      "source_snapshot_sha256": "cb4f04d6abcfee9d0440edfd33ee8e94f04d1673f82c9fef32f544eee6c48fbd",
+      "input_sha256": "56a9d8530f3410596827debf73f29d6cc2ee1345ca8662af952cad9d0d654524",
+      "task_reference": "ref:30d2ab48dad46f848c24e1c142f8c3b93ee36e68c50e85cc6349b32666cc8884",
+      "task_phase": "test",
+      "cases": [
+        {
+          "id": "0ef97084e4666f4a56d18b6d84c3e2318cf96de66bc33fafb3d388d7d6eaae8b",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "7caa906074a49004f3b0f62b64c923611f97fd824aec4452bbe7d86aa91a70ec",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "a0f8fcd37dc926931bb8be0196e87d93d90cdf43847ed7196fa2d6c9f65d4e78",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "b08bedc8b104e3f59c6b9dceb7e60eb5499948bff89c4efa5e89654fa12ca369",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "e61d393c6154beb5339aefeb1493a64243ecd7a1d6133f2addf41e3ba831844d",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "failed"
+        },
+        {
+          "id": "f545a4298c24b6b00ca0335353b71199ca960ebc2dc72884dfee4d2b66259735",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "fbe2f51e14638b00647b954bb2192c937e8de9a8591e0cd0df1b1d96fe3a59d8",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "counts": {
+        "executed": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0,
+        "total": 7
+      },
+      "coverage": "SUPPORTED_VITEST_JSON_V1",
+      "duration_seconds": 8.027,
+      "label": "green-seven",
+      "origin": "RUNNER_CAPTURED",
+      "process_status": "SUCCESS",
+      "raw_report_removed": true,
+      "raw_sha256": "f5a010a89bd74d96397c9c56451289fa1099fbb0108ffe746f228feeb8480378",
+      "receipt": {
+        "freshness": "CURRENT",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS"
+      },
+      "redacted_sha256": {
+        "vitest-receipt.json": "c19c08db0aac8d6e5cd928a63a3f20789c9be0af4139986c79415e1329e065c4"
+      },
+      "return_code": 0,
+      "run_id": "87bdb63ad30a4889b75bc0a4d6c08c10",
+      "runner_status": "SUCCESS",
+      "summary": {
+        "freshness": "CURRENT",
+        "reason": "CURRENT_PASS",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS",
+        "status": "VERIFIED"
+      },
+      "wall_seconds": 65.35,
+      "plan_hash": "c04800a8da20bf49775769ad5f3157d94a44064bbf9cf5e4f511b3a0c8f65986",
+      "consent_reference": "ref:172f0bb601f7850d72b46b114f23f65f634a1d4b3315067008ce440df69820bb",
+      "command_sha256": "5364189344fc6a545b242436e8c50c00bcc05af72a5d1e90c4eeb690a6ee762d",
+      "source_snapshot_sha256": "586e558d006076b1461e9b91613a97fafa3b8184e681d39b932692c072fd51d1",
+      "input_sha256": "8eb0cef98f5edb8fd88771540d6b15a400c7b319c3a2f9600576945ed498f812",
+      "task_reference": "ref:30d2ab48dad46f848c24e1c142f8c3b93ee36e68c50e85cc6349b32666cc8884",
+      "task_phase": "review",
+      "cases": [
+        {
+          "id": "0ef97084e4666f4a56d18b6d84c3e2318cf96de66bc33fafb3d388d7d6eaae8b",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "7caa906074a49004f3b0f62b64c923611f97fd824aec4452bbe7d86aa91a70ec",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "a0f8fcd37dc926931bb8be0196e87d93d90cdf43847ed7196fa2d6c9f65d4e78",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "b08bedc8b104e3f59c6b9dceb7e60eb5499948bff89c4efa5e89654fa12ca369",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "e61d393c6154beb5339aefeb1493a64243ecd7a1d6133f2addf41e3ba831844d",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "f545a4298c24b6b00ca0335353b71199ca960ebc2dc72884dfee4d2b66259735",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "fbe2f51e14638b00647b954bb2192c937e8de9a8591e0cd0df1b1d96fe3a59d8",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "counts": {
+        "executed": 7,
+        "failed": 0,
+        "passed": 7,
+        "skipped": 0,
+        "total": 7
+      },
+      "coverage": "SUPPORTED_VITEST_JSON_V1",
+      "duration_seconds": 7.684,
+      "label": "rerun-seven",
+      "origin": "RUNNER_CAPTURED",
+      "process_status": "SUCCESS",
+      "raw_report_removed": true,
+      "raw_sha256": "1bb9610685c1e8aba65bb75a4a31664b8f6718d8340b3a449b2c737c6e260c47",
+      "receipt": {
+        "freshness": "CURRENT",
+        "reference": "ref:d4b198155883773a63992c0a38b30f78263015dd1a24914d5aa8fc2da59b62ca",
+        "result": "PASS"
+      },
+      "redacted_sha256": {
+        "vitest-receipt.json": "a46eb25faa20db88a84d35e51ce4d29e3570749163fdceef0719dcb8d42cbfd1"
+      },
+      "return_code": 0,
+      "run_id": "a707437818f24233b5b6b4db2172344d",
+      "runner_status": "SUCCESS",
+      "summary": {
+        "freshness": "CURRENT",
+        "reason": "CURRENT_PASS",
+        "reference": "ref:d4b198155883773a63992c0a38b30f78263015dd1a24914d5aa8fc2da59b62ca",
+        "result": "PASS",
+        "status": "VERIFIED"
+      },
+      "wall_seconds": 61.85,
+      "plan_hash": "064f55c71e11f9eb20ebad42429d0cb630ad054db4617e63e33e488201d00bac",
+      "consent_reference": "ref:e6995b37435d0928c058529dccfa9580524985bd0d9903f6ae075a9429ceda1d",
+      "command_sha256": "3d49a8acbae470ec475acd73d9653e555b151b9e42747400560976a51d1106bd",
+      "source_snapshot_sha256": "ac1e09acacfa2724da5a4d3ba69c44a918ec08073597aeca3d593d1feb8a88f8",
+      "input_sha256": "57f9594378e3433226c0ba36dcdb0a410b1f8cc805399ea4202d3c289547b487",
+      "task_reference": "ref:30d2ab48dad46f848c24e1c142f8c3b93ee36e68c50e85cc6349b32666cc8884",
+      "task_phase": "review",
+      "cases": [
+        {
+          "id": "0ef97084e4666f4a56d18b6d84c3e2318cf96de66bc33fafb3d388d7d6eaae8b",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "7caa906074a49004f3b0f62b64c923611f97fd824aec4452bbe7d86aa91a70ec",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "a0f8fcd37dc926931bb8be0196e87d93d90cdf43847ed7196fa2d6c9f65d4e78",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "b08bedc8b104e3f59c6b9dceb7e60eb5499948bff89c4efa5e89654fa12ca369",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "e61d393c6154beb5339aefeb1493a64243ecd7a1d6133f2addf41e3ba831844d",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "f545a4298c24b6b00ca0335353b71199ca960ebc2dc72884dfee4d2b66259735",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        },
+        {
+          "id": "fbe2f51e14638b00647b954bb2192c937e8de9a8591e0cd0df1b1d96fe3a59d8",
+          "path": "src/app/owners/owner.service.spec.ts",
+          "status": "passed"
+        }
+      ]
+    }
+  ],
+  "original_six_ids_preserved": true,
+  "seventh_case_red_then_green_id": "e61d393c6154beb5339aefeb1493a64243ecd7a1d6133f2addf41e3ba831844d",
+  "off_policy": {
+    "summary": {
+      "freshness": "UNKNOWN",
+      "reason": "NO_ELIGIBLE_RUN",
+      "reference": null,
+      "result": null,
+      "status": "UNVERIFIED"
+    },
+    "workflow_status": "done"
+  },
+  "source_changes": [
+    {
+      "path": "src/app/owners/owner.service.ts",
+      "summary": {
+        "freshness": "STALE",
+        "reason": "STALE_RUN",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS",
+        "status": "STALE"
+      }
+    },
+    {
+      "path": "src/app/owners/owner.service.spec.ts",
+      "summary": {
+        "freshness": "STALE",
+        "reason": "STALE_RUN",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS",
+        "status": "STALE"
+      }
+    },
+    {
+      "path": "package.json",
+      "summary": {
+        "freshness": "STALE",
+        "reason": "STALE_RUN",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS",
+        "status": "STALE"
+      }
+    },
+    {
+      "path": "angular.json",
+      "summary": {
+        "freshness": "STALE",
+        "reason": "STALE_RUN",
+        "reference": "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+        "result": "PASS",
+        "status": "STALE"
+      }
+    }
+  ],
+  "required_handoff_rejections": [
+    {
+      "journal_unchanged": true,
+      "reason": "LATEST_RUN_NOT_PASS",
+      "task_unchanged": true
+    },
+    {
+      "journal_unchanged": true,
+      "reason": "STALE_RUN",
+      "task_unchanged": true
+    },
+    {
+      "journal_unchanged": true,
+      "reason": "STALE_RUN",
+      "task_unchanged": true
+    },
+    {
+      "journal_unchanged": true,
+      "reason": "STALE_RUN",
+      "task_unchanged": true
+    },
+    {
+      "journal_unchanged": true,
+      "reason": "STALE_RUN",
+      "task_unchanged": true
+    },
+    {
+      "journal_unchanged": true,
+      "reason": "STALE_RUN",
+      "task_unchanged": true
+    }
+  ],
+  "handoff_attempts_per_rejection": [
+    "advance_task to done",
+    "direct save_task to done with CAS revision"
+  ],
+  "harness_resume": {
+    "reason": "Optional no-run fixture task initially absent from trace journal; separately registered reference and ignored untracked .kgmaker in fixture Git status assertion. Product and baseline/red receipts unchanged.",
+    "preserved_receipts": [
+      "ref:0ec9d4033afd1f2f0e68821bea413608abb6ab80fb6658a987752f8895829a7d",
+      "ref:a89c68cc98944f3313d9870326d5c568ba5af37102d8d4f02f6cce654fbc1b43"
+    ]
+  },
+  "final_handoff": {
+    "separate_receipts": [
+      "ref:0ec9d4033afd1f2f0e68821bea413608abb6ab80fb6658a987752f8895829a7d",
+      "ref:a89c68cc98944f3313d9870326d5c568ba5af37102d8d4f02f6cce654fbc1b43",
+      "ref:efa4c8127e2bf2958912916073326f01acd815815199a48c6d6ae9c459bf9a1f",
+      "ref:d4b198155883773a63992c0a38b30f78263015dd1a24914d5aa8fc2da59b62ca"
+    ],
+    "status": "done",
+    "summary": {
+      "freshness": "CURRENT",
+      "reason": "CURRENT_PASS",
+      "reference": "ref:d4b198155883773a63992c0a38b30f78263015dd1a24914d5aa8fc2da59b62ca",
+      "result": "PASS",
+      "status": "VERIFIED"
+    }
+  },
+  "gates": {
+    "full_source": {
+      "passed": 3559,
+      "skipped": 1446,
+      "xfailed": 1,
+      "seconds": 319.57,
+      "exit": 0
+    },
+    "focused_source": {
+      "passed": 123,
+      "skipped": 3,
+      "seconds": 31.2,
+      "exit": 0
+    },
+    "native_surefire": {
+      "passed": 1,
+      "skipped": 0,
+      "seconds": 11.48,
+      "exit": 0
+    },
+    "native_reactor_and_two_jdks": {
+      "passed": 1,
+      "skipped": 1,
+      "seconds": 11.04,
+      "exit": 0,
+      "skip_reason": "Two distinct full 21+ JDKs unavailable; host JRE lacks javac."
+    },
+    "installed_npm_focused": {
+      "passed": 48,
+      "deselected": 78,
+      "seconds": 18.38,
+      "exit": 0
+    }
+  }
+}

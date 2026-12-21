@@ -33,6 +33,15 @@
         "build_membership": {"$ref": "#/$defs/strings"}, "classification_evidence": {"$ref": "#/$defs/strings"}
       }
     },
+    "supportGroup": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "evidence_ids"],
+      "properties": {
+        "id": {"type": "string", "minLength": 1},
+        "evidence_ids": {"type": "array", "minItems": 2, "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}}
+      }
+    },
     "edge": {
       "type": "object", "additionalProperties": false,
       "required": ["source", "target", "kind", "evidence_kind", "context_ids", "evidence_ids"],
@@ -40,7 +49,9 @@
         "source": {"type": "string"}, "target": {"type": "string"}, "kind": {"type": "string"},
         "evidence": {"$ref": "#/$defs/nullableString"}, "confidence": {"type": "string"}, "confidence_score": {"type": "number"},
         "source_file": {"$ref": "#/$defs/nullableString"}, "source_line": {"$ref": "#/$defs/nullableLine"},
-        "evidence_kind": {"$ref": "#/$defs/evidenceKind"}, "context_ids": {"$ref": "#/$defs/strings"}, "evidence_ids": {"$ref": "#/$defs/strings"}
+        "evidence_kind": {"$ref": "#/$defs/evidenceKind"}, "context_ids": {"$ref": "#/$defs/strings"}, "evidence_ids": {"$ref": "#/$defs/strings"},
+        "support_groups": {"type": "array", "minItems": 1, "uniqueItems": true,
+          "items": {"$ref": "#/$defs/supportGroup"}}
       }
     }
   }

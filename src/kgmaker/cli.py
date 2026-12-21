@@ -236,6 +236,8 @@ Concept IDs use the exact source path and a slug made by lowercasing the concept
 
 Relations must come from the `relations` list in `semantic-input.json` for initial extraction or `semantic-update.json` for an incremental patch. `EXTRACTED` means the source states the link explicitly and always uses score `1.0`. `INFERRED` uses exactly one of `0.55`, `0.65`, `0.75`, `0.85`, or `0.95`; use `AMBIGUOUS` with a score from `0.1` to `0.3` when evidence is uncertain. Every edge needs a concise evidence note and the repository-relative file and line that supports the claim. Never turn an existing `INFERRED` static-call edge into a fact. Do not copy source files into the artifact, include secrets, or claim a link merely because names are similar.
 
+For an explicitly supported relationship, use an optional `supports` array. Each flat citation has exactly `source_file`, `source_line`, `evidence` and `sha256` (exact raw source bytes). Flat entries are independent OR alternatives; an entry of the form `{"all_of": [citation1, citation2]}` is one AND alternative and requires every distinct source member. Use actual citations, not references to other evidence or groups. The edge's legacy citation fields must match the first member of its first alternative. Do not remove the entire edge when only one alternative loses support; submit revalidated contributions or an empty patch for automatic revocation of stale alternatives. Use the packet's exact raw source inventory for incremental changes.
+
 Each semantic entry is validated against the hash of its cited source file. Changes to unrelated files do not invalidate untouched semantic entries. Use `kgmaker semantic update` to review only affected entries.
 """
 
@@ -1119,6 +1121,16 @@ def build_parser() -> argparse.ArgumentParser:
     task_show_parser = task_sub.add_parser("show", help="show one workflow task as JSON")
     task_show_parser.add_argument("task_id")
     task_show_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser = task_sub.add_parser("status", help="read current task decisions, evidence and next legal action")
+    task_status_parser.add_argument("task_id")
+    task_status_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser.add_argument("--format", choices=("text", "json"), default="text")
+    task_status_parser.add_argument("--feature", help="exact linked feature analysis ID")
+    task_status_parser.add_argument("--feature-revision", type=int)
+    task_status_parser.add_argument("--test-suite", help="exact linked test suite ID")
+    task_status_parser.add_argument("--test-suite-revision", type=int)
+    task_status_parser.add_argument("--trace", help="exact linked trace reference key")
+    task_status_parser.add_argument("--snapshot", help="exact registered T060 document reference key")
     task_amend_parser = task_sub.add_parser("amend", help="preview or explicitly apply a requirement revision")
     task_amend_parser.add_argument("task_id")
     amend_mode = task_amend_parser.add_mutually_exclusive_group()
@@ -1283,6 +1295,9 @@ def main() -> None:
         code = task_list(root, args.status)
     elif args.command == "task" and args.task_command == "show":
         code = task_show(root, args.task_id)
+    elif args.command == "task" and args.task_command == "status":
+        from .task_status import run
+        code = run(root, args)
     elif args.command == "task" and args.task_command == "amend":
         code = task_amend(root, args.task_id, args.amendment, args.follow_up, args.apply,
                           args.expected_revision, args.expected_journal_revision)

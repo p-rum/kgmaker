@@ -584,6 +584,141 @@ def test_prepared_legacy_context_cannot_replace_historical_packet_after_amendmen
     assert old_path.read_bytes() == old_bytes and replacement['packet_id'] != old['packet_id']
 
 
+def test_task_status_resume_fresh_process_after_sourced_answer(tmp_path, monkeypatch):
+    """T051-AC07: real packet/receipt, linked design and offline decision snapshot."""
+    from kgmaker import feature, provenance as p, testgen
+    from kgmaker.analysis_model import inventory_candidate
+    from kgmaker.task_status import project, render_text
+    from test_delivery import DeliveryTests
+    from test_workflow import _amend_source, _apply, _files, _proposal
+
+    (tmp_path / 'calculator.py').write_text('def double(value):\n    return value * 2\n')
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests/test_existing.py').write_text('import unittest\n')
+    (tmp_path / 'requirement.md').write_text('Keep currency rounding.')
+    task = add_task(tmp_path, 'Keep currency rounding.', workflow='existing-feature')
+    rounding = {'id': 'rounding', 'question': 'Currency rounding?', 'required_phases': ['test']}
+    publicity = {'id': 'publicity', 'question': 'Disclose policy?', 'required_phases': ['review']}
+    task = _apply(tmp_path, task, _proposal(task, _amend_source(tmp_path),
+                  replacement=None, unresolved_decisions=[rounding, publicity]))
+    snapshot = {'schema_version': 1, 'analysis_id': 'quote-policy', 'revision': 1,
+                'original_request': task['request'], 'items': [
+                    {'id': item['id'], 'kind': 'question', 'text': item['question'],
+                     'owner': 'Customer', 'status': 'unknown', 'source': 'Sanitized session',
+                     'depends_on': [], 'evidence': []} for item in (rounding, publicity)]}
+    doc = tmp_path / '.decision-evidence/snapshot.json'
+    doc.write_text(json.dumps(snapshot))
+    snapshot_ref = p.register_file(tmp_path, 'document', 'quote-policy', '1',
+                                   doc.relative_to(tmp_path).as_posix())
+    packet = feature.prepare(tmp_path, 'requirement.md', 'quote')
+    candidate = inventory_candidate(packet)
+    applied = feature.apply(tmp_path, 'quote', candidate)
+    assert applied['valid'], applied
+    analysis_ref = p.sync_analysis(tmp_path, 'quote')
+    testpacket = testgen.prepare(tmp_path, 'double', 'calculator.py', scope='all', analysis='quote')
+    test_candidate = DeliveryTests().candidate(testpacket)
+    assert testgen.apply(tmp_path, 'double', test_candidate)['valid']
+    suite_ref = p.sync_testgen(tmp_path, 'double')
+    with p.transaction(tmp_path) as journal:
+        anchor = p.sync_task(journal, task)[1]['key']
+        for ref in (snapshot_ref, analysis_ref, suite_ref):
+            p.connect(journal, ref, anchor, 'depends_on')
+    # A recorded plan changes task reference identity without changing request.
+    for phase in ('analyze', 'plan', 'implement'):
+        task = advance_task(tmp_path, task['id'], phase)
+        role = 'architect' if phase != 'implement' else 'implementation'
+        role_packet = prepare_packet(tmp_path, task, role)
+        task = artifact(tmp_path, task, phase, packet_id=role_packet['packet_id'])
+    selections = {'feature_id': 'quote', 'feature_revision': 1, 'test_suite': 'double',
+                  'snapshot_reference': snapshot_ref, 'trace_reference': anchor}
+    before = _files(tmp_path)
+    prior = project(tmp_path, task['id'], **selections)
+    assert prior['feature']['status'] == prior['test_suite']['status'] == 'MATCHED'
+    assert prior['snapshot']['status'] == 'REPORTED'
+    assert prior['feature']['link_scope'] == 'CURRENT_REQUEST'
+    assert _files(tmp_path) == before
+    answer_source = _amend_source(tmp_path, 'HALF_UP is accepted.', '2')
+    task = _apply(tmp_path, task, _proposal(task, answer_source, replacement=None,
+                                          answers=[{**rounding, 'answer': 'HALF_UP'}]))
+    task = advance_task(tmp_path, task['id'], 'test')
+    role_packet = prepare_packet(tmp_path, task, 'test_expert')
+    task = artifact(tmp_path, task, 'test', packet_id=role_packet['packet_id'])
+    before = _files(tmp_path)
+    args = [sys.executable, '-m', 'kgmaker', 'task', 'status', task['id'], '--root', str(tmp_path),
+            '--feature', 'quote', '--feature-revision', '1', '--test-suite', 'double',
+            '--snapshot', snapshot_ref, '--trace', anchor]
+    json_run = subprocess.run([*args, '--format', 'json'], check=True, capture_output=True, text=True)
+    text_run = subprocess.run([*args, '--format', 'text'], check=True, capture_output=True, text=True)
+    report = json.loads(json_run.stdout)
+    assert [a['id'] for a in report['answers']] == ['rounding']
+    assert report['answers'][0]['answer'] == 'HALF_UP'
+    assert report['answers'][0]['source_reference'] == answer_source
+    assert [q['id'] for q in report['open_questions']] == ['publicity']
+    assert report['open_questions'][0]['owner'] == 'Customer'
+    assert report['feature']['link_scope'] == 'HISTORICAL_REQUEST'
+    assert report['feature']['freshness'] == report['test_suite']['freshness'] == 'STALE'
+    assert report['test_suite']['execution'] == 'NOT_RUN'
+    assert report['verification']['reason'] == 'NO_ELIGIBLE_RUN'
+    assert report['snapshot']['status'] == 'STALE'
+    assert report['snapshot']['implementation_authorized'] is False
+    assert report['next_action']['action'] == 'RESOLVE_DECISIONS'
+    assert 'publicity' in report['next_action']['reason']
+    assert text_run.stdout == render_text(report) + '\n'
+    assert _files(tmp_path) == before
+    # Guard the read path itself against accidental refreshes or writes.
+    def forbidden(*args, **kwargs):
+        pytest.fail('Task status must not refresh, prepare, run or write')
+    for module, name in ((feature, 'snapshot'), (feature, 'validate'),
+                         (testgen, '_snapshot'), (testgen, 'report'), (p, 'transaction')):
+        monkeypatch.setattr(module, name, forbidden)
+    import socket
+    monkeypatch.setattr(socket, 'create_connection', forbidden)
+    original_run = subprocess.run
+    def git_observations_only(command, *args, **kwargs):
+        assert command[0] == 'git' and command[3] == 'rev-parse', command
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', git_observations_only)
+    assert project(tmp_path, task['id'].split(':')[1], **selections) == report
+    assert _files(tmp_path) == before
+
+
+def test_task_status_uses_current_review_and_never_promotes_old_approval(tmp_path):
+    from kgmaker import provenance as p
+    from kgmaker.task_status import project
+    from test_workflow import _files
+    task = reach(tmp_path, phase='review')
+    task = artifact(tmp_path, task, 'review')
+    with p.transaction(tmp_path) as journal:
+        journal['identity'] = {'kind': 'human', 'id': 'reviewer'}
+        journal['policy']['before_done'] = True
+        refs = p.sync_task(journal, task)
+        for ref in refs:
+            if ref['kind'] in {'requirement', 'plan', 'review'}:
+                p.event(journal, ref['key'], 'approved', 'Reviewed')
+    review_ref = next(ref['key'] for ref in refs if ref['kind'] == 'review')
+    before = _files(tmp_path)
+    assert project(tmp_path, task['id'])['next_action']['target'] == 'done'
+    assert _files(tmp_path) == before
+    task = advance_task(tmp_path, task['id'], 'implement')
+    state = project(tmp_path, task['id'])
+    assert any(row['reference'] == review_ref and row['status'] == 'STALE' for row in state['approvals'])
+    assert any(row['kind'] == 'review' and row['reference'] is None and row['status'] == 'PENDING'
+               for row in state['approvals'])
+    task = artifact(tmp_path, task, 'implement')
+    task = artifact(tmp_path, advance_task(tmp_path, task['id'], 'test'), 'test')
+    task = artifact(tmp_path, advance_task(tmp_path, task['id'], 'review'), 'review')
+    with p.transaction(tmp_path) as journal:
+        refs = p.sync_task(journal, task)
+        p.event(journal, refs[-1]['key'], 'approved', 'New iteration reviewed')
+    assert project(tmp_path, task['id'])['next_action']['target'] == 'done'
+    task = advance_task(tmp_path, task['id'], 'done')
+    before = _files(tmp_path)
+    completed = project(tmp_path, task['id'])
+    assert completed['next_action']['action'] == 'NONE'
+    assert completed['next_action']['command'] is None
+    assert completed['transitions'] == []
+    assert _files(tmp_path) == before
+
 def strict_review_target(root):
     from kgmaker import provenance, review_bindings
     from test_verification_records import checkout
@@ -702,3 +837,30 @@ def test_independent_ignored_nested_adr_is_not_hidden_by_collapsed_git_directory
     evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
     assert 'node_modules/' in evidence['binding']['scope']['ignored_paths']
     assert 'node_modules' in evidence['binding']['scope']['ignored_generated_directory_names']
+
+
+def test_independent_review_local_git_reads_disable_lazy_fetch(tmp_path, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    original_run = subprocess.run
+    inspected = []
+
+    def spy(command, *args, **kwargs):
+        if command[0] == 'git' and '--no-optional-locks' in command:
+            assert kwargs['env']['GIT_NO_LAZY_FETCH'] == '1'
+            assert kwargs['env']['GIT_ALLOW_PROTOCOL'] == ''
+            inspected.append(command)
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', spy)
+    journal = provenance.load(tmp_path)
+    review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert any('ls-tree' in command for command in inspected)
+    inspected.clear()
+    # Local-only configuration, no actual remote URL or missing object.
+    original_run(['git', '-C', str(tmp_path), 'config', 'remote.fixture.promisor', 'true'], check=True)
+    with pytest.raises(WorkflowError, match='partial/promisor Git checkout'):
+        review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert inspected and any('config' in command for command in inspected)
+    assert all('ls-tree' not in command and 'fetch' not in command and 'ls-files' not in command
+               for command in inspected)

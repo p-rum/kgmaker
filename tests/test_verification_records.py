@@ -742,6 +742,96 @@ def test_coherent_pass_summary_cannot_disagree_with_bound_xml(fixture):
     assert freshness(root, payload) == 'UNKNOWN'
 
 
+# Real adapter path with an isolated executable standing in for npm; the
+# installed Angular qualification is recorded independently.
+from test_build_runner import npm_fixture, npm_plan, npm_run  # noqa: E402
+
+
+def test_npm_current_red_green_and_required_gate(npm_fixture):
+    root,task,_,_=npm_fixture
+    red=npm_run(npm_fixture,mode='fail')
+    assert red['verification']['result']=='FAIL'
+    task=move(root,task,'review')
+    enable_gate(root)
+    assert_gate_rejects(root,task,'LATEST_RUN_NOT_PASS')
+    green=npm_run(npm_fixture)
+    assert green['verification']['result']=='PASS'
+    report=workflow_trace(root,task)['verification_summary']
+    assert report['status']=='VERIFIED'
+    source=root/'src/owner.ts';original=source.read_text()
+    source.write_text('changed')
+    assert workflow_trace(root,task)['verification_summary']['status']=='STALE'
+    assert_gate_rejects(root,task,'STALE_RUN')
+    source.write_text(original)
+    # New approved run after edit, rather than relabeling the historical run.
+    source.write_text('fixed implementation')
+    rerun=npm_run(npm_fixture)
+    assert rerun['verification']['freshness']=='CURRENT'
+    assert move(root,task,'done')['status']=='done'
+
+
+@pytest.mark.parametrize('relative', ['src/owner.ts','src/owner.spec.ts','angular.json',
+                                      'package.json','package-lock.json','node_modules/.bin/ng'])
+def test_npm_source_test_config_script_lock_and_dependency_edit_stale(npm_fixture,relative):
+    root,task,_,_=npm_fixture
+    receipt=npm_run(npm_fixture)
+    path=root/relative
+    path.write_bytes(path.read_bytes()+b' ')
+    row=traced(npm_fixture,receipt)
+    assert row['freshness']=='STALE' and row['origin']=='RUNNER_CAPTURED'
+    assert workflow_trace(root,task)['verification_summary']['status']=='STALE'
+
+
+def test_npm_revocation_and_report_tamper_stale(npm_fixture):
+    root,task,_,_=npm_fixture
+    receipt=npm_run(npm_fixture)
+    row=traced(npm_fixture,receipt)
+    reference=row['payload']['npm']['consent_reference']
+    with provenance.transaction(root) as journal:
+        provenance.event(journal,reference,'revoked','No longer authorized')
+    assert traced(npm_fixture,receipt)['freshness']=='STALE'
+    receipt=npm_run(npm_fixture)
+    row=traced(npm_fixture,receipt)
+    run=root/'.kgmaker/build-runs'/row['payload']['run_id']
+    (run/'vitest-receipt.json').write_text('{}')
+    assert traced(npm_fixture,receipt)['freshness']=='STALE'
+
+
+def test_npm_policy_off_retains_visible_unverified(npm_fixture):
+    root,task,_,_=npm_fixture
+    receipt=npm_run(npm_fixture,mode='missing')
+    task=move(root,task,'review','done')
+    row=workflow_trace(root,task)
+    assert row['workflow_status']=='done'
+    assert row['verification_summary']['status']=='UNVERIFIED'
+    assert traced(npm_fixture,receipt)['origin']=='RUNNER_CAPTURED'
+
+
+def test_npm_partial_required_test_selection_not_eligible(npm_fixture):
+    root,task,_,_=npm_fixture
+    # New task, real bound architect plan with two required files.
+    task=add_task(root,'Exercise both specs')
+    task=move(root,task,'analyze','plan')
+    task=record_artifact(root,task['id'],'architect',{
+        'task_id':task['id'],'role':'architect','phase':'plan','iteration':0,
+        'summary':'Both specs','status':'completed','cited_paths':[],'cited_node_ids':[],
+        'packet_id':None,'disposition':None,'out_of_scope':[],
+        'steps':[{'id':'test','intent':'Both specs','paths':[],
+                  'tests':['src/owner.spec.ts','src/other.spec.ts']}],
+    })
+    task=move(root,task,'implement','test')
+    fixture=(root,task,*npm_fixture[2:])
+    result=npm_run(fixture)
+    assert result['verification']['result']=='PASS'
+    task=move(root,task,'review')
+    assert workflow_trace(root,task)['verification_summary']['reason']=='PARTIAL_TEST_SELECTION'
+    enable_gate(root)
+    assert_gate_rejects(root,task,'PARTIAL_TEST_SELECTION')
+    result=npm_run(fixture,files=['src/owner.spec.ts','src/other.spec.ts'])
+    assert result['verification']['result']=='PASS'
+    assert move(root,task,'done')['status']=='done'
+
+
 def test_amended_request_cannot_use_former_source_current_runner_receipt(fixture):
     """T051-S04 uses the exact request revision even when no source bytes change."""
     from kgmaker.request_revisions import active_artifacts
@@ -783,6 +873,112 @@ def test_amended_request_cannot_use_former_source_current_runner_receipt(fixture
     assert second['verification']['reference'] != first['verification']['reference']
     assert advance_task(root, task['id'], 'done')['status'] == 'done'
 
+
+def test_task_status_shares_verification_observation_and_actual_gate_rechecks(fixture):
+    """T051-R07: displayed receipt and next action cannot disagree on one read."""
+    from kgmaker import verification
+    from kgmaker.task_status import project, render_text
+    from test_workflow import _files
+
+    root, task, _, _ = fixture
+    task = move(root, task, 'analyze', 'plan', 'implement', 'test')
+    enable_gate(root)
+    receipt = run(fixture)
+    payload = traced(fixture, receipt)['payload']
+    report_file = root / '.kgmaker/build-runs' / payload['run_id'] / 'snapshot/target/surefire-reports/TEST-suite.xml'
+    assert report_file.is_file()
+    task = move(root, task, 'review')
+
+    # Stable valid read: both representations and the forward gate agree.
+    before = _files(root)
+    current = project(root, task['id'])
+    assert current['verification']['status'] == 'VERIFIED'
+    assert current['next_action']['target'] == 'done'
+    assert current['transitions'][0]['allowed']
+    assert _files(root) == before
+
+    # A real receipt vanishes after the first actual observation. The status
+    # must describe that single observation consistently; saving still rechecks.
+    original_summary = verification.summary
+    observations = []
+    def summary_then_remove(*args, **kwargs):
+        result = original_summary(*args, **kwargs)
+        observations.append(result['status'])
+        if report_file.exists():
+            report_file.unlink()
+        return result
+
+    with patch.object(verification, 'summary', side_effect=summary_then_remove):
+        observed = project(root, task['id'])
+    assert observations == ['VERIFIED']
+    assert observed['verification']['status'] == 'VERIFIED'
+    assert observed['next_action']['action'] == 'ADVANCE'
+    assert observed['transitions'][0]['allowed']
+    assert 'Next action: ADVANCE' in render_text(observed)
+    expected = before.copy()
+    expected.pop(report_file.relative_to(root).as_posix())
+    assert _files(root) == expected
+
+    # No stale read-only observation is accepted as authority by either writer.
+    assert_gate_rejects(root, task, 'STALE_RUN')
+    stale = project(root, task['id'])
+    assert stale['verification']['status'] == 'STALE'
+    assert stale['verification']['reason'] == 'STALE_RUN'
+    assert stale['next_action']['action'] == 'VERIFY'
+    assert not stale['transitions'][0]['allowed']
+    assert stale['transitions'][0]['reason'] == 'Verification gate: STALE_RUN'
+    assert 'Next action: VERIFY' in render_text(stale)
+    assert _files(root) == expected
+
+
+def test_npm_amended_request_uses_latest_active_plan_selection(npm_fixture):
+    from kgmaker.request_revisions import active_artifacts
+    from kgmaker.verification import summary
+    from test_workflow import _amend_source, _apply, _proposal
+    from test_workflow_profiles import artifact
+
+    root,_,npm,node=npm_fixture
+    task=add_task(root,'Exercise original owner spec')
+    # Register the amendment's source before the original run, so applying
+    # the amendment changes request identity but not source bytes.
+    source=_amend_source(root,'Customer now requires only the other spec.')
+    task=move(root,task,'analyze','plan')
+    task=artifact(root,task,'plan',steps=[{'id':'old','intent':'Original owner spec',
+        'paths':['src/owner.ts'],'tests':['src/owner.spec.ts']}])
+    old_plan=task['artifacts'][-1]['id']
+    task=move(root,task,'implement','test')
+    first=npm_run((root,task,npm,node))
+    assert workflow_trace(root,task)['verification_summary']['status']=='VERIFIED'
+
+    task=_apply(root,task,_proposal(task,source,replacement='Exercise only the other spec'))
+    assert task['status']=='analyze'
+    assert task['plan_revision']==1
+    assert any(a['id']==old_plan for a in task['artifacts'])
+    assert all(a['id']!=old_plan for a in active_artifacts(task))
+    assert summary(root,provenance.load(root),task)['reason']=='NO_ELIGIBLE_RUN'
+    old=traced((root,task,npm,node),first)
+    assert old['freshness']=='CURRENT' and old['request_revision_status']=='SUPERSEDED' and old['stale']
+
+    task=artifact(root,task,'analyze')
+    task=artifact(root,move(root,task,'plan'),'plan',steps=[{'id':'new','intent':'Revised spec',
+        'paths':['src/owner.ts'],'tests':['src/other.spec.ts']}])
+    assert task['plan_revision']==2
+    assert sum(a['phase']=='plan' and a['role']=='architect' for a in task['artifacts'])==2
+    assert [a['id'] for a in active_artifacts(task) if a['phase']=='plan']==[task['artifacts'][-1]['id']]
+    task=artifact(root,move(root,task,'implement'),'implement',changed_paths=['src/owner.ts'])
+    task=move(root,task,'test')
+    revised=(root,task,npm,node)
+    wrong=npm_run(revised,files=['src/owner.spec.ts'])
+    assert wrong['verification']['result']=='PASS'
+    assert workflow_trace(root,task)['verification_summary']['reason']=='PARTIAL_TEST_SELECTION'
+    task=artifact(root,task,'test')
+    task=artifact(root,move(root,task,'review'),'review')
+    enable_gate(root)
+    assert_gate_rejects(root,task,'PARTIAL_TEST_SELECTION')
+    correct=npm_run(revised,files=['src/other.spec.ts'])
+    assert correct['verification']['result']=='PASS'
+    assert workflow_trace(root,task)['verification_summary']['status']=='VERIFIED'
+    assert move(root,task,'done')['status']=='done'
 
 def strict_task(fixture, *, command='mvn -o test'):
     from kgmaker import review_bindings
@@ -956,3 +1152,101 @@ def test_jvm_receipt_keeps_exact_private_plan_after_benign_caller_edit(fixture):
     assert record['jvm_plan_sha256'] == expected['plan_hash']
     assert review_commands.captured(root,record) == ('mvn','-o','test')
     assert record['result'] == 'PASS'
+
+
+def test_strict_preview_trace_and_locked_save_share_decision(fixture):
+    from kgmaker import verification
+    from kgmaker.task_status import project, render_text
+    from test_workflow import _files
+    f = strict_task(fixture)
+    root, _, _, _ = f
+    receipt = run(f)['verification']
+    task, ref = bound_review(f, reviewer='Implementer')
+    before = _files(root)
+    self_review = project(root, task['id'])
+    assert self_review['independent_review']['review_independence'] == 'SELF_REVIEW'
+    assert not self_review['independent_review']['review_gate_eligible']
+    assert self_review['approvals'][-1]['status'] == 'PENDING'
+    assert self_review['next_action']['action'] == 'REVIEW_APPROVALS'
+    assert not self_review['transitions'][0]['allowed']
+    row = next(r for r in provenance.trace(root, ref['key'])['references'] if r['key'] == ref['key'])
+    assert not row['approved'] and not row['review_gate_eligible']
+    assert _files(root) == before
+    assert_gate_rejects(root, task, 'distinct human reviewer confirmation')
+
+    task, ref = bound_review(f)
+    before = _files(root)
+    stable = project(root, task['id'])
+    assert stable['independent_review']['review_gate_eligible']
+    assert next(a for a in stable['approvals'] if a['reference'] == ref['key'])['status'] == 'APPROVED'
+    assert stable['next_action']['target'] == 'done'
+    assert stable['transitions'][0]['allowed']
+    assert 'Independent review:' in render_text(stable)
+    assert _files(root) == before
+
+    record = provenance.load(root)['references'][receipt['reference']]['payload']
+    report_file = root / '.kgmaker/build-runs' / record['run_id'] / 'snapshot/target/surefire-reports/TEST-suite.xml'
+    original = verification.freshness
+    calls = []
+
+    def observe_then_remove(*args, **kwargs):
+        value = original(*args, **kwargs)
+        calls.append(value)
+        if report_file.exists():
+            report_file.unlink()
+        return value
+
+    with patch.object(verification, 'freshness', side_effect=observe_then_remove):
+        observed = project(root, task['id'])
+    assert calls == ['CURRENT']
+    assert observed['verification']['status'] == 'VERIFIED'
+    assert observed['independent_review']['review_gate_eligible']
+    assert observed['transitions'][0]['allowed']
+    assert_gate_rejects(root, task, 'binding is stale')
+    stale = project(root, task['id'])
+    assert stale['verification']['status'] == 'STALE'
+    assert not stale['independent_review']['review_gate_eligible']
+    assert stale['independent_review']['review_freshness'] == 'STALE'
+    assert not stale['transitions'][0]['allowed']
+
+
+def test_strict_review_matches_npm_v3_plan_and_retains_selection(npm_fixture):
+    from kgmaker import review_bindings, review_commands
+    from kgmaker.task_status import project
+    from test_workflow_profiles import configure, artifact
+    root, _, npm, node = npm_fixture
+    # The runner fixture creates installed dependencies before Git initialization;
+    # strict review intentionally excludes generated ignored dependencies.
+    subprocess.run(['git', '-C', str(root), 'rm', '-rq', '--cached', 'node_modules'], check=True)
+    (root/'.gitignore').write_text('node_modules/\n.kgmaker/workflow/\n.kgmaker/build-runs/\n')
+    subprocess.run(['git', '-C', str(root), 'add', '.gitignore'], check=True)
+    subprocess.run(['git', '-C', str(root), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test',
+                    'commit', '-qm', 'Ignore installed fixture dependencies'], check=True)
+    command = 'npm run test:ci -- --include=src/owner.spec.ts'
+    configure(root, validations=[{'label': 'unit', 'command': command}])
+    with provenance.transaction(root) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'implementer'}
+    task = add_task(root, 'Review selected Angular spec', workflow='team')
+    task = artifact(root, move(root, task, 'analyze'), 'analyze')
+    task = artifact(root, move(root, task, 'plan'), 'plan', steps=[
+        {'id': 'one', 'intent': 'Review code', 'paths': ['src/owner.ts'], 'tests': ['src/owner.spec.ts']}])
+    task = move(root, task, 'implement')
+    (root/'src/owner.ts').write_text('changed implementation')
+    task = artifact(root, task, 'implement', changed_paths=['src/owner.ts'])
+    task = move(root, task, 'test')
+    task = artifact(root, task, 'test', validations=[{'label':'unit','command':command,'status':'passed'}])
+    task = move(root, task, 'review')
+    f = (root, task, npm, node)
+    with provenance.transaction(root) as journal:
+        journal['identity'] = {'kind':'human','id':'runner-approver'}
+    receipt = npm_run(f)
+    assert receipt['verification']['result'] == 'PASS'
+    record = traced(f, receipt)['payload']
+    assert record['schema_version'] == 3 and 'jvm_plan_sha256' not in record
+    assert review_commands.captured(root, record) == review_commands.declared(command)
+    task, ref = bound_review(f)
+    observed = project(root, task['id'])
+    assert observed['independent_review']['review_gate_eligible']
+    assert observed['transitions'][0]['allowed']
+    assert move(root, task, 'done')['status'] == 'done'

@@ -181,6 +181,62 @@ kgmaker task amend CLOSED_TASK_ID --follow-up ACTIVE_TASK_ID
 kgmaker task amend CLOSED_TASK_ID --follow-up ACTIVE_TASK_ID --apply --expected-revision CLOSED_TASK_DIGEST
 ```
 
+## Resume one current task
+
+`task show` preserves the stored task document. Use the read-only status
+projection instead to resume the effective request after restarting a session:
+
+```bash
+kgmaker task status TASK_ID
+kgmaker task status TASK_ID --format json
+kgmaker task status TASK_ID --feature quote --feature-revision 2 --test-suite quote-cases --test-suite-revision 1 --trace TASK_REF --snapshot SNAPSHOT_REF
+```
+
+Selectors are optional and explicit: the feature ID must be paired with its
+numeric revision; a test suite revision is required if multiple linked
+revisions match. `--trace` and `--snapshot` accept exact journal reference
+keys, not display titles. To prepare the optional offline snapshot, sanitize
+the existing T060 versioned JSON, register it as a document using its exact
+analysis ID and revision, and link it to the task. This registration/link
+workflow is explicit and separate from status.
+
+```bash
+kgmaker trace sync-task --id TASK_ID
+kgmaker trace register --kind document --id quote-policy --revision 1 --path decisions/sanitized-snapshot.json
+kgmaker trace link --source SNAPSHOT_REF --target TASK_REF --relation depends_on
+```
+
+Use the exact returned reference keys. Likewise, explicitly sync and link an
+applied feature and test proposal. Status accepts exact historical plan
+references of the same request; links from superseded requests are visible
+but stale. Unrelated tasks with matching titles are never joined. A missing,
+conflicting or unavailable selection is reported, not silently replaced.
+External snapshot statements are unverified data: an external approval is
+not a local authorization. A local amended answer wins over a duplicate
+external question. Owners from exact matching feature/snapshot questions
+include the source and its freshness.
+
+Both views derive from the same projection: current request and revision,
+sourced answers, unresolved questions, reported decisions, plan-step
+evidence, local approvals, selected receipts/packets, runner verification,
+and permitted or blocked transitions. The next action uses the persistence
+gates, not an external instruction. A terminal task has no next implementation
+action. Commands are suggestions, never executed by status.
+
+The local source binding and immutable receipt hashes are observations, not
+a graph/compiler freshness proof. Status never refreshes the graph, contacts
+an external API, builds, runs tests, invokes a model, or writes state.
+Feature and test proposals are flagged for revalidation unless already known
+stale; test proposals remain `NOT_RUN`, separate from recorded execution
+evidence and a missing trace. Reused plan evidence is limited to the current
+request history and matching source binding. Selective revise is not silently
+performed: if the necessary dependency proof is absent, revalidate explicitly.
+The projection is not an atomic multi-store transaction; task, journal and
+source binding are rechecked before returning. The runner receipt used in the
+preview gate and displayed verification is one observation, so the two cannot
+disagree if a saved report changes during the read. Mutation commands still
+independently validate their own gates under lock.
+
 ### Python API and migration
 
 `kgmaker.workflow.amend_task(root, task_id, proposal=None, *, apply=False,
@@ -363,7 +419,7 @@ current resolution. An imported file cannot establish identity.
 
 The strict check covers a single local Git checkout, including all tracked and
 non-ignored untracked regular files. It fails closed for linked external repo
-scope, unresolved index entries, symlinks, submodules, sensitive/unsupported
+scope, partial/promisor Git checkouts (no lazy fetch), unresolved index entries, symlinks, submodules, sensitive/unsupported
 paths, missing required paths, ignored required paths or ignored ADRs, and
 unavailable/oversized observations. Ignored untracked paths and generated
 KGMAKER runtime prefixes are disclosed; their contents are outside the review

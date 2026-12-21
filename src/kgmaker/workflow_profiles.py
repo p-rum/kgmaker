@@ -150,7 +150,7 @@ def _latest(task, phase):
     return found[-1]
 
 
-def enforce_handoff(root, previous, task, *, journal=None):
+def enforce_handoff(root, previous, task, *, journal=None, review_observation=None):
     """Enforce v3 forward handoffs in the shared persistence path, not only CLI."""
     source, target = previous['status'], task['status']
     forward = dict(zip(PHASES, (*PHASES[1:], 'done')))
@@ -191,7 +191,7 @@ def enforce_handoff(root, previous, task, *, journal=None):
         if journal is None:
             from .provenance import load
             journal = load(root)
-        enforce(root, task, journal)
+        enforce(root, task, journal, review_observation=review_observation)
 
 
 def register(sub):

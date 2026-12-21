@@ -64,6 +64,14 @@ def _generated_inventory_directory(relative: Path) -> bool:
     return _generated_inventory_path(relative.as_posix() + "/")
 
 
+def _ordinary_inventory_input(path: str) -> bool:
+    """Lexical admission shared by inventory-bound receipt consumers."""
+    parts = Path(path).parts
+    return (bool(parts) and not _generated_inventory_path(path)
+            and _inventory_file_name(parts[-1])
+            and all(_inventory_directory_name(part) for part in parts[:-1]))
+
+
 class _SourceInventoryObservation:
     """Record the entries visited by one strict workspace inventory."""
 
@@ -967,17 +975,95 @@ def inherited_input_dependency_citations(changed: list[dict], revisions: dict[tu
     return inherited, diagnostics
 
 
-def applied_dependency_citations(root: Path, paths: set[str] | None) -> tuple[list[dict], list[dict], dict[tuple[str, int], list[dict]]]:
-    """Read direct receipt-bound file citations (None: all local paths)."""
+def _negative_scope(packet: dict, candidate: dict) -> list[dict]:
+    """Recover only complete, unambiguous local inventory-bound negative inputs."""
+    negative = [item for item in candidate["input_requirements"]
+                if item.get("availability") == "NOT_FOUND_IN_SCOPE"]
+    if not negative:
+        return []
+    manifest, coverage, baseline = packet["source_manifest"], packet["coverage"], packet["baseline"]
+    selection = packet.get("graph_selection")
+    fingerprint = baseline["working_tree_fingerprint"]
+    paths = sorted(manifest)
+    if (candidate["coverage"] != coverage or baseline.get("parser_version") != PARSER_VERSION
+            or fingerprint != digest(manifest) or coverage["roots"] != ["."]
+            or coverage["artifacts"] != paths or coverage["included_sources"] != paths
+            or coverage["omitted_sources"] != [] or coverage["unsupported_sources"] != []
+            or any(item["reason"] != "sensitive or hidden filename" for item in coverage["exclusions"])
+            or not isinstance(selection, dict) or set(selection) != {"scope", "context_id"}
+            or selection["scope"] not in {"all", "production", "test", "test_fixture", "development", "unknown"}
+            or (selection["context_id"] is not None
+                and not (isinstance(selection["context_id"], str) and selection["context_id"].strip()))
+            or any(not isinstance(path, str) or Path(path).is_absolute() or Path(path).as_posix() != path
+                   or ".." in Path(path).parts or "\\" in path or ":" in path
+                   or not _ordinary_inventory_input(path) or entry["supported"] is not True
+                   or not isinstance(entry["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", entry["sha256"])
+                   for path, entry in manifest.items())):
+        raise AnalysisError("No complete local negative search inventory")
+    # The applied candidate's envelope and receipt are bound above. Do not
+    # reread historical files or manufacture a new graph/availability proof.
+    from .analysis_model import COLLECTIONS
+    identities = [item.get("id") for key in COLLECTIONS for item in candidate[key]]
+    if any(not isinstance(identity, str) for identity in identities) or len(identities) != len(set(identities)):
+        raise AnalysisError("Ambiguous feature conclusion identity")
+    conclusions = []
+    for item in negative:
+        identity, scope = item["id"], item.get("verification_scope")
+        prefix = f"analysis:{candidate['analysis_id']}:"
+        if (not identity.startswith(prefix) or identity == prefix or item.get("search_fingerprint") != fingerprint
+                or not isinstance(scope, str) or not scope.strip()):
+            raise AnalysisError("Negative input lacks its exact search binding")
+        conclusions.append({"reason": "NEGATIVE_SCOPE_ADDITION", "analysis_id": candidate["analysis_id"],
+                            "revision": candidate["revision"], "collection": "input_requirements",
+                            "conclusion_id": identity, "packet_id": packet["packet_id"],
+                            "search_fingerprint": fingerprint, "verification_scope": scope,
+                            "graph_selection": selection})
+    # One membership set per packet, not a second catalog or one copy per input.
+    return [{"paths": frozenset(paths), "conclusions": conclusions}]
+
+
+def negative_scope_additions(root: Path, scopes: list[dict], targets: set[str] | None = None):
+    """Observe admitted new sources against complete, receipt-bound inventories.
+
+    This is root-inventory membership, not symbol resolution, and does not
+    interpret the natural-language verification scope as a machine filter.
+    Returns the reasons and a final membership/byte guard for publication.
+    """
+    if not scopes or (targets is not None and not any(targets - scope["paths"] for scope in scopes)):
+        return [], None
+    root = root.resolve()
+    observation = _SourceInventoryObservation(root)
+    inventory, _ = source_inventory(root, strict=True, _observation=observation)
+
+    def check():
+        nonlocal observation
+        if observation.confirm_directory_changes() and observation.unchanged():
+            return
+        observation = observation.refresh(inventory)
+        if observation is None or not observation.confirm_directory_changes() or not observation.unchanged():
+            raise OSError("Negative search inventory changed")
+
+    check()
+    admitted = {path for path, entry in inventory.items() if entry["supported"]}
+    if targets is not None:
+        admitted &= targets
+    reasons = [{**conclusion, "path": path, "after_sha256": inventory[path]["sha256"]}
+               for scope in scopes for path in sorted(admitted - scope["paths"])
+               for conclusion in scope["conclusions"]]
+    return reasons, check
+
+
+def applied_dependency_citations(root: Path, paths: set[str] | None):
+    """Read receipt-bound file citations and complete negative search scopes."""
     from .analysis_model import FeatureAnalysis, ID_PATTERN
     from .analysis_validation import FILE_EVIDENCE_KINDS
 
-    citations, diagnostics, input_revisions = [], [], {}
+    citations, diagnostics, input_revisions, negative_scopes = [], [], {}, []
     try:
         analyses = safe_path(root, ".kgmaker/analyses")
         known = sorted(analyses.iterdir()) if analyses.exists() else []
     except (AnalysisError, OSError):
-        return [], [{"code": "FEATURE_STORE_UNAVAILABLE"}], {}
+        return [], [{"code": "FEATURE_STORE_UNAVAILABLE"}], {}, []
     for analysis_dir_path in known:
         analysis_id = analysis_dir_path.name
         if not ID_PATTERN.fullmatch(analysis_id):
@@ -1040,9 +1126,14 @@ def applied_dependency_citations(root: Path, paths: set[str] | None) -> tuple[li
             if any(item["collection"] == "input_requirements" for item in selected):
                 input_revisions[analysis_id, revision] = candidate["input_requirements"]
             citations.extend(selected)
+            try:
+                negative_scopes.extend(_negative_scope(packet, candidate))
+            except (KeyError, AttributeError, TypeError, ValueError):
+                diagnostics.append({"code": "NEGATIVE_SCOPE_UNAVAILABLE", "analysis_id": analysis_id,
+                                    "revision": revision})
         except (KeyError, AttributeError, OSError, TypeError, ValueError):
             diagnostics.append({"code": "FEATURE_REVISION_UNAVAILABLE", "analysis_id": analysis_id})
-    return citations, diagnostics, input_revisions
+    return citations, diagnostics, input_revisions, negative_scopes
 
 
 def revise(root: Path, analysis_id: str, answers: dict) -> dict:

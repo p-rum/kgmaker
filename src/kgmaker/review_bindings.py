@@ -39,18 +39,21 @@ def _runtime(path):
     return any(path.rstrip('/') == p or path.startswith(p + '/') for p in RUNTIME)
 
 
-def _git(root, *args):
+def _git(root, *args, allow_no_match=False):
     # No external diff, textconv, clean filters, hooks, fsmonitor or remote IO.
     # ls-tree / ls-files inspect object/index metadata; worktree bytes are read directly.
     env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     env.update(GIT_OPTIONAL_LOCKS='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
-               GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1')
+               GIT_TERMINAL_PROMPT='0', GIT_NO_REPLACE_OBJECTS='1',
+               GIT_NO_LAZY_FETCH='1', GIT_ALLOW_PROTOCOL='')
     try:
         run = subprocess.run(['git', '--no-optional-locks', '-c', 'core.fsmonitor=false',
                               '-C', str(root), *args], env=env, capture_output=True,
-                             check=True, timeout=30)
+                             check=False, timeout=30)
     except (OSError, subprocess.SubprocessError) as error:
         raise WorkflowError('Independent review Git scope unavailable') from error
+    if run.returncode != 0 and not (allow_no_match and run.returncode == 1 and not run.stdout):
+        raise WorkflowError('Independent review Git scope unavailable')
     if len(run.stdout) > MAX_GIT_BYTES:
         raise WorkflowError('Independent review Git scope exceeds metadata bound')
     return run.stdout
@@ -165,6 +168,14 @@ def _git_scope(root, base, required):
     top = Path(_decode(_git(root, 'rev-parse', '--show-toplevel')).strip()).resolve()
     if top != root or not isinstance(base, str) or not HEX.fullmatch(base):
         raise WorkflowError('Independent review requires an exact local Git checkout and task base commit')
+    # A configured partial clone may fetch a missing tree during ls-tree or
+    # revision verification. Refuse even fully hydrated promisor checkouts so
+    # old Git versions that ignore GIT_NO_LAZY_FETCH cannot attempt a fetch.
+    # GIT_ALLOW_PROTOCOL='' independently denies all transports if config
+    # changes between this check and the metadata read.
+    if _git(root, 'config', '--name-only', '--get-regexp',
+            r'^(extensions\.partialclone|remote\..*\.promisor)$', allow_no_match=True):
+        raise WorkflowError('Independent review cannot cover a partial/promisor Git checkout')
     head = _decode(_git(root, 'rev-parse', '--verify', 'HEAD^{commit}')).strip()
     if not HEX.fullmatch(head):
         raise WorkflowError('Independent review requires a current Git HEAD')
@@ -228,23 +239,8 @@ def _git_scope(root, base, required):
 
 def _current_keys(task):
     from . import provenance
-    # S05 records all known task-plan references of the current request, including
-    # plan0 links, so a newer plan cannot hide multi-repository scope.
-    helper = getattr(provenance, 'known_task_reference_keys', None)
-    keys = helper(task, current_request_only=True) if helper else _current_plan_keys(task)
-    return keys | {r['key'] for r in provenance.task_references(task)}
-
-
-def _current_plan_keys(task):
-    """Current request only; compatibility for the S04 baseline before S05 lands."""
-    from . import provenance
-    plans = sum(a['phase'] == 'plan' and a['role'] == 'architect' for a in task['artifacts'])
-    if plans != task['plan_revision']:
-        raise WorkflowError('Independent review plan revision is not bound')
-    cutoff = task['amendments'][-1]['artifact_count'] if task.get('amendments') else 0
-    start = sum(a['phase'] == 'plan' and a['role'] == 'architect' for a in task['artifacts'][:cutoff])
-    return {provenance.task_references({**task, 'plan_revision': r})[1]['key']
-            for r in range(start, plans + 1)}
+    return (provenance.known_task_reference_keys(task, current_request_only=True)
+            | {r['key'] for r in provenance.task_references(task)})
 
 
 def _external_scope(task, journal):
@@ -256,7 +252,7 @@ def _external_scope(task, journal):
                 raise WorkflowError('Independent review cannot cover linked external repository scope')
 
 
-def _tests(root, task, journal):
+def _tests(root, task, journal, *, observed_freshness=None):
     from . import provenance, review_commands, verification
     from .workflow_profiles import _latest
     test = _latest(task, 'test')
@@ -301,7 +297,7 @@ def _tests(root, task, journal):
                 reason = 'OPAQUE_OR_UNSUPPORTED_COMMAND'
             elif ref['payload']['result'] != 'PASS':
                 reason = 'LATEST_RUN_NOT_PASS'
-            elif verification.freshness(root, ref['payload']) != 'CURRENT':
+            elif verification.observe_freshness(root, ref, observed_freshness) != 'CURRENT':
                 reason = 'STALE_OR_UNVERIFIED_RUN'
             else:
                 reason = 'CURRENT_PASS'
@@ -322,7 +318,7 @@ def _tests(root, task, journal):
                         and not missing and not any(v['status'] == 'failed' for v in test['validations'])}
 
 
-def capture(root, task, journal, *, additional_required=()):
+def capture(root, task, journal, *, additional_required=(), observed_freshness=None):
     """Recompute the exact required scope without a write or execution."""
     from . import provenance
     from .workflow_profiles import _latest
@@ -338,7 +334,7 @@ def capture(root, task, journal, *, additional_required=()):
         required.update(implementation['changed_paths'])
         required.update(additional_required)
         first = _git_scope(root, task['base_commit'], required)
-        tests = _tests(root, task, journal)
+        tests = _tests(root, task, journal, observed_freshness=observed_freshness)
         source = source_binding(root)
         # Compare whole scope again after test report observation; no optional
         # read/check result can be reused as authoritative persistence evidence.
@@ -508,55 +504,68 @@ def _open_findings(task, current, journal, authors):
     return blocking
 
 
-def enforce(root, task, journal):
-    """The strict completion gate used by every persistence path."""
+def observe(root, task, journal, *, artifact=None, observed_freshness=None):
+    """One read-only strict decision for preview, trace and enforcement."""
     from .workflow_profiles import _latest
-    if not journal['policy'].get(POLICY, False):
-        return
-    artifact = _latest(task, 'review')
-    supplied = artifact.get('review_evidence')
-    if not supplied:
-        raise WorkflowError('Independent review requires a bound review artifact')
-    current = capture(root, task, journal, additional_required=artifact['cited_paths'])
-    if supplied['binding'] != current:
-        raise WorkflowError('Independent review binding is stale; review exact current inputs')
-    if not current['tests']['verified']:
-        raise WorkflowError('Independent review requires current captured validations for actual required commands')
-    authors = _implementation_authors(task, journal)
-    if artifact['overall'] != 'approve' or not _confirmation(artifact, task, journal, authors):
-        raise WorkflowError('Independent review requires explicit trusted local distinct human reviewer confirmation')
-    council = supplied['council']
-    if council and council['rounds'][-1]['overall'] != 'approve':
-        raise WorkflowError('Independent review Council has no conclusive approving round')
-    if _open_findings(task, artifact, journal, authors):
-        raise WorkflowError('Independent review has unresolved major/blocker findings or dissent')
-
-
-def trace_status(root, task, artifact, journal):
-    supplied = artifact.get('review_evidence')
-    if not supplied:
-        return {'review_origin': 'AGENT_DECLARED', 'review_independence': 'UNCONFIRMED', 'review_freshness': 'UNKNOWN',
-                'review_gate_eligible': False}
     from .request_revisions import active_artifacts
+    result = {'review_origin': 'AGENT_DECLARED', 'review_independence': 'UNCONFIRMED',
+              'review_freshness': 'UNKNOWN', 'review_gate_eligible': False,
+              'reason': None}
+    if artifact is None:
+        try:
+            artifact = _latest(task, 'review')
+        except WorkflowError as error:
+            return {**result, 'reason': str(error)}
+    supplied = artifact.get('review_evidence')
+    if not supplied:
+        return {**result, 'reason': 'Independent review requires a bound review artifact'}
     selected = [a for a in active_artifacts(task) if a['phase'] == 'review' and a['role'] == 'review'
                 and a['iteration'] == task['iteration']]
-    is_current = bool(selected and selected[-1]['id'] == artifact['id'])
-    self_review = False
+    is_current = bool(selected and selected[-1]['id'] == artifact['id']
+                      and artifact['status'] == 'completed')
+    result.update(review_origin=supplied['origin'], reviewer=supplied['reviewer'],
+                  review_selection='CURRENT' if is_current else 'HISTORICAL',
+                  review_freshness='STALE', identity_trust='LOCAL_DECLARED')
     try:
-        current = capture(root, task, journal, additional_required=artifact['cited_paths'])
+        current = capture(root, task, journal, additional_required=artifact['cited_paths'],
+                          observed_freshness=observed_freshness)
         fresh = current == supplied['binding']
+        result['review_freshness'] = 'CURRENT' if fresh else 'STALE'
         authors = _implementation_authors(task, journal)
         self_review = supplied['reviewer'].strip().casefold() in authors
         confirmed = _confirmation(artifact, task, journal, authors)
-        valid = is_current and confirmed and fresh and current['tests']['verified'] and artifact['overall'] == 'approve'
+        result['review_independence'] = ('SELF_REVIEW' if self_review else
+                                         'LOCAL_DISTINCT_CONFIRMED' if confirmed and fresh else 'UNCONFIRMED')
         council = supplied['council']
-        valid = valid and (not council or council['rounds'][-1]['overall'] == 'approve')
-        valid = valid and not _open_findings(task, artifact, journal, authors)
-    except (WorkflowError, AnalysisError, ValueError, OSError):
-        fresh, confirmed, valid = False, False, False
-    return {'review_origin': supplied['origin'], 'reviewer': supplied['reviewer'],
-            'review_independence': ('SELF_REVIEW' if self_review else
-                                    'LOCAL_DISTINCT_CONFIRMED' if confirmed and fresh else 'UNCONFIRMED'),
-            'review_selection': 'CURRENT' if is_current else 'HISTORICAL',
-            'review_freshness': 'CURRENT' if fresh else 'STALE', 'review_gate_eligible': bool(valid),
-            'identity_trust': 'LOCAL_DECLARED'}
+        if not is_current:
+            reason = 'Independent review requires the current completed review'
+        elif not fresh:
+            reason = 'Independent review binding is stale; review exact current inputs'
+        elif not current['tests']['verified']:
+            reason = 'Independent review requires current captured validations for actual required commands'
+        elif artifact['overall'] != 'approve' or not confirmed:
+            reason = 'Independent review requires explicit trusted local distinct human reviewer confirmation'
+        elif council and council['rounds'][-1]['overall'] != 'approve':
+            reason = 'Independent review Council has no conclusive approving round'
+        elif _open_findings(task, artifact, journal, authors):
+            reason = 'Independent review has unresolved major/blocker findings or dissent'
+        else:
+            reason = None
+    except (WorkflowError, AnalysisError, ValueError, OSError) as error:
+        reason = str(error)
+    return {**result, 'reason': reason, 'review_gate_eligible': reason is None}
+
+
+def enforce(root, task, journal, *, review_observation=None):
+    """Locked persistence always recomputes; a read-only preview may reuse its observation."""
+    if not journal['policy'].get(POLICY, False):
+        return
+    observed = observe(root, task, journal) if review_observation is None else review_observation
+    if not observed['review_gate_eligible']:
+        raise WorkflowError(observed['reason'])
+
+
+def trace_status(root, task, artifact, journal, *, observed_freshness=None):
+    result = observe(root, task, journal, artifact=artifact,
+                     observed_freshness=observed_freshness)
+    return {k: v for k, v in result.items() if k != 'reason'}
