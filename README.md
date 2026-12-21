@@ -1077,6 +1077,12 @@ agent proposes cases, synthetic data and code, then kgmaker validates citations,
 constraints and freshness before an explicit export. It never calls a model API
 or runs the proposed tests. Code-derived expectations are characterizations,
 not independent business correctness proofs.
+Framework discovery uses the selected module's configuration and classified test
+sources, including conventional Java/Kotlin source sets and JUnit imports.
+The `framework_evidence` rows identify the supporting file and hash; JVM import
+and annotation rows also identify the JUnit variant, source line and quote.
+This is static discovery, not execution or a proof that a test covers the subject.
+See [test proposal discovery and its limits](docs/delivery-workflow.md#regression-tests).
 In synthetic object schemas, `additionalProperties` accepts a boolean or a
 supported nested schema. For example, `{"type":"integer","minimum":1}` checks
 each undeclared property and reports violations at its value path.

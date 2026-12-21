@@ -83,6 +83,24 @@ class ProductionScopeTests(unittest.TestCase):
         with self.assertRaises(AnalysisError):
             scan_repository(self.root, project_model=model, strict=True)
 
+    def test_jvm_and_typescript_test_sources_shared_by_context_suggestions(self):
+        from kgmaker.context import _test_nodes
+        fixtures = {'src/test/kotlin/OwnerRepositoryTest.kt': 'class OwnerRepositoryTest {}',
+                    'src/test/java/OwnerRepositoryTests.java': 'class OwnerRepositoryTests {}',
+                    'src/integrationTest/kotlin/OwnerFlow.kt': 'class OwnerFlow {}',
+                    'src/main/kotlin/TestHelper.kt': 'class TestHelper {}',
+                    'src/main/kotlin/FeatureTest.kt': 'class FeatureTest {}',
+                    'src/owner.test.ts': 'export function testOwner() {}',
+                    'src/owner.spec.ts': 'export function testOwner() {}',
+                    'tests/test_owner.py': 'def test_owner(): pass'}
+        for path, body in fixtures.items():
+            self.write(path, body)
+        model = {'source_sets': [{'id': 'main', 'module': 'api', 'scope': 'production',
+                                 'roots': ['src/main/kotlin']}]}
+        graph = scan_repository(self.root, project_model=model)
+        tests = {node.path for node in _test_nodes(graph, ['owner'], 100)}
+        self.assertEqual(set(fixtures) - {'src/main/kotlin/TestHelper.kt', 'src/main/kotlin/FeatureTest.kt'}, tests)
+
     def test_overrides_require_reason_retain_conflict_and_invalidate_context(self):
         self.write("src/main/App.kt", "fun start() = 1\n")
         before = scan_repository(self.root)
