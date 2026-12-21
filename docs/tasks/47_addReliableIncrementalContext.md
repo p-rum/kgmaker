@@ -287,6 +287,15 @@ proof. Parent T003-AC10 is still PARTIAL.
 - **T047-R07 / T047-AC07:** Podporovaný endpoint má dohledatelnou ochranu; vypnuté method security nebo změna profilu ji zneplatní/podmíní. Stejnojmenná vlastní anotace, pouhý tenantId a TS-only validace neprojdou jako prokázaná serverová ochrana.
 - Ověření: `tests/test_safeguards.py`, skutečné compiler fixtures a explicitní negativní runtime fixture tests v samostatně povoleném test běhu.
 
+The bounded static implementation contract and input-selection requirements are
+in [Safeguard evidence](../compiler-inspection.md#bounded-static-safeguard-evidence).
+The [local fixture](../../fixtures/safeguards/README.md) provides compiler and
+separately approved in-process runtime verification. This specification does
+not equate static assignment with runtime enforcement or completeness.
+The exact scoped implementation and verification are recorded in
+[Change326](../changes/326_extractBoundedSafeguardEvidence.md); actual merge
+remains a separate delivery checkpoint.
+
 ### T047-S08 — Řízený průchod a bezpečnostní kontext pod rozpočtem
 
 - Větev: `feat/t047-s08-bounded-agent-context`.
