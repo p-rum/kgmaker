@@ -377,3 +377,41 @@ def test_release_link_in_place_edit_is_preserved_and_reported(reviewed, monkeypa
                                   'file /home/Synthetic/project'])
 def test_release_public_identity_omits_absolute_path(value):
     assert release._public_identity(value)==release.REDACTED
+
+
+def test_release_only_expands_exact_linked_suite_case_ids(reviewed):
+    root, task, _ = reviewed
+    suite=provenance.reference('test_suite','release-suite','2',{'execution':'NOT_RUN'})
+    case=provenance.reference('test_case','release-suite:case-one','2',{'id':'case-one'})
+    wrong_revision=provenance.reference('test_case','release-suite:case-old','1',{'id':'case-old'})
+    wrong_id=provenance.reference('test_case','other-suite:case-x','2',{'id':'case-x'})
+    missing_id=provenance.reference('test_case','release-suite:case-missing','2',{})
+    other_repo=provenance.reference('test_case','release-suite:case-external','2',{'id':'case-external'},repo_id='external')
+    unrelated=provenance.reference('test_case','unrelated-suite:case-unrelated','2',{'id':'case-unrelated'})
+    # Synthetic local references model the exact links emitted by sync_testgen.
+    with provenance.transaction(root) as journal:
+        for record in (suite,case,wrong_revision,wrong_id,missing_id,other_repo,unrelated):
+            provenance.put(journal,record)
+        provenance.connect(journal,suite['key'],provenance.task_reference(task)['key'],'depends_on')
+        for child in (case,wrong_revision,wrong_id,missing_id,other_repo):
+            provenance.connect(journal,child['key'],suite['key'],'depends_on')
+    report=release.preview(*put_inputs(root,task))
+    by_key={row['reference']:row for row in report['test_references']}
+    assert set(by_key)=={suite['key'],case['key']}
+    assert by_key[case['key']]['suite_reference']==suite['key']
+    assert by_key[case['key']]['execution']=='NOT_RUN'
+    assert by_key[case['key']]['classification']=='DECLARED'
+
+
+def test_release_reports_only_still_open_major_findings(fixture):
+    from test_workflow_profiles import artifact
+    f=strict_task(fixture);root,task,_,_=f
+    run(f)
+    first={'severity':'major','path':'app.py','summary':'First boundary missing','disposition':'open'}
+    second={'severity':'blocker','path':'app.py','summary':'Second boundary missing','disposition':'open'}
+    artifact(root,task,'review',overall='request_changes',findings=[first,second])
+    task,_=bound_review(f,findings=[{**first,'disposition':'resolved'}])
+    report=release.preview(*put_inputs(root,task))
+    assert report['readiness']=='BLOCKED' and 'OPEN_REVIEW_FINDING' in codes(report)
+    actual={row['summary_sha256']:row['open'] for row in report['findings'] if row['disposition']=='open'}
+    assert actual=={digest(first['summary']):False,digest(second['summary']):True}

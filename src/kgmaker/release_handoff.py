@@ -331,9 +331,41 @@ def _reference_row(ref, classification):
             'sha256': ref['sha256'], 'classification': classification}
 
 
+def _test_references(root, journal, connected):
+    refs = journal['references']
+    selected = {key for key in connected if refs[key]['kind'] in {'test_suite', 'test_case'}}
+    suites = {key for key in selected if refs[key]['kind'] == 'test_suite'}
+    parents = {}
+    # Only sync_testgen's one-hop exact suite membership. A case's other
+    # requirement/dependency/dataset links are never traversed, and the
+    # proposal's case identity does not establish execution or coverage.
+    for link in journal['links']:
+        if link['relation'] != 'depends_on' or link['target'] not in suites:
+            continue
+        suite, case = refs[link['target']], refs[link['source']]
+        payload = case['payload']
+        if (case['kind'] == 'test_case' and case['repo_id'] == suite['repo_id']
+                and case['revision'] == suite['revision'] and isinstance(payload, dict)
+                and isinstance(payload.get('id'), str) and payload['id']
+                and case['id'] == suite['id'] + ':' + payload['id']):
+            parents.setdefault(case['key'], set()).add(suite['key'])
+            selected.add(case['key'])
+    result = []
+    for key in sorted(selected):
+        linked = parents.get(key, set())
+        ref = refs[key]
+        active = (connected.get(key) == 'CURRENT_REQUEST'
+                  or any(connected[parent] == 'CURRENT_REQUEST' for parent in linked))
+        classification = ('STALE' if not active or task_status._locator_status(root, ref) == 'STALE'
+                          else 'UNRESOLVED' if len(linked) > 1 else 'DECLARED')
+        result.append({**_reference_row(ref, classification), 'execution': 'NOT_RUN',
+                       'suite_reference': next(iter(linked)) if len(linked) == 1 else None})
+    return result
+
+
 def _evidence(root, task, journal, connected, projection, observations, blockers):
     refs = journal['references']
-    features, runs, tests = [], [], []
+    features, runs = [], []
     current = provenance.task_reference(task)['key']
     for key in sorted(connected):
         ref = refs[key]
@@ -356,9 +388,6 @@ def _evidence(root, task, journal, connected, projection, observations, blockers
                              and connected[other] == 'CURRENT_REQUEST' for other in connected)
             features.append({**_reference_row(ref, 'STALE' if superseded else classification),
                              'freshness': freshness, 'current_selection': not historical and not superseded})
-        if ref['kind'] in {'test_suite', 'test_case'}:
-            classification = 'STALE' if historical or task_status._locator_status(root, ref) == 'STALE' else 'DECLARED'
-            tests.append({**_reference_row(ref, classification), 'execution': 'NOT_RUN'})
         if provenance.is_verification(ref):
             eligible = (not historical and payload['task_reference'] == current
                         and payload.get('task_iteration') == task['iteration']
@@ -386,7 +415,7 @@ def _evidence(root, task, journal, connected, projection, observations, blockers
             declared_tests.append({'artifact_id': item['id'], 'label': _public_identity(result['label']),
                                    'command_sha256': digest(result['command']), 'result': result['status'],
                                    'classification': 'DECLARED' if current_item else 'STALE'})
-    return features, runs, declared_tests, tests
+    return features, runs, declared_tests, _test_references(root, journal, connected)
 
 
 def _review_rows(task, journal, projection, blockers):
@@ -397,6 +426,12 @@ def _review_rows(task, journal, projection, blockers):
                    and item['iteration'] == task['iteration']), None)
     views, findings, checks = [], [], []
     independent = projection['independent_review']
+    open_major = None
+    if (latest and independent and independent['review_freshness'] == 'CURRENT'
+            and independent.get('review_selection') == 'CURRENT'
+            and independent['review_independence'] == 'LOCAL_DISTINCT_CONFIRMED'):
+        authors = review_bindings._implementation_authors(task, journal)
+        open_major = review_bindings._open_findings(task, latest, journal, authors)
     for ref in provenance.artifact_references(task, current_only=False):
         if ref['kind'] != 'review':
             continue
@@ -431,8 +466,9 @@ def _review_rows(task, journal, projection, blockers):
                              'path': _public_identity(finding['path']) if finding['path'] else None,
                              'summary_sha256': digest(finding['summary']),
                              'owner': owner, 'classification': classification if origin == 'NATIVE' else 'DECLARED',
-                             'open': finding['disposition']=='open' and (not (independent or {}).get('review_gate_eligible', False)
-                                        or finding['severity'] not in {'major', 'blocker'})})
+                             'open': finding['disposition']=='open' and (
+                                 finding['severity'] not in {'major', 'blocker'} or open_major is None
+                                 or review_bindings._finding_key(finding) in open_major)})
     if latest is None or latest['overall'] != 'approve' or latest['status'] != 'completed':
         _block(blockers, 'REVIEW_MISSING', 'Record a current completed approving review.')
     elif evidence[latest['id']]['freshness'] != 'CURRENT':
@@ -443,7 +479,7 @@ def _review_rows(task, journal, projection, blockers):
                _public_owner((independent or {}).get('reviewer')))
     if not (independent or {}).get('review_gate_eligible', False):
         for row in findings:
-            if row['severity'] in {'major', 'blocker'} and row['disposition'] == 'open':
+            if row['severity'] in {'major', 'blocker'} and row['open']:
                 _block(blockers, 'OPEN_REVIEW_FINDING', 'Resolve outstanding major or blocker finding in a current review.',
                        row['owner'], row['review_reference'])
     return views, findings, checks
@@ -636,14 +672,13 @@ def export(root, task_id, expected_revision, target, bindings, decisions, fmt, o
                             vs._unlink_owned(folder, {path.name: observed})
                     except (OSError, vs.ViewExportError):
                         pass
+                existing_conflict = False
                 try:
-                    os.link(temporary, path.name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
-                except FileExistsError as exc:
-                    raise AnalysisError('Release output appeared during publication; retry', 3) from exc
-                except BaseException:
-                    cleanup_publication()
-                    raise
-                try:
+                    try:
+                        os.link(temporary, path.name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
+                    except FileExistsError as exc:
+                        existing_conflict = True
+                        raise AnalysisError('Release output appeared during publication; retry', 3) from exc
                     with vs._directory(base, prefix) as observed:
                         if not os.path.samestat(os.fstat(observed), os.fstat(folder)):
                             raise AnalysisError('Release output directory changed during publication', 3)
@@ -654,7 +689,8 @@ def export(root, task_id, expected_revision, target, bindings, decisions, fmt, o
                         raise AnalysisError('Release output changed during publication', 3)
                     os.fsync(folder)
                 except BaseException:
-                    cleanup_publication()
+                    if not existing_conflict:
+                        cleanup_publication()
                     raise
             finally:
                 vs._unlink_owned(folder, owned)

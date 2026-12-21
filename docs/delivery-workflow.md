@@ -357,7 +357,7 @@ the same SHA-256 digest (calculated from the canonical object excluding its
 UNRESOLVED preserve source reference identities, historical context and test
 coverage gaps without turning a proposal into execution. The required-command
 links use actual bound runner receipts; declared validations are separately
-labeled. Raw command lines, report/log contents, source text, repository paths
+labeled. Exact linked test-suite case identities are declared NOT_RUN; only genuine captured runner evidence provides execution counts. Raw command lines, report/log contents, source text, repository paths
 and finding summaries are omitted. Sensitive path/credential-shaped values
 are redacted; still provide only deliberately public sanitized rollout text
 and actor aliases. A digest is not identity authentication, and a declared
