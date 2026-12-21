@@ -95,7 +95,26 @@ def _decode_dependency_publication(value) -> dict:
         return {}
 
     def valid_reason(kind, identity, reason):
-        if not isinstance(reason, dict) or not sha256(reason.get("before_sha256")):
+        if not isinstance(reason, dict):
+            return False
+        if kind == "FEATURE_CONCLUSION" and reason.get("reason") == "NEGATIVE_SCOPE_ADDITION":
+            selection = reason.get("graph_selection")
+            return (set(reason) == {"reason", "path", "analysis_id", "revision", "collection",
+                                    "conclusion_id", "packet_id", "search_fingerprint",
+                                    "verification_scope", "graph_selection", "after_sha256"}
+                    and text(reason["path"]) and text(reason["analysis_id"])
+                    and reason["conclusion_id"] == identity
+                    and identity.startswith(f"analysis:{reason['analysis_id']}:")
+                    and reason["collection"] == "input_requirements"
+                    and type(reason["revision"]) is int and reason["revision"] > 0
+                    and all(sha256(reason[key]) for key in ("packet_id", "search_fingerprint", "after_sha256"))
+                    and text(reason["verification_scope"])
+                    and isinstance(selection, dict) and set(selection) == {"scope", "context_id"}
+                    and selection["scope"] in ("all", "production", "test", "test_fixture", "development", "unknown")
+                    and (selection["context_id"] is None or text(selection["context_id"]))
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
+                            for row in value["source_observations"]))
+        if not sha256(reason.get("before_sha256")):
             return False
         if kind == "FEATURE_CONCLUSION":
             return (all(text(reason.get(key)) for key in ("path", "analysis_id", "evidence_id"))
@@ -161,7 +180,7 @@ class KnowledgeGraph:
     extraction_cache: dict[str, Any] = field(default_factory=dict)
     # Scanner-only byte hashes for inputs whose normalized text hash differs.
     raw_file_hashes: dict[str, str] | None = field(default=None, repr=False, compare=False)
-    # Latest positive dependency transition, historical store metadata only.
+    # Latest captured dependency transition, historical store metadata only.
     # A captured reason must never become active graph evidence or affect
     # feature packet fingerprints / canonical graph equivalence.
     dependency_publication: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
