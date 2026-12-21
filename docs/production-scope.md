@@ -95,10 +95,16 @@ receiver names do not establish consumer edges.
 Relative `./`/`../` imports match one exact indexed path, extension or directory
 index in the same scope. Root escapes, case mismatches, missing paths and
 ambiguous extension/index matches do not create links. Bare JS/TS specifiers
-are not matched by basename; selected current compiler alias and call evidence
-may support a configured import instead. Source-pattern gaps remain diagnostics
-separate from actual selected compiler coverage. Source pattern matching is not a full
-language parser or compiler module resolver. Without a current compiler context,
+are not matched by basename; every bare specifier records a source-pattern
+boundary (package or alias), even when its spelling resembles no local file.
+Selected current compiler alias and call evidence may support a configured
+import instead. Literal import tokens are recognized in code, not comments,
+ordinary strings or opaque template literals (including interpolation).
+Computed module arguments and member methods named `require` are not literal
+imports. These bounded lexical patterns are not a full language parser or
+compiler module resolver; contextual syntax and dynamic expressions can need
+compiler inspection. Source-pattern gaps remain diagnostics separate from
+actual selected compiler coverage. Without a current compiler context,
 source import facts remain available and a coverage gap is reported. Multiple
 active variants require `--context`; explicitly stale/unknown selections fail
 rather than silently use another context. Unresolved calls and incomplete

@@ -230,6 +230,11 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     write('src/core.ts', "import './caller'; export function actual() { return 1; }")
     write('src/caller.ts', "import './core'; export function run() { return 2; }")
     write('src/indirect.ts', "import './caller';")
+    write('src/comment.ts', '// import "./core";\nexport const unrelated = true;')
+    write('src/block.ts', '/* import "./core"; */')
+    write('src/template.ts', 'const example = `import "./core";`;')
+    write('src/string.ts', 'const example = \'import "./core";\';')
+    write('src/alias.ts', 'import {actual} from "@service";')
     # Scanner candidate from an unresolved HTTP receiver is not a consumer of core.
     write('src/http.ts', "declare const http: any; http.actual();")
     write('src/test-helper.ts', 'export function testHelper() {}')
@@ -250,6 +255,8 @@ def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch
     result = json.loads(invoke(*args, '--format', 'json'))
     assert [(row['path'], row['hops']) for row in result['impacted']] == [('src/caller.ts', 1), ('src/indirect.ts', 2)]
     assert all(s['relation'] == 'import' for row in result['impacted'] for s in row['supports'])
+    assert any(d['code'] == 'IMPORT_ALIAS_REQUIRES_COMPILER' and d['path'] == 'src/alias.ts'
+               for d in result['diagnostics'])
     assert all(s['source_line'] == 1 and s['evidence_ids'] for row in result['impacted'] for s in row['supports'])
     text = invoke(*args)
     assert all(row['path'] in text for row in result['impacted'])
@@ -298,11 +305,11 @@ def test_file_impact_configured_alias_and_compiler_caller(tmp_path, monkeypatch,
     src.mkdir()
     (src / 'core.ts').write_text('export function lookup(): number { return 1; }')
     (src / 'other.ts').write_text('export function lookup(): number { return 2; }')
-    (src / 'app.ts').write_text("import { lookup } from '@app/core';\nexport function run() { return lookup(); }\n")
+    (src / 'app.ts').write_text("import { lookup } from '@service';\nexport function run() { return lookup(); }\n")
     (src / 'http.ts').write_text('declare const client: any;\nexport function runHttp() { return client.lookup(); }\n')
     for name, target in [('tsconfig.json', 'src/core.ts'), ('alternate.json', 'src/other.ts')]:
         (tmp_path / name).write_text(json.dumps({'compilerOptions': {'module': 'commonjs', 'target': 'ES2022',
-            'baseUrl': '.', 'paths': {'@app/core': [target]}, 'strict': True}, 'include': ['src/*.ts']}))
+            'baseUrl': '.', 'paths': {'@service': [target]}, 'strict': True}, 'include': ['src/*.ts']}))
     save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
 
     def invoke(args, expected=0):

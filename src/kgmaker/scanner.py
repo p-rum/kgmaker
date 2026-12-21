@@ -11,9 +11,11 @@ import hashlib
 import os
 import re
 import stat
-from collections import defaultdict
+from collections import defaultdict, deque
+from collections.abc import Iterator
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
+from itertools import islice
 from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
@@ -24,7 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-2"
+IMPORT_RESOLUTION_VERSION = "import-paths-3"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -62,9 +64,6 @@ MAX_GRAPH_FILES = 20_000
 
 PY_IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)", re.M)
-JS_IMPORT = re.compile(
-    r"(?:\bfrom\s*|\bimport\s*(?:\()?|\brequire\s*\()\s*['\"]([^'\"]+)['\"]"
-)
 GO_IMPORT = re.compile(r"^\s*(?:import\s+\(?\s*|\s*)\"([^\"]+)\"", re.M)
 RUST_IMPORT = re.compile(r"^\s*use\s+([\w:]+)", re.M)
 PY_DEF = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(([^\n]*)\)", re.M)
@@ -186,11 +185,174 @@ def _extract_symbols(text: str, path: str, language: str) -> list[Node]:
     return found
 
 
+def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
+    """Return the exclusive end of a complete ordinary literal."""
+    delimiter = text[start]
+    in_class = False
+    pos = start + 1
+    while pos < len(text):
+        char = text[pos]
+        if char == "\n":
+            return None
+        if char == "\\":
+            pos += 2
+            continue
+        if regex and char == "[":
+            in_class = True
+        elif regex and char == "]":
+            in_class = False
+        elif char == delimiter and not in_class:
+            return pos + 1
+        pos += 1
+    return None
+
+
+# Slash literals can appear after these expression-start tokens. This is a
+# bounded source lexer, not a substitute for TS's contextual grammar.
+_JS_REGEX_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
+                            "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
+                            "case", "yield", "await", "void", "typeof", "delete", "of", "in"})
+
+
+def _javascript_tokens(text: str) -> Iterator[tuple[str, str, int]]:
+    """Yield code and ordinary string tokens with original offsets.
+
+    Comments, regex literals in expression-start contexts and complete template
+    literals (including nested interpolation/templates) cannot supply module
+    tokens. Interpolations are conservatively opaque to source navigation;
+    compiler evidence can resolve code and dynamic expressions inside them.
+    """
+    pos = 0
+    # -1 denotes template text; positive numbers are interpolation brace depth.
+    # The bottom frame is ordinary source code. A stack avoids recursion on
+    # nested templates, and each character is scanned in its lexical context.
+    frames = [0]
+    previous = [""]
+    while pos < len(text):
+        char = text[pos]
+        if frames[-1] == -1:
+            if char == "\\":
+                pos += 2
+            elif char == "`":
+                frames.pop()
+                previous.pop()
+                pos += 1
+            elif text.startswith("${", pos):
+                frames.append(1)
+                previous.append("")
+                pos += 2
+            else:
+                pos += 1
+            continue
+        if char.isspace():
+            pos += 1
+            continue
+        if text.startswith("//", pos) or (pos == 0 and text.startswith("#!")):
+            end = text.find("\n", pos)
+            pos = len(text) if end < 0 else end
+            continue
+        if text.startswith("/*", pos):
+            end = text.find("*/", pos + 2)
+            pos = len(text) if end < 0 else end + 2
+            continue
+        if char == "`":
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            previous[-1] = "<literal>"
+            frames.append(-1)
+            previous.append("")
+            pos += 1
+            continue
+        if char in ("'", '"'):
+            end = _js_quoted_end(text, pos)
+            if end is None:
+                # Malformed input: do not recognize a fake import within an
+                # unclosed literal. Compiler inspection owns syntax errors.
+                return
+            if len(frames) == 1:
+                yield "string", text[pos + 1:end - 1], pos + 1
+            previous[-1] = "<literal>"
+            pos = end
+            continue
+        if char == "/" and previous[-1] in _JS_REGEX_AFTER:
+            end = _js_quoted_end(text, pos, regex=True)
+            if end is not None:
+                if len(frames) == 1:
+                    yield "opaque", "", pos
+                previous[-1] = "<literal>"
+                pos = end
+                continue
+        if len(frames) > 1:
+            if char == "{":
+                frames[-1] += 1
+            elif char == "}":
+                frames[-1] -= 1
+                if frames[-1] == 0:
+                    frames.pop()
+                    previous.pop()
+                    pos += 1
+                    continue
+        start = pos
+        pos += 1
+        if char.isalnum() or char in "_$":
+            while pos < len(text) and (text[pos].isalnum() or text[pos] in "_$"):
+                pos += 1
+            kind = "word"
+        else:
+            kind = "punct"
+        value = text[start:pos]
+        previous[-1] = value
+        if len(frames) == 1:
+            yield kind, value, start
+
+
+def _javascript_imports(text: str) -> list[tuple[str, int]]:
+    """Recognize literal side-effect, from-clause, dynamic and require imports."""
+    tokens = iter(_javascript_tokens(text))
+    window = deque(islice(tokens, 4))
+    imports: list[tuple[str, int]] = []
+    previous = None
+    from_clause = False
+    while window:
+        kind, value, _ = window[0]
+        following = window[1] if len(window) > 1 else None
+        specifier = None
+        if kind == "punct" and value == ";":
+            from_clause = False
+        elif kind == "word" and previous != ".":
+            if value == "from" and from_clause and following and following[0] == "string":
+                specifier = following
+                from_clause = False
+            elif value == "import" and following and following[0] == "string":
+                specifier = following
+                from_clause = False
+            elif value in {"import", "require"} and following and following[:2] == ("punct", "("):
+                # A concatenated argument or a method named .require is not a
+                # known literal module path; keep dynamic resolution compiler-only.
+                if (len(window) == 4 and window[2][0] == "string"
+                        and (window[3][:2] == ("punct", ")")
+                             or (value == "import" and window[3][:2] == ("punct", ",")))):
+                    specifier = window[2]
+            elif value == "import" and following and following[:2] != ("punct", "."):
+                from_clause = True
+            elif value == "export" and following and following[1] in {"{", "*", "type"}:
+                from_clause = True
+        if specifier is not None and specifier[1]:
+            imports.append((specifier[1], _line_for(text, specifier[2])))
+        previous = value if kind == "punct" else None
+        window.popleft()
+        successor = next(tokens, None)
+        if successor is not None:
+            window.append(successor)
+    return imports
+
+
 def _imports(text: str, language: str) -> list[tuple[str, int]]:
+    if language == "javascript":
+        return _javascript_imports(text)
     pattern = {
         "python": PY_IMPORT,
         "jvm": JVM_IMPORT,
-        "javascript": JS_IMPORT,
         "go": GO_IMPORT,
         "rust": RUST_IMPORT,
     }.get(language)
@@ -221,6 +383,7 @@ def _candidate_paths(root: Path, source: str, import_name: str, known_files: set
     def gap(code: str, reason: str) -> list[str]:
         if diagnostics is not None:
             diagnostics.append({"path": source, "source_line": line, "code": code,
+                                "specifier": _public_source_text(import_name)[:300],
                                 "reason": reason, "extractor": IMPORT_RESOLUTION_VERSION})
         return []
 
@@ -259,6 +422,12 @@ def _candidate_paths(root: Path, source: str, import_name: str, known_files: set
         candidates = known_files & targets
         if not candidates:
             return gap("IMPORT_TARGET_UNRESOLVED", "Relative import has no matching indexed source in scope")
+    elif javascript:
+        # The spelling alone cannot distinguish an npm package from an alias.
+        # Mark every occurrence as an unresolved SOURCE_ONLY boundary, rather
+        # than using coincidental basenames to decide whether a gap exists.
+        return gap("IMPORT_ALIAS_REQUIRES_COMPILER",
+                   "Bare module specifier needs matching compiler evidence (package or alias)")
     else:
         # Match package/module paths and class-like imports without guessing between duplicates.
         normalized = import_name.replace(".", "/").replace("::", "/")
@@ -267,12 +436,6 @@ def _candidate_paths(root: Path, source: str, import_name: str, known_files: set
             without_ext = str(PurePosixPath(file).with_suffix(""))
             if without_ext == normalized or without_ext.endswith("/" + normalized) or PurePosixPath(file).stem == stem:
                 candidates.add(file)
-        if javascript:
-            # External npm packages need not produce a local source diagnostic.
-            # Explicitly flag potential alias collisions, but never invent a link.
-            if candidates:
-                return gap("IMPORT_ALIAS_REQUIRES_COMPILER", "Bare module specifier needs matching compiler configuration")
-            return []
     if len(candidates) > 1:
         return gap("IMPORT_TARGET_AMBIGUOUS", "Multiple indexed sources match the import in scope")
     return sorted(candidates)

@@ -922,3 +922,45 @@ def test_scoped_relative_import_resolution_and_gap_locations(tmp_path):
     assert ('src/owner/case.ts', 'IMPORT_TARGET_UNRESOLVED') in gaps
     assert ('src/owner/escape.ts', 'IMPORT_OUTSIDE_ROOT') in gaps
     assert all(e.source_file == nodes[e.source] and e.evidence_ids for e in graph.edges if e.kind == 'imports')
+
+
+def test_javascript_imports_require_code_tokens_and_keep_specifier_lines(tmp_path):
+    sources = {
+        'owner.service.ts': 'export const Owner = 1;',
+        'actual.ts': '''// import "./owner.service";
+import /* module */ "./owner.service";
+import {Owner} from
+  './owner.service';
+export {Owner} from "./owner.service";
+const load = () => import('./owner.service');
+const loaded = require("./owner.service");
+''',
+        'comment.ts': '''// import "./owner.service";
+/* require("./owner.service");
+  export {Owner} from "./owner.service"; */
+''',
+        'string.ts': '''const x = 'import "./owner.service";';
+const y = "require('./owner.service');";
+const z = `import "./owner.service";`;
+const nested = `outer ${`inner import "./owner.service";`} tail`;
+const escaped = `escaped \\` import "./owner.service";`;
+const regex = /import "\\.\\/owner.service"/;
+''',
+        'alias.ts': 'import {Owner} from "@service"; import {Other} from "@different";',
+        'not-module.ts': '''const a = {import(value: string) {}, require(value: string) {}};
+a.import("./owner.service");
+a.require("./owner.service");
+const modulePath = import("./owner.service" + suffix);
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {('actual.ts', 'owner.service.ts', line) for line in (2, 4, 5, 6, 7)}
+    gaps = [d for d in graph.diagnostics if d.get('code', '').startswith('IMPORT_')]
+    assert {(d['path'], d['code'], d['source_line'], d['specifier']) for d in gaps} == {
+        ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@service'),
+        ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@different'),
+    }

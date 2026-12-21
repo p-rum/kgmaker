@@ -5,6 +5,7 @@
   initial implementation against `157f3bd98f4690ec8a0da33e7bfa601cc163012c`.
 - Candidate product commits: `ad5f3aec985812a8f09385e920986ba6d204be0b`
   and `c8466fd06f544621c814816b4b91253c14b15a92`.
+  Published candidate review base: `6ea6d014d67acd80074d7b2f392dd5debe0b540e` (#282).
 - Delivery: IN_PROGRESS until independent T045 review and merge. The S01/S02
   prerequisites have merged partial evidence ([delivery inventory](../production-analysis-progress.md));
   their wider acceptance and S04/S09 remain their own owners.
@@ -21,8 +22,21 @@ name-based call edges. Bare TS/JS names could be misidentified by basename.
   root escapes, selects unique extension/index matches in the importing scope,
   retains import occurrence line/provenance, and reports unresolved/ambiguous
   relative matches. Bare TS/JS module names without a matching compiler fact
-  cannot create guessed links. Workspace cache keys include the updated import
-  resolver version so an older structural capture cannot supply obsolete paths.
+  cannot create guessed links. Every bare module occurrence is an explicit
+  SOURCE_ONLY compiler-required diagnostic, with path, line and redacted
+  specifier; a coincidental filename is not needed to report the gap.
+  Workspace cache keys include the updated import resolver version so an
+  older structural capture cannot supply obsolete paths.
+- Review correction: the previously broadened side-effect import regex could
+  create false import dependents from comments and quoted examples. A bounded
+  JS/TS lexical token scan now ignores comments, ordinary string contents,
+  template literals and their nested interpolation, and regex literals in
+  expression-start contexts. Only supported literal module forms produce
+  import candidates, retaining the original specifier location. Member methods
+  named `import` or `require` and computed arguments cannot supply a literal
+  dependency. This is still not a full JS/TS parser; contextual syntax and
+  interpolated code require compiler evidence. The scanner remains offline
+  and dependency-free.
 - `file_impact.py` receives the current snapshot, selects scope and compiler
   context, and traverses the incoming file relations in breadth-first order.
   Each result retains distinct import, alias and call support; location and
@@ -106,6 +120,7 @@ at line 48 with `SYMBOL_RESOLVED` call-site proof. Compare `target_id` to
 | T047-R15/AC15 CLI | `test_file_impact_scope_cycles_rename_and_render_parity`: deterministic direct/transitive results, cycles, test scope, rename before/after refresh, text/JSON parity, no fictitious HTTP receiver and unchanged graph bytes. |
 | T047-R15/AC15 workspace | `test_file_impact_workspace_repository_identity`: identical basenames independently qualified. |
 | T047-R15/AC15 compiler | `test_file_impact_configured_alias_and_compiler_caller`: actual TS inspection with conflicting configuration variants, exact selected alias, callgraph parity, unresolved HTTP receiver, stale context. |
+| T047-R15/AC15 review regression | `test_javascript_imports_require_code_tokens_and_keep_specifier_lines` and the extended public impact case: true side-effect and multiline/from/re-export/dynamic/require imports, comment/string/template decoys, nested templates, member/computed non-imports, and per-specifier bare-module boundaries. |
 | Existing contracts | `test_scanner.py`, `test_production_scope.py`, `test_graph_publication_concurrency.py`, `test_workspace.py`, `test_graph_provider.py`, `test_reverse_dependency_index.py` cover legacy text, unchanged entity/evidence modes, current/invalid compiler contexts and non-mutating reads. |
 
 Initial local focused checks: `PYTHONPATH=src python -m pytest -q
@@ -132,8 +147,14 @@ passed. Both source and compiler reports had exactly the eight direct importers
 (14 impacted each), no test files, the source context gap, and exact line-48
 symbol/caller/call-site/evidence agreement. Compiler inspection returned exit 0
 and PARTIAL (322 diagnostics). No runtime or general Angular completeness claim.
-The final candidate full-suite result is pending; independent review and server
-CI are NOT_RUN until publication.
+The PR #282 review regression cases failed against its original source tree:
+`test_javascript_imports_require_code_tokens_and_keep_specifier_lines` and the
+extended public `test_file_impact_scope_cycles_rename_and_render_parity` both
+reported fabricated dependents (2 FAIL). The first correction passed these
+cases, the actual alternate compiler alias case and unrelated-config
+inspection status regression (4 PASS, 21.01s). Final candidate full suite and
+fresh pinned-wheel evidence are recorded below after the exact source checks.
+Independent review of the corrected head and server CI remain pending.
 
 ## Limits and remaining work
 
