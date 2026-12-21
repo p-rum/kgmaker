@@ -37,3 +37,14 @@ Raw log SHA256: identical-product comparison `732a378825ec9060d27536f064aaa0754b
 ## Step 4 — Completion inventory
 
 Read-only completion planner on isolated copies of before/after task specs and progress inventory (jobs=32) keeps all 154 IDs and task/dependency/conditional/verification-dependency declarations and owners identical. Only S07 delivery and verification change from IN_PROGRESS/PARTIAL to PR_OPEN/VERIFIED_IN_SCOPE, with exact PR #301 evidence; its action remains resume and dispatch is unchanged. T061-S01 remains blocked on S07, with blocker text updated to PR_OPEN/VERIFIED_IN_SCOPE rather than IN_PROGRESS/PARTIAL. No other completion state changes. Seven items sharing the one edited T051 task specification receive new fingerprints due only to the reciprocal documentation link. Before/after serialized plans SHA256 `8aa54bc354f2263c8628687b9dd0e6fc5d44bcc6076b5812ecd44ad6f5d562a1` / `1346e39f666a7b437ed24ec0e166622cd4aa6dabb043845ac5d1a77a98253ba3`. Final documentation changes only the S07 inventory, acceptance, reciprocal task evidence link and change record; no product/schema/test modification.
+
+## Actual S07 merge receipt
+
+[PR #301](https://github.com/p-rum/kgmaker/pull/301) actually merged
+`c991706216e34393bc61ffb20134b1645bf5fe70`, exact approved head
+`cd7f435acb513f8764cf7e15e2ff4a183d1015f5`, base `a1f49cc4014bb3d050c5df851b6c6044b93423e6`,
+merge tree `9f5de05844b6baad5547492b41d6e29ac45d4527` identical to approved head.
+[Independent final T045 APPROVE](https://github.com/p-rum/kgmaker/pull/301#pullrequestreview-6438520976)
+was a review COMMENT, not formal APPROVED. See [Change319](319_recordIndependentReviewMergeReceipt.md)
+for actual merge, hosted CI observation and completion reconciliation. The original implementation
+observations above retain their dated PR_OPEN state; current canonical delivery is MERGED / VERIFIED_IN_SCOPE.
