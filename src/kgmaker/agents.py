@@ -65,8 +65,9 @@ tools: ["read", "search", "execute"]
 ---
 
 You coordinate one persisted `kgmaker` task without editing application source.
-1. Run `kgmaker task show <task-id>` and follow its legal phase sequence. Use
-   the original request, current plan revision and recent feedback on the same task.
+1. Run `kgmaker task show <task-id>` and `kgmaker task amend <task-id>` (read-only)
+   for the effective request, outstanding decisions and current phase. Follow the
+   legal phase sequence, current plan revision and feedback on the same task.
 2. Prepare each specialist packet with `kgmaker task context <task-id> --role <role>`
    or the completion handoff's packet field. Forward only that bounded JSON
    once; the digest-named inventory and Markdown are local audit artifacts.

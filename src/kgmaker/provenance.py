@@ -203,13 +203,21 @@ def register_file(root, kind, identifier, revision, path, *, repo_id='local', ex
     return key
 
 
-def task_references(task):
-    request = reference('requirement', task['id'] + ':request', '1', {'text': task['request']})
-    # Task reference excludes transient status to preserve approvals across transitions.
-    item = reference('task', task['id'], str(task['plan_revision']),
-                     {k: task[k] for k in ('id', 'title', 'request', 'base_commit', 'plan_revision')})
-    result = [request, item]
-    for artifact in task['artifacts']:
+def requirement_reference(task):
+    if not task.get('amendments'):
+        return reference('requirement', task['id'] + ':request', '1', {'text': task['request']})
+    from .request_revisions import request_state
+    state = request_state(task)
+    return reference('requirement', task['id'] + ':request', state['request_revision'],
+                     {'text': state['effective_request'], 'answers': state['answers'],
+                      'unresolved_decisions': state['unresolved_decisions'],
+                      'source_reference': task['amendments'][-1]['source_reference']})
+
+
+def artifact_references(task, *, current_only=True):
+    from .request_revisions import active_artifacts
+    result = []
+    for artifact in active_artifacts(task) if current_only else task['artifacts']:
         kind = {'plan': 'plan', 'analyze': 'analysis', 'implement': 'change', 'review': 'review', 'test': 'test_run'}.get(artifact['phase'])
         if kind:
             payload = artifact
@@ -221,12 +229,33 @@ def task_references(task):
     return result
 
 
+def task_references(task):
+    request = requirement_reference(task)
+    # Task reference excludes transient status but binds each effective revision.
+    payload = {k: task[k] for k in ('id', 'title', 'request', 'base_commit', 'plan_revision')}
+    revision = str(task['plan_revision'])
+    if task.get('amendments'):
+        payload.update(request=request['payload']['text'], request_revision=request['revision'])
+        revision += ':' + request['revision']
+    item = reference('task', task['id'], revision, payload)
+    return [request, item, *artifact_references(task)]
+
+
 def sync_task(data, task):
     refs = task_references(task)
     keys = [put(data, r) for r in refs]
     connect(data, keys[1], keys[0], 'implements')
     for ref in refs[2:]:
         connect(data, ref['key'], keys[1], 'verifies' if ref['kind'] in {'test_run', 'review'} else 'depends_on')
+    if task.get('amendments'):
+        previous = put(data, requirement_reference({**task, 'amendments': []}))
+        for index, amendment in enumerate(task['amendments'], start=1):
+            current = put(data, requirement_reference({**task, 'amendments': task['amendments'][:index]}))
+            connect(data, current, previous, 'supersedes')
+            source = amendment['source_reference']
+            if source in data['references']:
+                connect(data, current, source, 'depends_on')
+            previous = current
     return refs
 
 
@@ -260,6 +289,51 @@ def enforce_gate(root, task, target, *, data=None):
         raise AnalysisError('Approval gate: current requirement, plan or review lacks local approval')
 
 
+def _superseded_task_reference(root, ref, cache):
+    """A historical revision remains auditable but cannot appear current."""
+    if ref['repo_id'] != 'local':
+        return False
+    payload = ref['payload']
+    if ref['kind'] == 'task':
+        identifier = ref['id']
+    elif ref['kind'] == 'requirement' and ref['id'].endswith(':request'):
+        identifier = ref['id'][:-len(':request')]
+    elif ref['id'].startswith('artifact:') and isinstance(payload, dict):
+        artifact = payload.get('review', payload)
+        identifier = artifact.get('task_id') if isinstance(artifact, dict) else None
+    elif is_verification(ref):
+        identifier = payload.get('task_id')
+    elif (ref['kind'] == 'change' and isinstance(payload, dict)
+          and isinstance(payload.get('task_id'), str) and ref['id'] == payload['task_id'] + ':change'):
+        identifier = payload['task_id']
+    else:
+        return False
+    if not isinstance(identifier, str):
+        return False
+    if identifier not in cache:
+        from .workflow import load_task, WorkflowError
+        try:
+            task = load_task(root, identifier)
+            if task.get('amendments'):
+                refs = task_references(task)
+                cache[identifier] = ({item['key'] for item in refs}, refs[1]['key'])
+            else:
+                cache[identifier] = None
+        except WorkflowError:
+            cache[identifier] = None
+    current = cache[identifier]
+    if current is None:
+        return False
+    if is_verification(ref):
+        return payload['task_reference'] != current[1]
+    if ref['kind'] == 'change' and ref['id'] == identifier + ':change':
+        # An immutable legacy capture cannot acquire current applicability by
+        # adding a mutable lineage link. Only a new revision-bound capture
+        # can establish its request selection.
+        return payload.get('task_reference') != current[1]
+    return ref['key'] not in current[0]
+
+
 def trace(root, selector=None, *, data=None):
     from .verification import freshness, summary
 
@@ -283,6 +357,7 @@ def trace(root, selector=None, *, data=None):
     observed_freshness = {key: freshness(root, refs[key]['payload'])
                           for key in keys if is_verification(refs[key])}
     result = []
+    task_cache = {}
     for key in keys:
         ref = refs[key]
         stale = False
@@ -326,6 +401,10 @@ def trace(root, selector=None, *, data=None):
                                     'workflow_iteration': task['iteration'],
                                     'verification_summary': summary(
                                         root, data, task, observed_freshness=observed_freshness)}
+        superseded = _superseded_task_reference(root, ref, task_cache)
+        if superseded:
+            verification['request_revision_status'] = 'SUPERSEDED'
+        stale = stale or superseded
         events = [e for e in data['events'] if e['subject'] == key]
         result.append({**ref, 'stale': stale, 'approved': approved(data,key) and not stale,
                        **verification,
@@ -358,8 +437,11 @@ def markdown(report):
     for r in report['references']:
         who = r['requested_by']
         who = who['id'] if isinstance(who,dict) else who
-        cells = [r['kind'], r['id'], r['revision'], who, str(r['approved']),
-                 r.get('freshness', 'STALE' if r['stale'] else 'CURRENT')]
+        state = r.get('freshness', 'STALE' if r['stale'] else 'CURRENT')
+        if r.get('request_revision_status') == 'SUPERSEDED':
+            source = f"source {r['freshness']}; " if 'freshness' in r else ''
+            state = f'STALE ({source}request superseded)'
+        cells = [r['kind'], r['id'], r['revision'], who, str(r['approved']), state]
         lines.append('| ' + ' | '.join(str(c).replace('|','\\|').replace('\n',' ') for c in cells) + ' |')
     tasks = [row for row in report['references'] if 'verification_summary' in row]
     if tasks:
@@ -434,6 +516,7 @@ def capture_change(root,task_id,base,head=None, *, expected_revision=None):
             return subprocess.run(['git','-C',str(root),*args],capture_output=True,check=True,text=True).stdout
         except (OSError,subprocess.CalledProcessError) as exc:
             raise AnalysisError('Git change evidence unavailable: '+str(exc)) from exc
+    task=load_task(root,task_id)
     # Resolve refs first so caller text cannot be interpreted as diff options.
     base_sha=git('rev-parse','--verify',base+'^{commit}').strip()
     head_sha=git('rev-parse','--verify',(head or 'HEAD')+'^{commit}').strip()
@@ -445,12 +528,17 @@ def capture_change(root,task_id,base,head=None, *, expected_revision=None):
         diff=git('diff','--binary',base_sha,head_sha,'--')
     if any(is_sensitive_path(p) for p in paths):
         raise AnalysisError('Change includes sensitive paths')
-    task=load_task(root,task_id)
     payload={'base_commit':base_sha,'head_commit':head_sha if head else None,
              'state':'COMMITTED' if head else 'WORKTREE','changed_paths':paths,
              'diff_sha256':digest(diff),'task_id':task['id']}
+    if task.get('amendments'):
+        from .request_revisions import request_state
+        payload.update(request_revision=request_state(task)['request_revision'],
+                       task_reference=task_references(task)[1]['key'])
     ref=reference('change',task['id']+':change',digest(payload),payload)
     with transaction(root, expected_revision) as data:
+        if load_task(root, task['id']) != task:
+            raise AnalysisError('Task changed concurrently while capturing change evidence')
         refs=sync_task(data,task);put(data,ref);connect(data,ref['key'],refs[1]['key'],'implements')
     return ref['key']
 
