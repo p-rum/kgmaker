@@ -1,0 +1,604 @@
+{
+  "acceptance": "T047-AC17",
+  "case_count": 4,
+  "cases": [
+    {
+      "allowed_graph_ids": 421,
+      "analysis_context_modes": [
+        "SOURCE_ONLY"
+      ],
+      "budget": 8000,
+      "candidate_template_bytes": 53222,
+      "candidate_template_sha256": "031cc746bf244ede2422be064d7a8b3b95bff68dcf176d6429e05df9eb6d2e2e",
+      "estimated_tokens": 7964,
+      "evidence_inventory_entries": 351,
+      "exact_unredacted_excerpt_count": 20,
+      "explicitly_redacted_excerpt_count": 2,
+      "graph_evidence_ids": 430,
+      "included_complete_sources": 12,
+      "inventory_canonical_bytes": 221091,
+      "inventory_digest": "f9091338fa3ddd5299563f81bc2968f6107615a8483cef6f4b0a30b38b2445a8",
+      "local_diagnostics": {
+        "dataflow": 28,
+        "other_dataflow_reason_counts": {
+          "control flow is unsupported for value mapping": 6,
+          "unsupported expression": 4,
+          "unsupported function parameter": 1,
+          "unsupported statement prevents reliable function mapping": 10
+        },
+        "related_dataflow_in_model": 7
+      },
+      "minimum_tokens": 2567,
+      "omitted_or_partial_sources": 91,
+      "packet_file_bytes": 281915,
+      "packet_file_sha256": "665f7b39599b1abb1ff72276a0347e3bace89e24ea26b27c439720b26463f9d9",
+      "packet_id": "61fe874443fa8b484e5b42014b8bf996feb58845455d966f8cfd2ae3acb7b70d",
+      "payload_digest": "2453efde55268491f7c93579a2c62e50b16c856576fc0b442466226dbe816041",
+      "pin": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+      "rendered_bytes": 31853,
+      "rendered_sha256": "4103df5cf01eda230b88453f17ad161b266bb3cef5860455be3577a739aa007a",
+      "reopen_identical": true,
+      "role_citations": {
+        "caller": [
+          {
+            "end_line": 42,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "reason": "source_typed_receiver_lead; not compiler-resolved",
+            "sha256": "144e7d8ef27c307b39ef91d76f2f40ab33e5e3fcb516f57d24b0ac1782e0de43",
+            "start_line": 42,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 76,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "provenance": "SYNTAX_CANDIDATE",
+            "reason": "syntax_caller_lead",
+            "sha256": "144e7d8ef27c307b39ef91d76f2f40ab33e5e3fcb516f57d24b0ac1782e0de43",
+            "start_line": 70,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          }
+        ],
+        "definition": [
+          {
+            "end_line": 49,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "reason": "exact_qualified_definition",
+            "sha256": "b2705433eb7a53bce44b588f26320792f056b3162df418b51ee3d64afeae679f",
+            "start_line": 41
+          },
+          {
+            "end_line": 33,
+            "graph_id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "reason": "source_owner_declaration",
+            "sha256": "b2705433eb7a53bce44b588f26320792f056b3162df418b51ee3d64afeae679f",
+            "start_line": 33
+          }
+        ],
+        "test": [
+          {
+            "end_line": 4,
+            "graph_id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "test_framework_source_evidence; not executed",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 4,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 9,
+            "graph_id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "source_typed_receiver_lead; not compiler-resolved",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 9,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 18,
+            "graph_id": "function:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:shouldFindOwnersByLastName::12",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 11,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          }
+        ]
+      },
+      "roles": {
+        "caller": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "definition": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "test": {
+          "dropped": 3,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 4,
+          "excerpt_count": 3,
+          "selected": 1,
+          "status": "selected"
+        }
+      },
+      "sample_omitted_local_evidence": {
+        "graph_id": "section:AGENTS.md:Spring Petclinic Kotlin — Project Description::1",
+        "line": 1,
+        "path": "AGENTS.md",
+        "sha256": "9eae273cf5a8d61eedb8c525d33499fd0b9c52325eb612ce848d3d779edf07a8"
+      },
+      "scope": "all",
+      "sources": 103,
+      "supporting": {
+        "dropped_reason": "role excerpts take priority; unsupported or outside initial budget",
+        "eligible": 54,
+        "selected": 11
+      },
+      "target": "pet"
+    },
+    {
+      "allowed_graph_ids": 421,
+      "analysis_context_modes": [
+        "SOURCE_ONLY"
+      ],
+      "budget": 64000,
+      "candidate_template_bytes": 44270,
+      "candidate_template_sha256": "ceebb2d634e7cf2105ed0598f1c48461371b377ecce21aec927bc61601b45fd6",
+      "estimated_tokens": 31481,
+      "evidence_inventory_entries": 351,
+      "exact_unredacted_excerpt_count": 63,
+      "explicitly_redacted_excerpt_count": 2,
+      "graph_evidence_ids": 430,
+      "included_complete_sources": 55,
+      "inventory_canonical_bytes": 216916,
+      "inventory_digest": "3b24400bbf9f54cfd1120a0fc32a1bd279e10549a2e2706f8bcb36a5211a79a3",
+      "local_diagnostics": {
+        "dataflow": 28,
+        "other_dataflow_reason_counts": {
+          "control flow is unsupported for value mapping": 6,
+          "unsupported expression": 4,
+          "unsupported function parameter": 1,
+          "unsupported statement prevents reliable function mapping": 10
+        },
+        "related_dataflow_in_model": 7
+      },
+      "minimum_tokens": 2567,
+      "omitted_or_partial_sources": 48,
+      "packet_file_bytes": 374345,
+      "packet_file_sha256": "4e8730815f8aca7f056e48caf380f2fd05b5cc0364097553bbc31560adcbd17c",
+      "packet_id": "836dd397879d38d99571b76843037de6c4b153e5bcad6b187d87d98465d22126",
+      "payload_digest": "753de41b90006c12581465583b9ce477e3a366bc2f3f9cc1b55d89d43529528e",
+      "pin": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+      "rendered_bytes": 125924,
+      "rendered_sha256": "1d1d9f0989e861ced9cd145e63871503f87a3cfa2f329ee08b3504ffb97209c7",
+      "reopen_identical": false,
+      "role_citations": {
+        "caller": [
+          {
+            "end_line": 42,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "reason": "source_typed_receiver_lead; not compiler-resolved",
+            "sha256": "144e7d8ef27c307b39ef91d76f2f40ab33e5e3fcb516f57d24b0ac1782e0de43",
+            "start_line": 42,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 76,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt:processFindForm::71",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+            "provenance": "SYNTAX_CANDIDATE",
+            "reason": "syntax_caller_lead",
+            "sha256": "144e7d8ef27c307b39ef91d76f2f40ab33e5e3fcb516f57d24b0ac1782e0de43",
+            "start_line": 70,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          }
+        ],
+        "definition": [
+          {
+            "end_line": 49,
+            "graph_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "reason": "exact_qualified_definition",
+            "sha256": "b2705433eb7a53bce44b588f26320792f056b3162df418b51ee3d64afeae679f",
+            "start_line": 41
+          },
+          {
+            "end_line": 33,
+            "graph_id": "type:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:OwnerRepository::33",
+            "path": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt",
+            "reason": "source_owner_declaration",
+            "sha256": "b2705433eb7a53bce44b588f26320792f056b3162df418b51ee3d64afeae679f",
+            "start_line": 33
+          }
+        ],
+        "test": [
+          {
+            "end_line": 4,
+            "graph_id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "test_framework_source_evidence; not executed",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 4,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 9,
+            "graph_id": "type:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:OwnerRepositoryTest::9",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "source_typed_receiver_lead; not compiler-resolved",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 9,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          },
+          {
+            "end_line": 18,
+            "graph_id": "function:src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt:shouldFindOwnersByLastName::12",
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "start_line": 11,
+            "target_id": "function:src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerRepository.kt:findByLastName::44"
+          }
+        ]
+      },
+      "roles": {
+        "caller": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "definition": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "test": {
+          "dropped": 3,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 4,
+          "excerpt_count": 3,
+          "selected": 1,
+          "status": "selected"
+        }
+      },
+      "sample_omitted_local_evidence": {
+        "graph_id": "data_field:src/test/kotlin/org/springframework/samples/petclinic/PetclinicIntegrationTests.kt:PetclinicIntegrationTests.client",
+        "line": 15,
+        "path": "src/test/kotlin/org/springframework/samples/petclinic/PetclinicIntegrationTests.kt",
+        "sha256": "c02d00e5428348a0795918395cf4adcc355364ac07a8548a424e0d240b4573f6"
+      },
+      "scope": "all",
+      "sources": 103,
+      "supporting": {
+        "dropped_reason": "role excerpts take priority; unsupported or outside initial budget",
+        "eligible": 54,
+        "selected": 54
+      },
+      "target": "pet"
+    },
+    {
+      "allowed_graph_ids": 11594,
+      "analysis_context_modes": [
+        "SOURCE_ONLY"
+      ],
+      "budget": 8000,
+      "candidate_template_bytes": 400607,
+      "candidate_template_sha256": "16b96ae72b08163a8814829ca978cc4407fb01e8a3bfb03ab1c08f98d4d184ac",
+      "estimated_tokens": 7958,
+      "evidence_inventory_entries": 10908,
+      "exact_unredacted_excerpt_count": 16,
+      "explicitly_redacted_excerpt_count": 0,
+      "graph_evidence_ids": 13820,
+      "included_complete_sources": 8,
+      "inventory_canonical_bytes": 6821382,
+      "inventory_digest": "927b985137554177fac7efd85c0bd12bf5bf927d118310d35fc2eca539efda12",
+      "local_diagnostics": {
+        "dataflow": 19,
+        "other_dataflow_reason_counts": {
+          "constructor arguments must resolve to direct values": 1,
+          "control flow is unsupported for value mapping": 10,
+          "unresolved expression input": 1,
+          "unresolved/ambiguous constructor": 2,
+          "unsupported expression": 1,
+          "unsupported statement prevents reliable function mapping": 4
+        },
+        "related_dataflow_in_model": 0
+      },
+      "minimum_tokens": 2286,
+      "omitted_or_partial_sources": 809,
+      "packet_file_bytes": 7497226,
+      "packet_file_sha256": "d9304c07199a0651b33c0ca50004ebcd580813cd0c580f1ef0b2640736d1fe5a",
+      "packet_id": "8128c97bebf8834a9076a1ed01448c4705ff6a95f6a606920d65e1664ae3574e",
+      "payload_digest": "64c9e6b404ada8e8a4969dc21bf2b5817e2c8e3baaca84e357707ddaaadcadb9",
+      "pin": "5c9c927e187f432025df3b7158e7d02559c8b866",
+      "rendered_bytes": 31832,
+      "rendered_sha256": "62b0bdfcad0bbc8350ba85d3c66a1c4fcd038c4b9992722310b6530d3bca3b64",
+      "reopen_identical": true,
+      "role_citations": {
+        "caller": [
+          {
+            "end_line": 34,
+            "graph_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java:RoutingKafkaTemplate::34",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java",
+            "reason": "source_direct_super_constructor_lead; not compiler-resolved",
+            "sha256": "ae0ee028768445f77fc33d3e9d03b0615c02cd8ada69c91c322a9259285cf7c5",
+            "start_line": 34,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 51,
+            "graph_id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java:RoutingKafkaTemplate::48",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java",
+            "reason": "source_direct_super_constructor_lead; not compiler-resolved",
+            "sha256": "ae0ee028768445f77fc33d3e9d03b0615c02cd8ada69c91c322a9259285cf7c5",
+            "start_line": 48,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          }
+        ],
+        "definition": [
+          {
+            "end_line": 104,
+            "graph_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "reason": "exact_type_definition",
+            "sha256": "a3e31e518272ddf65877783790257dddbac8a56f4c05002ee9c90bb7d0c995a0",
+            "start_line": 96
+          },
+          {
+            "end_line": 166,
+            "graph_id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "reason": "exact_constructor_definition",
+            "sha256": "a3e31e518272ddf65877783790257dddbac8a56f4c05002ee9c90bb7d0c995a0",
+            "start_line": 160
+          }
+        ],
+        "test": [
+          {
+            "end_line": 46,
+            "graph_id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:KafkaTemplateTests::103",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_framework_source_evidence; not executed",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 46,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 145,
+            "graph_id": "function:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:testTemplate::145",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 144,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 169,
+            "graph_id": "function:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:testTemplate::145",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 155,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          }
+        ]
+      },
+      "roles": {
+        "caller": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "definition": {
+          "dropped": 6,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 8,
+          "excerpt_count": 2,
+          "selected": 2,
+          "status": "selected"
+        },
+        "test": {
+          "dropped": 38,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 39,
+          "excerpt_count": 3,
+          "selected": 1,
+          "status": "selected"
+        }
+      },
+      "sample_omitted_local_evidence": {
+        "graph_id": "section:CONTRIBUTING.md:Spring for Apache Kafka Contributor Guidelines::1",
+        "line": 1,
+        "path": "CONTRIBUTING.md",
+        "sha256": "595842c207c5092045ba1144490e3a9cfe92390208b121d93a95a440791dc908"
+      },
+      "scope": "all",
+      "sources": 817,
+      "supporting": {
+        "dropped_reason": "role excerpts take priority; unsupported or outside initial budget",
+        "eligible": 421,
+        "selected": 7
+      },
+      "target": "kafka"
+    },
+    {
+      "allowed_graph_ids": 11594,
+      "analysis_context_modes": [
+        "SOURCE_ONLY"
+      ],
+      "budget": 64000,
+      "candidate_template_bytes": 395047,
+      "candidate_template_sha256": "5140794989608df026524937cce49e43c14a220a94e57f706cf3e6066f8c0d9c",
+      "estimated_tokens": 63933,
+      "evidence_inventory_entries": 10908,
+      "exact_unredacted_excerpt_count": 42,
+      "explicitly_redacted_excerpt_count": 0,
+      "graph_evidence_ids": 13820,
+      "included_complete_sources": 32,
+      "inventory_canonical_bytes": 6818770,
+      "inventory_digest": "d4684cd65cd7f447e2b6ee0eb128bb04068c9e631d3bb7107aee5870165719cd",
+      "local_diagnostics": {
+        "dataflow": 19,
+        "other_dataflow_reason_counts": {
+          "constructor arguments must resolve to direct values": 1,
+          "control flow is unsupported for value mapping": 10,
+          "unresolved expression input": 1,
+          "unresolved/ambiguous constructor": 2,
+          "unsupported expression": 1,
+          "unsupported statement prevents reliable function mapping": 4
+        },
+        "related_dataflow_in_model": 0
+      },
+      "minimum_tokens": 2287,
+      "omitted_or_partial_sources": 785,
+      "packet_file_bytes": 7720035,
+      "packet_file_sha256": "bf54d266d2010a4d02c303c1810ce519002dcbc23b3cfafd5357be9e9f7b6150",
+      "packet_id": "d2d6bd5cedc6ee54801310dd6449f52ac9a831da601e6188f5ce471ae071b59c",
+      "payload_digest": "52b7ff6c5267fdb728c56b96907b5b570321bde7a8fad4bf3738bb6e36e53a5d",
+      "pin": "5c9c927e187f432025df3b7158e7d02559c8b866",
+      "rendered_bytes": 255732,
+      "rendered_sha256": "6a2e4fdef42ace2e16ad51555f8890bb1340a2f2b60666d0a8fcc5f28dc04ea3",
+      "reopen_identical": false,
+      "role_citations": {
+        "caller": [
+          {
+            "end_line": 34,
+            "graph_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java:RoutingKafkaTemplate::34",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java",
+            "reason": "source_direct_super_constructor_lead; not compiler-resolved",
+            "sha256": "ae0ee028768445f77fc33d3e9d03b0615c02cd8ada69c91c322a9259285cf7c5",
+            "start_line": 34,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 51,
+            "graph_id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java:RoutingKafkaTemplate::48",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/RoutingKafkaTemplate.java",
+            "reason": "source_direct_super_constructor_lead; not compiler-resolved",
+            "sha256": "ae0ee028768445f77fc33d3e9d03b0615c02cd8ada69c91c322a9259285cf7c5",
+            "start_line": 48,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          }
+        ],
+        "definition": [
+          {
+            "end_line": 104,
+            "graph_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "reason": "exact_type_definition",
+            "sha256": "a3e31e518272ddf65877783790257dddbac8a56f4c05002ee9c90bb7d0c995a0",
+            "start_line": 96
+          },
+          {
+            "end_line": 166,
+            "graph_id": "function:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::160",
+            "path": "spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java",
+            "reason": "exact_constructor_definition",
+            "sha256": "a3e31e518272ddf65877783790257dddbac8a56f4c05002ee9c90bb7d0c995a0",
+            "start_line": 160
+          }
+        ],
+        "test": [
+          {
+            "end_line": 46,
+            "graph_id": "type:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:KafkaTemplateTests::103",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_framework_source_evidence; not executed",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 46,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 145,
+            "graph_id": "function:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:testTemplate::145",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 144,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          },
+          {
+            "end_line": 169,
+            "graph_id": "function:spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java:testTemplate::145",
+            "path": "spring-kafka/src/test/java/org/springframework/kafka/core/KafkaTemplateTests.java",
+            "reason": "test_body_syntax_lead; not executed or compiler-resolved",
+            "sha256": "d13b24e4e2464fcc265c9859f14765d3d3e19906b7caab35a689198f2c76e773",
+            "start_line": 155,
+            "target_id": "type:spring-kafka/src/main/java/org/springframework/kafka/core/KafkaTemplate.java:KafkaTemplate::99"
+          }
+        ]
+      },
+      "roles": {
+        "caller": {
+          "dropped": 0,
+          "dropped_reason": null,
+          "eligible": 1,
+          "excerpt_count": 2,
+          "selected": 1,
+          "status": "selected"
+        },
+        "definition": {
+          "dropped": 6,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 8,
+          "excerpt_count": 2,
+          "selected": 2,
+          "status": "selected"
+        },
+        "test": {
+          "dropped": 38,
+          "dropped_reason": "lower_rank_or_no_verified_role_excerpt",
+          "eligible": 39,
+          "excerpt_count": 3,
+          "selected": 1,
+          "status": "selected"
+        }
+      },
+      "sample_omitted_local_evidence": {
+        "graph_id": "section:CONTRIBUTING.md:Spring for Apache Kafka Contributor Guidelines::1",
+        "line": 1,
+        "path": "CONTRIBUTING.md",
+        "sha256": "595842c207c5092045ba1144490e3a9cfe92390208b121d93a95a440791dc908"
+      },
+      "scope": "all",
+      "sources": 817,
+      "supporting": {
+        "dropped_reason": "role excerpts take priority; unsupported or outside initial budget",
+        "eligible": 421,
+        "selected": 31
+      },
+      "target": "kafka"
+    }
+  ],
+  "estimator": "utf8-json-ceil4-v1",
+  "frozen_oracle": "docs/validation/t047-s16-frozenOracle.md",
+  "limitation": "Static source-only navigation and source evidence; no target build, test or runtime executed.",
+  "task": "T047-S17",
+  "tested_product_local": "7149864fd3aee7f1be5204897a37b778d111e258",
+  "tested_product_remote": "fb24c77f369d245d3d08e5fc9f063a498dabf083",
+  "tested_tree": "87aac79bf00e1c59eea7b3007fa30d1578e0d8be",
+  "wheel_sha256": "60cdee33215057f395b592e496c0595003f6872e71718e28b2c8189eee5ee187"
+}
