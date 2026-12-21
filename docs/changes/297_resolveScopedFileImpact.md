@@ -6,7 +6,12 @@
 - Candidate product commits: `ad5f3aec985812a8f09385e920986ba6d204be0b`
   and `c8466fd06f544621c814816b4b91253c14b15a92`.
   Published candidate review base: `6ea6d014d67acd80074d7b2f392dd5debe0b540e` (#282).
-- Delivery: IN_PROGRESS until independent T045 review and merge. The S01/S02
+- Integrated S14 source: `89e1bbc7b65b9caee96f8a9b2094c5983436207b`
+  (tree `e2597729363c8a88bed06a857f32877fb4a1d06b`, same as published
+  `7e7dcbdd5cfdd398dbadc762a91d245a00c97909`) descends from the published
+  review head `77f5babbe8550f5b3be9c5d5922ba2d826febe90` and merged S14
+  base `8c81aa04022481a41e19dd7e264de356f10572f7`.
+- Delivery: PR_OPEN (#282) until independent T045 review and merge. The S01/S02
   prerequisites have merged partial evidence ([delivery inventory](../production-analysis-progress.md));
   their wider acceptance and S04/S09 remain their own owners.
 
@@ -37,6 +42,24 @@ name-based call edges. Bare TS/JS names could be misidentified by basename.
   dependency. This is still not a full JS/TS parser; contextual syntax and
   interpolated code require compiler evidence. The scanner remains offline
   and dependency-free.
+- Subsequent review correction: JSX text and attributes in explicit `.jsx`/
+  `.tsx` files are opaque, including nested elements. Source-only JSX
+  expression bodies produce a path/line coverage gap rather than speculative
+  import facts; recognizable TSX generic arrow parameters remain code. JSX
+  embedded in ordinary `.js` files through a project-specific transpiler
+  is beyond this source-only grammar. Plain JS comparison/shift operators
+  are not interpreted as JSX. Static import/export-from statements require
+  a top-level module boundary. Regex statements after control headers and
+  recognized control blocks are opaque. A slash which can be a regex after
+  an ambiguous closing brace records `IMPORT_REGEX_BOUNDARY_UNSUPPORTED`
+  and skips the remaining physical line rather than guessing a dependency.
+  Export-default expression starters, spread and comparison operands,
+  restricted-statement line breaks (including labelled break/continue and
+  multiline comments), division and keyword operands also preserve lexical
+  boundaries. Member identifiers following ordinary or optional-chain access
+  (including private members) remain names, not contextual expression/control
+  keywords. Genuine division operands and subsequent module imports remain
+  discoverable. The refreshed extractor/cache version is `import-paths-8`.
 - `file_impact.py` receives the current snapshot, selects scope and compiler
   context, and traverses the incoming file relations in breadth-first order.
   Each result retains distinct import, alias and call support; location and
@@ -120,7 +143,7 @@ at line 48 with `SYMBOL_RESOLVED` call-site proof. Compare `target_id` to
 | T047-R15/AC15 CLI | `test_file_impact_scope_cycles_rename_and_render_parity`: deterministic direct/transitive results, cycles, test scope, rename before/after refresh, text/JSON parity, no fictitious HTTP receiver and unchanged graph bytes. |
 | T047-R15/AC15 workspace | `test_file_impact_workspace_repository_identity`: identical basenames independently qualified. |
 | T047-R15/AC15 compiler | `test_file_impact_configured_alias_and_compiler_caller`: actual TS inspection with conflicting configuration variants, exact selected alias, callgraph parity, unresolved HTTP receiver, stale context. |
-| T047-R15/AC15 review regression | `test_javascript_imports_require_code_tokens_and_keep_specifier_lines` and the extended public impact case: true side-effect and multiline/from/re-export/dynamic/require imports, comment/string/template decoys, nested templates, member/computed non-imports, and per-specifier bare-module boundaries. |
+| T047-R15/AC15 review regression | `test_javascript_imports_require_code_tokens_and_keep_specifier_lines` and the extended public impact case: true side-effect and multiline/from/re-export/dynamic/require imports, comment/string/template decoys, nested templates, member/computed non-imports, and per-specifier bare-module boundaries. `test_jsx_markup_and_control_regex_are_not_import_declarations` checks nested JSX, TSX generic arrows, true literal imports, regex body decoys after control headers and blocks, ambiguous slash gaps and ordinary JS shifts. `test_javascript_contextual_expression_starts_are_not_imports` checks default exports, JSX fragments/spread/comparison, ASI control labels, regex operands and keyword member access, including true require and subsequent import locations. |
 | Existing contracts | `test_scanner.py`, `test_production_scope.py`, `test_graph_publication_concurrency.py`, `test_workspace.py`, `test_graph_provider.py`, `test_reverse_dependency_index.py` cover legacy text, unchanged entity/evidence modes, current/invalid compiler contexts and non-mutating reads. |
 
 Initial local focused checks: `PYTHONPATH=src python -m pytest -q
@@ -147,20 +170,80 @@ passed. Both source and compiler reports had exactly the eight direct importers
 (14 impacted each), no test files, the source context gap, and exact line-48
 symbol/caller/call-site/evidence agreement. Compiler inspection returned exit 0
 and PARTIAL (322 diagnostics). No runtime or general Angular completeness claim.
-The PR #282 review regression cases failed against its original source tree:
-`test_javascript_imports_require_code_tokens_and_keep_specifier_lines` and the
-extended public `test_file_impact_scope_cycles_rename_and_render_parity` both
-reported fabricated dependents (2 FAIL). The first correction passed these
-cases, the actual alternate compiler alias case and unrelated-config
-inspection status regression (4 PASS, 21.01s). Final candidate full suite and
-fresh pinned-wheel evidence are recorded below after the exact source checks.
-Independent review of the corrected head and server CI remain pending.
+### Review-driven corrections and integrated verification
+
+PR #282 review reproduced false import dependents from comment/string/template
+examples and arbitrary bare aliases. The initial lexical correction failed the
+new regressions on the original tree (2 FAIL) and then passed the corrected
+cases plus actual TS alias and unrelated-config regressions (4 PASS, 21.01s).
+Intermediate source `d1e8cac77937150c83bfaa97a0485683e184f7b0` (same tree
+as draft head `32b6fd89949dad590ab965ef9a213ea4f59fc2e6`) passed the full
+suite with installed TS worker: 3477 PASS, 1311 SKIP, 1 XFAIL in 642.96s.
+Its fresh pinned wheel reproduced the exact importer and caller oracle
+(PARTIAL compiler coverage, 631 diagnostics).
+
+Integration with S14 and further review exposed false imports in JSX markup,
+control-header/block regex statements and minified JS shifts (RED regression
+tests, corrected). Source `89e1bbc7b65b9caee96f8a9b2094c5983436207b` passed
+59 scoped actual-TS tests and the pinned wheel oracle, plus 3353 PASS,
+1444 SKIP, 1 XFAIL in 235.17s in a detached dependency-free full suite.
+The next integration merged the actual T046-S03 gate receipt
+`a84f76c3e5ac16827ebe29c88cdf77e871868d35` (PR #283) in merge
+`140427e00d0c02838b265f48a38be71a47a185e2`, retaining S14 and S03 delivery
+evidence. Additional regressions exposed default-export/fragment, restricted
+ASI, division/keyword operands and keyword member names after a dot.
+Each concrete reproduction failed its new tests, then passed after correction;
+the associated public file-impact tests compare exact source files and lines.
+The member correction also preserves true division requires and later imports.
+
+The final source product `02ef4476123f42329bd36ef66ff80d89645466f8` has
+tree `6b113999559d03958826dd9f3508b1deb2289e93`, identical to draft #282
+`6d6303292ae5c3bc4c07ff076d1b8ce89064f304` on the actual merged
+base `a84f76c3e5ac16827ebe29c88cdf77e871868d35`. It passed four targeted
+lexical/public CLI regressions (0.39s); the independent preliminary review's
+16-file public API oracle and three focused tests reported no blockers.
+Historical results above are not substitutes for the exact integrated checks.
+
+On the exact integrated source tree, with the actual TS 5.7.3 worker:
+
+```bash
+PYTHONPATH=src python -m pytest -q tests/test_scanner.py tests/test_production_scope.py \
+  tests/test_tsconfig_freshness.py::test_unrelated_config_change_between_requests_does_not_abort_selected_inspection
+```
+
+61 PASS, no skips, 24.27s, exit 0. Actual configured alias, exact compiler
+caller, and unrelated-config status regression all ran. On a clean detached
+checkout of the same product tree without optional native toolchains,
+`PYTHONPATH=src python -m pytest -q -rs` returned 3364 PASS, 1444 SKIP,
+1 XFAIL (pre-existing expected failure), 239.27s, exit 0. Required actual TS
+tests ran separately as above; optional native/JDK 21+ gates not present in
+that dependency-free run remain SKIP, not PASS. Server CI is unverified.
+
+A new wheel (SHA-256
+`aabf66456a9ab79434f9880448b664b69e385aa2476b9025e9c4e5eb772ea5ca`)
+was installed into a fresh venv. A clean pinned Angular archive (locked
+dependencies installed earlier without scripts) passed the exact oracle above:
+eight direct importers, 14 total impacted production files, no test paths
+in either source-only or compiler views. The source-only view reports
+`COMPILER_CONTEXT_UNAVAILABLE`. Installed worker TypeScript 5.7.3 inspection
+returned PARTIAL (631 diagnostics: 426 tagged structural import boundaries,
+205 other diagnostics); no spurious JSX diagnostics on ordinary JS files.
+The selected line-48 `OwnerService.searchOwners` call has
+`SYMBOL_RESOLVED` evidence and exact symbol, caller, call-site and evidence
+ID parity with `callgraph callers`.
+
+Raw report SHA-256 values: source
+`2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e`;
+compiler `85ee3b5afb7611eb63f9f73bf5b137da0354a7173b35a255d229d93a8fd69b8f`;
+callers `2aad9df0e73251654536f6d0c200c3bea742b86a64793f6e07fdcaeb809e26cd`.
+Final independent review and server CI remain pending.
 
 ## Limits and remaining work
 
-Native TS worker compiler coverage on the Angular fixture is PARTIAL (322 reported
-diagnostics in the initial source-checkout inspection, including unsupported or
-unresolved facts). The line-48 caller's exact resolved proof is scoped positive
+Native TS worker compiler coverage on the Angular fixture is PARTIAL (322
+reported diagnostics in the initial source-checkout inspection; later source
+gap reporting retained explicit coverage boundaries). The line-48 caller's
+exact resolved proof is scoped positive
 acceptance, not certification of every component or Angular template. Source
 imports are bounded path patterns and do not establish execution. This step does
 not optimize large-repository read latency (T047-S18), negative-lookup refresh or

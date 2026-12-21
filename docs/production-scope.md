@@ -107,10 +107,18 @@ are not matched by basename; every bare specifier records a source-pattern
 boundary (package or alias), even when its spelling resembles no local file.
 Selected current compiler alias and call evidence may support a configured
 import instead. Literal import tokens are recognized in code, not comments,
-ordinary strings or opaque template literals (including interpolation).
+ordinary strings, regex literal bodies or opaque template literals (including
+interpolation). In explicit `.jsx` and `.tsx` sources, markup and attributes
+are opaque; skipped JSX expressions and unsupported lexical boundaries report
+source-only gaps. JSX in ordinary `.js` through a project-specific transpiler
+requires compiler inspection. Ambiguous slash expressions after a closing
+brace can suppress the remaining source line with an explicit diagnostic.
+Export-default expressions, recognized control/ASI boundaries and ordinary
+expression-start operators preserve these lexical distinctions. Member names
+after ordinary and optional-chain access are not contextual keywords.
 Computed module arguments and member methods named `require` are not literal
 imports. These bounded lexical patterns are not a full language parser or
-compiler module resolver; contextual syntax and dynamic expressions can need
+compiler module resolver; contextual syntax and dynamic expressions need
 compiler inspection. Source-pattern gaps remain diagnostics separate from
 actual selected compiler coverage. Without a current compiler context,
 source import facts remain available and a coverage gap is reported. Multiple
