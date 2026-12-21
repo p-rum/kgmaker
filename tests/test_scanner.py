@@ -882,3 +882,205 @@ class ScannerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_scoped_relative_import_resolution_and_gap_locations(tmp_path):
+    sources = {
+        'src/owner/owner.service.ts': 'export class OwnerService {}',
+        'src/owner/list.ts': "import {OwnerService} from './unused/../owner.service';",
+        'src/owner/details/edit.ts': "import {OwnerService} from '../owner.service';",
+        'src/owner/details/index.ts': 'export class Details {}',
+        'src/owner/detail.ts': "import {Details} from './details';",
+        'src/owner/ambiguous.ts': "import {Both} from './both';",
+        'src/owner/both.ts': 'export class Both {}',
+        'src/owner/both/index.ts': 'export class Both {}',
+        'src/owner/alias.ts': "import {Details} from '@app/details/index';",
+        'src/owner/missing.ts': "import {Missing} from './missing-module';",
+        'src/owner/case.ts': "import {OwnerService} from './Owner.Service';",
+        'src/owner/escape.ts': "import {Missing} from '../../../src/owner/owner.service';",
+        'src/owner/side-effect.ts': "import './owner.service.ts';",
+        'src/other/owner.service.ts': 'export class Another {}',
+        'src/owner/owner.spec.ts': "import {OwnerService} from './owner.service';",
+    }
+    for path, body in sources.items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {
+        ('src/owner/list.ts', 'src/owner/owner.service.ts', 1),
+        ('src/owner/details/edit.ts', 'src/owner/owner.service.ts', 1),
+        ('src/owner/detail.ts', 'src/owner/details/index.ts', 1),
+        ('src/owner/side-effect.ts', 'src/owner/owner.service.ts', 1),
+    }
+    gaps = {(d['path'], d['code']) for d in graph.diagnostics if d['code'].startswith('IMPORT_')}
+    assert ('src/owner/ambiguous.ts', 'IMPORT_TARGET_AMBIGUOUS') in gaps
+    assert ('src/owner/alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER') in gaps
+    assert ('src/owner/missing.ts', 'IMPORT_TARGET_UNRESOLVED') in gaps
+    assert ('src/owner/case.ts', 'IMPORT_TARGET_UNRESOLVED') in gaps
+    assert ('src/owner/escape.ts', 'IMPORT_OUTSIDE_ROOT') in gaps
+    assert all(e.source_file == nodes[e.source] and e.evidence_ids for e in graph.edges if e.kind == 'imports')
+
+
+def test_javascript_imports_require_code_tokens_and_keep_specifier_lines(tmp_path):
+    sources = {
+        'owner.service.ts': 'export const Owner = 1;',
+        'actual.ts': '''// import "./owner.service";
+import /* module */ "./owner.service";
+import {Owner} from
+  './owner.service';
+export {Owner} from "./owner.service";
+const load = () => import('./owner.service');
+const loaded = require("./owner.service");
+''',
+        'comment.ts': '''// import "./owner.service";
+/* require("./owner.service");
+  export {Owner} from "./owner.service"; */
+''',
+        'string.ts': '''const x = 'import "./owner.service";';
+const y = "require('./owner.service');";
+const z = `import "./owner.service";`;
+const nested = `outer ${`inner import "./owner.service";`} tail`;
+const escaped = `escaped \\` import "./owner.service";`;
+const regex = /import "\\.\\/owner.service"/;
+''',
+        'alias.ts': 'import {Owner} from "@service"; import {Other} from "@different";',
+        'not-module.ts': '''const a = {import(value: string) {}, require(value: string) {}};
+a.import("./owner.service");
+a.require("./owner.service");
+const modulePath = import("./owner.service" + suffix);
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {('actual.ts', 'owner.service.ts', line) for line in (2, 4, 5, 6, 7)}
+    gaps = [d for d in graph.diagnostics if d.get('code', '').startswith('IMPORT_')]
+    assert {(d['path'], d['code'], d['source_line'], d['specifier']) for d in gaps} == {
+        ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@service'),
+        ('alias.ts', 'IMPORT_ALIAS_REQUIRES_COMPILER', 1, '@different'),
+    }
+
+
+def test_jsx_markup_and_control_regex_are_not_import_declarations(tmp_path):
+    sources = {
+        'core.ts': 'export function core() {}',
+        'index.ts': 'export const index = 1;',
+        'actual.tsx': '''import "./core";
+export function Banner() {
+  return <div data-example='import "."'>import ".";<span>{`import "."`}</span>
+    {true ? <strong>import ".";</strong> : <em>from "."</em>}
+    <Child<{value: string}> />
+  </div>;
+}
+const identity = <T,>(x: T) => x;
+const constrained = <T extends { id: string }>(x: T) => x;
+const load = () => import("./core");
+export {core} from "./core";
+''',
+        'plain.jsx': '''export function Banner() { return <div>import "./core";</div>; }
+const actual = require("./index");
+''',
+        'regex.ts': '''declare const condition: boolean, s: string;
+if (condition) /import "."/.test(s);
+while (condition) /require(".")/.test(s);
+if ((condition)) import("./core");
+import './core';
+if (condition) {} /require(".")/.test(s);
+if (condition) { {} } /import(".")/.test(s); import("./core");
+function example() {} /require(".")/.test(s);
+import "./core";
+const fraction = {} / require("./index") / 2;
+import "./core";
+''',
+        'shift.js': '''const shifted = 1<<2, value = 1<<amount;
+const result = amount > 1 && other < amount;
+require("./core");
+''',
+        'generic.ts': '''const identity = <T>(x:T) => x;
+import "./core";
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    nodes = {n.id: n.path for n in graph.nodes}
+    imports = {(nodes[e.source], nodes[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert imports == {
+        ('actual.tsx', 'core.ts', 1), ('actual.tsx', 'core.ts', 10), ('actual.tsx', 'core.ts', 11),
+        ('plain.jsx', 'index.ts', 2), ('regex.ts', 'core.ts', 4), ('regex.ts', 'core.ts', 5),
+        ('regex.ts', 'core.ts', 7), ('regex.ts', 'core.ts', 9), ('regex.ts', 'core.ts', 11),
+        ('shift.js', 'core.ts', 3),
+        ('generic.ts', 'core.ts', 2),
+    }
+    assert any(d.get('code') == 'IMPORT_JSX_EXPRESSION_UNSUPPORTED' and d['path'] == 'actual.tsx'
+               for d in graph.diagnostics)
+    assert not any(d.get('code', '').startswith('IMPORT_JSX') and d['path'] == 'shift.js'
+                   for d in graph.diagnostics)
+    assert {d['source_line'] for d in graph.diagnostics
+            if d.get('code') == 'IMPORT_REGEX_BOUNDARY_UNSUPPORTED' and d['path'] == 'regex.ts'} == {8, 10}
+
+
+def test_javascript_contextual_expression_starts_are_not_imports(tmp_path):
+    sources = {
+        'core.ts': 'export const core = 1;',
+        'index.ts': 'export const index = 1;',
+        'default.tsx': 'export default <div>require(".")</div>;\nimport "./core";',
+        'fragment.tsx': '''export default <>
+import ".";
+<span>require(".")</span>
+</>;
+import "./core";
+''',
+        'expressions.tsx': '''const spread = [...<div>require(".")</div>];
+const comparison = 1 < <div>require(".")</div>;
+function f() {} <div>require(".")</div>;
+const shift = 1<<amount;
+const object = {} <value > other;
+import "./core";
+''',
+        'default-regex.js': 'export default /require(".")/;\nrequire("./core");',
+        'operators.js': '''const division = 1 / /require(".")/.test(s);
+const predicate = value instanceof /require(".")/;
+const constructed = new /require(".")/;
+const actual = divisor / require("./core");
+''',
+        'operator-jsx.tsx': 'const division = 1 / <div>require(".")</div>;\nimport "./core";',
+        'keyword-members.js': '''const first = obj.new / require("./core") / 2;
+const second = obj.instanceof / require("./core") / 2;
+const third = obj?.return / require("./core") / 2;
+const fourth = obj.if() / require("./core") / 2;
+import "./core";
+''',
+        'keyword-member.tsx': 'const comparison = obj.return <amount;\nimport "./core";',
+        'private.ts': 'class C { #new = 1; #require(s: string) {} f() { this.#require("."); const v = this.#new / require("./core") / 2; } }',
+        'restricted.js': '''outer: while (condition) {
+  if (condition) break
+  /require(".")/.test(s);
+  if (condition) continue outer/*
+  */ /require(".")/.test(s);
+  break outer
+  /require(".")/.test(s);
+}
+import "./core";
+''',
+    }
+    for path, body in sources.items():
+        (tmp_path / path).write_text(body)
+    graph = scan_repository(tmp_path)
+    paths = {n.id: n.path for n in graph.nodes}
+    actual = {(paths[e.source], paths[e.target], e.source_line) for e in graph.edges if e.kind == 'imports'}
+    assert actual == {
+        ('default.tsx', 'core.ts', 2), ('fragment.tsx', 'core.ts', 5),
+        ('expressions.tsx', 'core.ts', 6), ('default-regex.js', 'core.ts', 2),
+        ('restricted.js', 'core.ts', 9), ('operators.js', 'core.ts', 4),
+        ('operator-jsx.tsx', 'core.ts', 2), ('keyword-member.tsx', 'core.ts', 2),
+        ('private.ts', 'core.ts', 1),
+        ('keyword-members.js', 'core.ts', 1), ('keyword-members.js', 'core.ts', 2),
+        ('keyword-members.js', 'core.ts', 3), ('keyword-members.js', 'core.ts', 4),
+        ('keyword-members.js', 'core.ts', 5),
+    }

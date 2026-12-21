@@ -8,6 +8,8 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from kgmaker.analysis_model import AnalysisError
 from kgmaker.classification import Classifier
 from kgmaker.cli import main
@@ -235,3 +237,145 @@ class ProductionScopeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_file_impact_scope_cycles_rename_and_render_parity(tmp_path, monkeypatch, capsys):
+    def write(path, text):
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+
+    write('src/core.ts', "import './caller'; export function actual() { return 1; }")
+    write('src/caller.ts', "import './core'; export function run() { return 2; }")
+    write('src/indirect.ts', "import './caller';")
+    write('src/comment.ts', '// import "./core";\nexport const unrelated = true;')
+    write('src/block.ts', '/* import "./core"; */')
+    write('src/template.ts', 'const example = `import "./core";`;')
+    write('src/banner.tsx', 'export function Banner() { return <div>import "./core";</div>; }')
+    write('src/default.tsx', 'export default <div>require("./core")</div>;')
+    write('src/fragment.tsx', 'export default <>\nimport "./core";\n</>;')
+    write('src/default-regex.js', 'export default /require(".")/;')
+    write('src/division.js', 'const result = 1 / /require(".")/.test(s);')
+    write('src/instanceof.js', 'const result = value instanceof /require(".")/;')
+    write('src/member-target.ts', 'export const value = 1;')
+    write('src/keyword-member.ts', 'const value = obj.new / require("./member-target") / 2;\n'
+          'const other = obj?.instanceof / require("./member-target") / 2;\n'
+          'import "./member-target";')
+    write('src/restricted.js', 'while (condition) { break\n /require(".")/.test(s); }')
+    write('src/index.ts', 'export const index = true;')
+    write('src/regex.ts', 'declare const condition: boolean, s: string; if (condition) /import "."/.test(s);')
+    write('src/string.ts', 'const example = \'import "./core";\';')
+    write('src/alias.ts', 'import {actual} from "@service";')
+    # Scanner candidate from an unresolved HTTP receiver is not a consumer of core.
+    write('src/http.ts', "declare const http: any; http.actual();")
+    write('src/test-helper.ts', 'export function testHelper() {}')
+    write('src/core.spec.ts', "import './test-helper.spec';")
+    write('src/test-helper.spec.ts', 'export function testHelper() {}')
+    save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
+    saved = (tmp_path / '.kgmaker/graph.json').read_bytes()
+
+    def invoke(*args):
+        import sys
+        monkeypatch.setattr(sys, 'argv', ['kgmaker', 'impact', '--root', str(tmp_path), *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        return capsys.readouterr().out
+
+    args = ('--scope', 'production', 'src/core.ts')
+    result = json.loads(invoke(*args, '--format', 'json'))
+    assert [(row['path'], row['hops']) for row in result['impacted']] == [('src/caller.ts', 1), ('src/indirect.ts', 2)]
+    assert all(s['relation'] == 'import' for row in result['impacted'] for s in row['supports'])
+    assert json.loads(invoke('--scope', 'production', 'src/index.ts', '--format', 'json'))['impacted'] == []
+    member_impact = json.loads(invoke('--scope', 'production', 'src/member-target.ts', '--format', 'json'))
+    assert [row['path'] for row in member_impact['impacted']] == ['src/keyword-member.ts']
+    assert {support['source_line'] for support in member_impact['impacted'][0]['supports']} == {1, 2, 3}
+    assert any(d['code'] == 'IMPORT_ALIAS_REQUIRES_COMPILER' and d['path'] == 'src/alias.ts'
+               for d in result['diagnostics'])
+    assert all(s['source_line'] == 1 and s['evidence_ids'] for row in result['impacted'] for s in row['supports'])
+    text = invoke(*args)
+    assert all(row['path'] in text for row in result['impacted'])
+    assert 'src/http.ts' not in text and 'COMPILER_CONTEXT_UNAVAILABLE' in text
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == saved
+    assert json.loads(invoke('--scope', 'test', 'src/test-helper.spec.ts', '--format', 'json'))['impacted'][0]['path'] == 'src/core.spec.ts'
+
+    (tmp_path / 'src/core.ts').rename(tmp_path / 'src/renamed.ts')
+    args = ('--scope', 'production', 'src/renamed.ts', '--format', 'json')
+    refreshed = json.loads(invoke(*args))
+    assert refreshed['impacted'] == []
+    assert any(d['code'] == 'IMPORT_TARGET_UNRESOLVED' and d['path'] == 'src/caller.ts' for d in refreshed['diagnostics'])
+    assert (tmp_path / '.kgmaker/graph.json').read_bytes() == saved
+    save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
+    assert refreshed == json.loads(invoke(*args))
+
+
+def test_file_impact_workspace_repository_identity(tmp_path, monkeypatch, capsys):
+    for repo in ('first', 'second'):
+        folder = tmp_path / repo / 'src'
+        folder.mkdir(parents=True)
+        (folder / 'core.ts').write_text('export class Core {}')
+        (folder / 'use.ts').write_text("import {Core} from './core';")
+    manifest = tmp_path / 'workspace.json'
+    manifest.write_text(json.dumps({'schema_version': 1, 'workspace_id': 'impact', 'repositories': [
+        {'id': 'first', 'role': 'frontend', 'path': 'first'},
+        {'id': 'second', 'role': 'frontend', 'path': 'second'}]}))
+    monkeypatch.setattr('sys.argv', ['kgmaker', 'impact', '--root', str(tmp_path), '--workspace', str(manifest),
+                                     '--scope', 'production', '--format', 'json', '@first/src/core.ts'])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    rows = json.loads(capsys.readouterr().out)['impacted']
+    assert [r['path'] for r in rows] == ['@first/src/use.ts']
+    assert rows[0]['supports'][0]['target_path'] == '@first/src/core.ts'
+
+
+def test_file_impact_configured_alias_and_compiler_caller(tmp_path, monkeypatch, capsys):
+    import shutil
+    from kgmaker.inspection import inspect_frontend, worker_home
+
+    # An explicit TS compiler inspection, never an implicit worker launch.
+    if not shutil.which('node') or not (worker_home() / 'typescript/node_modules/typescript/lib/typescript.js').is_file():
+        pytest.skip('Pinned TypeScript worker unavailable')
+    src = tmp_path / 'src'
+    src.mkdir()
+    (src / 'core.ts').write_text('export function lookup(): number { return 1; }')
+    (src / 'other.ts').write_text('export function lookup(): number { return 2; }')
+    (src / 'app.ts').write_text("import { lookup } from '@service';\nexport function run() { return lookup(); }\n")
+    (src / 'http.ts').write_text('declare const client: any;\nexport function runHttp() { return client.lookup(); }\n')
+    for name, target in [('tsconfig.json', 'src/core.ts'), ('alternate.json', 'src/other.ts')]:
+        (tmp_path / name).write_text(json.dumps({'compilerOptions': {'module': 'commonjs', 'target': 'ES2022',
+            'baseUrl': '.', 'paths': {'@service': [target]}, 'strict': True}, 'include': ['src/*.ts']}))
+    save_graph(scan_repository(tmp_path), tmp_path, generate_docs=False)
+
+    def invoke(args, expected=0):
+        monkeypatch.setattr('sys.argv', ['kgmaker', *args, '--root', str(tmp_path)])
+        with pytest.raises(SystemExit) as result:
+            main()
+        output = capsys.readouterr()
+        assert result.value.code == expected, output
+        return json.loads(output.out) if expected == 0 else output.err
+
+    base = ['impact', '--scope', 'production', '--format', 'json', 'src/core.ts']
+    assert invoke(base)['impacted'] == []
+    first_result = inspect_frontend(tmp_path, module='first')
+    first = first_result['context']['id']
+    # The source-only path resolver cannot resolve this bare alias, but the
+    # explicitly configured compiler proof still resolves the actual call.
+    assert any(d['code'] == 'IMPORT_ALIAS_REQUIRES_COMPILER' for d in first_result['diagnostics'])
+    second = inspect_frontend(tmp_path, module='second', tsconfig='alternate.json')['context']['id']
+    assert first != second
+    assert 'Explicit --context required' in invoke(base, expected=2)
+    result = invoke([*base, '--context', first])
+    assert [r['path'] for r in result['impacted']] == ['src/app.ts']
+    call, = [s for s in result['impacted'][0]['supports'] if s['relation'] == 'compiler call']
+    assert call['source_line'] == 2 and call['evidence_kind'] == 'SYMBOL_RESOLVED'
+    assert any(s['relation'] == 'compiler alias' for s in result['impacted'][0]['supports'])
+    callers = invoke(['callgraph', 'callers', '--scope', 'production', '--context', first, '--symbol', call['target_id']])
+    assert any(r['caller'] == call['source_id'] and r['call_site'] == call['call_site'] for r in callers['results'])
+    assert invoke([*base, '--context', second])['impacted'] == []
+    assert any(d['code'] == 'UNRESOLVED_CALL' and d['path'] == 'src/http.ts' for d in result['diagnostics'])
+
+    (src / 'core.ts').write_text('export function lookup(): number { return 3; }')
+    stale = invoke(base)
+    assert stale['impacted'] == [] and stale['context_id'] is None
+    assert any(d['code'] == 'STALE_COMPILER_CONTEXT' for d in stale['diagnostics'])

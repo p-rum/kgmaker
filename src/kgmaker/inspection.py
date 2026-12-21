@@ -20,7 +20,7 @@ from .compiler_sources import (
 )
 from .control_flow import from_body
 from .model import Edge, KnowledgeGraph, Node, edge_order_key
-from .scanner import scan_repository
+from .scanner import IMPORT_RESOLUTION_VERSION, scan_repository
 from .store import graph_revision, save_graph
 from .worker_protocol import WorkerError, handshake, request_worker
 from .http_execution import redact_uri_text
@@ -640,6 +640,15 @@ def _stage_graph(payload, base, selected, response):
     return graph
 
 
+def _inspection_status(graph: KnowledgeGraph, response: dict) -> str:
+    # Source-pattern import diagnostics describe navigation coverage, not the
+    # selected compiler's module resolution. Keep them in the graph and report;
+    # actual compiler diagnostics/status still determine compiler completeness.
+    partial = (response['status'] == 'PARTIAL'
+               or any(d.get('extractor') != IMPORT_RESOLUTION_VERSION for d in graph.diagnostics))
+    return 'PARTIAL' if partial else 'COMPLETE_WITHIN_SUPPORTED_MATRIX'
+
+
 def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production", repo_id="local",
                      module="frontend", source_set="main", ui_framework=None, home=None,
                      timeout=120, cancel_file=None, publish=True, strict=False, _from_manifest=False) -> dict:
@@ -715,7 +724,7 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     graph = stages.run('compiler-graph',
         lambda: graph_payload(graph_from_response(root, model_base, response, selected, project_model=model)),
         lambda value: _stage_graph(value, model_base, selected, response), base=model_base, upstream=response).canonical_order()
-    result = {"status": "PARTIAL" if graph.diagnostics or response["status"] == "PARTIAL" else "COMPLETE_WITHIN_SUPPORTED_MATRIX",
+    result = {"status": _inspection_status(graph, response),
               "mode": selected["mode"], "context": selected, "coverage": response["coverage"],
               "diagnostics": graph.diagnostics, "graph": graph.to_dict()}
     if strict and result["status"] == "PARTIAL":
@@ -933,7 +942,7 @@ def inspect_jvm(root: Path, *, classpath: list | None = None, bytecode_roots: li
         return graph_payload(augment_retry_graph(root, augmented, selected_retry))
     graph = stages.run('framework-graph', augment,
         lambda value: _stage_graph(value, base, selected, response), base=graph, upstream=response).canonical_order()
-    result = {"status": "PARTIAL" if graph.diagnostics or response["status"] == "PARTIAL" else "COMPLETE_WITHIN_SUPPORTED_MATRIX",
+    result = {"status": _inspection_status(graph, response),
               "mode": selected["mode"], "context": selected, "coverage": response["coverage"], "diagnostics": graph.diagnostics,
               "graph": graph.to_dict()}
     if strict and result["status"] == "PARTIAL":

@@ -11,9 +11,11 @@ import hashlib
 import os
 import re
 import stat
-from collections import defaultdict
+from collections import defaultdict, deque
+from collections.abc import Iterator
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from itertools import islice
 from dataclasses import asdict, dataclass, field, replace
 
 from .domain import connect_persistence, extract_domain, extract_openapi, merge_domain_nodes
@@ -24,6 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
+IMPORT_RESOLUTION_VERSION = "import-paths-8"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -61,9 +64,6 @@ MAX_GRAPH_FILES = 20_000
 
 PY_IMPORT = re.compile(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w.]+))", re.M)
 JVM_IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.*]+)", re.M)
-JS_IMPORT = re.compile(
-    r"(?:\bfrom\s*|\bimport\s*\(|\brequire\s*\()\s*['\"]([^'\"]+)['\"]"
-)
 GO_IMPORT = re.compile(r"^\s*(?:import\s+\(?\s*|\s*)\"([^\"]+)\"", re.M)
 RUST_IMPORT = re.compile(r"^\s*use\s+([\w:]+)", re.M)
 PY_DEF = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(([^\n]*)\)", re.M)
@@ -185,51 +185,451 @@ def _extract_symbols(text: str, path: str, language: str) -> list[Node]:
     return found
 
 
-def _imports(text: str, language: str) -> list[str]:
+def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
+    """Return the exclusive end of a complete ordinary literal."""
+    delimiter = text[start]
+    in_class = False
+    pos = start + 1
+    while pos < len(text):
+        char = text[pos]
+        if char == "\n":
+            return None
+        if char == "\\":
+            pos += 2
+            continue
+        if regex and char == "[":
+            in_class = True
+        elif regex and char == "]":
+            in_class = False
+        elif char == delimiter and not in_class:
+            return pos + 1
+        pos += 1
+    return None
+
+
+# Slash and JSX literals can start expressions after these tokens. Contextual
+# grammar (including arbitrary automatic semicolon insertion) belongs to the
+# compiler; this scanner only claims bounded source-level import evidence.
+_JS_EXPRESSION_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
+                                  "|", "^", "%", "+", "-", "*", "/", "<", ">", "return", "throw",
+                                  "case", "yield", "await", "void", "typeof", "delete", "of", "in", "instanceof", "new",
+                                  "else", "do", "=>", "...", "<<", ">>", ">>>", "<=", ">=",
+                                  "<control-end>", "<block-end>", "<export-default>", "<statement-end>"})
+_JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch", "<for-await>"})
+_JS_BLOCK_AFTER = frozenset({"<control-end>", "else", "do", "try", "finally"})
+_JSX_TAG_NAME = re.compile(r"<([A-Za-z_$][\w$.:-]*)(?=[\s/>])")
+_TSX_TYPE_PARAM = re.compile(r"<[A-Za-z_$][\w$]*\s*(?:(extends)\b|[,=])")
+
+
+@dataclass
+class _JSFrame:
+    mode: str
+    offset: int = 0
+    braces: int = 0
+    angles: int = 0
+    previous: str = ""
+    control_parens: list[bool] = field(default_factory=list)
+    statement_braces: list[bool] = field(default_factory=list)
+    restricted_statement: int = 0
+
+
+def _jsx_start(text: str, pos: int, *, tsx: bool) -> bool:
+    if pos + 1 >= len(text):
+        return False
+    next_char = text[pos + 1]
+    if not (next_char.isalpha() or next_char in "_$>"):
+        return False
+    if tsx:
+        # TSX's disambiguating comma/default/constraint makes a generic
+        # arrow parameter list code, not markup. Attribute "extends=" and
+        # boolean "extends" at the end of a tag remain JSX.
+        generic = _TSX_TYPE_PARAM.match(text, pos)
+        if generic:
+            if generic.group(1) is None:
+                return False
+            following = text[generic.end():].lstrip()
+            if following and following[0] not in "=>/":
+                return False
+    return True
+
+
+def _jsx_after_brace(text: str, pos: int) -> bool:
+    """Conservative bounded lookahead for markup after an ambiguous brace.
+
+    A closing brace may end a declaration or an object expression. Require
+    a closing/self-closing tag in this ambiguous case, not just a comparison
+    operator followed by an identifier.
+    """
+    limit = min(len(text), pos + 65536)
+    if text.startswith("<>", pos):
+        return text.find("</>", pos + 2, limit) >= 0
+    name = _JSX_TAG_NAME.match(text, pos)
+    if name is None:
+        return False
+    tag_end = text.find(">", name.end(), limit)
+    return (tag_end > pos and text[tag_end - 1] == "/"
+            or text.find("</" + name.group(1) + ">", name.end(), limit) >= 0)
+
+
+def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iterator[tuple[str, str, int]]:
+    """Yield root code and ordinary string tokens with original offsets.
+
+    Comments, string bodies, regex literals, templates and JSX markup cannot
+    supply module tokens. Template interpolations and JSX expression bodies
+    are opaque in this source-only pass; JSX expression gaps are reported.
+    The stack handles nested JSX and templates without recursion.
+    """
+    pos = 0
+    suffix = PurePosixPath(path).suffix.lower()
+    frames = [_JSFrame("code")]
+
+    def gap(offset: int, code: str, reason: str) -> None:
+        diagnostics.append({"path": path, "source_line": _line_for(text, offset),
+                            "code": code, "reason": reason, "extractor": IMPORT_RESOLUTION_VERSION})
+
+    def jsx_expression(*, report: bool = True) -> None:
+        if report:
+            gap(pos, "IMPORT_JSX_EXPRESSION_UNSUPPORTED",
+                "JSX expression imports require compiler inspection")
+        frames.append(_JSFrame("code", pos, braces=1))
+
+    while pos < len(text):
+        char = text[pos]
+        frame = frames[-1]
+        if frame.mode == "template":
+            if char == "\\":
+                pos += 2
+            elif char == "`":
+                frames.pop()
+                pos += 1
+            elif text.startswith("${", pos):
+                frames.append(_JSFrame("code", pos, braces=1))
+                pos += 2
+            else:
+                pos += 1
+            continue
+        if frame.mode == "jsx-tag":
+            if char in ("'", '"'):
+                # JSX attribute strings may span physical lines; unlike
+                # JS strings, a backslash does not escape their delimiter.
+                end = (_js_quoted_end(text, pos) if frame.angles else text.find(char, pos + 1) + 1)
+                if not end:
+                    break
+                pos = end
+                continue
+            if char == "{":
+                jsx_expression(report=not frame.angles)
+            elif char == "<":
+                frame.angles += 1
+            elif char == ">" and frame.angles:
+                frame.angles -= 1
+            elif text.startswith("/>", pos) and not frame.angles:
+                frames.pop()
+                pos += 2
+                continue
+            elif char == ">":
+                frame.mode = "jsx-text"
+            pos += 1
+            continue
+        if frame.mode == "jsx-text":
+            if char == "{":
+                jsx_expression()
+            elif text.startswith("</", pos):
+                frame.mode = "jsx-close"
+                pos += 2
+                continue
+            elif char == "<" and _jsx_start(text, pos, tsx=False):
+                frames.append(_JSFrame("jsx-tag", pos))
+            pos += 1
+            continue
+        if frame.mode == "jsx-close":
+            if char == ">":
+                frames.pop()
+            pos += 1
+            continue
+        if char.isspace():
+            if char == "\n" and frame.restricted_statement:
+                frame.previous = "<statement-end>"
+                frame.restricted_statement = 0
+            pos += 1
+            continue
+        if text.startswith("//", pos) or (pos == 0 and text.startswith("#!")):
+            end = text.find("\n", pos)
+            pos = len(text) if end < 0 else end
+            continue
+        if text.startswith("/*", pos):
+            end = text.find("*/", pos + 2)
+            if end >= 0 and frame.restricted_statement and "\n" in text[pos:end]:
+                frame.previous = "<statement-end>"
+                frame.restricted_statement = 0
+            pos = len(text) if end < 0 else end + 2
+            continue
+        if char == "`":
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            frame.previous = "<literal>"
+            frames.append(_JSFrame("template", pos))
+            pos += 1
+            continue
+        if char in ("'", '"'):
+            end = _js_quoted_end(text, pos)
+            if end is None:
+                # Malformed input: do not recognize a fake import within an
+                # unclosed literal. Compiler inspection owns syntax errors.
+                break
+            if len(frames) == 1:
+                yield "string", text[pos + 1:end - 1], pos + 1
+            frame.previous = "<literal>"
+            pos = end
+            continue
+        if char == "/" and frame.previous in _JS_EXPRESSION_AFTER:
+            end = _js_quoted_end(text, pos, regex=True)
+            if end is not None:
+                if len(frames) == 1:
+                    yield "opaque", "", pos
+                frame.previous = "<literal>"
+                pos = end
+                continue
+        if char == "/" and frame.previous == "}" and _js_quoted_end(text, pos, regex=True) is not None:
+            # An arbitrary closing brace could end an object expression or a
+            # block. Do not promote regex-body text to a call, or guess that
+            # division operands are imports. Leave an explicit source gap and
+            # resume on the next physical line.
+            gap(pos, "IMPORT_REGEX_BOUNDARY_UNSUPPORTED",
+                "Slash after an ambiguous closing brace requires compiler inspection")
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            frame.previous = "<literal>"
+            end = text.find("\n", pos)
+            pos = len(text) if end < 0 else end
+            continue
+        if (char == "<" and suffix in {".jsx", ".tsx"}
+                and (frame.previous in _JS_EXPRESSION_AFTER
+                     or (frame.previous == "}" and _jsx_after_brace(text, pos)))
+                and _jsx_start(text, pos, tsx=suffix == ".tsx")):
+            if frame.previous == "}":
+                gap(pos, "IMPORT_JSX_BOUNDARY_UNSUPPORTED",
+                    "JSX after an ambiguous closing brace requires compiler inspection")
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            frame.previous = "<literal>"
+            frames.append(_JSFrame("jsx-tag", pos))
+            pos += 1
+            continue
+        if len(frames) > 1:
+            if char == "{":
+                frame.braces += 1
+            elif char == "}":
+                frame.braces -= 1
+                if frame.braces == 0:
+                    frames.pop()
+                    pos += 1
+                    continue
+        start = pos
+        pos += 1
+        if char.isalnum() or char in "_$":
+            while pos < len(text) and (text[pos].isalnum() or text[pos] in "_$"):
+                pos += 1
+            kind = "word"
+        else:
+            kind = "punct"
+            if char == "=" and text.startswith("=>", start):
+                pos += 1
+            elif char == "." and text.startswith("...", start):
+                pos += 2
+            elif char in "<>":
+                # Distinguish adjacent shifts from a comparison with JSX
+                # as its right operand (e.g. a < <div />).
+                if text.startswith(char * 2, start):
+                    pos += 1
+                    if char == ">" and text.startswith(">>>", start):
+                        pos += 1
+                elif text.startswith(char + "=", start):
+                    pos += 1
+        value = text[start:pos]
+        member_name = kind == "word" and frame.previous in {".", "<private-member>"}
+        if frame.restricted_statement:
+            # break/continue may carry one label; a line terminator ends the
+            # restricted statement, even inside a block comment.
+            frame.restricted_statement = (2 if frame.restricted_statement == 1
+                                          and kind == "word" else 0)
+        if not member_name and value in {"break", "continue", "debugger"}:
+            frame.restricted_statement = 1 if value != "debugger" else 2
+        if value == "(":
+            frame.control_parens.append(frame.previous in _JS_CONTROL_HEADERS)
+        if value == "{":
+            frame.statement_braces.append(frame.previous in _JS_BLOCK_AFTER)
+        control_end = value == ")" and frame.control_parens and frame.control_parens.pop()
+        block_end = value == "}" and frame.statement_braces and frame.statement_braces.pop()
+        if member_name:
+            # IdentifierName after member access is not a contextual keyword.
+            # The same token kind also excludes member methods from the import
+            # recognizer, including optional chaining and private members.
+            frame.previous = "<member>"
+            kind = "member"
+        elif value == "#" and frame.previous == ".":
+            frame.previous = "<private-member>"
+        elif control_end:
+            frame.previous = "<control-end>"
+        elif block_end:
+            frame.previous = "<block-end>"
+        elif value == "await" and frame.previous == "for":
+            frame.previous = "<for-await>"
+        elif value == "default" and frame.previous == "export":
+            frame.previous = "<export-default>"
+        else:
+            frame.previous = value
+        if len(frames) == 1:
+            yield kind, value, start
+    unfinished_jsx = next((frame for frame in frames if frame.mode.startswith("jsx-")), None)
+    if unfinished_jsx is not None:
+        gap(unfinished_jsx.offset, "IMPORT_JSX_BOUNDARY_UNSUPPORTED",
+            "Unterminated or unsupported JSX boundary requires compiler inspection")
+
+
+def _javascript_imports(text: str, *, path: str, diagnostics: list[dict]) -> list[tuple[str, int]]:
+    """Recognize literal side-effect, from-clause, dynamic and require imports."""
+    tokens = iter(_javascript_tokens(text, path=path, diagnostics=diagnostics))
+    window = deque(islice(tokens, 4))
+    imports: list[tuple[str, int]] = []
+    previous = None
+    from_clause = False
+    depth = 0
+    while window:
+        kind, value, offset = window[0]
+        following = window[1] if len(window) > 1 else None
+        member = previous is not None and previous[:2] == ("punct", ".")
+        module_boundary = depth == 0 and (
+            previous is None or previous[:2] in {("punct", ";"), ("punct", "}")}
+            or "\n" in text[previous[2]:offset])
+        specifier = None
+        if kind == "punct" and value == ";":
+            from_clause = False
+        elif kind == "word" and not member:
+            if value == "from" and from_clause and depth == 0 and following and following[0] == "string":
+                specifier = following
+                from_clause = False
+            elif value == "import" and module_boundary and following and following[0] == "string":
+                specifier = following
+                from_clause = False
+            elif value in {"import", "require"} and following and following[:2] == ("punct", "("):
+                # A concatenated argument or a method named .require is not a
+                # known literal module path; keep dynamic resolution compiler-only.
+                if (len(window) == 4 and window[2][0] == "string"
+                        and (window[3][:2] == ("punct", ")")
+                             or (value == "import" and window[3][:2] == ("punct", ",")))):
+                    specifier = window[2]
+            elif module_boundary and value == "import" and following and following[:2] != ("punct", "."):
+                from_clause = True
+            elif module_boundary and value == "export" and following and following[1] in {"{", "*", "type"}:
+                from_clause = True
+        if specifier is not None and specifier[1]:
+            imports.append((specifier[1], _line_for(text, specifier[2])))
+        if kind == "punct":
+            if value in {"{", "(", "["}:
+                depth += 1
+            elif value in {"}", ")", "]"}:
+                depth = max(0, depth - 1)
+        previous = window[0]
+        window.popleft()
+        successor = next(tokens, None)
+        if successor is not None:
+            window.append(successor)
+    return imports
+
+
+def _imports(text: str, language: str, *, path: str, diagnostics: list[dict]) -> list[tuple[str, int]]:
+    if language == "javascript":
+        return _javascript_imports(text, path=path, diagnostics=diagnostics)
     pattern = {
         "python": PY_IMPORT,
         "jvm": JVM_IMPORT,
-        "javascript": JS_IMPORT,
         "go": GO_IMPORT,
         "rust": RUST_IMPORT,
     }.get(language)
     if pattern is None:
         return []
-    imports: list[str] = []
+    imports: list[tuple[str, int]] = []
     for match in pattern.finditer(text):
-        value = next((group for group in match.groups() if group), "").strip()
-        if value:
-            imports.append(value)
+        group = next((i for i, value in enumerate(match.groups(), 1) if value), None)
+        if group is not None:
+            value = match.group(group).strip()
+            if value:
+                imports.append((value, _line_for(text, match.start(group))))
     return imports
 
 
-def _candidate_paths(root: Path, source: str, import_name: str, known_files: set[str]) -> list[str]:
-    """Resolve an import to internal files when its path is unambiguous."""
-    source_path = Path(source)
-    stem = import_name.split(".")[-1].split("/")[-1].split("::")[-1]
+def _candidate_paths(root: Path, source: str, import_name: str, known_files: set[str], *,
+                     diagnostics: list[dict] | None = None, line: int | None = None) -> list[str]:
+    """Resolve unambiguous in-repo names in the importing source's existing scope.
+
+    Paths here are indexed POSIX paths, not filesystem lookups. Bare TypeScript
+    and JavaScript specifiers require a matching compiler configuration; a
+    coincidentally named file is not proof of alias or package resolution.
+    """
+    source_path = PurePosixPath(source)
+    language = EXTENSIONS.get(source_path.suffix.lower())
+    javascript = language == "javascript"
+
+    def gap(code: str, reason: str) -> list[str]:
+        if diagnostics is not None:
+            diagnostics.append({"path": source, "source_line": line, "code": code,
+                                "specifier": _public_source_text(import_name)[:300],
+                                "reason": reason, "extractor": IMPORT_RESOLUTION_VERSION})
+        return []
+
+    if import_name.startswith("/") or "\\" in import_name:
+        return gap("IMPORT_UNSUPPORTED_PATH", "Absolute or non-POSIX import path is unsupported")
     candidates: set[str] = set()
-    if import_name.startswith(".") or import_name.startswith("/"):
-        if import_name.startswith(".") and not import_name.startswith("./") and not import_name.startswith("../"):
-            leading_dots = len(import_name) - len(import_name.lstrip("."))
-            base = source_path.parent
-            for _ in range(max(0, leading_dots - 1)):
-                base = base.parent
-            module = import_name[leading_dots:].replace(".", "/")
-            relative = (base / module).as_posix()
+    if import_name.startswith("."):
+        parts = list(source_path.parent.parts)
+        if import_name.startswith(("./", "../")) or (javascript and import_name in {".", ".."}):
+            segments = import_name.split("/")
+        elif language == "python":
+            leading = len(import_name) - len(import_name.lstrip("."))
+            segments = [".."] * (leading - 1) + import_name[leading:].split(".")
         else:
-            relative = (source_path.parent / import_name).as_posix()
-        relative = str(Path(relative))
-        for suffix in ("", ".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".java", ".kt", ".go", ".rs", "/index.ts", "/index.js"):
-            if relative + suffix in known_files:
-                candidates.add(relative + suffix)
+            return gap("IMPORT_UNSUPPORTED_PATH", "Unsupported relative import syntax")
+        for segment in segments:
+            if segment == "..":
+                if not parts:
+                    return gap("IMPORT_OUTSIDE_ROOT", "Relative import escapes the repository root")
+                parts.pop()
+            elif segment not in {"", "."}:
+                parts.append(segment)
+        relative = "/".join(parts)
+        if javascript:
+            extensions = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx")
+        elif language == "python":
+            extensions = (".py",)
+        else:
+            extensions = (".java", ".kt", ".go", ".rs")
+        # An empty path denotes the repository directory, not /index.ts.
+        prefix = relative + "/" if relative else ""
+        targets = {relative, *(relative + ext for ext in extensions if relative),
+                   *(prefix + "index" + ext for ext in extensions if javascript)}
+        if language == "python":
+            targets.add(prefix + "__init__.py")
+        candidates = known_files & targets
+        if not candidates:
+            return gap("IMPORT_TARGET_UNRESOLVED", "Relative import has no matching indexed source in scope")
+    elif javascript:
+        # The spelling alone cannot distinguish an npm package from an alias.
+        # Mark every occurrence as an unresolved SOURCE_ONLY boundary, rather
+        # than using coincidental basenames to decide whether a gap exists.
+        return gap("IMPORT_ALIAS_REQUIRES_COMPILER",
+                   "Bare module specifier needs matching compiler evidence (package or alias)")
     else:
         # Match package/module paths and class-like imports without guessing between duplicates.
         normalized = import_name.replace(".", "/").replace("::", "/")
+        stem = normalized.split("/")[-1]
         for file in known_files:
-            without_ext = str(Path(file).with_suffix(""))
-            if without_ext.endswith(normalized) or Path(file).stem == stem:
+            without_ext = str(PurePosixPath(file).with_suffix(""))
+            if without_ext == normalized or without_ext.endswith("/" + normalized) or PurePosixPath(file).stem == stem:
                 candidates.add(file)
-    return sorted(candidates) if len(candidates) == 1 else []
+    if len(candidates) > 1:
+        return gap("IMPORT_TARGET_AMBIGUOUS", "Multiple indexed sources match the import in scope")
+    return sorted(candidates)
 
 
 def _should_skip(path: Path, relative: Path) -> bool:
@@ -398,13 +798,18 @@ def scan_repository(root: Path, *, project_model: dict | None = None, strict: bo
             if node.role == "executable_code":
                 symbol_names[(node.scope, node.name)].append(node)
 
+    paths_by_scope = defaultdict(set)
+    for path, node in file_nodes.items():
+        paths_by_scope[node.scope].add(path)
+
     for relative, text in content_by_file.items():
         language = EXTENSIONS[Path(relative).suffix.lower()]
-        for imported in _imports(text, language):
-            allowed = {p for p in content_by_file if file_nodes[p].scope == file_nodes[relative].scope}
-            for target in _candidate_paths(root, relative, imported, allowed):
+        for imported, line in _imports(text, language, path=relative, diagnostics=classifier.diagnostics):
+            allowed = paths_by_scope[file_nodes[relative].scope]
+            for target in _candidate_paths(root, relative, imported, allowed, diagnostics=classifier.diagnostics, line=line):
                 if target != relative:
-                    edges.add(Edge(file_nodes[relative].id, file_nodes[target].id, "imports", imported))
+                    edges.add(Edge(file_nodes[relative].id, file_nodes[target].id, "imports", imported,
+                                   source_file=relative, source_line=line))
 
         source_symbols = {node.name: node for node in symbols_by_file[relative]}
         for match in CALL_TOKEN.finditer(text) if file_nodes[relative].role == "executable_code" else ():

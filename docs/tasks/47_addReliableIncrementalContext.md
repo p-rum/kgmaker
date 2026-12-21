@@ -497,6 +497,10 @@ cycles, a test-only caller and a renamed target. Check text/JSON parity,
 evidence-only behavior and the absence of fabricated consumer edges when an
 HTTP client remains unresolved. Compare refreshed and clean fixture results.
 
+Implementation evidence: [change 297](../changes/297_resolveScopedFileImpact.md)
+records the exact fixture, proof boundaries, test outcomes and compatibility.
+The separate incoming-refresh and cross-contract owners remain unchanged.
+
 ### T047-S16 — Consistent source and test selection
 
 - Depends on: T047-S01, T046-S03.
