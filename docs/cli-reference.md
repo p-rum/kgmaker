@@ -286,6 +286,14 @@ kgmaker callgraph callees [-h] [--root ROOT] [--scope {production,test,test_fixt
 kgmaker callgraph path [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --from FROM_SYMBOL --to TO_SYMBOL [--max-depth MAX_DEPTH] [--include-dispatch-candidates]
 ```
 
+## safeguards
+
+```text
+kgmaker safeguards [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] --target TARGET [--mapping MAPPING] [--format {json}]
+```
+
+Read-only bounded static safeguard assignment for an exact selected compiler or Spring endpoint ID. See [Safeguard evidence](compiler-inspection.md#bounded-static-safeguard-evidence) for the versioned report and mapping contract. It does not assess runtime security or execute a project.
+
 ## entrypoints
 
 ```text

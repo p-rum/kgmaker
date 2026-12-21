@@ -116,6 +116,20 @@ public final class JavaFrontend {
         metadata.put("return_type",element.getReturnType().toString());
         metadata.put("parameter_types",element.getParameters().stream().map(p->p.asType().toString()).toList());
         metadata.put("parameter_names",element.getParameters().stream().map(p->p.getSimpleName().toString()).toList());
+        // Only the statically resolved MVC validation parameter contract is emitted.
+        // A declared generic/array/error type is not an ordinary local DTO binding.
+        var guardParameters=new ArrayList<Map<String,Object>>();
+        for(int i=0;i<element.getParameters().size();i++) {
+            var parameter=element.getParameters().get(i);
+            var annotations=parameter.getAnnotationMirrors().stream().map(a->
+                ((TypeElement)a.getAnnotationType().asElement()).getQualifiedName().toString()).toList();
+            if(!annotations.contains("jakarta.validation.Valid")&&!annotations.contains("javax.validation.Valid"))continue;
+            if(parameter.asType() instanceof DeclaredType type&&type.getKind()==TypeKind.DECLARED
+                    &&type.getTypeArguments().isEmpty()&&type.asElement() instanceof TypeElement dto&&dto.getTypeParameters().isEmpty()) {
+                guardParameters.add(map("index",i,"type",dto.getQualifiedName().toString(),"annotations",annotations));
+            }
+        }
+        if(!guardParameters.isEmpty())metadata.put("safeguard_parameters",guardParameters);
         metadata.put("throws",element.getThrownTypes().stream().map(TypeMirror::toString).toList());
         return state.method(owner(element),element.getKind()==ElementKind.CONSTRUCTOR?"<init>":element.getSimpleName().toString(),descriptor(element),location,metadata);
     }

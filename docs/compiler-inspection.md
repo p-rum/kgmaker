@@ -81,6 +81,66 @@ does not run Maven, Gradle, Node or the application. Use explicit inspection to
 refresh compiler evidence. Check [TypeScript freshness](typescript-freshness.md),
 [callback evidence](typescript-callbacks.md) and [inspection cache](stage-content-cache.md).
 
+## Bounded static safeguard evidence
+
+After explicit JVM inspection with the **actual** selected Spring compiler
+classpath, component-scan packages and profile/condition context, use an exact
+endpoint ID from `kgmaker entrypoints` and the selected compiler context:
+
+```bash
+kgmaker safeguards --root app --context CONTEXT_ID --target ENDPOINT_ID
+```
+
+The read-only schema-version-1 report contains a selected snapshot fingerprint,
+context/target IDs, content-fingerprinted safeguard records and exact evidence
+IDs/source byte hashes and lines. `PROVEN_STATIC` means assignment in this
+bounded static model, not proof of actual enforcement, completeness or runtime
+security. `CONDITIONAL` describes a declaration with missing/unsupported
+applicability; `UNKNOWN` means no supported assignment, not a vulnerability.
+Coverage stays `PARTIAL` and execution `NOT_OBSERVED`. Stale or ambiguous
+compiler contexts are rejected; inspect explicitly, never refresh as a side
+effect of reading safeguards.
+
+Supported first subset: direct managed Spring MVC controller endpoint with
+resolved `@PreAuthorize` simple literal role/authority or authenticated check
+(or bounded `@Secured` role list), unique directly active
+`@EnableMethodSecurity` with matching enabled family and explicit class-proxy
+strategy, public interceptable method/class. Profile-disabled, ambiguous,
+unsupported proxy, self-invocation or dynamic authorization remains conditional.
+Exact resolved MVC `@RequestBody @Valid` parameter with a local non-generic DTO
+and a directly declared matching default-group field constraint is a static
+validation assignment, not proof of provider invocation. Javac and K1 Kotlin
+value-parameter/field annotations are supported; unmodeled compiler metadata,
+including K2 Kotlin method-annotation/parameter coverage, remains unknown.
+Custom meta-annotations, filter chain/matcher ordering, inherited/grouped/nested
+validation, tenant/data-access predicates and other application semantics are
+not determined by this subset. A property named `tenantId` is not tenant proof.
+
+Optional `--mapping mapping.json` accepts only explicit versioned user
+assertions with exact selected target ID, kind, enforcement, nonempty conditions
+and exact captured source path/line/SHA-256 citations. For example, with actual
+IDs and source SHA-256 substituted:
+
+```json
+{
+  "schema_version": 1,
+  "mappings": [{
+    "target_id": "EXACT_TARGET_ID",
+    "kind": "DATA_ACCESS",
+    "enforcement": "SERVER",
+    "conditions": ["Owner-declared data-access condition"],
+    "sources": [{"path": "src/main/java/example/NoteController.java", "line": 11, "sha256": "EXACT_SOURCE_SHA256"}]
+  }]
+}
+```
+
+Mappings are always `USER_DECLARED` / `CONDITIONAL`, never automatic compiler
+proof. TypeScript mappings are `CLIENT` only and never establish server
+validation. Invalid or stale citations fail rather than guess. The local
+[fixture](../fixtures/safeguards/README.md) includes separately permitted,
+in-process negative and positive runtime tests, not run by safeguard reads.
+No stored graph schema migration or new independent evidence store is required.
+
 ## Persistence and named queries
 
 Inspect the target before querying. Use captured annotations, XML and exact query

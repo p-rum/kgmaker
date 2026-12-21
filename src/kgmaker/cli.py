@@ -1235,7 +1235,7 @@ def main() -> None:
     if args.command in {"template", "testgen", "trace"}:
         from .delivery_cli import run
         code = run(args)
-    elif args.command in {"inspect", "callgraph", "entrypoints", "flow", "runtime"}:
+    elif args.command in {"inspect", "callgraph", "entrypoints", "flow", "runtime", "safeguards"}:
         from .inspection_cli import run
         code = run(args)
     elif args.command in {"project", "graph", "coverage"}:

@@ -337,6 +337,9 @@ def validate_response(response: dict, selected_context: dict):
     if any("logical_key" in symbol or ("kotlin_declaration" in symbol and
                not valid_declaration(symbol["kotlin_declaration"])) for symbol in response["symbols"]):
         raise WorkerError("Invalid Kotlin declaration identity witness", "INVALID_PROTOCOL")
+    from .safeguards import valid_parameters, valid_field_annotations
+    if any(not valid_parameters(symbol) or not valid_field_annotations(symbol) for symbol in response["symbols"]):
+        raise WorkerError("Malformed compiler safeguard declaration", "INVALID_PROTOCOL")
     sites = set()
     for site in response["call_sites"]:
         if not isinstance(site.get("id"), str) or site["id"] in sites or not isinstance(site.get("caller"), str) or site["caller"] not in ids:
@@ -455,6 +458,11 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
                   "dispatch_completeness_reason": fact.get("dispatch_completeness_reason"),
                   "dispatch_classpath": fact.get("dispatch_classpath"),
                   "origin_trust": selected_context["origin_trust"], "freshness": selected_context["freshness"]}
+        if relation == "contains" and selected_context.get("language") == "jvm":
+            from .safeguards import declaration_fingerprint
+            fingerprint = declaration_fingerprint(fact)
+            if fingerprint is not None:
+                record["compiler_safeguard_fingerprint"] = fingerprint
         if (relation == "contains" and isinstance(fact.get("annotations"), list)
                 and any(isinstance(a, dict) and str(a.get("name", "")).rsplit(".", 1)[-1]
                         in {"KafkaListener", "KafkaListeners", "RetryableTopic", "DltHandler"} for a in fact["annotations"])):

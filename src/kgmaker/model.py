@@ -31,6 +31,102 @@ class Node:
 
 
 @dataclass(frozen=True)
+class SafeguardSource:
+    """One exact, byte-bound local source citation for a derived safeguard."""
+
+    path: str
+    line: int
+    sha256: str
+
+    def __post_init__(self):
+        if not isinstance(self.path, str) or not isinstance(self.sha256, str):
+            raise ValueError("Invalid safeguard source citation")
+        path = PurePosixPath(self.path)
+        if (not self.path or not path.parts or path.is_absolute() or ".." in path.parts or path.as_posix() != self.path
+                or "\\" in self.path or ":" in self.path or type(self.line) is not int or self.line < 1
+                or not re.fullmatch(r"[a-f0-9]{64}", self.sha256)):
+            raise ValueError("Invalid safeguard source citation")
+
+
+@dataclass(frozen=True)
+class Safeguard:
+    """Static applicability, not a runtime guarantee or vulnerability verdict.
+
+    This is a versioned derived record, not another stored graph authority.
+    Only selected compiler/framework proofs can establish PROVEN_STATIC.
+    """
+
+    target_id: str
+    kind: str
+    enforcement: str
+    applicability: str
+    origin: str
+    context_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    sources: tuple[SafeguardSource, ...]
+    conditions: tuple[str, ...]
+    coverage_gaps: tuple[str, ...]
+    rule: str
+
+    def __post_init__(self):
+        fields = (self.target_id, self.kind, self.enforcement, self.applicability, self.origin, self.rule)
+        if (any(not isinstance(value, str) or not value.strip() for value in fields)
+                or any(not isinstance(values, tuple) or any(not isinstance(value, str) or not value.strip() for value in values)
+                       for values in (self.context_ids, self.evidence_ids, self.conditions, self.coverage_gaps))
+                or not isinstance(self.sources, tuple) or any(not isinstance(source, SafeguardSource) for source in self.sources)
+                or self.kind not in {"AUTHORIZATION", "INPUT_VALIDATION", "TENANT_ISOLATION", "DATA_ACCESS"}
+                or self.enforcement not in {"SERVER", "CLIENT", "UNKNOWN"}
+                or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL", "UNKNOWN"}
+                or self.origin not in {"COMPILER_FRAMEWORK", "USER_DECLARED", "NO_PROOF"}
+                or not self.rule or len(self.context_ids) != 1
+                or len(set(self.evidence_ids)) != len(self.evidence_ids)
+                or not self.coverage_gaps):
+            raise ValueError("Invalid safeguard record")
+        if self.origin == "COMPILER_FRAMEWORK" and (self.enforcement != "SERVER" or not self.evidence_ids
+                or not self.sources or not self.conditions or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL"}):
+            raise ValueError("Compiler safeguard requires bound server evidence")
+        if self.applicability == "PROVEN_STATIC" and self.origin != "COMPILER_FRAMEWORK":
+            raise ValueError("Static safeguard requires bound server evidence")
+        if self.origin == "NO_PROOF" and (self.enforcement != "UNKNOWN" or self.applicability != "UNKNOWN"
+                or self.evidence_ids or self.sources or self.conditions):
+            raise ValueError("Unknown safeguard cannot contain positive evidence")
+        if self.origin == "USER_DECLARED" and (self.applicability != "CONDITIONAL" or not self.sources
+                                                or not self.conditions or self.evidence_ids):
+            raise ValueError("User safeguard is a sourced declaration, not compiler proof")
+
+    def to_dict(self) -> dict:
+        body = asdict(self)
+        # JSON-shaped deterministic, versioned data and content fingerprint.
+        for name in ("context_ids", "evidence_ids", "sources", "conditions", "coverage_gaps"):
+            body[name] = list(body[name])
+        body["schema_version"] = 1
+        identity = "safeguard:" + digest([self.target_id, self.kind, self.context_ids, self.rule, self.origin])
+        return {"id": identity, **body, "fingerprint": digest(body)}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Safeguard":
+        if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+            raise ValueError("Unsupported safeguard schema")
+        from dataclasses import fields
+        values = {f.name for f in fields(cls)}
+        if set(data) != values | {"schema_version", "id", "fingerprint"}:
+            raise ValueError("Invalid safeguard record fields")
+        args = {key: data[key] for key in values}
+        try:
+            for key in ("context_ids", "evidence_ids", "conditions", "coverage_gaps", "sources"):
+                if not isinstance(args[key], list):
+                    raise ValueError("Invalid safeguard inventory")
+                args[key] = tuple(args[key])
+            args["sources"] = tuple(SafeguardSource(**source) for source in args["sources"])
+            result = cls(**args)
+        except (TypeError, KeyError) as error:
+            raise ValueError("Invalid safeguard record") from error
+        if result.to_dict() != data:
+            raise ValueError("Safeguard content fingerprint mismatch")
+        return result
+
+
+@dataclass(frozen=True)
 class SupportGroup:
     """One complete all-of alternative, owned by direct evidence leaves."""
     id: str

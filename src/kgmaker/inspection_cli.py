@@ -52,6 +52,10 @@ def register(sub):
         else:
             p.add_argument("--symbol", required=True)
         p.add_argument("--include-dispatch-candidates", action="store_true")
+    p = sub.add_parser("safeguards", help="bounded static safeguard evidence for a selected compiler target")
+    common(p); p.add_argument("--target", required=True, help="exact compiler or Spring endpoint ID")
+    p.add_argument("--mapping", type=Path, help="optional explicit versioned user declarations")
+    p.add_argument("--format", choices=("json",), default="json")
     p = sub.add_parser("entrypoints", help="show evidence-backed entrypoints from the selected compiler context")
     common(p); p.add_argument("--format", choices=("json",), default="json")
     flow = sub.add_parser("flow", help="deterministic source CFG/process rendering")
@@ -192,6 +196,13 @@ def run(args):
             else:
                 result = callgraph.path(graph, args.from_symbol, args.to_symbol, scope=args.scope,
                                         max_depth=args.max_depth, include_candidates=args.include_dispatch_candidates)
+        elif args.command == "safeguards":
+            from .safeguards import safeguards
+            selected = [c for c in graph.contexts if c.get("analyzer_version") and c.get("freshness") != "STALE"]
+            if len(selected) != 1:
+                raise AnalysisError("Safeguards require one selected compiler context")
+            mapping = read_json(args.mapping, regular_only=True) if args.mapping else None
+            result = safeguards(args.root.resolve(), graph, context_id=selected[0]["id"], target_id=args.target, mapping=mapping)
         elif args.command == "entrypoints":
             from .views import project
             selected = project(graph, args.scope)
