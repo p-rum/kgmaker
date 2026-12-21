@@ -641,6 +641,8 @@ prepared Angular copy exercise `npm run test:ci -- --include=src/app/owners/owne
 with the project's supported reporter. Record an unavailable toolchain as
 blocked. Verify trace synchronization preserves provenance and freshness.
 
+[Merged implementation and scoped evidence](../changes/310_captureApprovedNpmVerification.md#actual-merge-receipt) · [actual pinned Vitest observations](../validation/t047-s19-vitestEvidence.json) · [integration receipt](../changes/311_recordNpmVerificationMergeReceipt.md).
+
 ## Additional acceptance for T047-S13
 
 **T047-R20 / T047-AC20.** Keep AC13 and the original repeated benchmark.

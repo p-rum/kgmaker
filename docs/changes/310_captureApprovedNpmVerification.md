@@ -53,3 +53,23 @@ Keep the original six tests. Add a single seventh to `OwnerService` with Angular
 Separate records retain exact consent reference, plan hash, run ID and raw/redacted report hash (see [sanitized observations](../validation/t047-s19-vitestEvidence.json)). The six baseline case IDs match the six passing red case IDs. The seventh failing ID (from `OwnerService sends one intact decoded lastName value and preserves missing value`) is `e61d393c6154beb5339aefeb1493a64243ecd7a1d6133f2addf41e3ba831844d`, exactly the digest of the intentionally added OwnerService test identity, not a compilation error or failure in an original test. The same seven case identities pass in both green receipts. All raw reports were removed. Both a required `advance_task(..., done)` and direct revision-CAS `save_task(... status=done)` were rejected against latest red (`LATEST_RUN_NOT_PASS`), against edits independently to source, test, exact npm script and Angular config (`STALE_RUN`), and against the retained source revision before rerun; task and journal bytes remained unchanged in all six paired gate checks. The first green is a historical captured PASS but is stale after edits, not substituted for the current result. The separately traced optional no-run task was `done` / `UNVERIFIED` / `NO_ELIGIBLE_RUN` (no reference/result); the final required task completed only after the new distinct `PASS/CURRENT` with trace `VERIFIED`. The initial acceptance harness stopped after valid baseline/red at an unregistered optional no-run task trace lookup; the resumption explicitly synced that fixture task and excluded untracked `.kgmaker` from its Git status assertion. No product or existing receipt change, and no fabricated result; all four actual receipts verified against the same frozen installed wheel. T047-AC19 is **VERIFIED_IN_SCOPE** on this product.
 
 The [preliminary independent source review](https://github.com/p-rum/kgmaker/pull/295#pullrequestreview-6437675862) found the corrected contract approvable subject to these exact gates. Report-only commit does not imply completed review/merge. Formal independent current-head review, dependency, ready/mergeable, server rules and post-merge receipt remain separate. Hosted checks observed by the review agent; no complete hosted or broad native platform matrix claim.
+
+
+## Actual merge receipt
+
+[PR #295](https://github.com/p-rum/kgmaker/pull/295) closed and merged on
+2026-12-21 at 09:34:54 UTC (Git merge commit timestamp 09:34:53 UTC). The [independent final T045 APPROVE verdict](https://github.com/p-rum/kgmaker/pull/295#pullrequestreview-6437785910)
+was recorded as a GitHub review COMMENT (not the formal APPROVED state) on
+exact base `b251e8e209a562ed8240b90646ff1b01fbd049ed` and approved head
+`0b1c409af2cdc4212da388c05c321ce4f452c990`. Actual merge
+`e7dc30467f7b81acc86c151f87923513c06f325c` has exactly those parents and
+merge tree `e950fa8a750c6d32cce0932a33fab79da23f2afd`, identical to the approved
+head; the tested product `b2c8e5fbd1ef276ff9de00da58729c55deedf206` / tree
+`1b1301788bad67fdcec2073dbecb84d4e7c75f1e` is unchanged apart from the five
+record/evidence files on the approved head. At merge the product hosted CI
+had eight of nine successful jobs, compiler-workers pending, and final-head
+CI queued; no observed concrete CI failure or all-hosted CI PASS at that
+checkpoint. The [T047-S19 canonical integration receipt](311_recordNpmVerificationMergeReceipt.md)
+updates delivery to MERGED while preserving the bounded VERIFIED_IN_SCOPE
+acceptance and all earlier limitations. No new product/native evidence is
+inferred from the documentation receipt.
