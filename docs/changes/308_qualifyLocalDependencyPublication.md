@@ -160,3 +160,20 @@ W06 reference-host verification. S18's prior product CI had eight other
 jobs green and compiler pending at the 06:44 UTC observation; no full hosted
 CI PASS is claimed. The W02 combined proof and pinned regression above confirm
 the two guards remain compatible on this exact integrated base.
+
+## Actual W02 merge receipt
+
+[PR #293](https://github.com/p-rum/kgmaker/pull/293) was independently
+[approved under T045](https://github.com/p-rum/kgmaker/pull/293#pullrequestreview-6435969840) on
+exact base `3e85406412ae9e84a1ac0436af7e9515b0f5bb0d` and head
+`27210a3ff8c2b4745e39450c77e1bbf89a07ccdc`. Actual main merge
+`fd48e5dcdead13f8f24b5c9687894c5715b239b7` (2026-12-21 06:49:14 UTC) has
+those exact parents and the approved head tree
+`1697337f062822163cbc9e82e8c08ae5145c17f8`. The exact product tree
+`89e53e37339018a240e0b300666089a08b2549d8` above differs from the
+approved tree only in the eight documentation/evidence files of this
+change record. W02 is now MERGED / VERIFIED_IN_SCOPE for the bounded positive
+local publication contract and AC01–04. W03's verified W02 dependency is
+satisfied; W03 itself is still PLANNED / NOT_RUN. No negative lookup, full
+parity, selective feature revision, recovery or cross-workspace qualification
+is inferred. [Canonical receipt](309_recordSelectivePublicationMergeReceipt.md).
