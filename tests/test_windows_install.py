@@ -265,3 +265,92 @@ def test_pilot_negative_bundle_probes_preserve_approved_source(offline_bundle, t
         'simulated_permission_denial': 'PASS_SIMULATED_NOT_ACL_EVIDENCE'}
     assert pilot.snapshot(bundle) == before
     assert not (work / 'rejected venv').exists()
+
+
+def _fixture_windows_stat(info, *, descriptor, windows=True, birthtime=True, **changes):
+    """Model the documented CPython path/fd ctime distinction, not a native run."""
+    from types import SimpleNamespace
+    fields = dict(st_dev=info.st_dev, st_ino=info.st_ino, st_mode=info.st_mode,
+                  st_size=info.st_size, st_mtime_ns=info.st_mtime_ns,
+                  st_ctime_ns=20 if descriptor else 10, st_reparse_tag=0)
+    if windows:
+        fields['st_file_attributes'] = 0x80  # regular normal file
+    if birthtime:
+        fields['st_birthtime_ns'] = 10
+    fields.update(changes)
+    return SimpleNamespace(**fields)
+
+
+def test_offline_bundle_accepts_same_windows_file_despite_stat_ctime_semantics(tmp_path):
+    import hashlib
+    tool = _bundle_tool()
+    source = tmp_path / 'fixture wheel'
+    data = b'unchanged local fixture'
+    source.write_bytes(data)
+    original_lstat, original_fstat = Path.lstat, os.fstat
+    def path_stat(path, *args, **kwargs):
+        info = original_lstat(path, *args, **kwargs)
+        return _fixture_windows_stat(info, descriptor=False) if path == source else info
+    def fd_stat(fd):
+        return _fixture_windows_stat(original_fstat(fd), descriptor=True)
+    with patch.object(Path, 'lstat', path_stat), patch.object(tool.os, 'fstat', fd_stat):
+        assert tool.hashed(source) == hashlib.sha256(data).hexdigest()
+    assert source.read_bytes() == data
+
+
+@pytest.mark.parametrize('which,changes,when,message', [
+    ('fd', {'st_ino': 0}, 'before', 'unavailable file identity'),
+    ('fd', {'st_ino': 999999999}, 'before', 'Input changed before read'),
+    ('fd', {'st_dev': 999999999}, 'before', 'Input changed before read'),
+    ('fd', {'st_size': 999999999}, 'before', 'Input changed before read'),
+    ('fd', {'st_mtime_ns': 12345}, 'before', 'Input changed before read'),
+    ('fd', {'st_birthtime_ns': 99}, 'before', 'Input changed before read'),
+    ('fd', {'st_file_attributes': 0x400}, 'before', 'reparse point'),
+    ('fd', {'st_reparse_tag': 0xA000000C}, 'before', 'reparse point'),
+    ('fd', {'st_ctime_ns': 30}, 'after', 'Input changed during read'),
+    ('fd', {'st_mtime_ns': 12345}, 'after', 'Input changed during read'),
+    ('path', {'st_ctime_ns': 30}, 'after', 'Input changed during read'),
+    ('path', {'st_ino': 999999999}, 'after', 'Input changed during read'),
+    ('path', {'st_birthtime_ns': 99}, 'after', 'Input changed during read'),
+])
+def test_offline_bundle_windows_metadata_comparison_preserves_mutation_guards(tmp_path, which, changes, when, message):
+    tool = _bundle_tool()
+    source = tmp_path / 'fixture wheel'
+    data = b'unchanged local fixture'
+    source.write_bytes(data)
+    original_lstat, original_fstat = Path.lstat, os.fstat
+    phase = 'before'
+    def path_stat(path, *args, **kwargs):
+        info = original_lstat(path, *args, **kwargs)
+        if path != source:
+            return info
+        return _fixture_windows_stat(info, descriptor=False,
+                                     **(changes if which == 'path' and phase == when else {}))
+    def fd_stat(fd):
+        return _fixture_windows_stat(original_fstat(fd), descriptor=True,
+                                     **(changes if which == 'fd' and phase == when else {}))
+    with patch.object(Path, 'lstat', path_stat), patch.object(tool.os, 'fstat', fd_stat):
+        with pytest.raises(tool.BundleError, match=message):
+            with tool.opened(source) as stream:
+                assert when == 'after', 'must reject before yielding a substituted input'
+                assert stream.read() == data
+                phase = 'after'
+    assert source.read_bytes() == data
+
+
+@pytest.mark.parametrize('windows,birthtime', [(True, False), (False, True), (False, False)])
+def test_offline_bundle_without_comparable_windows_birthtime_keeps_ctime_guard(tmp_path, windows, birthtime):
+    tool = _bundle_tool()
+    source = tmp_path / 'fixture wheel'
+    source.write_bytes(b'local fixture')
+    original_lstat, original_fstat = Path.lstat, os.fstat
+    def path_stat(path, *args, **kwargs):
+        info = original_lstat(path, *args, **kwargs)
+        if path == source:
+            return _fixture_windows_stat(info, descriptor=False, windows=windows, birthtime=birthtime)
+        return info
+    def fd_stat(fd):
+        return _fixture_windows_stat(original_fstat(fd), descriptor=True, windows=windows, birthtime=birthtime)
+    with patch.object(Path, 'lstat', path_stat), patch.object(tool.os, 'fstat', fd_stat):
+        with pytest.raises(tool.BundleError, match='Input changed before read'):
+            tool.hashed(source)

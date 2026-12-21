@@ -55,21 +55,43 @@ def identity(info):
 
 
 def snapshot(info):
-    return identity(info) + (info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    # Compare an individual observation API against itself before/after a read,
+    # including its own ctime interpretation. File identity is never optional.
+    if (not stat.S_ISREG(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400
+            or getattr(info, 'st_reparse_tag', 0) or not info.st_ino):
+        raise BundleError('Unsupported link, reparse point, file type or unavailable file identity')
+    return identity(info) + (info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+                             getattr(info, 'st_birthtime_ns', None),
+                             getattr(info, 'st_file_attributes', None))
+
+
+def comparable_snapshot(info):
+    # On Windows CPython >=3.12 path stat may report creation time in ctime
+    # while descriptor fstat reports the actual metadata change time. Compare
+    # their explicit birthtime when exposed; before/after comparisons still
+    # use each API's own full ctime. Older Windows and POSIX retain ctime.
+    timestamp = info.st_ctime_ns
+    if hasattr(info, 'st_file_attributes'):
+        timestamp = getattr(info, 'st_birthtime_ns', timestamp)
+    return identity(info) + (info.st_size, info.st_mtime_ns, timestamp)
 
 
 @contextmanager
 def opened(path):
     path = plain(path, directory=False)
-    before = snapshot(path.lstat())
+    path_info = path.lstat()
+    path_before = snapshot(path_info)
     flags = os.O_RDONLY | getattr(os, 'O_BINARY', 0) | getattr(os, 'O_NOFOLLOW', 0)
     flags |= getattr(os, 'O_NONBLOCK', 0)
     with os.fdopen(os.open(path, flags), 'rb') as stream:
-        if snapshot(os.fstat(stream.fileno())) != before:
+        handle_info = os.fstat(stream.fileno())
+        handle_before = snapshot(handle_info)
+        if (comparable_snapshot(handle_info) != comparable_snapshot(path_info)
+                or snapshot(plain(path, directory=False).lstat()) != path_before):
             raise BundleError('Input changed before read')
         yield stream
-        if (snapshot(os.fstat(stream.fileno())) != before
-                or snapshot(plain(path, directory=False).lstat()) != before):
+        if (snapshot(os.fstat(stream.fileno())) != handle_before
+                or snapshot(plain(path, directory=False).lstat()) != path_before):
             raise BundleError('Input changed during read')
 
 

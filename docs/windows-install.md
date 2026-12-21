@@ -82,6 +82,13 @@ user-controlled local directories, with no symlinks, junctions or other reparse
 points, and quiescent during preparation/installation. Verify the digest before
 use; do not generate a new expected digest merely because verification failed.
 
+On [Windows Python 3.12 and later](https://docs.python.org/3.12/library/os.html#os.stat_result), path and open-handle stat APIs can report
+different meanings for the legacy ctime field. The helper requires the same
+nonzero file identity, type, size, modification time and comparable creation
+timestamp before reading, and rechecks the full metadata of each observation
+independently afterwards. It does not simply ignore change detection or
+replace the separately trusted SHA-256 checks.
+
 ### Standard-user installation on an offline host
 
 Disconnect the Windows host from the network and have the prepared bundle,
