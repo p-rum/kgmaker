@@ -1,6 +1,7 @@
 """Profile handoffs reuse task persistence; commands are never executed here."""
 from copy import deepcopy
 import json
+import os
 import subprocess
 import sys
 
@@ -172,7 +173,7 @@ def test_forward_handoff_rejects_stale_implementation(tmp_path, monkeypatch, sou
         if source_phase == 'review':
             with monkeypatch.context() as legacy:
                 # Construct persisted state accepted by the workflow before this guard.
-                legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_: None)
+                legacy.setattr(workflow_profiles, 'enforce_handoff', lambda *_, **__: None)
                 task = advance_task(tmp_path, task['id'], 'review')
             task = artifact(tmp_path, task, 'review')
     path = task_path(tmp_path, task['id'])
@@ -718,3 +719,675 @@ def test_task_status_uses_current_review_and_never_promotes_old_approval(tmp_pat
     assert completed['next_action']['command'] is None
     assert completed['transitions'] == []
     assert _files(tmp_path) == before
+
+def strict_review_target(root):
+    from kgmaker import provenance, review_bindings
+    from test_verification_records import checkout
+    (root/'app.py').write_text('value = 1\n')
+    (root/'tests').mkdir(); (root/'tests/test_app.py').write_text('pass\n')
+    (root/'docs/adr').mkdir(parents=True); (root/'docs/adr/001.md').write_text('Decision A\n')
+    (root/'rename-me.txt').write_text('unchanged blob\n')
+    checkout(root)
+    with provenance.transaction(root) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'builder'}
+    return reach(root, phase='review')
+
+
+def test_independent_scope_staged_unstaged_rename_untracked_adr_and_cli(tmp_path, capsys, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    subprocess.run(['git', '-C', str(tmp_path), 'mv', 'rename-me.txt', 'renamed.txt'], check=True)
+    # A staged source change then reverted worktree must still appear in the index layer.
+    source = tmp_path/'stage-only.txt'; source.write_text('staged')
+    subprocess.run(['git', '-C', str(tmp_path), 'add', 'stage-only.txt'], check=True)
+    source.write_text('different worktree text')
+    (tmp_path/'.untracked-contract').write_text('new contract')
+    before = {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()}
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    monkeypatch.setattr('sys.argv', ['kgmaker','task','review-binding',task['id'],'--reviewer','reviewer','--root',str(tmp_path)])
+    with pytest.raises(SystemExit) as result:
+        main()
+    assert result.value.code == 0
+    assert json.loads(capsys.readouterr().out) == evidence
+    assert {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()} == before
+    scope = evidence['binding']['scope']
+    assert scope['renames'] == [{'from':'rename-me.txt','to':'renamed.txt','basis':'EXACT_BLOB'}]
+    rows = {r['path']:r for r in scope['changes']}
+    assert rows['rename-me.txt']['worktree'] is None
+    assert rows['stage-only.txt']['index']['oid'] != rows['stage-only.txt']['worktree']['oid']
+    assert rows['.untracked-contract']['untracked'] is True
+    assert 'docs/adr/001.md' in scope['adrs']
+    # Change an ADR after preview, then attempt a direct save under the lock.
+    (tmp_path/'docs/adr/001.md').write_text('Decision B\n')
+    record = {'task_id':task['id'],'role':'review','phase':'review','iteration':task['iteration'],
+              'summary':'Review','status':'completed','cited_paths':[],'cited_node_ids':[],'packet_id':None,
+              'disposition':None,'findings':[],'overall':'approve','review_evidence':evidence}
+    from kgmaker.workflow import artifact_id
+    record['id'] = artifact_id(record)
+    proposed = deepcopy(task)
+    proposed['artifacts'].append(record); proposed['artifact_ids'].append(record['id'])
+    with pytest.raises(WorkflowError, match='binding is stale'):
+        save_task(tmp_path, proposed, expected_revision=digest(task))
+    assert load_task(tmp_path, task['id']) == task
+    assert {p: p.read_bytes() for p in (tmp_path/'.kgmaker/workflow').rglob('*') if p.is_file()} == before
+
+
+def test_independent_review_binding_rejects_replayed_task_and_bad_origin(tmp_path):
+    from kgmaker import provenance, review_bindings
+    first = strict_review_target(tmp_path)
+    evidence = review_bindings.evidence(tmp_path, first, provenance.load(tmp_path), 'reviewer')
+    second = add_task(tmp_path, 'A different request', workflow='existing-feature')
+    for phase in ('analyze','plan','implement','test','review'):
+        second = advance_task(tmp_path, second['id'], phase)
+        if phase != 'review': second = artifact(tmp_path, second, phase)
+    before = task_path(tmp_path, second['id']).read_bytes()
+    with pytest.raises(WorkflowError, match='binding is stale'):
+        artifact(tmp_path, second, 'review', review_evidence=evidence)
+    with pytest.raises(WorkflowError, match='Invalid independent review evidence'):
+        artifact(tmp_path, second, 'review', review_evidence={**evidence,'origin':'TRUSTED_GITHUB'})
+    with pytest.raises(WorkflowError, match='reviewer'):
+        artifact(tmp_path, second, 'review', review_evidence={**evidence,'reviewer':''})
+    assert task_path(tmp_path, second['id']).read_bytes() == before
+
+
+def test_independent_review_refuses_external_scope_linked_to_same_request_plan_zero(tmp_path):
+    from kgmaker import provenance, review_bindings
+    from test_verification_records import checkout
+    (tmp_path/'app.py').write_text('pass\n'); (tmp_path/'tests').mkdir(); (tmp_path/'tests/test_app.py').write_text('pass\n')
+    checkout(tmp_path)
+    task = add_task(tmp_path, 'Connect workflow', workflow='existing-feature')
+    with provenance.transaction(tmp_path) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'id':'builder','kind':'agent'}
+        task_ref = provenance.sync_task(journal, task)[1]
+        external = provenance.reference('document','external:contract','1',{'text':'External dependency'},repo_id='other-repo')
+        provenance.put(journal, external)
+        provenance.connect(journal, task_ref['key'], external['key'], 'depends_on')
+    current = reach(tmp_path, phase='review')
+    assert current['plan_revision'] == 1
+    assert current['id'] == task['id']
+    with pytest.raises(WorkflowError, match='external repository scope'):
+        review_bindings.evidence(tmp_path, current, provenance.load(tmp_path), 'reviewer')
+
+
+def test_independent_review_declared_citation_cannot_be_outside_scope(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('ignored-contract.md\n')
+    (tmp_path/'ignored-contract.md').write_text('Not in the reviewed scope')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'ignored-contract.md' in evidence['binding']['scope']['ignored_paths']
+    with pytest.raises(WorkflowError, match='required ignored path'):
+        artifact(tmp_path, task, 'review', review_evidence=evidence, cited_paths=['ignored-contract.md'])
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_independent_ignored_nested_adr_is_not_hidden_by_collapsed_git_directory(tmp_path):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    (tmp_path/'.git/info/exclude').write_text('.private-design/\nnode_modules/\n')
+    adr = tmp_path/'.private-design/nested/architecture/decisions/001.md'
+    adr.parent.mkdir(parents=True); adr.write_text('Ignored actual ADR')
+    generated = tmp_path/'node_modules/dependency/docs/adr/001.md'
+    generated.parent.mkdir(parents=True); generated.write_text('Generated dependency docs')
+    with pytest.raises(WorkflowError, match='required ignored path, configuration or ADR'):
+        review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    import shutil
+    shutil.rmtree(tmp_path/'.private-design')
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert 'node_modules/' in evidence['binding']['scope']['ignored_paths']
+    assert 'node_modules' in evidence['binding']['scope']['ignored_generated_directory_names']
+
+
+def test_independent_review_local_git_reads_disable_lazy_fetch(tmp_path, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    task = strict_review_target(tmp_path)
+    original_run = subprocess.run
+    inspected = []
+
+    def spy(command, *args, **kwargs):
+        if command[0] == 'git' and '--no-optional-locks' in command:
+            assert kwargs['env']['GIT_NO_LAZY_FETCH'] == '1'
+            assert kwargs['env']['GIT_ALLOW_PROTOCOL'] == ''
+            inspected.append(command)
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', spy)
+    journal = provenance.load(tmp_path)
+    review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert any('ls-tree' in command for command in inspected)
+    inspected.clear()
+    # Local-only configuration, no actual remote URL or missing object.
+    original_run(['git', '-C', str(tmp_path), 'config', 'remote.fixture.promisor', 'true'], check=True)
+    with pytest.raises(WorkflowError, match='partial/promisor Git checkout'):
+        review_bindings.evidence(tmp_path, task, journal, 'reviewer')
+    assert inspected and any('config' in command for command in inspected)
+    assert all('ls-tree' not in command and 'fetch' not in command and 'ls-files' not in command
+               for command in inspected)
+
+def routing_input(root, *, intent='cleanup', paths=('app.py',), evidence_kind='pattern', impact=None):
+    from kgmaker.analysis_model import file_hash
+    from pathlib import Path
+    evidence = []
+    for path in paths:
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            target.write_text('fixture source\n', encoding='utf-8')
+        evidence.append({'kind': 'scope', 'path': path, 'sha256': file_hash(target)})
+    if evidence_kind:
+        reference = root / ('tests/test_app.py' if evidence_kind == 'regression' else 'known_pattern.py')
+        reference.parent.mkdir(parents=True, exist_ok=True)
+        if not reference.exists():
+            reference.write_text('fixture existing pattern or regression\n', encoding='utf-8')
+        evidence.append({'kind': evidence_kind, 'path': reference.relative_to(root).as_posix(),
+                         'sha256': file_hash(reference)})
+    return {'schema_version': 1, 'intent': intent, 'requested_paths': list(paths), 'scope_complete': True,
+            'impact': {'api': 'none', 'database': 'none', 'messaging': 'none',
+                       'behavior': 'changed' if intent == 'defect' else 'preserved', 'modules': ['root'],
+                       **(impact or {})}, 'evidence': evidence}
+
+
+def _tree_bytes(root):
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob('*') if path.is_file()}
+
+
+@pytest.mark.parametrize('intent,impact,kind,route,reason', [
+    ('cleanup', {}, 'pattern', 'DIRECT', 'DECLARED_INTERNAL_CLEANUP_CURRENT_SCOPE_AND_PATTERN'),
+    ('defect', {}, 'regression', 'FOCUSED_REGRESSION', 'DECLARED_BOUNDED_DEFECT_CURRENT_SCOPE_AND_REGRESSION'),
+    ('feature', {'api': 'change'}, None, 'CONTRACT_ANALYSIS', 'CONTRACT_API'),
+    ('cleanup', {'database': 'change'}, 'pattern', 'CONTRACT_ANALYSIS', 'CONTRACT_DATABASE'),
+    ('feature', {'messaging': 'change'}, None, 'CONTRACT_ANALYSIS', 'CONTRACT_MESSAGING'),
+    ('cleanup', {'modules': ['service', 'legacy']}, 'pattern', 'CONTRACT_ANALYSIS', 'CROSS_MODULE'),
+    ('mixed', {}, 'pattern', 'CONTRACT_ANALYSIS', 'MIXED_CHANGE'),
+    ('cleanup', {'api': 'unknown'}, 'pattern', 'CLARIFY', 'CONTRACT_IMPACT_UNKNOWN'),
+    ('cleanup', {}, None, 'CLARIFY', 'PATTERN_REQUIRED'),
+    ('defect', {}, None, 'CLARIFY', 'REGRESSION_REQUIRED'),
+    ('cleanup', {'behavior': 'changed'}, 'pattern', 'CLARIFY', 'CLEANUP_BEHAVIOR_CONFLICT'),
+])
+def test_proportionate_route_table_no_implicit_work(tmp_path, monkeypatch, intent, impact, kind, route, reason):
+    from kgmaker.workflow_routing import recommend, render_text
+    proposal = routing_input(tmp_path, intent=intent, evidence_kind=kind, impact=impact)
+    before = _tree_bytes(tmp_path)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('no implicit processes or graph refresh')
+    monkeypatch.setattr(subprocess, 'run', forbidden)
+    monkeypatch.setattr('kgmaker.feature.source_inventory', forbidden)
+    result = recommend(tmp_path, proposal)
+    assert result['recommended_route'] == result['effective_route'] == route
+    assert reason in result['reason_codes'] and reason in render_text(result)
+    assert result['mandatory_checks'] == []
+    assert result['implementation_authorized'] is result['execution_authorized'] is result['state_written'] is False
+    assert bool(result['question']) == (route == 'CLARIFY')
+    assert _tree_bytes(tmp_path) == before
+    assert not (tmp_path / '.kgmaker').exists()
+
+
+def test_routing_stale_missing_scope_and_missing_explicit_baseline(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal = routing_input(tmp_path)
+    (tmp_path / 'app.py').write_text('changed since supplied hash')
+    result = recommend(tmp_path, proposal)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert any(item['freshness'] == 'STALE' for item in result['evidence'])
+    proposal = routing_input(tmp_path)
+    proposal['evidence'] = [item for item in proposal['evidence'] if item['kind'] != 'scope']
+    assert recommend(tmp_path, proposal)['reason_codes'] == ['SOURCE_BINDING_REQUIRED']
+    with monkeypatch.context() as context:
+        context.setattr(subprocess, 'run', lambda *args, **kwargs: pytest.fail('no Git with missing base'))
+        result = recommend(tmp_path, proposal, observe_diff=True)
+    assert result['diff_observation']['status'] == 'BASELINE_REQUIRED'
+    assert result['reason_codes'] == ['DIFF_BASELINE_UNAVAILABLE']
+
+
+def test_workflow_routing_required_team_policy_enforced_in_creation_and_direct_save(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend, render_text
+    raw = create_task(tmp_path, 'legacy bypass attempt')
+    prior = create_task(tmp_path, 'profile bypass attempt', workflow='bugfix')
+    path = configure(tmp_path)
+    config = json.loads(path.read_text())
+    config.update(required_profile='team', default='bugfix')
+    path.write_text(json.dumps(config))
+    proposal = routing_input(tmp_path)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, workflow='bugfix')
+    assert result['recommended_route'] == 'DIRECT' and result['effective_route'] == 'REQUIRED_WORKFLOW'
+    assert 'REQUESTED_OVERRIDE_CONFLICTS_WITH_TEAM_POLICY' in result['reason_codes']
+    assert 'TEAM_REQUIRED_PROFILE' in render_text(result)
+    assert result['mandatory_checks'] == [{'label': 'unit', 'command': 'python -m unittest discover',
+                                           'source': 'TEAM_REQUIRED_PROFILE', 'profile': 'team'}]
+    # Same profile name and internally valid digest are not sufficient: the
+    # exact policy snapshot, including required checks, must be pinned.
+    from kgmaker.workflow import task_id
+    forged = create_task(tmp_path, 'same-name policy bypass')
+    forged['workflow']['profile']['validations'] = []
+    forged['workflow']['sha256'] = digest({key: value for key, value in forged['workflow'].items() if key != 'sha256'})
+    forged['id'] = task_id(forged['title'], forged['request'], forged['max_iterations'],
+                           forged['base_commit'], forged['workflow'])
+    for task in (raw, prior, forged):
+        with pytest.raises(WorkflowError, match='team policy requires'):
+            save_task(tmp_path, task)
+    with pytest.raises(WorkflowError, match='team policy requires'):
+        add_task(tmp_path, 'attempt override', workflow='bugfix')
+    with pytest.raises(WorkflowError, match='iteration limit'):
+        add_task(tmp_path, 'attempt cap override', max_iterations=10)
+    assert _tree_bytes(tmp_path) == before
+    # No hidden execution of the profile's validations. Task only created on opt-in.
+    task = add_task(tmp_path, 'intake after policy check')
+    assert task['workflow']['name'] == 'team' and task['status'] == 'intake'
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_required_snapshot_checked_under_save_lock_even_after_preflight(tmp_path, monkeypatch):
+    from kgmaker import workflow_profiles
+    path = configure(tmp_path)
+    config = json.loads(path.read_text())
+    config['required_profile'] = 'team'
+    path.write_text(json.dumps(config))
+    task = create_task(tmp_path, 'candidate before policy edit')
+    original = workflow_profiles.enforce_new_task_profile
+    calls = []
+    def concurrent_edit(root, record):
+        calls.append(True)
+        original(root, record)
+        if len(calls) == 1:
+            config['profiles']['team']['validations'].append({'label':'new','command':'python -m unittest extra'})
+            path.write_text(json.dumps(config))
+    monkeypatch.setattr(workflow_profiles, 'enforce_new_task_profile', concurrent_edit)
+    with pytest.raises(WorkflowError, match='current team workflow snapshot'):
+        save_task(tmp_path, task)
+    assert len(calls) == 2 and not task_path(tmp_path, task['id']).exists()
+    from kgmaker.provenance import JOURNAL
+    assert not (tmp_path / JOURNAL).exists()
+
+
+def test_active_profile_not_downgraded_or_changed_by_new_required_policy(tmp_path):
+    from kgmaker.workflow_routing import recommend
+    path = configure(tmp_path)
+    task = add_task(tmp_path, 'existing work')
+    proposal = routing_input(tmp_path)
+    proposal['task_revision'] = digest(task)
+    config = json.loads(path.read_text())
+    config['profiles']['new-team'] = {'extends': 'bugfix', 'validations': [{'label':'new','command':'python -m unittest extra'}]}
+    config['required_profile'] = 'new-team'
+    path.write_text(json.dumps(config))
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, task_id_value=task['id'], workflow='bugfix')
+    assert result['effective_route'] == 'ACTIVE_WORKFLOW' and result['recommended_route'] == 'DIRECT'
+    assert result['policy']['active_profile']['name'] == 'team'
+    assert result['policy']['required_profile']['name'] == 'new-team'
+    assert 'TEAM_POLICY_DIFFERS_FROM_PINNED_TASK_REQUIRES_CLARIFICATION' in result['reason_codes']
+    assert 'CANNOT_OVERRIDE_PINNED_TASK' in result['reason_codes']
+    assert [item['label'] for item in result['mandatory_checks']] == ['unit']
+    assert [item['label'] for item in result['pending_policy_checks']] == ['new']
+    assert _tree_bytes(tmp_path) == before
+    advanced = advance_task(tmp_path, task['id'], 'analyze')
+    assert advanced['workflow'] == task['workflow'] and advanced['status'] == 'analyze'
+    # Advice from an earlier task revision cannot narrow its current route.
+    stale = recommend(tmp_path, proposal, task_id_value=task['id'])
+    assert stale['effective_route'] == 'ACTIVE_WORKFLOW' and stale['recommended_route'] == 'CLARIFY'
+    assert 'TASK_REVISION_REQUIRED_OR_STALE' in stale['reason_codes']
+
+
+def test_git_observed_mid_task_expansion_includes_index_even_when_worktree_reverts(tmp_path):
+    from kgmaker.workflow_routing import recommend
+    def git(*args):
+        return subprocess.run(['git', '-C', str(tmp_path), *args], check=True, capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    proposal = routing_input(tmp_path)
+    (tmp_path / '.gitignore').write_text('.kgmaker/workflow/\n')
+    git('add', '--', 'app.py', 'known_pattern.py', '.gitignore')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture baseline')
+    base = git('rev-parse', 'HEAD')
+    task = add_task(tmp_path, 'Move a private helper', workflow='bugfix')
+    proposal['task_revision'] = digest(task)
+    initial = recommend(tmp_path, proposal, task_id_value=task['id'], observe_diff=True)
+    # Runtime bookkeeping is outside the product diff but source input is tracked.
+    assert initial['diff_observation']['base_commit'] == base
+    assert initial['recommended_route'] == 'DIRECT' and initial['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert initial['diff_observation']['paths'] == [] and initial['diff_observation']['excluded_count'] == 0
+    migration = tmp_path / 'db/migration/V2__other.sql'
+    migration.parent.mkdir(parents=True)
+    migration.write_text('-- fixture SQL, never executed\n')
+    git('add', '--', 'db/migration/V2__other.sql')
+    migration.unlink()  # index still contains a change, working tree matches baseline
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, task_id_value=task['id'], observe_diff=True)
+    assert result['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert 'db/migration/V2__other.sql' in result['diff_observation']['paths']
+    assert 'CONTRACT_DATABASE' in result['reason_codes'] and 'DIFF_SCOPE_EXPANDED' in result['reason_codes']
+    assert _tree_bytes(tmp_path) == before and not migration.exists()
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_routing_cli_text_and_json_from_explicit_input(tmp_path, monkeypatch, capsys):
+    proposal = routing_input(tmp_path)
+    evidence = tmp_path / 'route.json'
+    evidence.write_text(json.dumps(proposal))
+    before = _tree_bytes(tmp_path)
+    def invoke(*args):
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'workflow', 'recommend', '--root', str(tmp_path),
+                                         '--input', str(evidence), *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        return capsys.readouterr().out
+    projection = json.loads(invoke())
+    text = invoke('--format', 'text')
+    assert projection['effective_route'] == 'DIRECT' and 'Route: DIRECT' in text
+    assert projection['evidence'][0]['sha256'] in text
+    assert _tree_bytes(tmp_path) == before
+
+
+def _routing_git_baseline(root):
+    def git(*args):
+        return subprocess.run(['git', '-C', str(root), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    proposal = routing_input(root)
+    git('add', '--', 'app.py', 'known_pattern.py')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'Fixture baseline')
+    return proposal, git('rev-parse', 'HEAD'), git
+
+
+def test_routing_observes_stale_stat_cache_without_index_write(tmp_path):
+    import shutil
+    from kgmaker.workflow_routing import recommend
+    source = tmp_path / 'source'
+    source.mkdir()
+    proposal, base, git = _routing_git_baseline(source)
+    for name in ('same.py', 'staged.py', 'unstaged.py'):
+        (source / name).write_text('pass\n')
+    git('add', '--', 'same.py', 'staged.py', 'unstaged.py')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+        'commit', '-qm', 'More tracked paths')
+    base = git('rev-parse', 'HEAD')
+    # Copy the independent repository with its already written stat cache.
+    # Force a different mtime as well, including on filesystems where inode
+    # information is not tracked, to exercise a clean but stale index.
+    target = tmp_path / 'target'
+    shutil.copytree(source, target)
+    def stale_stat():
+        entry = target / 'same.py'
+        st = entry.stat()
+        os.utime(entry, ns=(st.st_atime_ns, st.st_mtime_ns + 10_000_000_000))
+    stale_stat()
+    before = _tree_bytes(target)
+    result = recommend(target, proposal, base=base)
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['paths'] == []
+    assert result['recommended_route'] == 'DIRECT'
+    assert _tree_bytes(target) == before
+
+    def target_git(*args):
+        return subprocess.run(['git', '-C', str(target), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    # HEAD intentionally differs from the original baseline. The staged-only
+    # deletion returns this path to the exact baseline, so it is not expanded
+    # scope unless the working tree is different from the index.
+    (target / 'head_only.py').write_text('pass\n')
+    target_git('add', '--', 'head_only.py')
+    target_git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+               'commit', '-qm', 'Later HEAD')
+    target_git('rm', '--', 'head_only.py')
+    (target / 'staged.py').write_text('x = 1\n')
+    target_git('add', '--', 'staged.py')
+    (target / 'staged.py').write_text('pass\n')  # working tree reverts staged edit
+    (target / 'unstaged.py').write_text('x = 2\n')
+    (target / 'untracked.py').write_text('x = 3\n')
+    stale_stat()
+    before = _tree_bytes(target)
+    result = recommend(target, proposal, base=base)
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['paths'] == ['staged.py', 'unstaged.py', 'untracked.py']
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert _tree_bytes(target) == before
+
+
+@pytest.mark.parametrize('flag', ['--assume-unchanged', '--skip-worktree'])
+def test_routing_refuses_paths_hidden_by_index_flags(tmp_path, flag):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    git('update-index', flag, 'known_pattern.py')
+    # The flagged source is changed independently of the declared evidence;
+    # Git's ordinary status/diff may suppress it. No DIRECT advice is valid.
+    (tmp_path / 'known_pattern.py').write_text('def changed(): return 42\n')
+    proposal = routing_input(tmp_path)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_local_git_scope_ignores_ambient_settings_and_binds_limits(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    # A configured fsmonitor is not consulted. The placeholder is not an
+    # executable fixture; the subprocess spy verifies the command override.
+    git('config', 'core.fsmonitor', 'fixture-monitor-not-executed')
+    original_run = subprocess.run
+    inspected = []
+    monkeypatch.setenv('GIT_DIR', str(tmp_path / 'unused'))
+    monkeypatch.setenv('GIT_CONFIG_COUNT', '1')
+    monkeypatch.setenv('GIT_CONFIG_KEY_0', 'core.fsmonitor')
+    monkeypatch.setenv('GIT_CONFIG_VALUE_0', 'fixture-unused')
+    monkeypatch.setenv('GIT_INDEX_FILE', str(tmp_path / 'unused-index'))
+    monkeypatch.setenv('GIT_ALLOW_PROTOCOL', 'fixture-unused')
+
+    def spy(command, *args, **kwargs):
+        assert command[0] == 'git' and '--no-optional-locks' in command
+        assert 'core.fsmonitor=false' in command
+        assert 'diff.autoRefreshIndex=false' in command
+        env = kwargs['env']
+        assert env['GIT_OPTIONAL_LOCKS'] == '0'
+        assert env['GIT_CONFIG_NOSYSTEM'] == '1'
+        assert env['GIT_CONFIG_GLOBAL'] == os.devnull
+        assert env['GIT_TERMINAL_PROMPT'] == '0'
+        assert env['GIT_NO_REPLACE_OBJECTS'] == '1'
+        assert env['GIT_NO_LAZY_FETCH'] == '1'
+        assert env['GIT_ALLOW_PROTOCOL'] == ''
+        assert all(key not in env for key in ('GIT_DIR', 'GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0',
+                                              'GIT_CONFIG_VALUE_0', 'GIT_INDEX_FILE'))
+        assert kwargs['timeout'] == 30
+        assert not any(command_part in ('fetch', 'clone', 'pull', 'push') for command_part in command)
+        inspected.append(command)
+        return original_run(command, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'DIRECT'
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert any('diff' in command and '--cached' in command for command in inspected)
+    assert any('status' in command for command in inspected)
+    assert all('--cached' in command for command in inspected if 'diff' in command)
+    assert _tree_bytes(tmp_path) == before
+
+
+@pytest.mark.parametrize('config', [
+    ('remote.fixture.promisor', 'true'),
+    ('extensions.partialclone', 'fixture'),
+    ('filter.fixture.clean', 'fixture-filter-not-executed'),
+    ('filter.fixture.process', 'fixture-filter-not-executed'),
+    ('filter.fixture.smudge', 'fixture-filter-not-executed'),
+])
+def test_routing_git_filter_or_promisor_scope_is_conservative(tmp_path, monkeypatch, config):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    git('config', *config)
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert result['reason_codes'] == ['DIFF_SCOPE_UNSUPPORTED']
+    assert any('config' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_gitlink_precludes_nested_diff(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    # Stage local gitlink metadata only; no nested checkout or remote setup.
+    git('update-index', '--add', '--cacheinfo', '160000,' + base + ',nested')
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'status', 'fetch', 'submodule') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert any('ls-files' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before and not (tmp_path / 'nested').exists()
+
+
+def test_routing_metadata_timeout_is_unavailable_not_direct(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    def timeout(command, **kwargs):
+        raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+    monkeypatch.setattr(subprocess, 'run', timeout)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'BASELINE_UNAVAILABLE'
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_detects_included_local_filter_configuration(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, git = _routing_git_baseline(tmp_path)
+    (tmp_path / '.git' / 'fixture-config').write_text('[filter "fixture"]\nclean = fixture-placeholder\n')
+    git('config', 'include.path', 'fixture-config')
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        inspected.append(command)
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert any('config' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_ambiguous_config_error_is_not_no_match(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    original_run = subprocess.run
+    def spy(command, *args, **kwargs):
+        if 'config' in command:
+            return subprocess.CompletedProcess(command, 1, b'', b'fixture config read failure')
+        assert not any(part in ('diff', 'status', 'ls-tree', 'ls-files', 'fetch') for part in command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert result['diff_observation']['status'] == 'BASELINE_UNAVAILABLE'
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_routing_excluded_sensitive_path_cannot_be_direct(tmp_path):
+    from kgmaker.workflow_routing import recommend, render_text
+    proposal, base, _ = _routing_git_baseline(tmp_path)
+    (tmp_path / '.env').write_text('fixture marker, no real secret\n')
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, base=base)
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert result['diff_observation']['status'] == 'OBSERVED'
+    assert result['diff_observation']['excluded_count'] == 1
+    assert 'DIFF_SCOPE_EXPANDED' in result['reason_codes']
+    assert '.env' not in json.dumps(result) and '.env' not in render_text(result)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_shared_git_observer_review_uses_raw_scope_while_routing_refuses_filters(tmp_path, monkeypatch):
+    from kgmaker import provenance, review_bindings
+    from kgmaker.workflow_routing import recommend
+    task = strict_review_target(tmp_path)
+    proposal = routing_input(tmp_path)
+    proposal['task_revision'] = digest(task)
+    # This is configuration data only, not a real filter program. Strict
+    # review uses raw tree/index/worktree bytes and never invokes Git diff.
+    subprocess.run(['git', '-C', str(tmp_path), 'config', 'filter.fixture.clean',
+                    'fixture-placeholder'], check=True)
+    original_run = subprocess.run
+    inspected = []
+    def spy(command, *args, **kwargs):
+        if command[0] == 'git' and '--no-optional-locks' in command:
+            assert kwargs['env']['GIT_NO_LAZY_FETCH'] == '1'
+            assert kwargs['env']['GIT_ALLOW_PROTOCOL'] == ''
+            assert not any(part in ('diff', 'status', 'fetch') for part in command)
+            inspected.append(command)
+        return original_run(command, *args, **kwargs)
+    monkeypatch.setattr(subprocess, 'run', spy)
+    before = _tree_bytes(tmp_path)
+    evidence = review_bindings.evidence(tmp_path, task, provenance.load(tmp_path), 'reviewer')
+    assert evidence['binding']['scope']['base_commit'] == task['base_commit']
+    assert any('ls-tree' in command for command in inspected)
+    inspected.clear()
+    advice = recommend(tmp_path, proposal, task_id_value=task['id'], observe_diff=True)
+    assert advice['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert advice['recommended_route'] == 'CLARIFY'
+    assert advice['diff_observation']['status'] == 'UNSUPPORTED_GIT_SCOPE'
+    assert any('config' in command for command in inspected)
+    assert not any('ls-tree' in command for command in inspected)
+    assert _tree_bytes(tmp_path) == before
+
+
+def test_direct_advice_cannot_bypass_required_team_and_independent_review(tmp_path):
+    from kgmaker import provenance, review_bindings
+    from kgmaker.workflow_routing import recommend
+    from test_verification_records import checkout
+    proposal = routing_input(tmp_path)
+    (tmp_path / 'tests').mkdir()
+    (tmp_path / 'tests/test_app.py').write_text('pass\n')
+    path = configure(tmp_path)
+    config = json.loads(path.read_text())
+    config['required_profile'] = 'team'
+    path.write_text(json.dumps(config))
+    checkout(tmp_path)
+    with provenance.transaction(tmp_path) as journal:
+        journal['policy'][review_bindings.POLICY] = True
+        journal['identity'] = {'kind': 'agent', 'id': 'builder'}
+    task = reach(tmp_path, phase='review', workflow='team')
+    proposal['task_revision'] = digest(task)
+    before = _tree_bytes(tmp_path)
+    advice = recommend(tmp_path, proposal, task_id_value=task['id'])
+    assert advice['recommended_route'] == 'DIRECT' and advice['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert [item['label'] for item in advice['mandatory_checks']] == ['unit']
+    assert advice['policy']['required_profile'] == advice['policy']['active_profile']
+    assert 'EXISTING_PHASE_GATES_RETAINED' in advice['reason_codes']
+    assert _tree_bytes(tmp_path) == before
+    # Recording an unbound approval is allowed as a local claim, but neither
+    # read-only advice nor that claim grants the strict completion gate.
+    task = artifact(tmp_path, task, 'review')
+    from kgmaker.task_status import project
+    before_completion = _tree_bytes(tmp_path)
+    status = project(tmp_path, task['id'])
+    assert not status['independent_review']['review_gate_eligible']
+    assert status['next_action']['action'] != 'ADVANCE'
+    for complete in (lambda: advance_task(tmp_path, task['id'], 'done'),
+                     lambda: save_task(tmp_path, {**task, 'status': 'done'},
+                                       expected_revision=digest(task))):
+        with pytest.raises(WorkflowError, match='bound review artifact'):
+            complete()
+    assert _tree_bytes(tmp_path) == before_completion
+    assert load_task(tmp_path, task['id']) == task

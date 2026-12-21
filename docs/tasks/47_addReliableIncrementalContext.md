@@ -203,19 +203,32 @@ Každý krok má samostatnou větev a PR. Uvedené nové názvy modulů/testů j
 - **T047-R03 / T047-AC03:** Dvě nezávislé podpory → odstranění jedné zachová vztah; odstranění poslední jej odvolá. AND skupina po ztrátě jednoho členu neplatí. Sdílený kontrakt s druhým zdrojem přežije. Opakované apply nevytvoří duplicity.
 - Ověření: `tests/test_evidence_support.py`, vadné evidence refs, support cycle/unknown producer, duplicate receipt a semantic packet mismatch.
 
-Dílčí lokální ověření pokrývá singleton OR alternativy sémantického artefaktu
+Historické dílčí lokální ověření pokrývalo singleton OR alternativy sémantického artefaktu
 v3 přes veřejné CLI pod vlastníkem [T003-S10-W02](T003-S10-02-reverseDependencyIndexes.md#dílčí-odvolání-sémantické-podpory).
 Po ztrátě kterékoliv podpory drží hranu druhá platná citace. Ověření zahrnuje
 opakování patche a konflikt po novějším zániku či zápisu téže relace.
-V tomto rozsahu se paket připravuje před běžnou aktualizací grafu. Obecné AND
-skupiny a úplná přejímka T047-AC03 zůstávají otevřené.
+V tomto rozsahu se paket připravoval před běžnou aktualizací grafu. Obecné AND
+skupiny a úplná přejímka T047-AC03 tehdy zůstávaly otevřené.
 [Záznam a testy](../changes/287_supportIndependentSemanticCitations.md).
 
-Další dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
+Další historické dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
 složeného cizího klíče v úplném lokálním Flyway replayi. Historický dopad
 zachová důvod i při změně doloženého místního člena. Rozsah se týká této
 migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověření.
 [Záznam důkazu](../changes/291_indexLocalForeignKeyMembers.md).
+
+Independent T047-AC03 verification in merged [PR #296](https://github.com/p-rum/kgmaker/pull/296)
+on the actual merged W03 base distinguishes complete AND alternatives,
+independent OR citations and stable surviving evidence IDs for shared entities.
+It preserves provenance and `SYNTAX_CANDIDATE` kind without promotion to
+compiler/runtime evidence; it rejects incomplete groups, invalid producers or
+references, and captured revision conflicts. It reuses existing W01/W02
+contracts rather than introducing a new publication authority, and does not
+change W02/W03 acceptance. [Exact verification and limits](../changes/316_supportGroupedSemanticEvidence.md)
+record the tested product. [Actual merge receipt](../changes/317_recordGroupedSupportMergeReceipt.md)
+records MERGED / VERIFIED_IN_SCOPE and the independent review. This scope does
+not certify general compiler AND producers, S04 dirty closure or W04 parity.
+
 
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 

@@ -83,11 +83,14 @@ def catalog(root):
     profiles = deepcopy(BUILTINS)
     path = safe_path(root, CONFIG_PATH)
     default = None
+    required_profile = None
+    required_configured = False
     if path.exists():
         if path.stat().st_size > 256_000:
             raise WorkflowError('workflow configuration exceeds 256000 bytes')
         config = read_json(path)
-        if (not isinstance(config, dict) or set(config) != {'schema_version', 'default', 'profiles'}
+        if (not isinstance(config, dict) or not {'schema_version', 'default', 'profiles'} <= set(config)
+                or set(config) - {'schema_version', 'default', 'profiles', 'required_profile'}
                 or type(config['schema_version']) is not int or config['schema_version'] != 1):
             raise WorkflowError('workflow configuration requires schema_version 1, default and profiles')
         entries = config['profiles']
@@ -112,20 +115,47 @@ def catalog(root):
                     value[key] = item
             profiles[name] = validate_profile(value)
         default = config['default']
-        if default is not None and (not isinstance(default, str) or default not in profiles):
-            raise WorkflowError('default must name a known profile or be null')
-    return {'default': default, 'profiles': profiles}
+        required_configured = 'required_profile' in config
+        required_profile = config.get('required_profile')
+        for field, selected in (('default', default), ('required_profile', required_profile)):
+            if selected is not None and (not isinstance(selected, str) or selected not in profiles):
+                raise WorkflowError(f'{field} must name a known profile or be null')
+    result = {'default': default, 'profiles': profiles}
+    if required_configured:
+        result['required_profile'] = required_profile
+    return result
 
 
-def select_profile(root, name=None):
-    data = catalog(root)
-    selected = name if name is not None else data['default']
-    if selected is None:
+def profile_snapshot(data, name):
+    if name is None:
         return None
-    if selected not in data['profiles']:
-        raise WorkflowError(f'unknown workflow profile: {selected}')
-    payload = {'schema_version': 1, 'name': selected, 'profile': data['profiles'][selected]}
+    if not isinstance(name, str) or name not in data['profiles']:
+        raise WorkflowError(f'unknown workflow profile: {name}')
+    payload = {'schema_version': 1, 'name': name, 'profile': deepcopy(data['profiles'][name])}
     return {**payload, 'sha256': digest(payload)}
+
+
+def select_profile(root, name=None, *, max_iterations=None):
+    data = catalog(root)
+    required = data.get('required_profile')
+    if required is not None and name is not None and name != required:
+        raise WorkflowError(f'team policy requires workflow profile: {required}')
+    selected = required or (name if name is not None else data['default'])
+    snapshot = profile_snapshot(data, selected)
+    if required and max_iterations is not None and max_iterations != snapshot['profile']['max_iterations']:
+        raise WorkflowError(f'team policy requires the current {required} workflow iteration limit')
+    return snapshot
+
+
+def enforce_new_task_profile(root, task):
+    """Re-read mandatory policy inside the existing new-task save lock."""
+    data = catalog(root)
+    required = data.get('required_profile')
+    if required is None:
+        return
+    snapshot = profile_snapshot(data, required)
+    if task.get('workflow') != snapshot or task['max_iterations'] != snapshot['profile']['max_iterations']:
+        raise WorkflowError(f'team policy requires the current {required} workflow snapshot and iteration limit')
 
 
 def validate_snapshot(snapshot):
@@ -150,7 +180,7 @@ def _latest(task, phase):
     return found[-1]
 
 
-def enforce_handoff(root, previous, task):
+def enforce_handoff(root, previous, task, *, journal=None, review_observation=None):
     """Enforce v3 forward handoffs in the shared persistence path, not only CLI."""
     source, target = previous['status'], task['status']
     forward = dict(zip(PHASES, (*PHASES[1:], 'done')))
@@ -186,23 +216,45 @@ def enforce_handoff(root, previous, task):
             f['severity'] in {'major', 'blocker'} and f['disposition'] == 'open'
             for f in artifact['findings'])):
         raise WorkflowError('workflow requires review approval without open major/blocker findings')
+    if source == 'review':
+        from .review_bindings import enforce
+        if journal is None:
+            from .provenance import load
+            journal = load(root)
+        enforce(root, task, journal, review_observation=review_observation)
 
 
 def register(sub):
     parser = sub.add_parser('workflow', help='inspect data-only project workflow profiles')
     commands = parser.add_subparsers(dest='workflow_command', required=True)
-    for name in ('list', 'show', 'check'):
+    for name in ('list', 'show', 'check', 'recommend'):
         command = commands.add_parser(name)
         command.add_argument('--root', type=Path, default=Path.cwd())
         if name == 'show':
             command.add_argument('name')
+        elif name == 'recommend':
+            command.add_argument('--input', type=Path, required=True, help='versioned routing evidence JSON')
+            command.add_argument('--task', help='exact existing task ID to resume')
+            command.add_argument('--workflow', help='optional requested profile')
+            command.add_argument('--base', help='explicit full commit SHA for read-only path observation')
+            command.add_argument('--observe-diff', action='store_true', help='observe current paths at the task baseline')
+            command.add_argument('--format', choices=('json', 'text'), default='json')
 
 
 def run(args):
     import json
     import sys
     try:
-        data = select_profile(args.root, args.name) if args.workflow_command == 'show' else catalog(args.root)
+        if args.workflow_command == 'recommend':
+            from .workflow_routing import read_request, recommend, render_text
+            data = recommend(args.root, read_request(args.input), task_id_value=args.task,
+                             workflow=args.workflow, base=args.base, observe_diff=args.observe_diff)
+            if args.format == 'text':
+                print(render_text(data))
+                return 0
+        else:
+            data = (profile_snapshot(catalog(args.root), args.name)
+                    if args.workflow_command == 'show' else catalog(args.root))
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return 0
     except (ValueError, OSError) as error:

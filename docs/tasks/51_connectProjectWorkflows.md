@@ -166,6 +166,8 @@ mixed change and mid-task escalation tests in `test_workflow_profiles.py` and
 installation and direct API bypass attempts. Assert no implicit transition,
 execution, commit, migration rewrite or newly generated deprecation.
 
+Current implementation evidence: [Change320](../changes/320_recommendProportionateWorkflow.md), [actual merge receipt Change321](../changes/321_recordProportionateWorkflowMergeReceipt.md), [AC08 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+
 ### T051-S07 — Bind independent review to the current diff
 
 - Depends on: T046-S05, T047-S11, T051-S04.
@@ -199,3 +201,5 @@ file, rename, stale diff, conflicting verdicts, unknown schema, changed inputs
 between check and save, and native review with the adapter absent. Compare CLI,
 direct save and trace results. Verify optional-policy legacy behavior and no
 mutation on rejected handoff.
+
+Current scoped implementation and actual product evidence: [Change318](../changes/318_bindIndependentReviewToActualChange.md), [AC09 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct. Actual merged receipt: [Change319](../changes/319_recordIndependentReviewMergeReceipt.md).
