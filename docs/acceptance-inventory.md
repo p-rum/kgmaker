@@ -267,7 +267,7 @@ omezení Excel workeru jsou zachovány v change145.
 [režim CLI a JSON](stage-content-cache.md#selektivní-dopad-změn) a
 [kontroly](changes/145_buildReverseDependencyIndexes.md).
 
-**Current W02 delivery (2026-12-21): MERGED / VERIFIED_IN_SCOPE** for the bounded local positive write. Actual merge `fd48e5dcdead13f8f24b5c9687894c5715b239b7`, approved head `27210a3ff8c2b4745e39450c77e1bbf89a07ccdc`, tree `1697337f062822163cbc9e82e8c08ae5145c17f8`. [#293](https://github.com/p-rum/kgmaker/pull/293) uses actual base `3e85406412ae9e84a1ac0436af7e9515b0f5bb0d`, exact published product `a8eb7fb82a87e78532e8d394b0cc7e9d3d36a208`, tree `89e53e37339018a240e0b300666089a08b2549d8`. Prior PARTIAL statements below describe the dated earlier merged checkpoints, not the verified merged write. The W03 verified W02 dependency is now satisfied; W03 itself remains PLANNED / NOT_RUN. [Change308](changes/308_qualifyLocalDependencyPublication.md) · [actual verification](validation/t003-s10-w02-localPublicationEvidence.json) · [Change309 merge receipt](changes/309_recordSelectivePublicationMergeReceipt.md).
+**Current W02 delivery (2026-12-21): MERGED / VERIFIED_IN_SCOPE** for the bounded local positive write. Actual merge `fd48e5dcdead13f8f24b5c9687894c5715b239b7`, approved head `27210a3ff8c2b4745e39450c77e1bbf89a07ccdc`, tree `1697337f062822163cbc9e82e8c08ae5145c17f8`. [#293](https://github.com/p-rum/kgmaker/pull/293) uses actual base `3e85406412ae9e84a1ac0436af7e9515b0f5bb0d`, exact published product `a8eb7fb82a87e78532e8d394b0cc7e9d3d36a208`, tree `89e53e37339018a240e0b300666089a08b2549d8`. Prior PARTIAL statements below describe the dated earlier merged checkpoints, not the verified merged write. The W03 verified W02 dependency is now satisfied; current W03 evidence is recorded in its separate section. [Change308](changes/308_qualifyLocalDependencyPublication.md) · [actual verification](validation/t003-s10-w02-localPublicationEvidence.json) · [Change309 merge receipt](changes/309_recordSelectivePublicationMergeReceipt.md).
 
 | Acceptance | Ověření | Důkaz a hranice |
 |---|---|---|
@@ -667,6 +667,31 @@ zachovalo při následném čtení stejný `RECHECK` a důvody
 `foreign_key_references_column` a `foreign_key_to`. Čtecí fáze
 zachovaly výstupy i jejich mtime. W02-AC01 zůstává `PARTIAL`
 a W03 dál vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
+
+## T003-S10-W03 — bounded complete local negative lookup membership
+
+**2026-12-21: PR_OPEN / VERIFIED_IN_SCOPE** on [#297](https://github.com/p-rum/kgmaker/pull/297).
+Actual base `31236a12caafd9b655553b0eb6a97ac46864b372`, exact tested local
+product `e5baeaf6d2a45ccd189f1f58307b95b272f3209c`, published product
+`4bc2dcbb4f63683f8e14029c7f3104f3ae793111`, tree
+`4e36bd37c3186a702a812b7c32859fe47e687ac0`. The W02 merged verified
+dependency is satisfied. [Specification](tasks/T003-S10-03-negativeLookupInvalidation.md),
+[capability and CLI](stage-content-cache.md#complete-local-negative-lookup-membership),
+[exact evidence and changes](changes/314_qualifyNegativeLookupScope.md).
+
+| Acceptance | Verification | Evidence and limits |
+|---|---|---|
+| T003-S10-W03-AC01 | VERIFIED_IN_SCOPE | `test_new_source_invalidates_applied_negative_lookup_without_editing_caller` prepares and applies a complete local NOT_FOUND_IN_SCOPE receipt for a missing Python provider, adds a new CRLF provider without caller edits, checks exact public CLI and publication reason on local scan and changed-source hook-context, preserves receipt/caller bytes, and compares cold-full logical fingerprint. Separate receipt with already captured membership unaffected (`test_negative_scope_membership_is_independent_for_applied_receipts`). No fabricated symbol resolution. |
+| T003-S10-W03-AC02 | VERIFIED_IN_SCOPE | `test_old_graph_generations_without_negative_history_remain_readable` reads v1/v2/v3 without migration and observes optional historical reasons on the next local publication. `test_malformed_negative_history_is_not_authority_even_with_valid_checksum` rejects six malformed typed history variants. Existing W02 positive witness and graph publication regressions passed; no new model or store. |
+| T003-S10-W03-AC03 | VERIFIED_IN_SCOPE | `test_negative_scope_is_membership_not_symbol_resolution` checks duplicate-name providers and unrelated admitted file; `test_negative_scope_does_not_invent_addition_for_old_or_excluded_artifacts`, `test_incomplete_negative_scope_cannot_be_applied`, `test_unavailable_or_ambiguous_historical_binding_never_creates_negative_scope`, and `test_unavailable_negative_inventory_reports_partial_or_leaves_store_unchanged` limit historical proof. `test_final_guard_rolls_back_after_late_source_membership_or_byte_drift` verifies no-op and affected publication rollback with late additions/edits. PARTIAL report; no AVAILABLE claim, implicit process or receipt rewrite. |
+| T003-S10-W03-AC04 | VERIFIED_IN_SCOPE | [Test module](../tests/test_negative_lookup_invalidation.py) (25 variants), [Change314](changes/314_qualifyNegativeLookupScope.md), README, [CLI reference](cli-reference.md#impact) and status matrix link exact versions/results. Full default 3,590 PASS / 1,446 SKIP / 1 expected XFAIL on provisional product with all non-documentation tracked product/test entries byte/mode-identical (proof in note); actual current-base focus 259 PASS / 2 optional SKIP, both real compiler query skips rerun PASS, 3 real JDK/TypeScript publication PASS, provisional installed 25 PASS, current completion/handoff 63 PASS. No hosted CI or W06 reference-host PASS claimed. |
+
+T047-S04 / T047-AC04: the shared local feature inventory membership slice
+and its offline invalidation guard are demonstrated by W03; this is not
+the broader resolver-realm/symbol/contract lookup, explicit compiler
+refresh, caller re-resolution, dirty closure or cross-repository acceptance.
+Keep S04's independent broader delivery and verification NOT_RUN and
+track shared W03 evidence only once. Parent T003-AC10 remains PARTIAL.
 
 ## T045 — doplňující automatická kontrola PR
 
