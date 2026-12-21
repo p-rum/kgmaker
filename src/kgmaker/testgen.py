@@ -20,7 +20,6 @@ from . import feature
 from .analysis_model import AnalysisError, ID_PATTERN, digest, file_hash, read_json, read_regular_bytes, safe_path, write_json
 from .artifact_templates import render, render_snapshot
 from .classification import is_test_source
-from .dataflow import masked
 from .memory import is_sensitive_path
 from .scanner import MAX_FILE_BYTES
 
@@ -126,11 +125,111 @@ def _module_memberships(node):
     return {membership.rsplit(':', 1)[0] for membership in node.build_membership}
 
 
-def _jvm_framework_evidence(text):
-    code = masked(text)
-    # The shared masker is intentionally shallow. Do not treat text after a
-    # nested or unterminated JVM comment as a proven import/annotation.
-    if '/*' in code or '*/' in code:
+_JVM_NONCODE_START = re.compile(r"//|/\*|\*/|[\"'`]")
+_JVM_COMMENT_BOUNDARY = re.compile(r'/\*|\*/')
+_JVM_LINE_END = re.compile(r'[\r\n]')
+_JAVA_UNICODE_ESCAPE = re.compile(r'\\u+[0-9a-fA-F]{4}')
+
+
+def _masked_jvm(text, *, kotlin):
+    """Blank JVM comments and literals, retaining original offsets.
+
+    Unlike the generic shallow dataflow masker, Kotlin comments nest and
+    Kotlin string templates can contain other literals. Java comments do not
+    nest. Unclosed or unsupported lexical constructs give no framework
+    evidence; this is deliberately not a JVM compiler or syntax validator.
+    """
+    # Java processes Unicode escapes before tokenization, including outside
+    # literals. Do not infer evidence from a potentially different token stream.
+    if not kotlin and _JAVA_UNICODE_ESCAPE.search(text):
+        return None
+
+    def template_end(start, depth):
+        if depth > 32:
+            return None
+        braces = 1
+        i = start
+        while i < len(text):
+            if text[i] == '{':
+                braces += 1
+            elif text[i] == '}':
+                braces -= 1
+                if not braces:
+                    return i + 1
+            elif text[i] in "/\"'`*":
+                end = noncode_end(i, depth)
+                if end is None:
+                    return None
+                if end != i:
+                    i = end
+                    continue
+            i += 1
+        return None
+
+    def noncode_end(start, depth=0):
+        if text.startswith('//', start):
+            end = _JVM_LINE_END.search(text, start + 2)
+            return end.start() if end else len(text)
+        if text.startswith('/*', start):
+            if not kotlin:
+                end = text.find('*/', start + 2)
+                return end + 2 if end != -1 else None
+            remaining, i = 1, start + 2
+            while remaining:
+                token = _JVM_COMMENT_BOUNDARY.search(text, i)
+                if token is None:
+                    return None
+                remaining += 1 if token.group() == '/*' else -1
+                i = token.end()
+            return i
+        if text.startswith('*/', start):
+            return None
+        if text[start] not in "\"'`":
+            return start
+
+        delimiter = '"""' if text.startswith('"""', start) else text[start]
+        if delimiter == '`' and not kotlin:
+            return None
+        i = start + len(delimiter)
+        while i < len(text):
+            if text.startswith(delimiter, i):
+                i += len(delimiter)
+                if kotlin and delimiter == '"""':
+                    # Extra quotes preceding the raw-string terminator are
+                    # literal content; consume the whole closing quote run.
+                    while i < len(text) and text[i] == '"':
+                        i += 1
+                return i
+            if delimiter != '"""' and text[i] in '\r\n':
+                return None
+            if (text[i] == '\\' and delimiter != '`'
+                    and not (kotlin and delimiter == '"""')):
+                i += 2
+                continue
+            if kotlin and delimiter in {'"', '"""'} and text.startswith('${', i):
+                end = template_end(i + 2, depth + 1)
+                if end is None:
+                    return None
+                i = end
+                continue
+            i += 1
+        return None
+
+    result = list(text)
+    i = 0
+    while token := _JVM_NONCODE_START.search(text, i):
+        start = token.start()
+        end = noncode_end(start)
+        if end is None:
+            return None
+        result[start:end] = (' ' if char not in '\r\n' else char for char in text[start:end])
+        i = end
+    return ''.join(result)
+
+
+def _jvm_framework_evidence(text, *, kotlin):
+    code = _masked_jvm(text, kotlin=kotlin)
+    if code is None:
         return
     matches = sorted([*_JVM_TEST_IMPORTS.finditer(code), *_JVM_TEST_ANNOTATIONS.finditer(code)],
                      key=lambda match: match.start())
@@ -182,7 +281,7 @@ def _frameworks(root, sources, workspace, target, file_nodes, selected_module=No
         if hashlib.sha256(raw).hexdigest() != meta['sha256']:
             raise AnalysisError('Framework evidence changed during preparation: ' + key)
         if PurePosixPath(path).suffix.lower() in {'.java', '.kt'}:
-            for variant, line, quote in _jvm_framework_evidence(text):
+            for variant, line, quote in _jvm_framework_evidence(text, kotlin=PurePosixPath(path).suffix.lower() == '.kt'):
                 evidence.append({'path': key, 'sha256': meta['sha256'], 'framework': 'junit',
                                  'variant': variant, 'line': line, 'quote': quote})
         else:

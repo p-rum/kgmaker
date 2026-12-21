@@ -74,8 +74,11 @@ framework discovery retain their existing proposal families.
 This discovery is bounded source inspection, not an effective Maven/Gradle
 model. Unclassified/custom source sets need explicit classification and module
 ownership evidence; inherited parent build configuration, aliases not present
-in source, dynamic dependencies, unsupported frameworks and malformed or nested
-comment syntax may require manual verification. Build/configuration matches
+in source, dynamic dependencies and unsupported frameworks may require manual
+verification. Framework discovery masks nested Kotlin block comments, ordinary
+Java comments and string/literal contents, including Kotlin string templates.
+Unclosed or unsupported lexical constructs (such as Java Unicode escape
+preprocessing) do not supply framework evidence. Build/configuration matches
 are dependency leads, not installed-toolchain checks. No target build is run.
 
 The host writes candidate.json using the current packet. Substitute real

@@ -52,8 +52,10 @@ There is no migration or implicit execution, build, install or network call.
 Conventional source sets and existing explicit memberships are supported;
 custom undeclared source sets, inherited parent configuration, dynamic build
 logic, unrelated or ambiguous test links and unsupported/malformed source
-syntax need explicit evidence. The shallow masker conservatively skips JVM
-files with remaining block-comment delimiters. Two variants are reported as
+syntax need explicit evidence. JVM framework discovery masks nested Kotlin block
+comments, ordinary Java comments and string/literal contents. It rejects
+unterminated or unsupported lexical constructs rather than reporting evidence
+from an uncertain token stream. Two variants are reported as
 JUnit family evidence, not resolved version dependencies or assertion coverage.
 Model budget and ranking beyond this scoped test selection remain T047-S16/S17.
 
@@ -114,3 +116,30 @@ T046-AC09 verification is for the supported static source convention and fixture
 scope. Code proposals remain NOT_RUN. GitHub CI and live host model behavior
 are NOT_RUN. The original delivery/verification and omitted variants are
 retained in the step inventory; no whole-project certification is inferred.
+
+## Independent review correction, PR #281
+
+Reviewer reproduced a false positive on current PR head `92e279f28d83439904adfa8c4dd9154bb8e2c666`:
+a valid Kotlin outer comment containing an inner comment and a line resembling
+`// */` incorrectly exposed a JUnit import inside the still-open outer comment.
+The shared shallow masker removed the apparent line comment and hid the leftover
+delimiter, so testgen selected JUnit and did not block code proposals.
+
+`src/kgmaker/testgen.py` now masks JVM lexical spans specifically for discovery;
+Kotlin block comments nest, Java block comments end at their first close, and
+comments do not parse string tokens or line markers within them. Literal and
+backtick contents remain masked with original offsets/line numbers; Kotlin
+interpolation expressions are consumed with bounded nesting, including their
+own comments and literals. Missing terminators, excessive template nesting and
+Java Unicode escapes (preprocessed before Java lexing) are conservatively
+unsupported. The generic dataflow masker and other source analysis behavior
+remain unchanged. Actual supported imports and fully qualified annotations
+still supply original byte-hash-bound citations. No execution is inferred.
+
+`tests/test_delivery.py` adds public-prepare regressions for the exact review
+case, a genuine import after the outer block closes, Java non-nested comments,
+strings/escaped quotations and Kotlin interpolation, valid Java/Kotlin evidence
+and refusal to select a framework based on lexically uncertain sources.
+Two initial regressions failed on the existing PR head before the correction.
+The exact scoped/planner selection above now returns 154 PASS, 0 SKIP, 0 FAIL.
+Final full-suite/pinned fixture evidence is pending in this commit.

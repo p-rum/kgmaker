@@ -257,6 +257,70 @@ class GeneratedTest(unittest.TestCase):
         self.assertEqual(target, packet['target']['path'])
         self.assertTrue(any('code is BLOCKED' in note for note in packet['limitations']))
 
+    def test_kotlin_nested_comment_with_line_comment_marker_cannot_select_framework(self):
+        target = self._write_source('accounts/src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
+        test = self._write_source('accounts/src/test/kotlin/OwnerRepositoryTest.kt',
+            '/* outer /* nested */\nimport org.junit.jupiter.api.Test\n// */\n'
+            'class OwnerRepositoryTest {}\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertIsNone(packet['framework'])
+        self.assertEqual([], packet['framework_evidence'])
+        self.assertTrue(any('code is BLOCKED' in note for note in packet['limitations']))
+
+        # A supported import after the true end of the outer comment remains
+        # valid, with the original byte-bound citation and line number.
+        self._write_source(test, '/* outer /* nested */\nimport org.junit.jupiter.api.Test\n// */\n'
+            'import org.junit.Test\nclass OwnerRepositoryTest { @Test fun verify() {} }\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertEqual('junit', packet['framework'])
+        self.assertEqual([{'path': test, 'sha256': packet['source_manifest'][test]['sha256'],
+                           'framework': 'junit', 'variant': 'junit4', 'line': 4,
+                           'quote': 'import org.junit.Test'}], packet['framework_evidence'])
+
+    def test_jvm_lexical_mask_preserves_java_comment_rules_and_real_evidence(self):
+        target = self._write_source('accounts/src/main/java/OwnerRepository.java', 'class OwnerRepository {}\n')
+        java_test = self._write_source('accounts/src/test/java/OwnerRepositoryTests.java',
+            '/* Java comments /* do not nest */\nimport org.junit.Test;\n'
+            'class OwnerRepositoryTests {\n'
+            'String plain = "@org.junit.jupiter.api.Test";\n'
+            'String escaped = "\\"@org.junit.jupiter.api.Test";\n'
+            'char quote = \'"\';\n'
+            'String sample = """\n@org.junit.jupiter.api.Test\n""";\n'
+            '}\n')
+        kotlin_test = self._write_source('accounts/src/test/kotlin/ExampleTest.kt',
+            '/* outer // not a line comment /* nested */ still outer */\n'
+            'class ExampleTest {\n'
+            'val raw = """\n@org.junit.jupiter.api.Test\n"""\n'
+            'val template = "${listOf("@org.junit.Test", "/*").joinToString()}"\n'
+            'val rawTemplate = """${listOf("@org.junit.Test")}"""\n'
+            'val quoted = "\\"@org.junit.Test"\n'
+            'val `test example` = 1\n'
+            '@org.junit.jupiter.api.Test fun verify() {}\n'
+            '}\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertEqual('junit', packet['framework'])
+        evidence = {row['path']: row for row in packet['framework_evidence']}
+        self.assertEqual({java_test, kotlin_test}, set(evidence))
+        self.assertEqual(2, evidence[java_test]['line'])
+        self.assertEqual('junit4', evidence[java_test]['variant'])
+        self.assertEqual('import org.junit.Test', evidence[java_test]['quote'])
+        self.assertEqual(10, evidence[kotlin_test]['line'])
+        self.assertEqual('junit-jupiter', evidence[kotlin_test]['variant'])
+        self.assertEqual('@org.junit.jupiter.api.Test', evidence[kotlin_test]['quote'])
+
+    def test_jvm_lexically_uncertain_files_do_not_select_framework(self):
+        target = self._write_source('accounts/src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
+        self._write_source('accounts/src/test/kotlin/UnclosedTest.kt',
+            '/* outer /* nested */\nimport org.junit.Test\n')
+        self._write_source('accounts/src/test/java/EncodedTests.java',
+            r'\u002f\u002a' + '\nimport org.junit.jupiter.api.Test;\n' + r'\u002a\u002f' + '\n')
+        self._write_source('accounts/src/test/kotlin/TemplateTest.kt',
+            'val sample = "${listOf("@org.junit.jupiter.api.Test", "/*").joinToString()' + '\n')
+        packet = t.prepare(self.root, 'owners', target, scope='production')
+        self.assertIsNone(packet['framework'])
+        self.assertEqual([], packet['framework_evidence'])
+        self.assertTrue(any('code is BLOCKED' in note for note in packet['limitations']))
+
     def test_framework_ambiguity_stays_within_module(self):
         target = self._write_source('src/main/kotlin/OwnerRepository.kt', 'class OwnerRepository {}\n')
         self._write_source('src/test/kotlin/OwnerRepositoryTest.kt', 'import org.junit.jupiter.api.Test\n')
