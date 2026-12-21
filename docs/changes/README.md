@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [318](318_bindIndependentReviewToActualChange.md) | Bind independent review to exact current local change, command evidence and distinct confirmation |
 | [317](317_recordGroupedSupportMergeReceipt.md) | Record the actual merged grouped semantic support checkpoint and S07 readiness |
 | [316](316_supportGroupedSemanticEvidence.md) | Preserve complete grouped semantic support alternatives and actual integrated evidence |
 | [315](315_recordNegativeLookupMergeReceipt.md) | Record the actual merged W03 local negative search checkpoint and W04 readiness |
