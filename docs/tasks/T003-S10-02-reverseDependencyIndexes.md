@@ -113,7 +113,7 @@ for unresolved lookups, unqualified inputs or independent contexts.
 The optional event is store history, excluded from ordinary graph identity.
 It does not mark a prior feature packet current. The graph may preserve the
 latest historical event across later writes without positive transitions.
-[Contract](../stage-content-cache.md#generation-bound-local-invalidation).
+[Contract](../stage-content-cache.md#generation-bound-local-invalidation) · [candidate and exact verification](../changes/308_qualifyLocalDependencyPublication.md) · [actual evidence](../validation/t003-s10-w02-localPublicationEvidence.json).
 
 ## Historical local members of composite foreign keys
 

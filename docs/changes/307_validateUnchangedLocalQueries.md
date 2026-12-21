@@ -329,3 +329,20 @@ the previously verified S16 ordered ranking and provenance; the actual
 native regression checks compiler paths conservatively rather than claiming
 fast compiler reads. Independent final head review, PR readiness and merge
 receipt remain distinct. Hosted CI status is time-bound as documented above; do not infer a successful current CI run from historical results or the local gates.
+
+## Actual merge receipt
+
+[PR #290](https://github.com/p-rum/kgmaker/pull/290) was independently
+[approved under T045](https://github.com/p-rum/kgmaker/pull/290#pullrequestreview-6435864922)
+against exact base `cd7b6ff6834d07abede394c0dc228af972150730` and head
+`df0abbaf5375980c7fa9b6dfa02c9934bd7d7b2f`. Actual main merge
+`3e85406412ae9e84a1ac0436af7e9515b0f5bb0d` (2026-12-21 06:36:45 UTC)
+has those exact parents and the approved head tree
+`73ef3d4ad56ceb81424571c9847449fe850a07b3`. The earlier tested product
+`fba7358867c09c51cfdb41a21d0d079559fc91d3` / tree
+`a8d7a5c3f7a2ddbc145e2ad8cf267cd8224b5f12` differs from that head only
+in the six documented evidence/status files, no product or test changes.
+Delivery is now `MERGED / VERIFIED_IN_SCOPE` for the bounded local
+SOURCE_ONLY contract above. Hosted checks are supplementary and their
+recorded time-bound status is not a claim of all current CI jobs passing.
+[Canonical integration receipt and W02 regression](308_qualifyLocalDependencyPublication.md).
