@@ -6,11 +6,14 @@ proof that a call executes. File membership is deliberately navigation only.
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
+from dataclasses import replace
 from pathlib import Path
 
 from .analysis_model import AnalysisError, digest
 from .memory import is_sensitive_path
 from .model import edge_order_key
+from .safeguards import capture_edge_proof_compatible
+from .compiler_sources import compiler_source_digest
 from .views import evidence_freshness_gaps, execution_authority_gaps
 
 VERSION = "context-paths-1"
@@ -40,7 +43,7 @@ def _safe(node):
     return node.kind not in {"implementation_episode", "concept"} and not is_sensitive_path(node.path)
 
 
-def _step(edge, nodes, proofs, contexts, files, selected, current, previous, verified):
+def _step(edge, nodes, proofs, contexts, files, selected, current, previous, verified, bindings):
     a, b = nodes[edge.source], nodes[edge.target]
     if not (_safe(a) and _safe(b)) or (edge.source_file and is_sensitive_path(edge.source_file)):
         return None, "SENSITIVE_OR_NON_SOURCE"
@@ -50,13 +53,21 @@ def _step(edge, nodes, proofs, contexts, files, selected, current, previous, ver
         return None, "UNSUPPORTED_RELATION"
     if edge.evidence_kind not in _COMPILER | {"SYNTAX_CANDIDATE", "SOURCE_ONLY"}:
         return None, "UNRESOLVED_OR_UNSUPPORTED_EVIDENCE"
+    binding_ids = []
     if edge.kind in {"sent_to", "maps_to"}:
-        # Only the existing explicit workspace service→endpoint map, not
-        # arbitrary artifact maps, generated clients or same-name providers.
-        if (edge.kind == "sent_to" and not (a.kind == "api_endpoint" and b.kind == "file"
-                and a.id.startswith("workspace:service:") and edge.evidence == "Explicit HTTP call under manifest service/prefix mapping")
-                or edge.kind == "maps_to" and not (a.kind == b.kind == "api_endpoint"
-                and b.id.startswith("workspace:service:") and edge.evidence == "Explicit service identity, method and path")):
+        # Reuse the current S04 contract lookup witness, never seed a cross-repo
+        # hop from an arbitrary artifact map, generated client or same name.
+        if bindings is None:
+            return None, "UNSUPPORTED_BINDING"
+        if edge.kind == "sent_to":
+            binding_ids = bindings.get((a.id, b.path, edge.source_line), [])
+            if not (a.kind == "api_endpoint" and b.kind == "file" and binding_ids
+                    and edge.source_file == b.path
+                    and edge.evidence == "Explicit HTTP call under manifest service/prefix mapping"):
+                return None, "UNSUPPORTED_BINDING"
+        elif not (a.kind == b.kind == "api_endpoint" and b.id.startswith("workspace:service:")
+                  and edge.evidence == "Explicit service identity, method and path"
+                  and edge.source_file == a.path and a.path in files and b.path in files):
             return None, "UNSUPPORTED_BINDING"
     if edge.kind in {"declares_call", "resolves_to", "exposes_endpoint", "repository_for",
                      "maps_to_table", "maps_to_column"} and edge.evidence_kind not in _COMPILER:
@@ -68,11 +79,15 @@ def _step(edge, nodes, proofs, contexts, files, selected, current, previous, ver
     if any(is_sensitive_path(proofs[identity].get("source_file") or "") for identity in edge.evidence_ids):
         return None, "SENSITIVE_OR_NON_SOURCE"
     if edge.evidence_kind in _COMPILER:
+        checksum = compiler_source_digest(files, contexts.get(selected, {}), edge.source_file) if edge.source_file else None
         if (not selected or edge.context_ids != (selected,) or not edge.evidence_ids
                 or not set(edge.evidence_ids) <= verified
                 or execution_authority_gaps(contexts, files, proofs, edge.context_ids, edge.evidence_ids)
                 or any((proofs[i].get("source"), proofs[i].get("target"), proofs[i].get("relation"),
                         proofs[i].get("kind")) != (edge.source, edge.target, edge.kind, edge.evidence_kind)
+                       or not capture_edge_proof_compatible(proofs[i], edge, contexts.get(selected, {}), edge.evidence_kind)
+                       or checksum is None
+                       or (edge.evidence_kind == "SYMBOL_RESOLVED" and proofs[i].get("sha256") != checksum)
                        for i in edge.evidence_ids)):
             return None, "COMPILER_AUTHORITY_UNKNOWN"
     elif any(c not in contexts or contexts[c].get("analyzer_version") for c in edge.context_ids):
@@ -85,7 +100,8 @@ def _step(edge, nodes, proofs, contexts, files, selected, current, previous, ver
             "relation": edge.kind, "evidence_kind": edge.evidence_kind,
             "context_ids": list(edge.context_ids), "evidence_ids": list(edge.evidence_ids),
             "source_file": edge.source_file, "source_line": edge.source_line,
-            "reason": interpretation}, None
+            "reason": interpretation,
+            **({"binding_lookup_ids": sorted(binding_ids)} if binding_ids else {})}, None
 
 
 def _guard_rows(root, graph, context_id, targets, workspace, manifest):
@@ -144,7 +160,7 @@ def _guard_rows(root, graph, context_id, targets, workspace, manifest):
 
 
 def report(root, graph, *, seed_ids, context_id=None, source_current=True, bounds=None,
-           workspace=None, manifest=None, extra_gap=None, files=None):
+           workspace=None, manifest=None, extra_gap=None, files=None, scope="all"):
     """A deterministic BFS forest with bounded discovered nodes/examined edges.
 
     Paths retain the first shortest typed witness for each discovered node.
@@ -155,6 +171,20 @@ def report(root, graph, *, seed_ids, context_id=None, source_current=True, bound
     proofs = {p["id"]: p for p in graph.evidence}
     contexts = {c["id"]: c for c in graph.contexts}
     files = files if files is not None else graph.files
+    bindings = None
+    if workspace and files.get("@workspace/manifest.json") == workspace.get("manifest_hash"):
+        from .contract_lookups import _captures
+        from .test_analysis import normalized_path
+        bindings = defaultdict(list)
+        endpoints = [n for n in nodes.values() if n.kind == "api_endpoint" and n.id.startswith("workspace:service:")]
+        for identity, record in _captures(replace(graph, files=files)):
+            if record["status"] != "DECLARED" or is_sensitive_path(record["consumer_path"]) or is_sensitive_path(record["contract_path"]):
+                continue
+            prefix = "workspace:service:" + record["service_id"] + ":endpoint:" + record["method"] + ":"
+            matches = [n for n in endpoints if n.id.startswith(prefix) and n.path == record["contract_path"]
+                       and normalized_path(n.id[len(prefix):]) == record["route"]]
+            if len(matches) == 1:
+                bindings[(matches[0].id, record["consumer_path"], nodes[identity].line)].append(identity)
     # Compare canonical compiler proof records, including the private local
     # witness for a projected workspace identity. Hashes alone are not proof.
     verified = set()
@@ -180,6 +210,11 @@ def report(root, graph, *, seed_ids, context_id=None, source_current=True, bound
     gaps = Counter()
     if extra_gap:
         gaps[extra_gap] += 1
+    if scope != "all":
+        gaps["SELECTED_SCOPE_ONLY"] += 1
+    for diagnostic in graph.diagnostics:
+        if diagnostic.get("code") == "COMPILER_CONTEXT_BOUNDARY_UNKNOWN":
+            gaps["COMPILER_CONTEXT_BOUNDARY_UNKNOWN"] += 1
     if not source_current:
         gaps["STALE_SOURCE"] += 1
     if not context_id:
@@ -215,7 +250,7 @@ def report(root, graph, *, seed_ids, context_id=None, source_current=True, bound
             if key in considered:
                 continue
             considered.add(key)
-            step, gap = _step(edge, nodes, proofs, contexts, files, context_id, source_current, previous, verified)
+            step, gap = _step(edge, nodes, proofs, contexts, files, context_id, source_current, previous, verified, bindings)
             if gap:
                 gaps[gap] += 1
                 continue
@@ -250,6 +285,8 @@ def report(root, graph, *, seed_ids, context_id=None, source_current=True, bound
     if not guard_rows:
         gaps["SAFEGUARDS_UNKNOWN"] += 1
     return {"context_traversal": {"version": VERSION, "limits": bounds, "target_ids": seeds,
+                                   "targets": [{"id": i, "path": nodes[i].path, "kind": nodes[i].kind, "line": nodes[i].line}
+                                               for i in seeds],
                                    "visited_nodes": len(visited), "examined_edges": len(considered),
                                    "frontier_count": len(frontier), "frontier_ids": sorted(frontier)[:4],
                                    "guard_frontier_ids": deferred_guards[:4],
@@ -259,6 +296,10 @@ def report(root, graph, *, seed_ids, context_id=None, source_current=True, bound
             "safeguards": guard_rows or "UNKNOWN where no supported safeguard was captured",
             "verification_summary": {"status": "NOT_RUN",
                                      "reason": "Static packet preparation is not build or test verification."}}
+
+
+def eligible_targets(graph):
+    return {node.id for node in graph.nodes if _safe(node)}
 
 
 def validate_targets(target_ids, available, bounds):

@@ -831,7 +831,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     if old and context_id is None and "graph_selection" in old:
         context_id = old["graph_selection"].get("context_id")
         scope = old["graph_selection"]["scope"]
-    from .context_paths import limits as path_limits, report as path_report, validate_targets
+    from .context_paths import limits as path_limits, report as path_report, validate_targets, eligible_targets
     old_bounds = old.get("coverage", {}).get("context_traversal", {}).get("limits", {}) if old else {}
     bounds = path_limits(max_depth if max_depth is not None else old_bounds.get("max_depth"),
                          max_nodes if max_nodes is not None else old_bounds.get("max_nodes"),
@@ -865,8 +865,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     path_graph = details.pop("_path_graph")
     path_context = details.pop("_path_context")
     path_files = details.pop("_path_files")
-    from .memory import is_sensitive_path
-    available = {n.id for n in path_graph.nodes if not is_sensitive_path(n.path)}
+    available = eligible_targets(path_graph)
     try:
         validate_targets(target_ids, available, bounds)
     except ValueError as exc:
@@ -874,7 +873,7 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     seeds = target_ids if target_ids is not None else [hit.node.id for hit in ranking.matches[:1]]
     traversal = path_report(root, path_graph, seed_ids=seeds, context_id=path_context,
                             bounds=bounds, workspace=details.get("workspace"), manifest=manifest,
-                            files=path_files)
+                            files=path_files, scope=scope)
     if target_ids is not None:
         traversal["context_traversal"]["explicit_target_ids"] = sorted(set(target_ids))
     # Legacy inventory integrations can supply an unaddressable guard list.

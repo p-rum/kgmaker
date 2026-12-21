@@ -15,7 +15,7 @@ from .scanner import scan_repository
 from .semantic import SEMANTIC_FILE
 from .model_payload import ESTIMATOR, VERSION as PAYLOAD_VERSION, estimate, render, rendered_digest, settle, size, with_transport_estimate
 from .store import load_graph
-from .context_paths import limits as path_limits, report as path_report, selectable_guards, omissions, validate_targets
+from .context_paths import limits as path_limits, report as path_report, selectable_guards, omissions, validate_targets, eligible_targets
 from .workflow import (
     ROLES,
     WorkflowError,
@@ -462,7 +462,13 @@ def prepare_packet(
                 validate_context_snapshot(root, next(c for c in graph.contexts if c["id"] == context_id))
             except (WorkerError, OSError, ValueError):
                 gap = "STALE_COMPILER_CAPTURE"
-                context_id = None
+                # A uniquely selected historical graph may retain its stale
+                # lexical display; rank_navigation suppresses supported
+                # caller promotion when source_current is false. If only raw
+                # compiler inputs drift, the structural graph still provides
+                # current source leads, so omit the stale compiler completely.
+                if graph_status == "current":
+                    context_id = None
         selected_graph = project(graph, scope, context_id=context_id,
                                  source_only=has_compiler and context_id is None)
         query = effective_request if revision else " ".join(dict.fromkeys([task["title"], effective_request]))
@@ -538,13 +544,18 @@ def prepare_packet(
             impact_seeds.extend(artifact.get("changed_paths", []))
             impact_seeds.extend(artifact.get("cited_paths", []))
         impact = _impact_items(selected_graph, impact_seeds, 8, bounds)
-        validate_targets(target_ids, {i for i, n in lookup.items() if not is_sensitive_path(n.path)}, bounds)
+        validate_targets(target_ids, eligible_targets(selected_graph), bounds)
         seeds = target_ids if target_ids is not None else [
             item["id"] for item in accepted_path_context if "id" in item
         ] or [n.id for n in ranked[:1]]
-        path_context = path_report(root, selected_graph, seed_ids=seeds, context_id=context_id,
+        path_context = path_report(root, selected_graph, seed_ids=seeds,
+                                   context_id=context_id if graph_status == "current" else None,
                                    source_current=graph_status == "current", bounds=bounds,
-                                   extra_gap=gap, files=graph.files)
+                                   extra_gap=gap, files=graph.files, scope=scope)
+        if graph_status != "current":
+            for item in impact:
+                item["source_freshness"] = "STALE; historical graph only"
+                item["confidence"] = "historical"
         path_context["omitted_required_context"] = omissions(path_context["safeguards"], path_context["safeguards"])
 
         if any(item.get("lead") or item.get("via") == "calls" for item in neighbors):

@@ -101,6 +101,39 @@ def _record(target, kind, context, *, applicability="UNKNOWN", origin="NO_PROOF"
                      tuple(conditions), tuple(gaps), rule).to_dict()
 
 
+def capture_edge_proof_compatible(proof, edge, context, kind):
+    """Match the actual selected producer tuple, not a proof label or hash.
+
+    Identity/provenance checks are performed by callers on their local or
+    workspace-qualified records. Unrecognized or missing producer data cannot
+    establish a current declaration.
+    """
+    if kind == "SYMBOL_RESOLVED":
+        worker = (context.get("worker") or {}).get("worker")
+        source_range = proof.get("source_range")
+        if (not isinstance(source_range, dict) or type(source_range.get("start_line")) is not int
+                or source_range["start_line"] < 1):
+            return False
+        return (isinstance(worker, str) and bool(worker)
+                and proof.get("origin_trust") == context.get("origin_trust")
+                and proof.get("freshness") == context.get("freshness")
+                and proof.get("extractor") == worker
+                and isinstance(edge.source_file, str) and bool(edge.source_file)
+                and proof.get("source_file") == edge.source_file
+                and source_range["start_line"] == edge.source_line)
+    if kind == "FRAMEWORK_DERIVED":
+        rules = context.get("framework_rule_versions")
+        return (isinstance(rules, dict) and bool(rules)
+                and proof.get("framework_rules") == rules
+                and isinstance(edge.source_file, str) and bool(edge.source_file)
+                and type(edge.source_line) is int and edge.source_line > 0
+                and proof.get("source_file") == edge.source_file
+                and proof.get("source_line") == edge.source_line
+                and all(key not in proof or proof[key] == context.get(key)
+                        for key in ("origin_trust", "freshness")))
+    return False
+
+
 class _Selected:
     def __init__(self, graph, context):
         self.graph, self.context = graph, context
@@ -137,24 +170,7 @@ class _Selected:
                     or p.get("relation") != edge.kind or p.get("context_ids") != [self.id]
                     or "evidence:" + digest({k: v for k, v in p.items() if k != "id"}) != identity):
                 return ()
-            # Current compiler contains proofs carry the actual inspection
-            # producer, origin and freshness. A checksum alone cannot confer
-            # authority on a stale/foreign or metadata-stripped proof.
-            if kind == "SYMBOL_RESOLVED":
-                if (p.get("origin_trust") != self.context.get("origin_trust")
-                        or p.get("freshness") != self.context.get("freshness")
-                        or p.get("extractor") != (self.context.get("worker") or {}).get("worker")):
-                    return ()
-            elif kind == "FRAMEWORK_DERIVED":
-                # The existing Spring producer intentionally carries rule-set
-                # and context references, not its own freshness/origin fields.
-                # Require the selected exact rule version and citation; reject
-                # incompatible optional metadata rather than reinterpret it.
-                if (p.get("framework_rules") != self.context.get("framework_rule_versions")
-                        or p.get("source_file") != edge.source_file or p.get("source_line") != edge.source_line
-                        or any(key in p and p[key] != self.context.get(key) for key in ("origin_trust", "freshness"))):
-                    return ()
-            else:
+            if not capture_edge_proof_compatible(p, edge, self.context, kind):
                 return ()
             result.append(p)
         return tuple(result)

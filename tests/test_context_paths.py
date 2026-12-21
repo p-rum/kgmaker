@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from kgmaker.analysis_model import AnalysisError, write_json
+from kgmaker.analysis_model import AnalysisError, write_json, digest
 from kgmaker.context import ContextError, prepare_packet, verify_packet_inventory
 from kgmaker.context_paths import limits, report
 from kgmaker.feature import prepare, model_payload
@@ -86,6 +86,30 @@ def test_actual_native_guards_budget_profile_isolation_and_stale(tmp_path):
     from kgmaker.safeguards import safeguards
     expected = {r["id"]: r for r in safeguards(root, graph, context_id=context, target_id=target)["safeguards"]}
     assert {r["applicability"] for r in expected.values()} == {"PROVEN_STATIC", "UNKNOWN"}
+    # Existing real owned compiler/framework proofs are admitted; a changed
+    # producer tuple is not a declaration, even with a recomputed identity.
+    by_id = {p["id"]: p for p in graph.evidence}
+    for relation, mutations in (
+        ("contains", {"origin_trust": "SUPPLIED_EXPORT_UNVERIFIED",
+                      "freshness": "CURRENT", "extractor": "foreign-producer",
+                      "source_range": {"start_line": 999}, "sha256": "0"*64}),
+        ("exposes_endpoint", {"framework_rules": {"spring": "foreign"}, "source_line": 999}),
+    ):
+        edge = next(e for e in graph.edges if e.kind == relation and e.evidence_kind in
+                    {"SYMBOL_RESOLVED", "FRAMEWORK_DERIVED"} and len(e.evidence_ids) == 1 and e.source_line)
+        original = replace(graph, edges=[edge])
+        assert report(root, original, seed_ids=[edge.source], context_id=context)["impact_paths"]
+        identity = edge.evidence_ids[0]
+        for field, value in mutations.items():
+            body = {k: v for k, v in by_id[identity].items() if k != "id"}
+            body[field] = value
+            changed_id = "evidence:" + digest(body)
+            changed = {"id": changed_id, **body}
+            forged = replace(original, edges=[replace(edge, evidence_ids=(changed_id,))],
+                             evidence=[p for p in graph.evidence if p["id"] != identity] + [changed])
+            denied = report(root, forged, seed_ids=[edge.source], context_id=context)
+            assert denied["impact_paths"] == []
+            assert any(g["code"] == "COMPILER_AUTHORITY_UNKNOWN" for g in denied["coverage_gaps"])
     task = add_task(root, "Inspect NoteController POST /notes")
     for budget in (2000, 4000, 8000):
         task_packet = prepare_packet(root, task, "architect", budget, scope="production",
@@ -216,6 +240,8 @@ import jakarta.persistence.Table;
     assert [s["relation"] for s in table["steps"]][:4] == ["imports", "sent_to", "maps_to", "declares_endpoint"]
     assert [s["direction"] for s in table["steps"]][:4] == ["outgoing", "incoming", "incoming", "incoming"]
     assert all(s["reason"] == "STATIC_BINDING_CANDIDATE" for s in table["steps"][1:3])
+    assert table["steps"][1]["binding_lookup_ids"]
+    assert all(nodes[i].kind == "contract_lookup" for i in table["steps"][1]["binding_lookup_ids"])
     assert any(s["reason"] == "NAVIGATION_ONLY" for s in table["steps"])
     assert sum(s["relation"] == "resolves_to" for s in table["steps"]) >= 2
     assert table["steps"][-1]["relation"] == "maps_to_table"
@@ -236,3 +262,4 @@ import jakarta.persistence.Table;
     scoped = prepare(coordinator, "requirement.md", "scoped", 8000, workspace=workspace, scope="production",
                      context_id=context, target_ids=[target], max_depth=16)
     assert not any(nodes[p["target"]].kind == "orm_table" for p in scoped["coverage"]["impact_paths"])
+    assert any(g["code"] == "SELECTED_SCOPE_ONLY" for g in scoped["coverage"]["coverage_gaps"])
