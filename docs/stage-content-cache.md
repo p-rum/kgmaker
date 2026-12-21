@@ -98,6 +98,14 @@ limitation. Graph-only evidence reports use one atomic graph generation and
 identify its raw SHA. Read-only commands do not repair state. Explicit `docs`
 writers share arbitration but are not an independent graph recovery mechanism.
 
+A writer can publish tentative views and roll back entirely during a single
+read. `check` observes both view identities around the comparison and returns
+3 if a replacement would otherwise appear current. A completed
+`scan --no-docs` may advance the graph alone while the check finishes
+against its captured graph and unchanged views. Feature analysis also
+observes the index entry around the read and rejects a transient replacement
+even when the graph revision is unchanged.
+
 After an interrupted graph publication, retry the same explicit graph command;
 for a Confluence graph capture, include the originally authorized report and
 export options, for example:
@@ -113,6 +121,13 @@ state. Preserve the journal and files for local diagnosis; do not delete the
 marker or stable guard merely to force a retry. A machine-only `--no-docs`
 update does not touch an invalid unused view, but cannot recover through an
 unsafe view named by an older interrupted transaction.
+
+If another writer changes an already published side output during a caught
+interruption, rollback preserves that edit and keeps the journal and remaining
+staging files. Derived reads stay blocked. Check the original and edited versions
+locally. After the owner restores the prior content and permissions, the same
+explicit publication can reconcile the recorded generation and retry.
+An unrecognized edit cannot trigger automatic restoration over that edit.
 
 The contract is local process interruption and ordinary cooperating publishers
 on filesystems honoring the stated lock and same-directory replacement
