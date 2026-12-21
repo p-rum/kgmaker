@@ -403,8 +403,8 @@ def trace(root, selector=None, *, data=None, include_incidents=True):
     refs = data['references']
     links = data['links']
     if not include_incidents:
-        from .incident_followup import reserved
-        refs = {k: r for k, r in refs.items() if not reserved(r)}
+        from .incident_followup import is_incident_reference
+        refs = {k: r for k, r in refs.items() if not is_incident_reference(r)}
         links = [l for l in links if l['source'] in refs and l['target'] in refs]
     if selector:
         seeds = {key for key,r in refs.items() if key == selector or r['id'] == selector}

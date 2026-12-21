@@ -252,7 +252,8 @@ def _token_estimate(payload: dict[str, Any]) -> int:
 
 
 _OPTIONAL_CONTEXT = (
-    "neighbors", "episodes", "incident_lessons", "semantic_hits", "impact", "test_suggestions",
+    "incident_lessons",  # Historical hints yield to current graph navigation.
+    "neighbors", "episodes", "semantic_hits", "impact", "test_suggestions",
     "ranking_ambiguities", "nodes", "prior_artifacts", "query_terms",
 )
 

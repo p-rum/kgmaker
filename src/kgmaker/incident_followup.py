@@ -125,15 +125,11 @@ def _followup(value):
     return value
 
 
-def _typed(ref, kind=None):
+def is_incident_reference(ref, kind=None):
     if not isinstance(ref, dict) or not isinstance(ref.get('payload'), dict):
         return False
     payload = ref['payload']
     return payload.get('record_type') == RECORD and (kind is None or payload.get('type') == kind)
-
-
-def reserved(ref):
-    return (isinstance(ref.get('id'), str) and ref['id'].startswith(PREFIX)) or _typed(ref)
 
 
 def _ref(kind, identifier, data):
@@ -144,7 +140,7 @@ def _ref(kind, identifier, data):
 
 def _get(journal, key, kind):
     ref = journal['references'].get(key)
-    if not _typed(ref, kind):
+    if not is_incident_reference(ref, kind):
         raise _error('Unknown exact incident ' + kind + ' reference')
     return ref['payload']['data']
 
@@ -152,7 +148,7 @@ def _get(journal, key, kind):
 def _find(journal, kind, identifier):
     expected = PREFIX + kind + ':' + identifier
     matches = [r for r in journal['references'].values() if r['id'] == expected]
-    if len(matches) > 1 or (matches and not _typed(matches[0], kind)):
+    if len(matches) > 1 or (matches and not is_incident_reference(matches[0], kind)):
         raise _error('Ambiguous incident logical reference')
     return matches[0] if matches else None
 
@@ -592,13 +588,15 @@ def followup(root, value, *, expected_revision=None, write=False):
 
 def validate_journal(journal):
     """Validate optional typed records and exact edges without observing live files."""
-    seen = set()
+    # Legacy file IDs were unrestricted. Only a typed record owns its
+    # logical ID, and a collision must fail regardless of insertion order.
+    seen = {ref['id'] for ref in journal['references'].values() if not is_incident_reference(ref)}
     for ref in journal['references'].values():
-        if not reserved(ref):
+        if not is_incident_reference(ref):
             continue
         payload = _exact(ref['payload'], {'record_type', 'schema_version', 'type', 'data'}, 'record')
         kind, data = payload['type'], payload['data']
-        if (payload['record_type'] != RECORD or type(payload['schema_version']) is not int
+        if (type(payload['schema_version']) is not int
                 or payload['schema_version'] != VERSION or kind not in TYPES):
             raise _error('Unsupported incident record type/version')
         if kind == 'release':
@@ -671,7 +669,7 @@ def validate_journal(journal):
 
 def protect_history(before, after):
     """Do not allow a later generic journal writer to rewrite typed history."""
-    keys = {k for k, r in before['references'].items() if reserved(r)}
+    keys = {k for k, r in before['references'].items() if is_incident_reference(r)}
     if any(after['references'].get(k) != before['references'][k] for k in keys):
         raise _error('Incident lineage history is immutable')
     if any(link not in after['links'] for link in before['links']
@@ -715,7 +713,7 @@ def _chain(root, journal, ref, followups):
 
 
 def _local_incidents(root, journal):
-    candidates = [r for r in journal['references'].values() if _typed(r, 'incident')]
+    candidates = [r for r in journal['references'].values() if is_incident_reference(r, 'incident')]
     if not candidates:
         return []
     repo, trees = _repo(root), {}
@@ -724,7 +722,7 @@ def _local_incidents(root, journal):
 
 
 def _followups(journal, incident_key):
-    return sorted((r for r in journal['references'].values() if _typed(r, 'followup')
+    return sorted((r for r in journal['references'].values() if is_incident_reference(r, 'followup')
                    and r['payload']['data']['observation']['incident_reference'] == incident_key),
                   key=lambda r: r['id'])
 

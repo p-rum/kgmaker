@@ -466,3 +466,28 @@ class PublishTest {
     chain, = incident.lookup(root, test=linked['regression_reference'])['chains']
     assert chain['followups'][0]['coverage']['status'] == 'VERIFIED_REGRESSION'
     assert chain['resolution'] == 'OPEN'
+
+
+def test_legacy_prefixed_document_remains_readable_and_does_not_authorize_import(reviewed):
+    root, task, _ = reviewed
+    released, path = export(root, task)
+    (root / 'notes.md').write_text('Legacy documentation')
+    for identifier in ('t061:manual', 't061:incident:duplicate-publication'):
+        key = p.register_file(root, 'document', identifier, '1', 'notes.md')
+        assert p.load(root)['references'][key]['id'] == identifier
+        row, = p.trace(root, key, include_incidents=False)['references']
+        assert row['key'] == key
+    before = state(root)
+    with pytest.raises(AnalysisError, match='different content'):
+        save_observation(root, released, path)
+    assert state(root) == before
+    saved = save_observation(root, released, path, identity='other')
+    before = state(root)
+    with pytest.raises(AnalysisError, match='ambiguous'):
+        p.register_file(root, 'document', 't061:incident:other', '2', 'notes.md')
+    with pytest.raises(AnalysisError, match='type/version'):
+        with p.transaction(root) as journal:
+            ref = journal['references'][saved['reference']]
+            p.put(journal, p.reference('document', 't061:future', '1',
+                                      {**ref['payload'], 'schema_version': 2}))
+    assert state(root) == before
