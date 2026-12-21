@@ -83,7 +83,32 @@ status plus a real edit passed; the read left the original graph bytes intact.
 
 An intermediate integrated-tree wheel (local commit `3a60df6`, before the
 qualified proof/reference regression and strengthened mutation) passed all three
-selected matrix tests in 97.21 s. The actual JDK 21 compiler qualified mirror
-reproduction passed after the correction. Final integrated-tree full suite and
-regenerated wheel evidence are pending.
-Do not treat this draft as a completed independent review.
+selected matrix tests in 97.21 s. Its full suite exposed a machine-readable
+link in the delivery inventory incorrectly carrying a section fragment; the
+step link was corrected and completion tests passed. A later full-suite attempt
+was interrupted during an environment reconnect after displaying one failed
+case without a completed traceback or result. The immutable rerun below is the
+completed result; the interrupted run is not acceptance evidence.
+
+### Final integrated product tree
+
+The remote product head `d3296aee8ac5319f69ef8e7323b9d7220edcee03`
+and tested local commit `06a11b7813cd33643ac86874dcdd32d2b8a74c2d`
+have identical Git tree `261a156dc97372a4efea1d9272620574ea88afa2`.
+The following completed checks target that exact tree; this subsequent evidence
+record changes documentation only.
+
+| Check | Result | Command and scope |
+| --- | --- | --- |
+| Full dependency-free suite | PASS, 3348 passed / 1443 skipped / 1 expected xfail, exit 0 (229.45 s) | `PYTHONPATH=src ../testenv/bin/python -m pytest -xq -rs` |
+| Installed wheel, S14-specific oracle | PASS, 3 passed / 19 deselected, exit 0 (77.41 s) | `KGMAKER_TEST_PETCLINIC_KOTLIN_ROOT=<pinned checkout> PYTHONPATH=<test runner site-packages> <wheel venv>/bin/python -m pytest -q -rs -o pythonpath= tests/test_incremental_equivalence.py -k s14`; verified installed top-level kgmaker Python modules byte-for-byte against the product tree. |
+| Actual Unicode compiler proof | PASS, K1 and K2, exit 0 | Detached exact tree, full Temurin JDK 21.0.6+7 and prebuilt locked Kotlin 2.1.10 K1/K2 workers. In fresh temporary targets, `inspect_jvm` followed by `snapshot_workspace` on Java interface `Target.call()` with implementations `A` and `Á`; asserted the qualified call site exactly equals the public site and all evidence-backed qualified edges exist. |
+| Targeted native suite | PASS, 217 passed / 19 skipped / 1 expected xfail, exit 0 (263.16 s) | Exact detached tree with full JDK and locked JVM worker artifacts: `PYTHONPATH=src <testenv>/bin/python -m pytest -q -rs tests/test_compiler_workers.py tests/test_k2_backend.py tests/test_graph_provider.py tests/test_incremental_equivalence.py tests/test_stage_content_cache.py tests/test_worker_protocol.py tests/test_workspace.py` with explicit JDK21, Maven and Kotlin paths. The 19 skips were 15 mixed compiler/TypeScript integration tests, two TypeScript cross-contract cases, one Gradle case, and one separately verified pinned Petclinic fixture case. |
+| Documentation evidence and completion parser | PASS, 16 passed, exit 0; clean diff | `PYTHONPATH=src <testenv>/bin/python -m pytest -q tests/test_completion.py`; `git diff --check` on the doc-only evidence update. |
+
+The dependency-free run skipped optional native toolchains, external build and
+framework dependencies, TypeScript/React, Mermaid and platform-specific tests.
+The explicit pinned wheel run supplies the real Kotlin owner fixture S14 test
+that the dependency-free suite skips. The native results do not imply the
+missing TypeScript, Gradle or platform matrix was verified. Independent T045
+review and server checks remain pending. No delivery or merge is claimed.
