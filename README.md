@@ -1434,3 +1434,11 @@ application change, captured tests, evidence gaps, compatibility and rollout
 decisions using a revision-bound JSON/Markdown draft. An actionable readiness
 verdict does not authorize or certify deployment. See
 [the explicit local input and export contract](docs/delivery-workflow.md#application-release-handoff).
+
+### Incident follow-up
+
+`kgmaker incident preview/import/link/show` connects sanitized local observations
+to immutable release digests and exact captured failing/passing regression
+cases. Related task context exposes the lesson with explicit current/stale
+evidence; incident resolution and actual deployment remain separate.
+See [incident follow-up](docs/delivery-workflow.md#incident-follow-up).

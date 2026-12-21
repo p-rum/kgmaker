@@ -68,7 +68,7 @@ def jvm_command(plan):
     return None
 
 
-def captured_plan(root, record):
+def captured_plan(root, record, *, historical=False):
     """Return a command only from the content-bound runner-owned plan.
 
     Historical JVM v1/v2 receipts have no detached plan binding and are opaque.
@@ -94,7 +94,10 @@ def captured_plan(root, record):
         if version == 4:
             return plan
         from . import npm_runner
-        npm_runner._validate(plan)
+        if historical:
+            npm_runner._validate_structure(plan)
+        else:
+            npm_runner._validate(plan)
         if plan['npm']['selection'] != record['npm']['selection']:
             return None
         return plan

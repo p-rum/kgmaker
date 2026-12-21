@@ -383,3 +383,87 @@ are not supported; unsupported publication platforms fail closed. No task,
 journal, Git, model, network, test, build, migration, monitoring or deployment
 operation follows from the export. External writers are not serialized by the
 local checks. Catchable publication interruption removes only the still-owned staged inode and bytes; abrupt process or power loss is not certified.
+
+## Incident follow-up
+
+Use an explicitly sanitized local observation to preserve an exact earlier
+release and later corrective evidence without changing either released task or
+its prior verdict. [Input schema v1](schemas/incident-input-v1.schema.json) and
+the synthetic [observation](../examples/workflows/incident-observation.json),
+[follow-up](../examples/workflows/incident-followup.json) and optional
+[deployment-reference](../examples/workflows/incident-deployment-reference.json)
+examples show closed data shapes; replace every illustrative ID/digest with the
+actual local reference. Supply a stable incident ID, exact release digest,
+environment alias, start/end UTC observation window, bounded symptom, source
+and owner alias. A cause is null, HYPOTHESIS or CONFIRMED_LOCAL. The latter
+requires an explicit local human identity, not a model's conclusion. Do not
+include raw production logs, credentials, personal details, or raw reports.
+Credential-shaped, control-bearing and absolute-path annotations are refused;
+the bounded checks are not a universal secret detector.
+
+Prepare an exact release export first, including its local task, requirement,
+plan and checkout identity. A canonical JSON or Markdown export for the same
+digest is one immutable local snapshot. Preview is read-only. Explicit import
+uses the existing lineage journal revision (inspect `kgmaker trace show --format json`)
+and configured actor alias. Identical accepted input retries are idempotent even
+with the original expected revision; conflicting content under a stable ID,
+competing new revisions and ambiguous/malformed evidence are rejected. The
+first accepted incident (or a local deployment-reference confirmation)
+retains the public release object in versioned document references; removing
+the output file does not erase it. No task mutation or new store.
+
+```bash
+kgmaker incident preview --input .kgmaker/workflow/incident.json --release .kgmaker/workflow/releases/staging-v1.json
+kgmaker incident import --input .kgmaker/workflow/incident.json --release .kgmaker/workflow/releases/staging-v1.json --expected-revision JOURNAL_REVISION
+# If this exact digest is already retained, --release can be omitted.
+# Optional, explicit human confirmation of a local deployment reference:
+kgmaker incident deployment-confirm --input .kgmaker/workflow/deployment-reference.json --expected-revision JOURNAL_REVISION
+kgmaker incident cases --run FAILING_RECEIPT_REF
+kgmaker incident cases --run PASSING_RECEIPT_REF
+kgmaker incident followup-preview --input .kgmaker/workflow/followup.json
+kgmaker incident link --input .kgmaker/workflow/followup.json --expected-revision JOURNAL_REVISION
+kgmaker incident show --incident INCIDENT_ID
+kgmaker incident show --test REGRESSION_REFERENCE
+```
+
+Deployment remains UNKNOWN unless an observation names an exact locally
+human-confirmed reference for the same release and environment; then the
+projection describes only LOCALLY_CONFIRMED_REFERENCE. It is not proof of
+production execution, and the original release's deployment remains UNKNOWN.
+A revoked reference returns to UNKNOWN. Use existing explicit local human
+`kgmaker trace decide --subject INCIDENT_REF --action approved --reason ... --expected-revision JOURNAL_REVISION`
+to indicate incident resolution (or reject/revoke to leave it OPEN), separately
+from regression coverage. Local identity is a declaration, not authentication.
+
+Create the corrective task explicitly and plan the exact regression test path.
+Capture the failure after the observation window and a later passing run on
+changed inputs through the existing approved runner workflow; the incident
+commands never execute it. The exact runtime case ID, captured test path and
+source revision must agree. Aggregate counts, an agent's passed validation,
+a generated test proposal ID, another task/selection, or an opaque receipt
+cannot verify the fix. Supported historical case receipts are npm/Vitest v3
+sanitized case identities and JVM v4 conventional per-class simple Java JUnit
+identities with a matching captured `src/test/java` file. Parameterized, nested,
+generated, non-conventional or legacy JVM case identities are unsupported,
+not guessed. Only the exact latest eligible current task/plan/iteration receipt
+and normalized command can show VERIFIED_REGRESSION. Historical reproduction
+integrity, consent as of execution, retained reports and source bytes are
+checked independently of present source freshness. New edits, tampered/missing
+retained evidence, a newer failing/opaque/partial receipt or changed current
+consent make the lesson stale or unverified without rewriting its history.
+
+Lookup by either incident or test returns the original release digest and
+requirement, corrective task, exact test revision, stored failing/passing
+references, current coverage and outstanding follow-up. Coverage and resolution
+are independent. A related task's bounded context recalls the sanitized lesson
+only in the same exact local checkout by direct task association or affected
+path/plan scope; generic connected-component evidence and an unrelated
+repository with matching text or paths do not select it. No raw assertions,
+reports, source or cause evidence is copied into that prompt.
+
+Exit 0 = success or read-only projection; 4 = blocked non-current follow-up
+candidate (no new record), 3 = revision, immutable ID or observation conflict,
+2 = invalid or unsupported input/evidence. An incomplete failure/pass pair is
+invalid; a historical linked incident may still report OPEN and STALE with
+exit 0. No automatic task creation, release, migration, monitoring integration,
+Git write, network, model invocation or deployment.
