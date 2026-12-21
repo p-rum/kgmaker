@@ -24,6 +24,9 @@ def register(subparsers):
             child.add_argument("--requirement", required=True)
             child.add_argument("--id", required=True)
             child.add_argument("--token-budget", type=int, default=8000)
+            child.add_argument("--target", action="append", dest="target_ids", help="explicit graph ID (repeatable)")
+            for bound in ("depth", "nodes", "edges"):
+                child.add_argument(f"--max-{bound}", type=int)
         else:
             child.add_argument("--analysis", required=True)
         if command in {"validate", "apply"}:
@@ -57,7 +60,8 @@ def run(args) -> int:
         if command == "prepare":
             packet = feature.prepare(root, args.requirement, args.id, args.token_budget,
                                      workspace=args.workspace, scope=args.scope or "all",
-                                     context_id=args.context)
+                                     context_id=args.context, target_ids=args.target_ids,
+                                     max_depth=args.max_depth, max_nodes=args.max_nodes, max_edges=args.max_edges)
             result = feature.model_payload(packet, exit_code=4 if args.require_complete else 0)
         elif command == "payload":
             result = feature.read_model_payload(root, args.analysis)

@@ -18,6 +18,10 @@ second read after prepare. A blocked budget leaves the prior packet untouched.
 Modify the local `candidate-template.json` mechanically to create the candidate:
 it is an incomplete inventory, never a finished feasibility analysis. Retrieve
 individual local source/evidence IDs only as needed, using their pinned citations.
+Inspect typed impact paths as partial static navigation, not execution proof.
+A nonzero omitted_required_context count requires retrieving every omitted
+safeguard ID from the local inventory before using the packet for implementation.
+Coverage gaps and unresolved frontier IDs are not absence proof.
 Write your output to `.kgmaker/analyses/<analysis-id>/candidate.json`.
 
 Use the versioned contracts in `docs/feature-analysis.md`. Preserve packet ID,
