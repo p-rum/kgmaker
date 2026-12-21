@@ -607,6 +607,12 @@ remain readable for history; prepare a new revision and regenerate its candidate
 when validation reports a fingerprint-version change.
 [Recovery steps](docs/feature-analysis.md#preparation-after-a-context-disappears) ·
 [Change record](docs/changes/275_guideFeatureContextRecovery.md).
+Use `feature revise` with the exact prior applied packet and explicit decision
+answers (optionally bind the patch with `packet_id`) for bounded selective
+re-evaluation. Independent receipt-bound decisions can retain their original
+source; unsupported or changed dependencies reopen. The candidate stays pending
+and must be validated and explicitly applied; no automatic approval/model call.
+[Selective revision contract](docs/feature-analysis.md#selective-revision-from-an-applied-packet).
 
 Run `kgmaker init` to install the `kgmaker-analyst` custom agent and JetBrains
 analysis command instructions. Reports expose independent Required/Existing/Missing/Derived/External/Unresolved facets,
