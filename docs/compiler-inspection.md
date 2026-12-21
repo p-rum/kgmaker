@@ -99,7 +99,10 @@ security. `CONDITIONAL` describes a declaration with missing/unsupported
 applicability; `UNKNOWN` means no supported assignment, not a vulnerability.
 Coverage stays `PARTIAL` and execution `NOT_OBSERVED`. Stale or ambiguous
 compiler contexts are rejected; inspect explicitly, never refresh as a side
-effect of reading safeguards.
+effect of reading safeguards. Compiler declaration proofs must match the
+selected capture's producer, origin and freshness. Existing Spring-derived
+proofs use their exact context and rule-set references; an incompatible
+producer/rule/freshness record cannot be promoted merely by a content checksum.
 
 Supported first subset: direct managed Spring MVC controller endpoint with
 resolved `@PreAuthorize` simple literal role/authority or authenticated check

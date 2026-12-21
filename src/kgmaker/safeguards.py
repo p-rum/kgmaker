@@ -137,6 +137,25 @@ class _Selected:
                     or p.get("relation") != edge.kind or p.get("context_ids") != [self.id]
                     or "evidence:" + digest({k: v for k, v in p.items() if k != "id"}) != identity):
                 return ()
+            # Current compiler contains proofs carry the actual inspection
+            # producer, origin and freshness. A checksum alone cannot confer
+            # authority on a stale/foreign or metadata-stripped proof.
+            if kind == "SYMBOL_RESOLVED":
+                if (p.get("origin_trust") != self.context.get("origin_trust")
+                        or p.get("freshness") != self.context.get("freshness")
+                        or p.get("extractor") != (self.context.get("worker") or {}).get("worker")):
+                    return ()
+            elif kind == "FRAMEWORK_DERIVED":
+                # The existing Spring producer intentionally carries rule-set
+                # and context references, not its own freshness/origin fields.
+                # Require the selected exact rule version and citation; reject
+                # incompatible optional metadata rather than reinterpret it.
+                if (p.get("framework_rules") != self.context.get("framework_rule_versions")
+                        or p.get("source_file") != edge.source_file or p.get("source_line") != edge.source_line
+                        or any(key in p and p[key] != self.context.get(key) for key in ("origin_trust", "freshness"))):
+                    return ()
+            else:
+                return ()
             result.append(p)
         return tuple(result)
 

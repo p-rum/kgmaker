@@ -42,7 +42,7 @@ def _capture(root, profile="guarded", *, publish=False, backend="k1"):
             build_context={"spring_profiles": [profile], "spring_component_packages": ["example"],
                            "spring_properties": {}, "spring_available_classes": []})
     except WorkerError as error:
-        if error.status in {"UNAVAILABLE", "UNSUPPORTED"} and os.environ.get("KGMAKER_REQUIRE_WORKERS") != "1":
+        if error.status in {"TOOLCHAIN_UNAVAILABLE", "UNAVAILABLE", "UNSUPPORTED"} and os.environ.get("KGMAKER_REQUIRE_WORKERS") != "1":
             pytest.skip(str(error))
         raise
     assert result["exit_code"] == 0
@@ -134,6 +134,44 @@ def test_actual_javac_bound_endpoint_and_profile_change(tmp_path, monkeypatch, c
         _report(root, graph, context)
     disabled, disabled_context = _capture(root)
     assert _rows(_report(root, disabled, disabled_context))["AUTHORIZATION"]["applicability"] == "CONDITIONAL"
+
+
+@pytest.fixture(scope="module")
+def proof_fixture(tmp_path_factory):
+    root = _fixture(tmp_path_factory.mktemp("safeguard-proofs") / "app")
+    graph, context = _capture(root)
+    return root, graph, context
+
+
+@pytest.mark.parametrize("relation,field,value", [
+    ("contains", "freshness", "STALE"),
+    ("contains", "origin_trust", "UNVERIFIED"),
+    ("contains", "extractor", "foreign-producer"),
+    ("exposes_endpoint", "freshness", "STALE"),
+    ("exposes_endpoint", "origin_trust", "UNVERIFIED"),
+    ("exposes_endpoint", "framework_rules", {"spring": "unknown-version"}),
+])
+def test_bound_safeguard_proof_rejects_stale_or_incompatible_metadata(proof_fixture, relation, field, value):
+    from dataclasses import replace
+    from kgmaker.analysis_model import digest
+    root, original, context = proof_fixture
+    target = _endpoint(original)
+    assert _rows(_report(root, original, context))["AUTHORIZATION"]["applicability"] == "PROVEN_STATIC"
+    graph = copy.deepcopy(original)
+    method = next(s["id"] for s in graph.symbols if s.get("owner") == "example.NoteController" and s.get("name") == "save" and s.get("path"))
+    proof = next(p for p in graph.evidence if p.get("relation") == relation and p.get("target") == (method if relation == "contains" else target)
+                 and p.get("context_ids") == [context] and (relation != "contains" or p.get("compiler_safeguard_fingerprint")))
+    old_id = proof["id"]
+    proof[field] = value
+    proof["id"] = "evidence:" + digest({k: v for k, v in proof.items() if k != "id"})
+    graph.edges = [replace(edge, evidence_ids=tuple(proof["id"] if ref == old_id else ref for ref in edge.evidence_ids))
+                   for edge in graph.edges]
+    # The local record's checksum and references are consistent, but they do
+    # not make explicitly stale or incompatible producer metadata current.
+    checked = KnowledgeGraph.from_dict(graph.to_dict())
+    rows = _rows(_report(root, checked, context))
+    assert rows["AUTHORIZATION"]["applicability"] == "UNKNOWN"
+    assert rows["INPUT_VALIDATION"]["applicability"] == "UNKNOWN"
 
 
 def test_actual_javac_unknown_boundaries_and_mapping(tmp_path):
@@ -261,7 +299,7 @@ def test_actual_typescript_user_guard_is_client_only(tmp_path):
     try:
         result = inspect_frontend(root, publish=False)
     except WorkerError as error:
-        if error.status in {"UNAVAILABLE", "UNSUPPORTED"} and os.environ.get("KGMAKER_REQUIRE_WORKERS") != "1":
+        if error.status in {"TOOLCHAIN_UNAVAILABLE", "UNAVAILABLE", "UNSUPPORTED"} and os.environ.get("KGMAKER_REQUIRE_WORKERS") != "1":
             pytest.skip(str(error))
         raise
     graph = KnowledgeGraph.from_dict(result["graph"])
