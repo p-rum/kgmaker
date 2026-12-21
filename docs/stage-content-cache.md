@@ -46,6 +46,13 @@ Scan and update check source snapshots before writing. A concurrent change can
 invalidate publication. Inspect status and resolve the input problem before
 retrying. Keep the last valid graph for diagnosis.
 
+For catchable publication interruptions, the replacement temporary file's
+identity is tracked before its rename. This also covers cancellation delivered
+just after a successful rename, before control returns to Python. The previous
+graph and generated views are restored when the failed publication still owns
+the replaced files; an independently changed destination is not overwritten.
+This is not a crash-recovery or power-loss guarantee.
+
 ```bash
 kgmaker status --root ./service
 kgmaker check --root ./service
@@ -213,8 +220,36 @@ only some callers have exact reverse-index reasons. Independent content-verified
 contexts retain their facts; source-only name matches never become compiler
 proof. Schema evidence does not establish live database availability. Contract
 projection does not imply compatibility. Uncaptured edges, cross-workspace
-dependency qualification, selective feature revision, general cold/warm parity
-and recovery are separate work packages or unsupported boundaries.
+dependency qualification, selective feature revision, general cross-store
+recovery and unsupported compiler configurations remain separate boundaries.
+
+### Filesystem mutation equivalence
+
+The source-only `update` and clean `scan` paths use the same structural scanner.
+Canonical facts, evidence identities, counts and diagnostics can be compared
+between independent targets after caller edits, file addition, deletion,
+movement, case changes, import collisions and content changes with restored
+timestamps. A missing or ambiguous import remains a diagnostic, not a resolved
+execution fact. The normal structural stage runs for all selected sources;
+this comparison does not imply selective parsing or a performance speedup.
+
+Explicit compiler snapshots carry selected input and classification identities.
+An offline update retires stale compiler authority without running a worker;
+independent, still-valid compiler stages and evidence can survive a local edit.
+The offline source partition and retained compiler partition are checked
+separately, because a new explicit inspection can strengthen source-set
+classification or produce a new content-addressed compiler context. Compiler
+snapshots binding absolute inputs are compared in separate disposable trees
+run sequentially at the same target path, preserving proof IDs and all public
+provenance. A fresh explicit capture of the same selected scopes is the cold
+oracle; an offline update must not claim that it already performed one.
+
+Receipt-bound positive and negative recheck reasons remain historical rather
+than active graph facts. Compare current feature status and exact affected
+receipts between the twins; a clean scan without a prior graph cannot reproduce
+the prior technical transition. Invalid optional history cannot add evidence.
+See [source and compiler equivalence tests](../tests/test_incremental_equivalence.py)
+and [receipt and cancellation tests](../tests/test_reverse_dependency_index.py).
 
 ### Complete local negative lookup membership
 

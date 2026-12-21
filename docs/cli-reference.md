@@ -431,6 +431,11 @@ kgmaker build [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [
 kgmaker update [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
 ```
 
+Local `update` runs the full structural scanner. It retains eligible unchanged
+compiler evidence, marks stale evidence for explicit reinspection, and rolls
+back its own outputs on catchable publication interruption. See
+[filesystem mutation equivalence](stage-content-cache.md#filesystem-mutation-equivalence).
+
 ## status
 
 ```text
