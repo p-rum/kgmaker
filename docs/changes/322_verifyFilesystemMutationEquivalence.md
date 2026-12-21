@@ -54,3 +54,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src /workspace/scratch/957593fd6ee0/testenv
 ```
 
 **Actual completion plan PASS.** Read-only planner, jobs=32, on independent isolated documentation-only copies of actual integrated product before/after status and reciprocal evidence link. All 154 IDs and specification/owner/dependency/conditional/verified dependency declarations unchanged. W04 only changes PLANNED/NOT_RUN → PR_OPEN/VERIFIED_IN_SCOPE and action implement → resume, priority 2 → 1, exact PR #306 association; one spec fingerprint updated solely by reciprocal link. W05, S11-W05 and S11-W07 remain blocked, with only the W04 blocker description updated. All other states/blockers/PR associations unchanged. Same dispatch membership; W04 moves to first. No dispatch or automation. Serialized planner SHA256 before `8a595b3499aaf2b86b5e314a6d8b228c758a802677e11ccfcb79207a453a6724`, after `74129d3aa0c20de2719422872d990b9fbcd4c2db8ce560657896554b07e71a91`.
+
+## Actual W04 merge receipt
+
+The dated PR_OPEN evidence above is historical. [PR #306](https://github.com/p-rum/kgmaker/pull/306) actually merged at `11e1480ec661ac243550f37cc584383329eba984` on 2026-12-21T11:02:29Z, after the [independent exact final-head APPROVE verdict](https://github.com/p-rum/kgmaker/pull/306#pullrequestreview-6438974925) on approved head `10f520eee431a1a3ef7064d6cdad0a45c9dc389a`. [Change323](323_recordFilesystemMutationMergeReceipt.md) records the canonical actual merge, scoped acceptance and readiness; no expanded verification is claimed.
