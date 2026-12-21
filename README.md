@@ -130,7 +130,10 @@ limits. `project_service_inventory` provides a read-only service-only topology
 projection using that selection and explicit ownership. The CLI exposes `architecture interfaces`, `architecture topology` and
 `architecture explain` over explicit captured inputs. Interfaces also support
 `--format markdown`, and topology supports `--format mermaid`. Explain uses
-JSON. `architecture explain --process-view process.json --element ELEMENT_ID`
+JSON. Local capture requires valid original indexes in every repository; a
+well-formed index above the unchanged 32,000,000-byte per-input cap returns
+`INPUT_LIMIT` with the repository ID and sizes, not an invalid-index error.
+`architecture explain --process-view process.json --element ELEMENT_ID`
 shows the captured provenance of a technical occurrence in a supplied
 ProcessView. [Process explanation evidence](docs/changes/290_explainSuppliedProcessView.md).
 See [the CLI contract](docs/architecture-json-cli.md),

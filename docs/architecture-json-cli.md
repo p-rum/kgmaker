@@ -62,8 +62,27 @@ provider require a compatible explicit contract and release.
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
 and topology. Every declared repository must already have a valid original
 `.kgmaker/graph.json` BEFORE parser/capture work begins. Missing/corrupt originals
-return fixed actionable errors; capture never creates them. Capture reads local
-sources/parsers, uses existing bounded APIs and disables workspace/index cache publication.
+return `ORIGINAL_INDEX_REQUIRED` / `ORIGINAL_INDEX_INVALID` (exit 2);
+capture never creates them. The per-input byte cap remains 32,000,000 bytes.
+An oversized original returns `INPUT_LIMIT` (exit 2) with its validated
+`repo_id`, `observed_bytes`, `allowed_bytes` and a safe `next_action` on
+stderr, regardless of the requested JSON, Markdown or Mermaid output. For example:
+
+```json
+{"code":"INPUT_LIMIT","exit_code":2,"repo_id":"angular","observed_bytes":38219721,"allowed_bytes":32000000,"next_action":"Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."}
+```
+
+No catalog is emitted and no source capture starts. A file changed during
+the bounded read (including removal or atomic replacement) returns
+`INPUT_CHANGED_DURING_READ` (exit 3), unless the byte cap is already
+exceeded as the opened file grows. Structural input bounds remain separate
+(`REMOTE_INPUT_LIMIT`, exit 2). These are preflight checks, not a multi-repository
+transaction or proof of subsequent source freshness. A missing consumer facts
+inventory remains incomplete even with valid provider files.
+[Index limit verification](changes/304_distinguishOriginalIndexLimits.md).
+
+Capture reads local sources/parsers, uses existing bounded APIs and disables
+workspace/index cache publication.
 Only topology with `--view-cache` may separately publish its derived-view cache. This
 is source replay, not a compiler, application, deployment or runtime proof.
 For Kafka, a saved raw JVM capture can include a supplied project model. The
@@ -86,8 +105,8 @@ over the same validated catalog. Topology accepts `--format mermaid` and
 `--format markdown` over the same validated T017 envelope. Each format preserves
 the captured evidence and the command's exit semantics. Explain and diff use JSON.
 Diagnostics use fixed JSON on stderr and
-never echo raw argument values. Exits: 0 valid (including partial), 4 valid partial
-with `--strict`, 2 invalid input/original index, 3 typed baseline/capture conflict,
+never echo raw argument values or absolute paths. Exits: 0 valid (including partial), 4 valid partial
+with `--strict`, 2 invalid input/original index or input limit, 3 typed baseline/capture conflict,
 130 cancellation, 141 broken pipe, 1 controlled unexpected internal error.
 `--cancel-file` checks an explicit cancellation marker before/after computation.
 Inputs/output are bounded; unsafe output fails without partial stdout or ID rewriting.
