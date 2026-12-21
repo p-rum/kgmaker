@@ -200,4 +200,4 @@ between check and save, and native review with the adapter absent. Compare CLI,
 direct save and trace results. Verify optional-policy legacy behavior and no
 mutation on rejected handoff.
 
-Current scoped implementation and actual product evidence: [Change318](../changes/318_bindIndependentReviewToActualChange.md), [AC09 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+Current scoped implementation and actual product evidence: [Change318](../changes/318_bindIndependentReviewToActualChange.md), [AC09 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct. Actual merged receipt: [Change319](../changes/319_recordIndependentReviewMergeReceipt.md).
