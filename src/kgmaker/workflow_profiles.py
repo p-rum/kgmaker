@@ -10,6 +10,7 @@ from .workflow import ROLES, WorkflowError
 
 CONFIG_PATH = '.kgmaker/workflows.json'
 PHASES = ('analyze', 'plan', 'implement', 'test', 'review')
+PHASE_ROLES = dict(zip(PHASES, ('architect', 'architect', 'implementation', 'test_expert', 'review')))
 _FIELDS = {'description', 'instructions', 'validations', 'max_iterations', 'token_budget'}
 _NAME = re.compile(r'[a-z][a-z0-9-]{0,63}')
 
@@ -140,9 +141,9 @@ def validate_snapshot(snapshot):
 
 
 def _latest(task, phase):
-    role = {'analyze': 'architect', 'plan': 'architect', 'implement': 'implementation',
-            'test': 'test_expert', 'review': 'review'}[phase]
-    found = [a for a in task['artifacts'] if a['phase'] == phase and a['role'] == role
+    from .request_revisions import active_artifacts
+    role = PHASE_ROLES[phase]
+    found = [a for a in active_artifacts(task) if a['phase'] == phase and a['role'] == role
              and (phase in {'analyze', 'plan'} or a['iteration'] == task['iteration'])]
     if not found or found[-1]['status'] != 'completed':
         raise WorkflowError(f'workflow requires a completed {role}/{phase} artifact')
@@ -156,6 +157,10 @@ def enforce_handoff(root, previous, task):
     if forward.get(source) != target:
         return
     artifact = _latest(task, source)
+    if task['schema_version'] == 4 and source in {'analyze', 'plan'}:
+        from .workflow import source_binding
+        if task['delivery']['bindings'].get(artifact['id']) != source_binding(root):
+            raise WorkflowError('workflow evidence is stale; record current analysis/plan results')
     if source in {'implement', 'test', 'review'}:
         from .workflow import source_binding
         current = source_binding(root)
@@ -169,7 +174,7 @@ def enforce_handoff(root, previous, task):
             raise WorkflowError('workflow test validations contain failed results')
         if not any(v['status'] == 'passed' for v in results.values()):
             raise WorkflowError('workflow requires at least one passed validation')
-        for required in task['workflow']['profile']['validations']:
+        for required in task.get('workflow', {}).get('profile', {}).get('validations', []):
             actual = results.get(required['label'])
             if not actual or actual['command'] != required['command'] or actual['status'] != 'passed':
                 raise WorkflowError(f"required validation has not passed: {required['label']}")

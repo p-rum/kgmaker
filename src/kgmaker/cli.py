@@ -73,6 +73,8 @@ from .workflow import (
     STATUSES,
     WorkflowError,
     add_task,
+    amend_task,
+    link_follow_up,
     advance_task,
     list_tasks,
     load_task,
@@ -939,6 +941,30 @@ def task_show(root: Path, task_id_value: str) -> int:
     return 0
 
 
+def task_amend(root: Path, task_id_value: str, proposal_path: Path | None, follow_up: str | None,
+               apply: bool, expected_revision: str | None, expected_journal_revision: int | None) -> int:
+    try:
+        if follow_up is not None:
+            result = link_follow_up(root, task_id_value, follow_up, apply=apply,
+                                    expected_revision=expected_revision, expected_journal_revision=expected_journal_revision)
+        else:
+            if proposal_path is not None:
+                from .analysis_model import read_json, safe_path
+                resolved = proposal_path.absolute().relative_to(root.resolve())
+                proposal = read_json(safe_path(root, resolved.as_posix()), regular_only=True)
+                if not isinstance(proposal, dict):
+                    raise WorkflowError('Amendment proposal must be a JSON object')
+            else:
+                proposal = None
+            result = amend_task(root, task_id_value, proposal, apply=apply,
+                                expected_revision=expected_revision, expected_journal_revision=expected_journal_revision)
+    except (OSError, ValueError) as error:
+        print(f"Task amendment was not applied: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+    return 0
+
+
 def task_advance(root: Path, task_id_value: str, target: str) -> int:
     try:
         task = advance_task(root, task_id_value, target)
@@ -1075,6 +1101,15 @@ def build_parser() -> argparse.ArgumentParser:
     task_show_parser = task_sub.add_parser("show", help="show one workflow task as JSON")
     task_show_parser.add_argument("task_id")
     task_show_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_amend_parser = task_sub.add_parser("amend", help="preview or explicitly apply a requirement revision")
+    task_amend_parser.add_argument("task_id")
+    amend_mode = task_amend_parser.add_mutually_exclusive_group()
+    amend_mode.add_argument("--amendment", type=Path, help="JSON amendment proposal within the project")
+    amend_mode.add_argument("--follow-up", help="existing active task ID for a closed task")
+    task_amend_parser.add_argument("--apply", action="store_true", help="publish the reviewed amendment")
+    task_amend_parser.add_argument("--expected-revision", help="exact current task digest from preview")
+    task_amend_parser.add_argument("--expected-journal-revision", type=int)
+    task_amend_parser.add_argument("--root", type=Path, default=Path.cwd())
     task_advance_parser = task_sub.add_parser("advance", help="advance a task to a legal phase")
     task_advance_parser.add_argument("task_id")
     task_advance_parser.add_argument("status", choices=STATUSES)
@@ -1225,6 +1260,9 @@ def main() -> None:
         code = task_list(root, args.status)
     elif args.command == "task" and args.task_command == "show":
         code = task_show(root, args.task_id)
+    elif args.command == "task" and args.task_command == "amend":
+        code = task_amend(root, args.task_id, args.amendment, args.follow_up, args.apply,
+                          args.expected_revision, args.expected_journal_revision)
     elif args.command == "task" and args.task_command == "advance":
         code = task_advance(root, args.task_id, args.status)
     elif args.command == "task" and args.task_command == "stop":

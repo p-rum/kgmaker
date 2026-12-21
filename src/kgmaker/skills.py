@@ -69,7 +69,11 @@ SKILL_FILES: dict[Path, str] = {
    authorize source changes for an informational question.
 
 When a durable workflow was requested or target policy requires it, inspect
-`kgmaker workflow list`. Reuse the active task ID for follow-ups. For new work use
+`kgmaker workflow list`. Reuse the active task ID for follow-ups. Inspect its
+effective request with `kgmaker task amend <task-id>` without writing. A human
+may explicitly apply a reviewed proposal with a registered decision source and
+expected task revision. Do not apply on the agent's own authority or reuse
+invalidated evidence. For new work use
 `kgmaker task add "request" --workflow greenfield`, `existing-feature` or `bugfix`.
 Custom profiles live in `.kgmaker/workflows.json`; `kgmaker workflow check`
 validates without executing commands. The task pins its profile; read `kgmaker

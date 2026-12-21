@@ -6,6 +6,8 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [306](306_recordRequirementAmendmentMergeReceipt.md) | Record the merged requirement amendment checkpoint |
+| [305](305_amendWorkflowRequirements.md) | Amend requirements in place with explicit revision and current evidence gates |
 | [304](304_distinguishOriginalIndexLimits.md) | Distinguish bounded original indexes from invalid documents |
 | [303](303_recordModelPayloadMergeReceipt.md) | Record the merged model payload checkpoint |
 | [302](302_boundModelPayload.md) | Separate bounded model payload from local evidence inventory |

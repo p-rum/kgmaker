@@ -38,6 +38,9 @@ def artifact(root, task, phase, **changes):
         value['validations'] = [{'label': 'unit', 'command': 'python -m unittest discover', 'status': 'passed'}]
     if phase == 'review':
         value.update(overall='approve', findings=[])
+    if task['schema_version'] == 4:
+        from kgmaker.request_revisions import request_state
+        value['request_revision'] = request_state(task)['request_revision']
     value.update(changes)
     return record_artifact(root, task['id'], role, value)
 
@@ -342,3 +345,240 @@ def test_cli_file_artifact_handoffs_complete_without_publication(tmp_path, monke
                                        cwd=tmp_path, text=True).strip() == 'M app.py'
     else:
         assert not (tmp_path / '.git').exists()
+
+
+def test_quote_age_correction_during_implementation_preserves_task_and_invalidates_prior_review(tmp_path):
+    """T051-AC06, an actual quote-age boundary and a human-sourced correction."""
+    from kgmaker import provenance
+    from kgmaker.completion_handoff import handoff
+    from kgmaker.request_revisions import active_artifacts, request_state
+    from kgmaker.workflow import amend_task, packet_path
+    from test_workflow import _amend_source, _apply, _files, _proposal
+
+    app = tmp_path / 'quote_policy.py'
+    app.write_text('def valid(age_seconds):\n    return 0 <= age_seconds <= 60\n', encoding='utf-8')
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.\nKeep currency rounding.',
+                    workflow='bugfix', max_iterations=3)
+    identity = task['id']
+    source = _amend_source(tmp_path, 'Currency rounding stays HALF_UP. Review publicity policy remains unanswered.')
+    rounding = {'id': 'rounding', 'question': 'Currency rounding?', 'answer': 'HALF_UP',
+                'required_phases': ['plan']}
+    publicity = {'id': 'publicity', 'question': 'May the release note disclose quote policy?',
+                 'required_phases': ['review']}
+    task = _apply(tmp_path, task, _proposal(task, source, replacement=None,
+                                           answers=[rounding], unresolved_decisions=[publicity]))
+    original_source = task['amendments'][0]['source_reference']
+    def advance(phase):
+        return advance_task(tmp_path, identity, phase)
+
+    def record(phase, task, **changes):
+        role = {'analyze': 'architect', 'plan': 'architect', 'implement': 'implementation',
+                'test': 'test_expert', 'review': 'review'}[phase]
+        packet = prepare_packet(tmp_path, task, role)
+        assert packet['workflow']['request_revision'] == request_state(task)['request_revision']
+        return artifact(tmp_path, task, phase, packet_id=packet['packet_id'], **changes)
+
+    for phase in ('analyze', 'plan', 'implement'):
+        task = record(phase, advance(phase))
+    task = advance('test')
+    old_check = 'from quote_policy import valid; assert valid(60) and not valid(61)'
+    subprocess.run([sys.executable, '-B', '-c', old_check], cwd=tmp_path, check=True)
+    task = record('test', task, validations=[{'label': 'quote', 'command': 'python -B -c "'+old_check+'"', 'status': 'passed'}])
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='Unanswered required decision.*publicity'):
+        advance('review')
+    bad = {**task, 'status': 'review'}
+    with pytest.raises(WorkflowError, match='Unanswered required decision.*publicity'):
+        save_task(tmp_path, bad, expected_revision=digest(task))
+    assert handoff(tmp_path, identity)['action'] == 'hold'
+    assert _files(tmp_path) == before
+    # A review-only answer does not re-run positively bound earlier stages.
+    answer_source = _amend_source(tmp_path, 'Do not disclose the policy in release notes.', '2')
+    old_ids = task['artifact_ids']
+    proposal = _proposal(task, answer_source, replacement=None, answers=[{**publicity, 'answer': 'No'}])
+    preview = amend_task(tmp_path, identity, proposal)
+    assert preview['earliest_required_phase'] == 'review'
+    assert preview['phase'] == 'test' and preview['retained_artifact_ids'] == old_ids
+    task = _apply(tmp_path, task, proposal)
+    assert [item['id'] for item in active_artifacts(task)] == old_ids
+    task = record('review', advance('review'))
+    old_review = task['artifacts'][-1]
+    old_review_packet = packet_path(tmp_path, task, 'review', task['iteration']).read_bytes()
+    old_review_path = packet_path(tmp_path, task, 'review', task['iteration'])
+    old_state = request_state(task)
+    with provenance.transaction(tmp_path) as journal:
+        journal['policy']['before_done'] = True
+        for ref in provenance.sync_task(journal, task):
+            if ref['kind'] in {'requirement', 'plan', 'review'}:
+                provenance.event(journal, ref['key'], 'approved', 'Prior 60-second contract')
+    old_refs = provenance.task_references(task)
+    old_review_ref = next(ref for ref in old_refs if ref['kind'] == 'review')
+    assert provenance.approved(provenance.load(tmp_path), old_review_ref['key'])
+
+    # The human correction arrives during the next implementation iteration.
+    task = advance('implement')
+    assert task['iteration'] == 1
+    prior_plan_revision = task['plan_revision']
+    corrected = _amend_source(tmp_path, 'Correct quote expiration from 60 seconds to 30 seconds.', '3')
+    proposal = _proposal(task, corrected)
+    preview = amend_task(tmp_path, identity, proposal)
+    assert preview['phase'] == 'analyze'
+    assert preview['superseded_requirements'] == {'R001': 'Quote expires after 60 seconds.'}
+    assert old_review['id'] in preview['invalidated_artifact_ids']
+    task = _apply(tmp_path, task, proposal)
+    state = request_state(task)
+    assert task['id'] == identity and task['iteration'] == 1 and task['plan_revision'] == prior_plan_revision
+    assert task['request'].startswith('Quote expires after 60 seconds.')
+    assert state['effective_request'].startswith('Quote expires after 30 seconds.')
+    assert state['request_revision'] != old_state['request_revision']
+    assert {a['id']: a['source_reference'] for a in state['answers']} == {'rounding': original_source, 'publicity': answer_source}
+    assert not state['unresolved_decisions']
+    assert task['accepted_paths'] == [] and not active_artifacts(task)
+    assert old_review_path.read_bytes() == old_review_packet
+    packet = prepare_packet(tmp_path, task, 'architect')
+    assert '30 seconds' in packet['workflow']['request']
+    assert '60 seconds' not in packet['workflow']['request']
+    assert packet['workflow']['plan_artifact_id'] is None
+    assert packet['prior_artifacts'] == []
+    assert packet['workflow']['answers'] == state['answers']
+    assert provenance.task_references(task)[1]['key'] != old_refs[1]['key']
+    stale = next(ref for ref in provenance.trace(tmp_path, identity)['references'] if ref['key'] == old_review_ref['key'])
+    assert stale['stale'] and not stale['approved']
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='architect/analyze'):
+        advance('plan')
+    with pytest.raises(WorkflowError, match='skip workflow phases'):
+        save_task(tmp_path, {**task, 'status': 'implement'}, expected_revision=digest(task))
+    with pytest.raises(WorkflowError, match='request revision is stale|iteration'):
+        record_artifact(tmp_path, identity, 'review', old_review)
+    assert _files(tmp_path) == before
+
+    # Real behavior is still old until source is explicitly corrected.
+    new_check = 'from quote_policy import valid; assert valid(30) and not valid(31)'
+    assert subprocess.run([sys.executable, '-B', '-c', new_check], cwd=tmp_path, capture_output=True).returncode != 0
+    task = record('analyze', task)
+    task = record('plan', advance('plan'))
+    task = advance('implement')
+    implementation_packet = prepare_packet(tmp_path, task, 'implementation')
+    app.write_text('def valid(age_seconds):\n    return 0 <= age_seconds <= 30\n', encoding='utf-8')
+    task = artifact(tmp_path, task, 'implement', packet_id=implementation_packet['packet_id'],
+                    changed_paths=['quote_policy.py'])
+    task = advance('test')
+    subprocess.run([sys.executable, '-B', '-c', new_check], cwd=tmp_path, check=True)
+    task = record('test', task, validations=[{'label': 'quote', 'command': 'python -B -c "'+new_check+'"', 'status': 'passed'}])
+    task = record('review', advance('review'))
+    with pytest.raises(WorkflowError, match='Approval gate'):
+        advance('done')
+    with provenance.transaction(tmp_path) as journal:
+        for ref in provenance.sync_task(journal, task):
+            if ref['kind'] in {'requirement', 'plan', 'review'}:
+                provenance.event(journal, ref['key'], 'approved', 'Current 30-second contract')
+    done = advance('done')
+    assert done['status'] == 'done' and done['id'] == identity
+    assert done['amendments'] == task['amendments']
+    assert done['plan_revision'] == prior_plan_revision + 1
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='closed task'):
+        amend_task(tmp_path, identity, _proposal(done, corrected, replacement='Quote expires after 15 seconds.'),
+                   apply=True, expected_revision=digest(done))
+    assert _files(tmp_path) == before
+
+
+def test_amendment_source_drift_prevents_unproven_early_evidence_reuse(tmp_path):
+    from kgmaker.request_revisions import active_artifacts
+    from kgmaker.workflow import amend_task
+    from test_workflow import _amend_source, _apply, _proposal
+    app = tmp_path / 'app.py'
+    app.write_text('def value(): return 1\n', encoding='utf-8')
+    source = _amend_source(tmp_path)
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.', workflow='bugfix')
+    decision = {'id': 'release', 'question': 'Publish policy?', 'required_phases': ['review']}
+    task = _apply(tmp_path, task, _proposal(task, source, replacement=None, unresolved_decisions=[decision]))
+    for phase in ('analyze', 'plan', 'implement'):
+        task = artifact(tmp_path, advance_task(tmp_path, task['id'], phase), phase)
+    app.write_text('def value(): return 2\n', encoding='utf-8')
+    proposal = _proposal(task, source, replacement=None, answers=[{**decision, 'answer': 'No'}])
+    preview = amend_task(tmp_path, task['id'], proposal)
+    assert preview['earliest_required_phase'] == 'analyze'
+    assert preview['invalidated_artifact_ids'] == task['artifact_ids']
+    current = _apply(tmp_path, task, proposal)
+    assert current['status'] == 'analyze' and not active_artifacts(current)
+
+
+def test_amendment_packet_budget_and_direct_artifact_replay_no_mutation(tmp_path):
+    from kgmaker.request_revisions import request_state
+    from kgmaker.workflow import artifact_id, packet_path
+    from test_workflow import _amend_source, _apply, _files, _proposal
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.', workflow='bugfix')
+    task = advance_task(tmp_path, task['id'], 'analyze')
+    old_packet = prepare_packet(tmp_path, task, 'architect')
+    old_path = packet_path(tmp_path, task, 'architect', task['iteration'])
+    old_bytes = old_path.read_bytes()
+    source = _amend_source(tmp_path)
+    task = _apply(tmp_path, task, _proposal(task, source))
+    packet = prepare_packet(tmp_path, task, 'architect')
+    assert packet['packet_id'] != old_packet['packet_id'] and old_path.read_bytes() == old_bytes
+    before = _files(tmp_path)
+    with pytest.raises(ContextError, match='token budget'):
+        prepare_packet(tmp_path, task, 'architect', token_budget=128)
+    stale = {'task_id': task['id'], 'phase': 'analyze', 'role': 'architect', 'iteration': task['iteration'],
+             'summary': 'Replayed old packet', 'status': 'completed', 'cited_paths': [], 'cited_node_ids': [],
+             'packet_id': old_packet['packet_id'], 'disposition': None,
+             'request_revision': request_state(task)['request_revision']}
+    stale['id'] = artifact_id(stale)
+    bad = {**task, 'artifacts': [stale], 'artifact_ids': [stale['id']]}
+    with pytest.raises(WorkflowError, match='packet_id'):
+        save_task(tmp_path, bad, expected_revision=digest(task))
+    assert _files(tmp_path) == before
+
+def test_delayed_packetless_review_from_previous_request_cannot_be_rebound(tmp_path):
+    from kgmaker.request_revisions import request_state
+    from test_workflow import _amend_source, _apply, _files, _proposal
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.', workflow='bugfix')
+    for phase in ('analyze', 'plan', 'implement', 'test'):
+        task = artifact(tmp_path, advance_task(tmp_path, task['id'], phase), phase)
+    task = advance_task(tmp_path, task['id'], 'review')
+    response = {'summary': 'Verified original 60s boundary; approve.', 'status': 'completed',
+                'cited_paths': ['quote.py'], 'cited_node_ids': [], 'packet_id': None,
+                'disposition': None, 'overall': 'approve', 'findings': []}
+    task = record_artifact(tmp_path, task['id'], 'review', response)
+    source = _amend_source(tmp_path, 'Correct quote expiry to 30 seconds.')
+    task = _apply(tmp_path, task, _proposal(task, source))
+    assert task['status'] == 'analyze'
+    task = artifact(tmp_path, task, 'analyze')
+    for phase in ('plan', 'implement', 'test'):
+        task = artifact(tmp_path, advance_task(tmp_path, task['id'], phase), phase)
+    task = advance_task(tmp_path, task['id'], 'review')
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='explicit request_revision'):
+        record_artifact(tmp_path, task['id'], 'review', response)
+    with pytest.raises(WorkflowError, match='review/review'):
+        advance_task(tmp_path, task['id'], 'done')
+    assert _files(tmp_path) == before
+    current_response = {**response, 'summary': 'Verified corrected 30s boundary; approve.',
+                        'request_revision': request_state(task)['request_revision']}
+    task = record_artifact(tmp_path, task['id'], 'review', current_response)
+    assert advance_task(tmp_path, task['id'], 'done')['status'] == 'done'
+
+def test_prepared_legacy_context_cannot_replace_historical_packet_after_amendment(tmp_path):
+    from kgmaker.context import publish_prepared_packet
+    from kgmaker.workflow import packet_path
+    from test_workflow import _amend_source, _apply, _files, _proposal
+    task = add_task(tmp_path, 'Quote expires after 60 seconds.', workflow='bugfix')
+    task = advance_task(tmp_path, task['id'], 'analyze')
+    old = prepare_packet(tmp_path, task, 'architect', token_budget=8000)
+    old_path = packet_path(tmp_path, task, 'architect', task['iteration'])
+    old_bytes = old_path.read_bytes()
+    prepared = {}
+    delayed = prepare_packet(tmp_path, task, 'architect', token_budget=10000, persist=False, _prepared=prepared)
+    assert delayed['packet_id'] != old['packet_id']
+    source = _amend_source(tmp_path)
+    current = _apply(tmp_path, task, _proposal(task, source))
+    before = _files(tmp_path)
+    with pytest.raises(WorkflowError, match='historical request packet'):
+        publish_prepared_packet(tmp_path, task, delayed, prepared['inventory'])
+    with pytest.raises(WorkflowError, match='historical request packet'):
+        prepare_packet(tmp_path, task, 'architect', token_budget=10000)
+    assert _files(tmp_path) == before and old_path.read_bytes() == old_bytes
+    replacement = prepare_packet(tmp_path, current, 'architect')
+    assert old_path.read_bytes() == old_bytes and replacement['packet_id'] != old['packet_id']

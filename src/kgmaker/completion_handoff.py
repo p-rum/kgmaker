@@ -3,11 +3,12 @@ from pathlib import Path
 
 from .analysis_model import digest
 from .completion_review import TRACKS, eligible_reviews, review_packet
-from .context import prepare_packet, publish_prepared_packet
+from .context import prepare_packet, _publish_prepared_packet_locked
 from .provenance import enforce_gate, load as load_journal, transaction
 from .workflow import (TERMINAL_STATUSES, WorkflowError, advance_task,
                        legal_transitions, load_task, source_binding)
 from .workflow_profiles import enforce_handoff
+from .request_revisions import active_artifacts, decision_blockers
 
 ROLE = {
     'analyze': 'architect',
@@ -20,7 +21,7 @@ FORWARD = {'analyze': 'plan', 'plan': 'implement', 'implement': 'test', 'test': 
 
 
 def _artifact(task, phase, iteration):
-    return next((item for item in reversed(task['artifacts'])
+    return next((item for item in reversed(active_artifacts(task))
                  if item['phase'] == phase and item['role'] == ROLE[phase]
                  and item['iteration'] == iteration), None)
 
@@ -168,7 +169,7 @@ def _review_packet(root, task, reviews, binding):
 def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int | None = None) -> dict:
     """Preview or persist one handoff. Specialist execution stays with the host."""
     task = load_task(root, task_id)
-    if task['schema_version'] != 3:
+    if 'workflow' not in task:
         raise WorkflowError('Completion handoff requires a profiled task')
     phase = task['status']
     item = _artifact(task, phase, task['iteration']) if phase in ROLE else None
@@ -179,6 +180,11 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
     journal_revision = journal['revision'] if phase == 'review' else None
     reviews = {'approved': {}, 'pending': list(TRACKS), 'feedback': []}
     target, action, feedback, diagnostic = _next(task, item, reviews, journal, binding)
+    if target is not None:
+        required = [target] if action == 'retry' else [phase, target]
+        blocked = decision_blockers(task, *required)
+        if blocked:
+            target, action, diagnostic = None, 'hold', 'Unanswered required decision(s): ' + ', '.join(blocked)
     role = ROLE.get(target)
     iteration = task['iteration'] + (action == 'retry')
     packet = None
@@ -234,11 +240,12 @@ def handoff(root: Path, task_id: str, *, apply: bool = False, token_budget: int 
                         packet, prepared = existing, {}
                     elif packet is not None and not prepared:
                         raise WorkflowError('Original review packet unavailable; reload the handoff')
+                if packet is None:
+                    packet = prepare_packet(root, current, role, token_budget=token_budget, persist=False,
+                                            expected_binding=packet_binding, _transport_overhead=overhead,
+                                            _prepared=prepared)
                 if prepared:
-                    publish_prepared_packet(root, current, packet, prepared["inventory"])
-                elif packet is None:
-                    packet = prepare_packet(root, current, role, token_budget=token_budget,
-                                            expected_binding=packet_binding, _transport_overhead=overhead)
+                    _publish_prepared_packet_locked(root, current, packet, prepared["inventory"])
     result.update(packet=packet, applied=bool(apply and role))
     if packet is not None:
         settle(result)

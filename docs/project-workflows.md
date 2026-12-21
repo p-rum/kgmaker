@@ -80,6 +80,142 @@ kgmaker task record TASK_ID --role review --artifact .kgmaker/workflow/inputs/re
 kgmaker task advance TASK_ID done
 ```
 
+## Amend a requirement in place
+
+Use `task amend` on the same active task rather than creating a second task for
+a corrected requirement. The default command is read-only: it returns the task
+digest, journal revision, original and effective requests, stable requirement
+IDs, answers with source, unresolved decisions and the revision history.
+For example, the original request may be two lines:
+
+```text
+Quote expires after 60 seconds.
+Keep currency rounding.
+```
+
+The nonblank original lines are assigned `R001`, `R002`, and so on, in order.
+Blank lines remain separators. IDs do not change after a replacement. A whole
+line can be replaced with nonempty multi-line text; do not invent IDs from a
+later rendering or search for substrings. Each request revision is anchored by a
+digest; reversing a replacement creates a new revision, not a return to an old
+identity or approval.
+
+An explicit local human first registers a sanitized captured decision source
+as a requirement or document, then inspects the task. The source reference is
+the exact `ref:…` returned from the journal, not a title, mutable filename or
+unverified URL. These local identities and references are declarations, **not**
+authenticated signatures or evidence of external permission.
+
+```bash
+kgmaker trace identity --actor customer --kind human
+kgmaker trace register --kind document --id quote-policy --revision 2 --path requirements/quote-confirmation.md
+kgmaker task amend TASK_ID
+```
+
+Write a proposal JSON within the target project, substituting the actual
+`task_id`, `parent_revision` (the current `request_revision` in the inspection)
+and `source_reference` from the above commands. Example:
+
+```json
+{
+  "schema_version": 1,
+  "task_id": "TASK_ID",
+  "parent_revision": "REQUEST_REVISION",
+  "author": "customer",
+  "source_reference": "SOURCE_REF",
+  "reason": "Customer corrected the expiration boundary",
+  "changed_requirement_ids": ["R001"],
+  "replacements": {"R001": "Quote expires after 30 seconds."},
+  "answers": [
+    {"id": "rounding", "question": "Currency rounding?", "answer": "HALF_UP", "required_phases": ["plan"]}
+  ],
+  "unresolved_decisions": [
+    {"id": "publicity", "question": "Disclose policy in release notes?", "required_phases": ["review"]}
+  ]
+}
+```
+
+```bash
+kgmaker task amend TASK_ID --amendment .kgmaker/workflow/inputs/amendment.json
+kgmaker task amend TASK_ID --amendment .kgmaker/workflow/inputs/amendment.json --apply --expected-revision TASK_DIGEST --expected-journal-revision JOURNAL_REVISION
+```
+
+The first command previews superseded rules, the earliest required phase,
+eligible retained and invalidated artifacts, and the resulting effective
+request without writing. The second requires the exact **task** digest from the
+preview (distinct from the request revision) and optionally the exact journal
+revision. The local journal serializes writers and checks the declared human
+identity and registered source at publication. Apply is explicit; an agent
+must not represent itself as a human or apply without authorization. Retrying
+the identical proposal with the original task digest is a no-op; a competing
+proposal with a stale parent or task digest fails. Neither command executes
+tests, installs dependencies, edits source or publishes Git changes.
+
+For an answer-only revision, use empty `changed_requirement_ids` and
+`replacements`. An answer supersedes the prior state of the same decision ID;
+the question and ordered, nonempty `required_phases` remain immutable. Use
+`unresolved_decisions` to reopen an answer. Previously recorded unrelated
+answers remain. An unanswered question blocks entry to, or completion of,
+its declared required phase, not independent earlier phases. Terminal stopping
+and a legal retry to an unaffected phase remain possible.
+
+An edited requirement conservatively reopens analysis because existing plans
+have no complete requirement-to-artifact dependency mapping. An answer-only
+change can retain earlier independent role evidence when the human explicitly
+identified its required phases and the earlier artifacts have current matching
+source/HEAD bindings. Missing or stale bindings reopen analysis instead of
+asserting independence. Visible changes to supporting files may change the
+source inventory too. The amendment never resets iteration counts or raises
+the retry limit. Prior artifacts and packet files stay auditable; only
+eligible role artifacts contribute to current plan paths and gates. New
+artifacts and role packets bind the exact request revision and phase, and
+approval/verification references to an obsolete revision cannot pass the
+current gate. Local artifacts remain declared evidence, not independent
+review or authenticated test execution.
+
+Closed tasks are not reopened. Explicitly create the successor task using the
+normal task creation command and link it without rewriting either task:
+
+```bash
+kgmaker task amend CLOSED_TASK_ID --follow-up ACTIVE_TASK_ID
+kgmaker task amend CLOSED_TASK_ID --follow-up ACTIVE_TASK_ID --apply --expected-revision CLOSED_TASK_DIGEST
+```
+
+### Python API and migration
+
+`kgmaker.workflow.amend_task(root, task_id, proposal=None, *, apply=False,
+expected_revision=None, expected_journal_revision=None)` exposes the same
+inspection, preview and explicit apply contract. Its result contains
+`request_revision`, `task_revision`, `effective_request`, `answers`,
+`unresolved_decisions`, `amendments` and phase. Proposal previews additionally
+show `proposed_task_revision`, `superseded_requirements`,
+`retained_artifact_ids` and `invalidated_artifact_ids`.
+`link_follow_up(root, task_id, follow_up, *, apply=False, expected_revision=None,
+expected_journal_revision=None)` provides the closed-task link operation.
+`save_task` cannot add, remove or rewrite amendment events directly. Unamended
+v1–v3 tasks and their identity, packet paths and readers remain unchanged.
+
+The first authorized amendment upgrades only that task to schema v4 and embeds
+an exact v1–v3 `legacy_backup` in the same atomic task replacement; the first
+event's `parent_task_digest` verifies that backup. The original `request`,
+`task_id`, profile snapshot, base commit and artifact history are preserved.
+No separate backup write can be stranded before the event publication. V4
+role packet filenames add the request-revision suffix; old packet filenames
+and local audit data remain intact. Packet publication shares the task
+journal lock and rejects delayed preparation against a superseded task
+snapshot rather than overwriting historical packet bytes. Existing versions
+cannot read v4.
+
+**Downgrade/export:** stop all writers and archive the entire current workflow
+directory (including journal and packets). In a separate disposable copy,
+export the `legacy_backup` object as the legacy task JSON using the same
+task filename, verifying its digest against the first event before using the
+old tool to inspect the pre-amendment state. This intentionally exposes the
+old request and evidence, not the revised workflow. Never overwrite the active
+v4 document or claim that its amended history can be resumed on older readers.
+An interrupted writer retains the existing journal lock semantics: verify no
+writer is active before any manual lock recovery.
+
 ### Role context freshness
 
 `graph_status` checks source hashes including workbook bytes. Changed or corrupted
@@ -96,7 +232,11 @@ actual sources. The recorder assigns identity, role, phase and iteration.
 ```
 
 Use completed, failed or blocked for status. Keep paths relative and supply the
-prepared packet ID when applicable.
+prepared packet ID when applicable. After amendment (v4), a packetless
+role response must contain the explicit `request_revision` captured at its
+dispatch; it cannot be inferred at later record time. A current validated
+packet can supply that binding instead. Never rebind a delayed old response
+to a new requirement revision.
 
 | Phase | Role | Additional evidence |
 |---|---|---|
@@ -129,7 +269,8 @@ recorded. The canonical role JSON is the model payload. Its version/estimator
 and exact UTF-8 byte estimate cover JSON delimiters and final LF, not the host
 tokenizer. The local digest-named `*.inventory.json` beside the role packet
 retains the pre-truncation evidence and full ranked candidates; it is bound to
-the same selected graph and source binding. Its digest and actual bytes are
+the same selected graph and source binding. For amended tasks the effective request, revision,
+answers and unresolved decisions are mandatory context. Its digest and actual bytes are
 checked on packet receipt; legacy packets remain readable. The Markdown is a
 human audit view, not another model input. If required context cannot fit,
 return a minimum and missing categories without replacing the prior packet.
