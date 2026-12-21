@@ -13,8 +13,8 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
 from .analysis_model import (
-    AnalysisError, SCHEMA_VERSION, analysis_dir, atomic_write, canonical, digest,
-    file_hash, inventory_candidate, publication_metadata, read_json, read_regular_bytes, safe_path, write_json,
+    AnalysisError, SCHEMA_VERSION, analysis_dir, canonical, digest,
+    decode_json, file_hash, inventory_candidate, publication_metadata, read_json, read_regular_bytes, safe_path,
 )
 from .confluence import has_report_marker, is_generated_report
 from .model import GRAPH_FINGERPRINT_VERSION
@@ -513,7 +513,7 @@ def _payload_body(packet):
     from .model_payload import ESTIMATOR, VERSION
     budget = packet["budget"]
     analysis_id = packet["analysis_id"]
-    return {
+    result = {
         "payload_version": VERSION, "analysis_id": analysis_id, "revision": packet["revision"],
         "requirement": packet["requirement"], "requirement_hash": packet["requirement_hash"],
         "answers": packet["answers"], "baseline": packet["baseline"],
@@ -541,6 +541,11 @@ def _payload_body(packet):
         "risks": _risk_summary(packet), "context": packet["context"],
     }
 
+    if "revision_plan" in packet:
+        plan = packet["revision_plan"]
+        result["revision_selection"] = {key: plan[key] for key in ("retained_count", "recompute_count", "proposal_recompute_count")}
+    return result
+
 
 def _payload_envelope(packet, *, exit_code=0):
     from .model_payload import rendered_digest, settle
@@ -554,11 +559,50 @@ def _payload_envelope(packet, *, exit_code=0):
     return result, cost
 
 
+def _verify_revision_plan(packet):
+    plan = packet["revision_plan"]
+    previous, retained, recompute = plan["previous"], plan["retained"], plan["recompute"]
+    origins = plan["retained_decisions"]
+    def checksum(value):
+        return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value) is not None
+    if (set(plan) != {"previous", "retained", "recompute", "retained_count", "recompute_count", "retained_decisions", "proposal_recompute_count"}
+            or set(previous) != {"packet_id", "revision", "candidate_hash"}
+            or not checksum(previous["packet_id"]) or not checksum(previous["candidate_hash"])
+            or type(previous["revision"]) is not int or previous["revision"] < 1
+            or previous["revision"] != packet["revision"] - 1
+            or not isinstance(retained, list) or not isinstance(recompute, list) or not isinstance(origins, list)
+            or type(plan["retained_count"]) is not int or plan["retained_count"] != len(retained)
+            or type(plan["recompute_count"]) is not int or plan["recompute_count"] != len(recompute)
+            or type(plan["proposal_recompute_count"]) is not int or plan["proposal_recompute_count"] < 0):
+        raise AnalysisError("Invalid selective revision plan", 3)
+    reopened = [row["id"] for row in recompute]
+    all_ids = retained + reopened
+    if (any(not isinstance(identity, str) or not identity for identity in all_ids)
+            or len(set(all_ids)) != len(all_ids)
+            or any(set(row) != {"id", "reason"} or not isinstance(row["reason"], str) or not row["reason"] for row in recompute)):
+        raise AnalysisError("Invalid selective revision IDs or reasons", 3)
+    seen = set()
+    for origin in origins:
+        if (set(origin) != {"evidence_id", "question_id", "decision_id", "decision_revision", "packet_id", "analysis_revision", "candidate_hash"}
+                or origin["evidence_id"] not in retained or origin["evidence_id"] in seen
+                or not checksum(origin["packet_id"]) or not checksum(origin["candidate_hash"])
+                or any(not isinstance(origin[key], str) or not origin[key] for key in ("question_id", "decision_id"))
+                or type(origin["analysis_revision"]) is not int or not 1 <= origin["analysis_revision"] <= previous["revision"]
+                or type(origin["decision_revision"]) is not int or origin["decision_revision"] < 1):
+            raise AnalysisError("Invalid retained decision origin", 3)
+        seen.add(origin["evidence_id"])
+
+
 def verify_packet(packet):
     """Validate the legacy identity and, when present, both split bindings."""
     from .model_payload import VERSION, rendered_digest, size
     if packet.get("packet_id") != packet_identity(packet):
         raise AnalysisError("Packet integrity mismatch; prepare a fresh packet", 3)
+    if "revision_plan" in packet:
+        try:
+            _verify_revision_plan(packet)
+        except (KeyError, AttributeError, TypeError, ValueError) as exc:
+            raise AnalysisError("Malformed selective revision plan", 3) from exc
     if not {"payload_version", "inventory_digest", "payload_digest"}.intersection(packet):
         return
     try:
@@ -694,7 +738,7 @@ def _allocate_payload(packet, sources, role_entries, role_stats, ranked):
 
 
 def load_packet(root: Path, analysis_id: str) -> dict:
-    packet = read_json(analysis_dir(root, analysis_id) / "packet.json")
+    packet = read_json(analysis_dir(root, analysis_id) / "packet.json", regular_only=True)
     if not isinstance(packet, dict) or packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id:
         raise AnalysisError("Unsupported or inconsistent analysis packet")
     verify_packet(packet)
@@ -757,9 +801,59 @@ def _assess_freshness(root: Path, packet: dict) -> tuple[list[str], UnknownCompi
     return changes, None
 
 
+def _feature_publish(root, analysis_id, outputs, *, check):
+    """Publish an ordered analysis generation using the graph store's guarded batch.
+
+    The caller holds its single root publication lock. Existing receipt and
+    history bindings are immutable; the current packet/analysis is last.
+    """
+    from .store import _file_target, _file_state, _publish_files
+    directory = analysis_dir(root, analysis_id)
+
+    def target_for(relative):
+        return _file_target(safe_path(root, (directory.relative_to(root.resolve()) / relative).as_posix()))
+
+    targets, existing = [], {}
+    for relative, value, immutable in outputs:
+        target = target_for(relative)
+        if immutable and target.exists():
+            state = _file_state(target)
+            if state is None or decode_json(state[3], target.name) != value:
+                raise AnalysisError("Immutable feature history or receipt already differs", 3)
+            existing[relative] = (target, state)
+            continue
+        text = value if relative == Path('requirement.md') else json.dumps(
+            value, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False) + "\n"
+        targets.append((relative, target, text.encode('utf-8')))
+    def guard(destination):
+        check(destination)
+        for relative, (target, state) in existing.items():
+            if target_for(relative) != target or _file_state(target) != state:
+                raise AnalysisError("Immutable feature history changed during publication", 3)
+    _publish_files(targets, target_for, authoritative=outputs[-1][0], check=guard)
+
+
+def _current_packet(root, analysis_id):
+    directory = analysis_dir(root, analysis_id)
+    return load_packet(root, analysis_id) if (directory / "packet.json").exists() else None
+
+
+def _drop_unproved_approvals(packet, previous, retained_decisions):
+    """Retain an earlier approved answer only with its selected exact origin."""
+    prior = {row["question_id"]: row for row in previous["answers"]}
+    supported = {row["question_id"] for row in retained_decisions}
+    answers = [row for row in packet["answers"] if not (row["approval_status"] == "APPROVED"
+        and prior.get(row["question_id"]) == row and row["question_id"] not in supported)]
+    if answers == packet["answers"]:
+        return False
+    packet["answers"] = answers
+    packet["requirement_hash"] = digest({"text": packet["requirement"], "answers": answers})
+    return True
+
+
 def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 8000, *,
             _answers: list | None = None, workspace: Path | None = None,
-            scope: str = "all", context_id: str | None = None) -> dict:
+            scope: str = "all", context_id: str | None = None, _revision_basis=None, _revision_requirement_hash=None) -> dict:
     if type(token_budget) is not int or token_budget < 1:
         raise AnalysisError("token-budget must be a positive integer")
     directory = analysis_dir(root, analysis_id)
@@ -769,9 +863,13 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     requirement_bytes = source.read_bytes()
     text = requirement_bytes.decode('utf-8')
     requirement_file_hash = hashlib.sha256(requirement_bytes).hexdigest()
+    if _revision_requirement_hash is not None and requirement_file_hash != _revision_requirement_hash:
+        raise AnalysisError("Requirement changed before revision preparation", 3)
     if not text.strip():
         raise AnalysisError("Requirement must not be empty")
-    old = load_packet(root, analysis_id) if (directory / "packet.json").exists() else None
+    old = _current_packet(root, analysis_id)
+    if _revision_basis is not None and old != _revision_basis[0]:
+        raise AnalysisError("Feature packet changed before revision preparation", 3)
     if workspace is None and old and old.get('workspace'):
         workspace = Path(old['workspace']['manifest_path'])
     if old and context_id is None and "graph_selection" in old:
@@ -819,26 +917,79 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     # Preserve idempotence, including the estimate's revision digits. Build
     # with the old revision first, then redo only allocation when advancing.
     original_coverage = deepcopy(coverage)
+    # First try the exact old packet binding (including its prior selection
+    # plan). A plain prepare of the unchanged revised snapshot is idempotent.
+    if old and "revision_plan" in old:
+        packet["revision_plan"] = old["revision_plan"]
     _allocate_payload(packet, sources, role_entries, role_stats, ranked)
     packet["packet_id"] = packet_identity(packet)
     if old and packet == old:
+        if _current_packet(root, analysis_id) != old:
+            raise AnalysisError("Feature packet changed during preparation", 3)
         return old
+    selected = None
     if old:
         packet["revision"] += 1
+        packet.pop("revision_plan", None)
+        if _revision_basis is not None:
+            from .analysis_validation import revision_selection, validate_candidate
+            try:
+                packet["revision_plan"], selected = revision_selection(root, old, _revision_basis[1], packet)
+                while _drop_unproved_approvals(packet, old, packet["revision_plan"]["retained_decisions"]):
+                    # Dropping an unproved carry-forward can reopen further
+                    # dependencies. The finite answer set only shrinks.
+                    packet.pop("revision_plan")
+                    packet["revision_plan"], selected = revision_selection(root, old, _revision_basis[1], packet)
+            except (KeyError, AttributeError, TypeError, RecursionError, ValueError) as exc:
+                raise AnalysisError(f"Applied dependency lineage cannot be reconciled: {exc}", 3) from exc
+        elif packet["answers"]:
+            # Plain prepare is an inventory operation, not a selective
+            # approval carry-forward. The old answers remain in history.
+            packet["answers"] = []
+            packet["requirement_hash"] = digest({"text": text, "answers": []})
+        packet["coverage"] = deepcopy(original_coverage)
         packet.pop("packet_id")
-        packet["coverage"] = original_coverage
         _allocate_payload(packet, sources, role_entries, role_stats, ranked)
         packet["packet_id"] = packet_identity(packet)
+    if selected is not None:
+        for key in ("packet_id", "revision", "baseline", "requirement_hash", "coverage"):
+            selected[key] = packet[key]
+        if validate_candidate(root, packet, selected):
+            # Final allocated coverage may impose a stricter negative-scope
+            # boundary. Never ship a retained subset which cannot validate.
+            plan = packet["revision_plan"]
+            plan["recompute"] = sorted(plan["recompute"] + [{"id": key, "reason": "FRESH_VALIDATION_FALLBACK"}
+                                       for key in plan["retained"]], key=lambda row: row["id"])
+            plan["recompute_count"] = len(plan["recompute"])
+            plan["retained"], plan["retained_decisions"], plan["retained_count"] = [], [], 0
+            _drop_unproved_approvals(packet, old, [])
+            packet["coverage"] = deepcopy(original_coverage)
+            packet.pop("packet_id")
+            _allocate_payload(packet, sources, role_entries, role_stats, ranked)
+            packet["packet_id"] = packet_identity(packet)
+            selected = inventory_candidate(packet)
     verify_packet(packet)
     changes, _ = _assess_freshness(root, packet)
     if changes:
         raise AnalysisError("Snapshot changed during model payload preparation: " + changes[0], 3)
-    if old:
-        write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/history/packet-{old['revision']}.json"), old)
-    atomic_write(safe_path(root, f".kgmaker/analyses/{analysis_id}/requirement.md"), text)
-    write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/packet.json"), packet)
-    # Never overwrite the agent's candidate, including a now-stale candidate.
-    write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/candidate-template.json"), inventory_candidate(packet))
+    from .store import _publication_lock
+    with _publication_lock(root):
+        def guard(destination):
+            if _current_packet(root, analysis_id) != old:
+                raise AnalysisError("Feature packet changed before publication", 3)
+            if _revision_basis is not None and _publication_candidate(root, analysis_id) != _revision_basis:
+                raise AnalysisError("Applied feature lineage changed before publication", 3)
+            if destination is None or destination == Path("packet.json"):
+                changes, _ = _assess_freshness(root, packet)
+                if changes:
+                    raise AnalysisError("Snapshot changed during model payload publication: " + changes[0], 3)
+        outputs = []
+        if old:
+            outputs.append((Path(f"history/packet-{old['revision']}.json"), old, True))
+        outputs.extend([(Path("requirement.md"), text, False),
+                        (Path("candidate-template.json"), selected if selected is not None else inventory_candidate(packet), False),
+                        (Path("packet.json"), packet, False)])
+        _feature_publish(root, analysis_id, outputs, check=guard)
     return packet
 
 
@@ -862,6 +1013,11 @@ def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
     except (TypeError, KeyError, ValueError, RecursionError) as exc:
         errors = [f"Malformed candidate structure: {exc}"]
     stale, unavailable = _assess_freshness(root, packet)
+    if "revision_plan" in packet:
+        try:
+            revision_plan_basis(root, packet)
+        except AnalysisError as exc:
+            stale.append(str(exc))
     if isinstance(candidate, dict):
         from .availability import observation_staleness
         stale += observation_staleness(candidate)
@@ -889,6 +1045,8 @@ def validate(root: Path, analysis_id: str, candidate: dict) -> dict:
 
 
 def apply(root: Path, analysis_id: str, candidate: dict) -> dict:
+    from copy import deepcopy
+    candidate = deepcopy(candidate)
     result = validate(root, analysis_id, candidate)
     if not result["valid"]:
         return result
@@ -897,17 +1055,36 @@ def apply(root: Path, analysis_id: str, candidate: dict) -> dict:
            for item in candidate["input_requirements"]):
         return {**result, "valid": False, "exit_code": 2,
                 "diagnostics": ["Runtime presence can be checked live with feature data-check. Its positive result cannot be applied."]}
-    target = safe_path(root, f".kgmaker/analyses/{analysis_id}/analysis.json")
-    if target.exists():
-        previous = read_json(target)
-        if previous == candidate:
-            return result
-        if previous["revision"] == candidate["revision"]:
-            raise AnalysisError("Applied revision is immutable; revise before replacing it")
-        write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/history/analysis-{previous['revision']}.json"), previous)
-    write_json(safe_path(root, f".kgmaker/analyses/{analysis_id}/receipts/{candidate['revision']}.json"),
-               {"candidate_hash": digest(candidate), "packet_id": candidate["packet_id"], "revision": candidate["revision"]})
-    write_json(target, candidate)
+    from .store import _publication_lock
+    with _publication_lock(root):
+        packet = load_packet(root, analysis_id)
+        if any(candidate[key] != packet[key] for key in ("packet_id", "revision", "baseline", "requirement_hash")):
+            raise AnalysisError("Feature packet changed before apply", 3)
+        target = safe_path(root, f".kgmaker/analyses/{analysis_id}/analysis.json")
+        previous = _publication_candidate(root, analysis_id) if target.exists() else None
+        if previous is not None:
+            if previous[1] == candidate:
+                return result
+            if previous[1]["revision"] >= candidate["revision"]:
+                raise AnalysisError("Applied revision is immutable; revise before replacing it")
+        def guard(destination):
+            if load_packet(root, analysis_id) != packet:
+                raise AnalysisError("Feature packet changed before apply publication", 3)
+            if (_publication_candidate(root, analysis_id) if target.exists() else None) != previous:
+                raise AnalysisError("Applied feature lineage changed during publication", 3)
+            if destination is None or destination == Path("analysis.json"):
+                from .availability import observation_staleness
+                if "revision_plan" in packet:
+                    revision_plan_basis(root, packet)
+                if freshness(root, packet) or observation_staleness(candidate):
+                    raise AnalysisError("Feature evidence changed before apply publication", 3)
+        outputs = []
+        if previous is not None:
+            outputs.append((Path(f"history/analysis-{previous[1]['revision']}.json"), previous[1], True))
+        receipt = {"candidate_hash": digest(candidate), "packet_id": candidate["packet_id"], "revision": candidate["revision"]}
+        outputs.extend([(Path(f"receipts/{candidate['revision']}.json"), receipt, True),
+                        (Path("analysis.json"), candidate, False)])
+        _feature_publish(root, analysis_id, outputs, check=guard)
     return result
 
 
@@ -917,7 +1094,8 @@ def status(root: Path, analysis_id: str) -> dict:
     candidate = read_json(path) if path.exists() else inventory_candidate(packet)
     result = validate(root, analysis_id, candidate)
     return {**result, "analysis_id": analysis_id, "revision": packet["revision"],
-            "applied": path.exists(), "coverage": packet["coverage"], "answers": packet["answers"]}
+            "applied": path.exists(), "coverage": packet["coverage"], "answers": packet["answers"],
+            **({"revision_plan": packet["revision_plan"]} if "revision_plan" in packet else {})}
 
 
 def _input_dependency_citations(analysis_id: str, inputs: list[dict], direct: list[dict]) -> list[dict]:
@@ -1053,9 +1231,94 @@ def negative_scope_additions(root: Path, scopes: list[dict], targets: set[str] |
     return reasons, check
 
 
+def _applied_revision(root: Path, analysis_id: str, revision: int | None = None) -> tuple[dict, dict, dict]:
+    """Load the latest immutable applied candidate with its exact packet and receipt.
+
+    This is integrity/lineage evidence, not proof the old sources are current.
+    Reuse the same check for W02/W03 citations and W05 revision selection.
+    """
+    from .analysis_model import FeatureAnalysis
+
+    analysis_dir(root, analysis_id)
+    base = f".kgmaker/analyses/{analysis_id}"
+    candidate = FeatureAnalysis.from_dict(read_json(safe_path(root, f"{base}/analysis.json"),
+                                                     regular_only=True)).to_dict()
+    if revision is not None and candidate["revision"] != revision:
+        candidate = FeatureAnalysis.from_dict(read_json(safe_path(root, f"{base}/history/analysis-{revision}.json"),
+                                                         regular_only=True)).to_dict()
+        if candidate["revision"] != revision:
+            raise AnalysisError("Historical analysis revision mismatch", 3)
+    revision = candidate["revision"]
+    receipt = read_json(safe_path(root, f"{base}/receipts/{revision}.json"), regular_only=True)
+    expected = {"candidate_hash": digest(candidate), "packet_id": candidate["packet_id"], "revision": revision}
+    if receipt != expected or candidate["analysis_id"] != analysis_id:
+        raise AnalysisError("Candidate receipt mismatch", 3)
+    old_packet = safe_path(root, f"{base}/history/packet-{revision}.json")
+    packet = read_json(old_packet if old_packet.exists() else safe_path(root, f"{base}/packet.json"),
+                       regular_only=True)
+    if (packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id
+            or packet.get("revision") != revision or packet.get("packet_id") != candidate["packet_id"]
+            or any(candidate[key] != packet[key] for key in ("baseline", "requirement_hash"))):
+        raise AnalysisError("Candidate packet mismatch", 3)
+    verify_packet(packet)
+    return packet, candidate, receipt
+
+
+def _publication_candidate(root, analysis_id):
+    """Return exact current applied lineage or reject inconsistent store state."""
+    try:
+        return _applied_revision(root, analysis_id)
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise AnalysisError(f"Applied feature lineage unavailable: {exc}", 3) from exc
+
+
+
+
+def revision_plan_basis(root: Path, packet: dict) -> None:
+    """The selected prior receipt/packet must remain inspectable."""
+    previous = packet["revision_plan"]["previous"]
+    try:
+        old, _, receipt = _applied_revision(root, packet["analysis_id"], previous["revision"])
+        if old["packet_id"] != previous["packet_id"] or receipt["candidate_hash"] != previous["candidate_hash"]:
+            raise AnalysisError("Previous selective revision receipt mismatch", 3)
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise AnalysisError(f"Previous selective revision lineage unavailable: {exc}", 3) from exc
+
+
+def retained_decision_origin(root: Path, packet: dict, evidence: dict) -> dict | None:
+    """Verify a retained decision's original receipt and exact evidence row.
+
+    Return None only when this evidence was not selected as retained. A
+    missing/changed origin for an advertised retained ID fails closed.
+    """
+    matches = [row for row in packet.get("revision_plan", {}).get("retained_decisions", [])
+               if row["evidence_id"] == evidence["id"]]
+    if not matches:
+        return None
+    if len(matches) != 1:
+        raise AnalysisError("Retained decision origin is ambiguous", 3)
+    origin = matches[0]
+    try:
+        old, candidate, receipt = _applied_revision(root, packet["analysis_id"], origin["analysis_revision"])
+        if old["packet_id"] != origin["packet_id"] or receipt["candidate_hash"] != origin["candidate_hash"]:
+            raise AnalysisError("Retained decision receipt mismatch", 3)
+        original = [row for row in candidate["evidence"] if row["id"] == evidence["id"]]
+        if original != [evidence]:
+            raise AnalysisError("Retained decision evidence differs from original", 3)
+        previous = [answer for answer in old["answers"] if answer["question_id"] == origin["question_id"]]
+        current = [answer for answer in packet["answers"] if answer["question_id"] == origin["question_id"]]
+        if (len(previous) != 1 or previous != current or previous[0]["decision_id"] != origin["decision_id"]
+                or previous[0]["revision"] != origin["decision_revision"]
+                or previous[0]["approval_status"] != "APPROVED"):
+            raise AnalysisError("Retained decision no longer matches original approval", 3)
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise AnalysisError(f"Retained decision origin unavailable: {exc}", 3) from exc
+    return origin
+
+
 def applied_dependency_citations(root: Path, paths: set[str] | None):
     """Read receipt-bound file citations and complete negative search scopes."""
-    from .analysis_model import FeatureAnalysis, ID_PATTERN
+    from .analysis_model import ID_PATTERN
     from .analysis_validation import FILE_EVIDENCE_KINDS
 
     citations, diagnostics, input_revisions, negative_scopes = [], [], {}, []
@@ -1073,23 +1336,8 @@ def applied_dependency_citations(root: Path, paths: set[str] | None):
             target = safe_path(root, f"{base}/analysis.json")
             if not target.exists():
                 continue
-            candidate = FeatureAnalysis.from_dict(read_json(target, regular_only=True)).to_dict()
+            packet, candidate, receipt = _applied_revision(root, analysis_id)
             revision = candidate["revision"]
-            if type(revision) is not int or revision < 1:
-                raise AnalysisError("Invalid feature revision")
-            receipt = read_json(safe_path(root, f"{base}/receipts/{revision}.json"), regular_only=True)
-            expected = {"candidate_hash": digest(candidate), "packet_id": candidate["packet_id"], "revision": revision}
-            if receipt != expected or candidate["analysis_id"] != analysis_id:
-                raise AnalysisError("Candidate receipt mismatch")
-            old_packet = safe_path(root, f"{base}/history/packet-{revision}.json")
-            packet = read_json(old_packet if old_packet.exists() else safe_path(root, f"{base}/packet.json"),
-                               regular_only=True)
-            if (packet.get("schema_version") != SCHEMA_VERSION or packet.get("analysis_id") != analysis_id
-                    or packet.get("revision") != revision or packet.get("packet_id") != candidate["packet_id"]
-                    or packet_identity(packet) != packet["packet_id"]
-                    or any(candidate[key] != packet[key] for key in ("baseline", "requirement_hash"))):
-                raise AnalysisError("Candidate packet mismatch")
-            verify_packet(packet)
             if packet.get("workspace"):
                 diagnostics.append({"code": "WORKSPACE_FEATURE_NOT_INDEXED", "analysis_id": analysis_id})
                 continue
@@ -1137,15 +1385,22 @@ def applied_dependency_citations(root: Path, paths: set[str] | None):
 
 
 def revise(root: Path, analysis_id: str, answers: dict) -> dict:
-    """Prepare a new immutable revision; do not silently rebind old conclusions."""
+    """Prepare a pending revision using exact prior-decision and receipt lineage.
+
+    Legacy non-empty answer patches remain supported. A bound patch adds the
+    current packet_id and can be empty to explicitly re-evaluate a changed
+    requirement/source snapshot without inventing a new decision.
+    """
     packet = load_packet(root, analysis_id)
-    target = safe_path(root, f".kgmaker/analyses/{analysis_id}/analysis.json")
-    if not target.exists():
-        raise AnalysisError("Apply an analysis with question IDs before revise")
-    candidate = read_json(target)
+    if not isinstance(answers, dict) or set(answers) not in ({"answers"}, {"answers", "packet_id"}) or not isinstance(answers["answers"], list):
+        raise AnalysisError('Answers must be an {"answers": [...]} object, optionally bound by packet_id')
+    bound = "packet_id" in answers
+    if bound and answers["packet_id"] != packet["packet_id"]:
+        raise AnalysisError("Answer patch belongs to a stale feature packet", 3)
+    if not bound and not answers["answers"]:
+        raise AnalysisError("Empty revision patch must bind the current packet_id")
+    old_packet, candidate, receipt = _publication_candidate(root, analysis_id)
     questions = {q["id"] for q in candidate["questions"]}
-    if not isinstance(answers, dict) or set(answers) != {"answers"} or not isinstance(answers["answers"], list) or not answers["answers"]:
-        raise AnalysisError('Answers must be a non-empty {"answers": [...]} object')
     seen = set()
     updated = {a["question_id"]: a for a in packet["answers"]}
     for answer in answers["answers"]:
@@ -1166,10 +1421,39 @@ def revise(root: Path, analysis_id: str, answers: dict) -> dict:
         updated[qid] = answer
     if len({a["decision_id"] for a in updated.values()}) != len(updated):
         raise AnalysisError("Decision IDs must be unique")
+    # Do not silently carry an old decision approval into a question whose
+    # explicitly attached requirement quote has changed or become ambiguous.
+    fresh_bytes = read_regular_bytes(safe_path(root, packet["requirement_path"]))
+    fresh_text = fresh_bytes.decode("utf-8")
+    requirements = {row["id"]: row for row in candidate["requirements"]}
+    for question in candidate["questions"]:
+        qid = question["id"]
+        if qid in updated and any(packet["requirement"].count(requirements[identity]["source_quote"]) != 1
+                or fresh_text.count(requirements[identity]["source_quote"]) != 1 for identity in question["requirement_ids"]):
+            if qid in seen and updated[qid] != next((answer for answer in packet["answers"] if answer["question_id"] == qid), None):
+                raise AnalysisError("Answer question requires fresh requirement decomposition", 3)
+            del updated[qid]
+    for qid in set(updated) - questions:
+        del updated[qid]
+    for origin in packet.get("revision_plan", {}).get("retained_decisions", []):
+        qid = origin["question_id"]
+        prior_answer = next((answer for answer in packet["answers"] if answer["question_id"] == qid), None)
+        if qid not in updated or updated[qid] != prior_answer:
+            continue  # An exact new explicitly supplied decision has its own revision.
+        try:
+            evidence = [row for row in candidate["evidence"] if row["id"] == origin["evidence_id"]]
+            if len(evidence) != 1 or retained_decision_origin(root, packet, evidence[0]) != origin:
+                raise AnalysisError("Retained decision source unavailable", 3)
+        except AnalysisError:
+            del updated[qid]
     new_answers = sorted(updated.values(), key=lambda a: a["question_id"])
-    if new_answers == packet["answers"]:
+    if new_answers == packet["answers"] and not freshness(root, packet):
+        if _current_packet(root, analysis_id) != packet:
+            raise AnalysisError("Feature packet changed during answer revision", 3)
         return packet
-    if candidate.get("packet_id") != packet["packet_id"]:
+    if old_packet != packet:
         raise AnalysisError("Apply a candidate for the current packet before revising answers", 3)
     return prepare(root, packet["requirement_path"], analysis_id,
-                   packet["budget"]["requested_tokens"], _answers=new_answers)
+                   packet["budget"]["requested_tokens"], _answers=new_answers,
+                   _revision_basis=(old_packet, candidate, receipt),
+                   _revision_requirement_hash=hashlib.sha256(fresh_bytes).hexdigest())

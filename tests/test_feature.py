@@ -798,3 +798,81 @@ class OwnerController {
     # but the outer typed property cannot support Nested.this.owners.
     assert not any(e.get("reason", "").startswith("source_typed_receiver_lead") and e["role"] == "caller"
                    for e in packet["context"])
+
+
+def test_w05_concurrent_revision_has_one_winner(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, local
+    from test_feature_fixture import _w05_applied, _w05_answer
+    packet, candidate, directory = _w05_applied(tmp_path)
+    original = feature._assess_freshness
+    barrier, state = Barrier(2), local()
+    def synchronized(root, selected):
+        result = original(root, selected)
+        if selected['revision'] == 3 and not getattr(state, 'observed', False):
+            state.observed = True
+            barrier.wait(timeout=20)
+        return result
+    monkeypatch.setattr(feature, '_assess_freshness', synchronized)
+    def revise(answer):
+        try:
+            return feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'], 'answers': [answer]})
+        except AnalysisError as error:
+            return error
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(revise, [_w05_answer('format', 'Three decimals', 2, 'UNAPPROVED'),
+                                         _w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]))
+    winners = [value for value in results if isinstance(value, dict)]
+    errors = [value for value in results if isinstance(value, AnalysisError)]
+    assert len(winners) == len(errors) == 1 and errors[0].code == 3
+    assert feature.load_packet(tmp_path, 'quote') == winners[0]
+    assert read_json(directory/'candidate-template.json')['packet_id'] == winners[0]['packet_id']
+    assert read_json(directory/'analysis.json') == candidate
+    assert not (tmp_path/'.kgmaker/workflow/graph-publication.lock').exists()
+
+
+def test_w05_missing_lineage_and_rejected_patch_do_not_write(tmp_path):
+    from test_feature_fixture import _w05_applied, _w05_answer, _w05_tree
+    import pytest
+    packet, candidate, directory = _w05_applied(tmp_path)
+    receipt = directory/'receipts/2.json'; receipt.unlink()
+    before = _w05_tree(tmp_path)
+    with pytest.raises(AnalysisError, match='lineage unavailable') as error:
+        feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'], 'answers': [_w05_answer('age', '45 seconds', 2)]})
+    assert error.value.code == 3 and _w05_tree(tmp_path) == before
+
+
+def test_w05_revision_and_apply_cancel_rollback_real_rename(tmp_path, monkeypatch):
+    from test_feature_fixture import _w05_applied, _w05_answer, _w05_tree
+    from kgmaker import store
+    import pytest
+    packet, candidate, directory = _w05_applied(tmp_path)
+    before = _w05_tree(tmp_path)
+    original_replace = store.os.replace
+    for destination in ('candidate-template.json', 'packet.json'):
+        interrupted = []
+        def cancel(source, target):
+            original_replace(source, target)
+            if target == directory/destination and not interrupted:
+                interrupted.append(target)
+                raise KeyboardInterrupt('cancel after actual rename')
+        with monkeypatch.context() as context:
+            context.setattr(store.os, 'replace', cancel)
+            with pytest.raises(KeyboardInterrupt):
+                feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'],
+                    'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+        assert interrupted and _w05_tree(tmp_path) == before
+    revised = feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'],
+        'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+    template = read_json(directory/'candidate-template.json')
+    before = _w05_tree(tmp_path)
+    for destination in ('receipts/3.json', 'analysis.json'):
+        interrupted = []
+        with monkeypatch.context() as context:
+            context.setattr(store.os, 'replace', cancel)
+            with pytest.raises(KeyboardInterrupt):
+                feature.apply(tmp_path, 'quote', template)
+        assert interrupted and _w05_tree(tmp_path) == before
+    assert feature.load_packet(tmp_path, 'quote') == revised
+    assert feature.apply(tmp_path, 'quote', template)['valid']
+    assert read_json(directory/'history/analysis-2.json') == candidate

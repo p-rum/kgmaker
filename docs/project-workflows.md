@@ -321,7 +321,13 @@ conflicting or unavailable selection is reported, not silently replaced.
 External snapshot statements are unverified data: an external approval is
 not a local authorization. A local amended answer wins over a duplicate
 external question. Owners from exact matching feature/snapshot questions
-include the source and its freshness.
+include the source and its freshness. When the exact selected prior feature
+receipt has a pending selective revision, the projection exposes its new packet
+ID and revalidation plan without selecting or approving that revision. Once a
+new applied feature is explicitly linked, a retained decision identifies its
+verified original receipt-bound packet and current binding separately. Missing
+original lineage is reported, not accepted; no approval is transferred to the
+workflow. See [selective revision](feature-analysis.md#selective-revision-from-an-applied-packet).
 
 Both views derive from the same projection: current request and revision,
 sourced answers, unresolved questions, reported decisions, plan-step
