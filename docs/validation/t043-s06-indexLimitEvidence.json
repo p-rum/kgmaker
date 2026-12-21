@@ -1,0 +1,414 @@
+{
+  "schema_version": 1,
+  "criterion": "T043-AC07",
+  "date": "2026-12-21",
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux x86_64",
+    "hash_seed": "21",
+    "controller": "testenv Python os.wait4, fresh subprocess per observation",
+    "limits": "Single cold observations, not a latency SLA or comparable worker benchmark; baseline source vs isolated wheel startup may differ. ru_maxrss includes child process high-water mark."
+  },
+  "base_commit": "15d452248c2cc8cfdcc04df8f09bfba5e8c107bb",
+  "reproduction_baseline": "b1803e7927bacf482b6c88270498451b0deea30d",
+  "tested_local_commit": "ec694fdacd5c04761e50a8c657c6b432deba7606",
+  "published_product_commit": "fb850dbd272c87bb22b9753ca3ecd93e1e35222b",
+  "tested_product_tree": "c8983231bc094ad953fbeccedbebd9a9164abf2a",
+  "wheel": {
+    "filename": "kgmaker-0.1.0-py3-none-any.whl",
+    "sha256": "dc06f338310ca4c73b43b8db88c5c56816a63365aa3f2eb222fdafe8a9b8846b",
+    "build_and_install_exit": 0,
+    "installed_module_sha256": {
+      "architecture_cli.py": "b90e9762704ba7ed89871606213933edc289aff162b66e7f7e69b978e9797f1f",
+      "process_cli.py": "3b3447ce066e156f049fb59be160e6121d3297966cb59e25514fb4eea53cb618"
+    }
+  },
+  "specimens": {
+    "actual": {
+      "repo_id": "angular",
+      "repository": "spring-petclinic/spring-petclinic-angular",
+      "revision": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+      "bytes": 38702086,
+      "sha256": "25beaa922ddef295d834fa3055c69bbc91ee072b506f6794e4cd16c00f30a53c",
+      "schema_version": 3,
+      "nodes": 3543,
+      "edges": 5753,
+      "valid_model_read": true
+    },
+    "exact": {
+      "repo_id": "angular",
+      "generation": "Empty schema-3 KnowledgeGraph(3, \".\", \"old\", [], [], {}) serialized as JSON then padded with spaces to exact audit size. Not the historical byte-identical Angular index.",
+      "bytes": 38219721,
+      "sha256": "34e4d354344f448f8a417282de7e68d1052e2fff9011f8eba1c5aa932acf1be8",
+      "schema_version": 3,
+      "nodes": 0,
+      "edges": 0,
+      "valid_model_read": true
+    },
+    "accepted": {
+      "repo_id": "client",
+      "generation": "T013/T019 two-repo contract fixture, valid empty original model padded with spaces",
+      "bytes": 32000000
+    },
+    "minus-one": {
+      "repo_id": "client",
+      "generation": "Same accepted specimen minus one padding byte",
+      "bytes": 31999999
+    },
+    "plus-one": {
+      "repo_id": "client",
+      "generation": "Same accepted specimen plus one padding byte",
+      "bytes": 32000001
+    }
+  },
+  "byte_limit": 32000000,
+  "observations": [
+    {
+      "exit": 2,
+      "wall_seconds": 0.414,
+      "peak_RSS_KiB": 24440,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2,
+        "next_action": "Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "actual",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.353,
+      "peak_RSS_KiB": 24136,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2,
+        "next_action": "Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "actual",
+      "command": "topology"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.391,
+      "peak_RSS_KiB": 24532,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "actual",
+      "command": "list"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.427,
+      "peak_RSS_KiB": 24148,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "actual",
+      "command": "render"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.15,
+      "peak_RSS_KiB": 19556,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38702086,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "actual",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.148,
+      "peak_RSS_KiB": 19552,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38702086,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "actual",
+      "command": "topology"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.154,
+      "peak_RSS_KiB": 20052,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38702086,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "actual",
+      "command": "list"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.166,
+      "peak_RSS_KiB": 19808,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38702086,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "actual",
+      "command": "render"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.345,
+      "peak_RSS_KiB": 24436,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2,
+        "next_action": "Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "exact",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.354,
+      "peak_RSS_KiB": 24136,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2,
+        "next_action": "Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "exact",
+      "command": "topology"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.403,
+      "peak_RSS_KiB": 24528,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "exact",
+      "command": "list"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.63,
+      "peak_RSS_KiB": 24148,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "exact",
+      "command": "render"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.169,
+      "peak_RSS_KiB": 19556,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38219721,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "exact",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.156,
+      "peak_RSS_KiB": 19556,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38219721,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "exact",
+      "command": "topology"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.143,
+      "peak_RSS_KiB": 20056,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38219721,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "exact",
+      "command": "list"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.177,
+      "peak_RSS_KiB": 19804,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "angular",
+        "observed_bytes": 38219721,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "exact",
+      "command": "render"
+    },
+    {
+      "exit": 0,
+      "wall_seconds": 0.799,
+      "peak_RSS_KiB": 116688,
+      "stdout_bytes": 5915,
+      "stdout_sha256": "0d0758a7756078ffe296f42fe7e8b656041a36653f56fd61f3f76eba2c86d077",
+      "diagnostic": null,
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "accepted",
+      "command": "interfaces"
+    },
+    {
+      "exit": 0,
+      "wall_seconds": 0.768,
+      "peak_RSS_KiB": 113244,
+      "stdout_bytes": 5915,
+      "stdout_sha256": "0d0758a7756078ffe296f42fe7e8b656041a36653f56fd61f3f76eba2c86d077",
+      "diagnostic": null,
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "accepted",
+      "command": "interfaces"
+    },
+    {
+      "exit": 0,
+      "wall_seconds": 0.486,
+      "peak_RSS_KiB": 113248,
+      "stdout_bytes": 5915,
+      "stdout_sha256": "0d0758a7756078ffe296f42fe7e8b656041a36653f56fd61f3f76eba2c86d077",
+      "diagnostic": null,
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "minus-one",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.341,
+      "peak_RSS_KiB": 38108,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "ORIGINAL_INDEX_INVALID",
+        "exit_code": 2,
+        "next_action": "Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "baseline-source",
+      "input": "plus-one",
+      "command": "interfaces"
+    },
+    {
+      "exit": 2,
+      "wall_seconds": 0.15,
+      "peak_RSS_KiB": 38108,
+      "stdout_bytes": 0,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "diagnostic": {
+        "code": "INPUT_LIMIT",
+        "exit_code": 2,
+        "repo_id": "client",
+        "observed_bytes": 32000001,
+        "allowed_bytes": 32000000,
+        "next_action": "Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes."
+      },
+      "files_unchanged": true,
+      "implementation": "integrated-installed-wheel",
+      "input": "plus-one",
+      "command": "interfaces"
+    }
+  ]
+}

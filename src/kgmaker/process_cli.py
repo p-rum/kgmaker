@@ -312,6 +312,7 @@ def _export(args):
 
 
 def run(argv):
+    details = {}
     try:
         args = _configure(SafeParser(prog='kgmaker process')).parse_args(argv)
         args.root = args.root.resolve()
@@ -324,6 +325,7 @@ def run(argv):
                 'apply': _apply, 'review': _review, 'export': _export}[args.process_command](args)
     except (ArchitectureCLIError, ViewExportError) as error:
         code, exit_code = error.code, error.exit_code
+        details = getattr(error, 'details', {})
     except KeyboardInterrupt:
         code, exit_code = 'CANCELLED', 130
     except BrokenPipeError:
@@ -335,5 +337,5 @@ def run(argv):
             code, exit_code = 'INVALID_INPUT', 2
     except Exception:
         code, exit_code = 'INTERNAL_ERROR', 1
-    sys.stderr.write(json.dumps({'code': code, 'exit_code': exit_code}) + '\n')
+    sys.stderr.write(json.dumps({'code': code, 'exit_code': exit_code, **details}) + '\n')
     return exit_code

@@ -395,3 +395,190 @@ def test_unsupported_output_and_input_bounds_never_publish_partial_document(tmp_
     monkeypatch.setattr(cli,'_MAX_INPUT_BYTES',32_000_000);monkeypatch.setattr(cli,'_MAX_OUTPUT_CHARS',10)
     assert cli.run(['topology','--capture-snapshot',str(cap)])==2
     assert capsys.readouterr().out==''
+
+
+def indexed_workspace(manifest):
+    from kgmaker.model import KnowledgeGraph
+
+    for name in ('backend', 'client'):
+        index = manifest.parent / name / '.kgmaker/graph.json'
+        index.parent.mkdir()
+        write(index, KnowledgeGraph(3, '.', 'old', [], [], {}).to_dict())
+    return manifest.parent / 'client/.kgmaker/graph.json'
+
+
+def pad_index(index, size):
+    value = index.read_bytes()
+    assert len(value) <= size
+    # Stream padding rather than allocate the entire specimen in the test.
+    with index.open('ab') as stream:
+        remaining = size - len(value)
+        chunk = b' ' * 65536
+        while remaining:
+            count = min(remaining, len(chunk))
+            stream.write(chunk[:count])
+            remaining -= count
+
+
+def file_snapshot(root):
+    from hashlib import sha256
+
+    return {str(p.relative_to(root)): (sha256(p.read_bytes()).hexdigest(), p.stat().st_mtime_ns)
+            for p in root.rglob('*') if p.is_file()}
+
+
+@pytest.mark.parametrize('command', [
+    ('interfaces', '--catalog', 'http-consumers', '--capture-local', '--format', 'json'),
+    ('topology', '--capture-local', '--format', 'markdown'),
+    ('process', 'list'),
+    ('process', 'render', '--entry', 'trigger:' + '0' * 64),
+])
+@pytest.mark.parametrize(('damage', 'code', 'exit_code'), [
+    ('missing', 'ORIGINAL_INDEX_REQUIRED', 2),
+    ('malformed', 'ORIGINAL_INDEX_INVALID', 2),
+    ('duplicate', 'ORIGINAL_INDEX_INVALID', 2),
+    ('shape', 'ORIGINAL_INDEX_INVALID', 2),
+    ('structural-limit', 'REMOTE_INPUT_LIMIT', 2),
+    ('oversized', 'INPUT_LIMIT', 2),
+    ('growing', 'INPUT_CHANGED_DURING_READ', 3),
+    ('growing-over-limit', 'INPUT_LIMIT', 2),
+    ('replaced', 'INPUT_CHANGED_DURING_READ', 3),
+    ('removed', 'INPUT_CHANGED_DURING_READ', 3),
+    ('replaced-directory', 'INPUT_CHANGED_DURING_READ', 3),
+    ('interrupted', 'CANCELLED', 130),
+])
+def test_local_preflight_distinguishes_second_repo_failures_before_capture(
+        explicit_contract_fixture, monkeypatch, capsys, command, damage, code, exit_code):
+    import kgmaker.architecture_cli as cli
+    import kgmaker.feature
+    import kgmaker.process_cli as process
+    import kgmaker.service_topology
+    import kgmaker.workspace
+
+    manifest, *_ = explicit_contract_fixture
+    root = manifest.parent
+    index = indexed_workspace(manifest)
+    previous = root / 'previous.json'
+    previous.write_text('previous validated output')
+    limit = 4096
+    monkeypatch.setattr(cli, '_MAX_INPUT_BYTES', limit)
+    growth = b''
+    index_reads = []
+    if damage == 'missing':
+        index.unlink()
+    elif damage == 'malformed':
+        index.write_text('not-json PRIVATE_SENTINEL')
+    elif damage == 'duplicate':
+        index.write_text('{"schema_version":3,"schema_version":3}')
+    elif damage == 'shape':
+        index.write_text('[]')
+    elif damage == 'structural-limit':
+        index.write_text('{"schema_version":3,"diagnostics":' + '[' * 90 + 'null' + ']' * 90 + '}')
+    elif damage == 'oversized':
+        pad_index(index, limit + 1)
+    replaced = damage in ('replaced', 'removed', 'replaced-directory')
+    if replaced and os.name == 'nt':
+        pytest.skip('atomic deletion/replacement of an open file requires platform support')
+    if replaced or damage in ('oversized', 'growing', 'growing-over-limit', 'interrupted'):
+        if damage == 'growing':
+            growth = b' '
+        elif damage == 'growing-over-limit':
+            growth = b' ' * limit
+        original_read = os.read
+        identity = index.stat().st_ino
+        touched = []
+        def mutate_read(fd, size):
+            piece = original_read(fd, size)
+            if os.fstat(fd).st_ino == identity:
+                index_reads.append(len(piece))
+                if not touched:
+                    touched.append(True)
+                    if damage == 'interrupted':
+                        raise KeyboardInterrupt
+                    if damage == 'replaced':
+                        incoming = index.with_name('incoming')
+                        incoming.write_bytes(index.read_bytes() + b' ' * limit)
+                        os.replace(incoming, index)
+                    elif damage in ('removed', 'replaced-directory'):
+                        index.unlink()
+                        if damage == 'replaced-directory':
+                            index.mkdir()
+                    elif growth:
+                        with index.open('ab') as stream:
+                            stream.write(growth)
+            return piece
+        monkeypatch.setattr(cli.os, 'read', mutate_read)
+
+    calls = []
+    def forbidden(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError('preflight failure triggered source capture')
+    monkeypatch.setattr(kgmaker.workspace, 'snapshot_workspace', forbidden)
+    monkeypatch.setattr(kgmaker.feature, 'current_graph', forbidden)
+    monkeypatch.setattr(kgmaker.service_topology, 'capture_topology_inputs', forbidden)
+    monkeypatch.setattr(process, 'snapshot_workspace', forbidden)
+    before = file_snapshot(root)
+    original_index = index.read_bytes() if index.exists() else None
+    runner = process.run if command[0] == 'process' else cli.run
+    argv = command[1:] if command[0] == 'process' else command
+    assert runner([*argv, '--root', str(root), '--workspace', manifest.name]) == exit_code
+    result = capsys.readouterr()
+    assert result.out == '' and calls == []
+    value = json.loads(result.err)
+    assert (value['code'], value['exit_code']) == (code, exit_code)
+    assert str(root) not in result.err and 'PRIVATE_SENTINEL' not in result.err
+    if code == 'INPUT_LIMIT':
+        assert value['repo_id'] == 'client'
+        assert value['observed_bytes'] == index.stat().st_size
+        assert value['allowed_bytes'] == limit
+        assert 'smaller' in value['next_action'] and 'repair' not in value['next_action']
+        # Initial size rejection has no index allocation. Growth reads only
+        # one byte beyond the unchanged cap, never the remainder of the file.
+        assert sum(index_reads) == (0 if damage == 'oversized' else limit + 1)
+    after = file_snapshot(root)
+    if growth:
+        assert index.read_bytes() == original_index + growth
+    if damage == 'replaced':
+        assert index.read_bytes() == original_index + b' ' * limit
+    elif damage == 'removed':
+        assert not index.exists()
+    elif damage == 'replaced-directory':
+        assert index.is_dir() and not list(index.iterdir())
+    if growth or replaced:
+        key = str(index.relative_to(root))
+        before.pop(key)
+        after.pop(key, None)
+    assert after == before
+
+
+def test_capture_local_cancel_file_appearing_during_preflight_never_captures(
+        explicit_contract_fixture, monkeypatch, capsys):
+    import kgmaker.architecture_cli as cli
+    import kgmaker.workspace
+
+    manifest, *_ = explicit_contract_fixture
+    root = manifest.parent
+    index = indexed_workspace(manifest)
+    cancel = root / 'cancel'
+    identity = index.stat().st_ino
+    original_read = os.read
+    def cancelled(fd, size):
+        piece = original_read(fd, size)
+        if os.fstat(fd).st_ino == identity and not cancel.exists():
+            cancel.write_text('cancel')
+        return piece
+    monkeypatch.setattr(cli.os, 'read', cancelled)
+    calls = []
+    def forbidden(*args, **kwargs):
+        calls.append(True)
+        raise AssertionError('cancellation triggered source capture')
+    monkeypatch.setattr(kgmaker.workspace, 'snapshot_workspace', forbidden)
+    before = file_snapshot(root)
+    assert cli.run(['interfaces', '--catalog', 'http-consumers', '--capture-local',
+                    '--root', str(root), '--workspace', manifest.name, '--cancel-file', str(cancel)]) == 130
+    result = capsys.readouterr()
+    assert result.out == '' and json.loads(result.err)['code'] == 'CANCELLED'
+    assert calls == [] and cancel.read_text() == 'cancel'
+    after = file_snapshot(root)
+    after.pop('cancel')
+    assert after == before

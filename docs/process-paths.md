@@ -112,11 +112,17 @@ match a `CURRENT` row in the selected scope, even for services outside the
 rendered path. Use the same selection on replay. Existing original indexes are
 required in every workspace checkout.
 Local replay reads those files and current sources through the shared provider.
+Both `process list` and current `process render` share the
+[architecture original-index preflight](architecture-json-cli.md).
+An oversized original yields `INPUT_LIMIT` (exit 2) with `repo_id`,
+`observed_bytes`, `allowed_bytes`, and `next_action`; a changed input
+during read yields `INPUT_CHANGED_DURING_READ` (exit 3). Neither starts
+capture nor produces partial stdout.
 Read-only Git may check checkout identity. Rendering issues no worker, build,
 network request or store/cache write. T025 defaults bound the traversal to depth
 3 and 500 nodes. Input files and canonical JSON use the architecture limits of
-32 MB per file and 4 million output characters respectively. The canonical JSON
-limit also applies when comparing an explicitly supplied view.
+32,000,000 bytes per file and 4 million output characters respectively. The
+canonical JSON limit also applies when comparing an explicitly supplied view.
 
 The default `json` returns a canonical schema-1 `ProcessView` with exit 0.
 `--format mermaid` returns its technical T035 diagram on stdout, with the same

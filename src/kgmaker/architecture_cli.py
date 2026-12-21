@@ -11,7 +11,7 @@ import sys
 from .analysis_model import AnalysisError, canonical, safe_path
 from .architecture_model import ViewDocument
 from .model import KnowledgeGraph
-from .remote_mapping import _bounded, _selection, _workspace, resolve_remote_mappings
+from .remote_mapping import RemoteMappingError, _bounded, _selection, _workspace, resolve_remote_mappings
 from .view_explanation import PROCESS_EXPLANATION_VERSION, VERSION as VIEW_EXPLANATION_VERSION, _ref
 from .view_store import ViewExportError
 from .inspection import sanitize
@@ -23,8 +23,8 @@ _CATALOGS={'http-providers':'http-providers','http-consumers':'http-consumers','
 
 
 class ArchitectureCLIError(ValueError):
-    def __init__(self,code,exit_code=2):
-        self.code=code;self.exit_code=exit_code
+    def __init__(self,code,exit_code=2,**details):
+        self.code=code;self.exit_code=exit_code;self.details=details
         super().__init__(code)
 
 
@@ -33,8 +33,8 @@ class SafeParser(argparse.ArgumentParser):
         raise ArchitectureCLIError('INVALID_ARGUMENTS') from None
 
 
-def _fail(code,exit_code=2):
-    raise ArchitectureCLIError(code,exit_code) from None
+def _fail(code,exit_code=2,**details):
+    raise ArchitectureCLIError(code,exit_code,**details) from None
 
 
 def _configure(parser):
@@ -110,22 +110,36 @@ def _path(args,value):
     return safe_path(Path(path.anchor),'/'.join(path.parts[1:]))
 
 
-def _read(args,value):
+def _input_limit(size,repo_id):
+    if repo_id is None:_fail('INPUT_LIMIT')
+    _fail('INPUT_LIMIT',repo_id=repo_id,observed_bytes=size,allowed_bytes=_MAX_INPUT_BYTES,
+        next_action='Prepare a smaller valid original index explicitly, preserving the required inventory; capture-local never builds or truncates indexes.')
+
+
+def _read(args,value,*,repo_id=None):
     path=_path(args,value)
     flags=os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0)
     descriptor=os.open(path,flags)
     try:
         before=os.fstat(descriptor)
         if not stat.S_ISREG(before.st_mode):_fail('INPUT_UNAVAILABLE')
-        if before.st_size>_MAX_INPUT_BYTES:_fail('INPUT_LIMIT')
+        if before.st_size>_MAX_INPUT_BYTES:_input_limit(before.st_size,repo_id)
         pieces=[];size=0
         while True:
             piece=os.read(descriptor,min(65536,_MAX_INPUT_BYTES-size+1))
             if not piece:break
             pieces.append(piece);size+=len(piece)
-            if size>_MAX_INPUT_BYTES:_fail('INPUT_LIMIT')
+            if size>_MAX_INPUT_BYTES:_input_limit(max(size,os.fstat(descriptor).st_size),repo_id)
         after=os.fstat(descriptor)
-        if (before.st_size,before.st_mtime_ns,before.st_ino)!=(after.st_size,after.st_mtime_ns,after.st_ino):
+        # A stable opened descriptor is insufficient if the original path was
+        # removed or replaced. Recheck confinement and the current path identity
+        # before treating these bytes as the current input.
+        try:current=_path(args,value).lstat()
+        except (AnalysisError,OSError):_fail('INPUT_CHANGED_DURING_READ',3)
+        snapshots=(before,after,current)
+        identities={(s.st_dev,s.st_ino,s.st_size,s.st_mtime_ns,s.st_ctime_ns) for s in snapshots}
+        if (len(identities)!=1 or size!=before.st_size
+                or any(not stat.S_ISREG(s.st_mode) for s in snapshots)):
             _fail('INPUT_CHANGED_DURING_READ',3)
     finally:os.close(descriptor)
     def pairs(values):
@@ -187,8 +201,17 @@ def _preflight(args):
     for repo in workspace['repositories']:
         path=Path(repo['_root'])/GRAPH_FILE
         if not path.is_file():_fail('ORIGINAL_INDEX_REQUIRED')
-        try:KnowledgeGraph.from_dict(_read(args,path))
-        except (ValueError,TypeError,KeyError):_fail('ORIGINAL_INDEX_INVALID')
+        try:document=_read(args,path,repo_id=repo['id'])
+        except ArchitectureCLIError as error:
+            if error.code=='INVALID_JSON':_fail('ORIGINAL_INDEX_INVALID')
+            raise
+        except RemoteMappingError as error:
+            if error.diagnostic['code']=='REMOTE_INPUT_LIMIT':_fail('REMOTE_INPUT_LIMIT')
+            _fail('ORIGINAL_INDEX_INVALID')
+        try:KnowledgeGraph.from_dict(document)
+        except (ValueError,TypeError,KeyError,AttributeError,RecursionError,OverflowError):
+            _fail('ORIGINAL_INDEX_INVALID')
+        del document  # Release validation input before reading the next original index.
     return workspace,manifest
 
 
@@ -387,8 +410,8 @@ def _safe_output(value):
             _ref(item)
 
 
-def _diagnostic(code,exit_code):
-    value={'code':code,'exit_code':exit_code}
+def _diagnostic(code,exit_code,**details):
+    value={'code':code,'exit_code':exit_code,**details}
     if code in {'ORIGINAL_INDEX_REQUIRED','ORIGINAL_INDEX_INVALID'}:
         value['next_action']='Create or repair each original .kgmaker/graph.json explicitly before --capture-local; architecture never builds indexes.'
     if code=='INVALID_ARGUMENTS':value['next_action']='Use kgmaker architecture --help for supported arguments.'
@@ -435,7 +458,7 @@ def run(argv):
             prepared.publish()
         return code
     except (ArchitectureCLIError, ViewExportError) as error:
-        _diagnostic(error.code,error.exit_code);return error.exit_code
+        _diagnostic(error.code,error.exit_code,**getattr(error,'details',{}));return error.exit_code
     except KeyboardInterrupt:
         _diagnostic('CANCELLED',130);return 130
     except BrokenPipeError:

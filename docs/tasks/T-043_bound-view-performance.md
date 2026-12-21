@@ -103,3 +103,5 @@ invalid graph shape, missing file, growth during read, cancellation and an
 oversized second repo. Spy on capture to prove zero calls on preflight failure.
 Compare existing output bytes, memory, diagnostic codes and exit status.
 Retain AC01–06 and the separate rendering budget.
+
+[Candidate implementation and scoped evidence](../changes/304_distinguishOriginalIndexLimits.md).

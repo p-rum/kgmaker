@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [304](304_distinguishOriginalIndexLimits.md) | Distinguish bounded original indexes from invalid documents |
 | [303](303_recordModelPayloadMergeReceipt.md) | Record the merged model payload checkpoint |
 | [302](302_boundModelPayload.md) | Separate bounded model payload from local evidence inventory |
 | [301](301_recordContextRankingMergeReceipt.md) | Record the merged context ranking checkpoint |

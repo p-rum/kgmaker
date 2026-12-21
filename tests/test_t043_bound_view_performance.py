@@ -19,6 +19,9 @@ from kgmaker import flow
 from kgmaker.analysis_model import AnalysisError, digest
 from kgmaker.model import Edge, KnowledgeGraph, Node
 from kgmaker.topology_filter import TopologyFilterError
+from test_t019_add_architecture_json_cli import (
+    explicit_contract_fixture, file_snapshot, indexed_workspace, pad_index, run_cli,
+)
 from test_unified_flow_views import model_graph, nested_process_graph
 
 
@@ -361,3 +364,39 @@ def test_t043_return_annex_cannot_hide_invalid_omitted_rows(tmp_path, format_nam
         flow.publish(report, format_name, output)
     assert output.read_bytes() == previous and list(tmp_path.iterdir()) == [output]
     assert json.dumps(report, sort_keys=True) == before
+
+
+@pytest.mark.parametrize('size', [31_999_999, 32_000_000, 32_000_001, 38_219_721])
+def test_original_index_byte_limit_keeps_public_catalog_or_precise_size_diagnostic(
+        explicit_contract_fixture, size):
+    from kgmaker.architecture_cli import _MAX_INPUT_BYTES
+
+    manifest, *_ = explicit_contract_fixture
+    index = indexed_workspace(manifest)
+    command = ('interfaces', '--catalog', 'http-consumers', '--capture-local',
+               '--root', manifest.parent, '--workspace', manifest.name)
+    baseline = run_cli(*command)
+    assert baseline.returncode == 0, baseline.stderr
+    catalog = json.loads(baseline.stdout)
+    assert catalog['coverage']['status'] != 'COMPLETE_WITHIN_SELECTED_SCOPE'
+    assert 'HTTP_CONSUMER_FACTS_UNAVAILABLE' in baseline.stdout
+    providers = run_cli('interfaces', '--catalog', 'http-providers', '--capture-local',
+                        '--root', manifest.parent, '--workspace', manifest.name)
+    assert providers.returncode == 0, providers.stderr
+    assert any(node['kind'] == 'http_interface' for node in json.loads(providers.stdout)['nodes'])
+    pad_index(index, size)
+    assert index.stat().st_size == size
+    before = file_snapshot(manifest.parent)
+    result = run_cli(*command)
+    if size <= _MAX_INPUT_BYTES:
+        assert (result.returncode, result.stdout, result.stderr) == (
+            baseline.returncode, baseline.stdout, baseline.stderr)
+    else:
+        assert (result.returncode, result.stdout) == (2, '')
+        diagnostic = json.loads(result.stderr)
+        assert (diagnostic['code'], diagnostic['repo_id'],
+                diagnostic['observed_bytes'], diagnostic['allowed_bytes']) == (
+                    'INPUT_LIMIT', 'client', size, 32_000_000)
+        assert 'smaller' in diagnostic['next_action']
+        assert str(manifest.parent) not in result.stderr
+    assert file_snapshot(manifest.parent) == before
