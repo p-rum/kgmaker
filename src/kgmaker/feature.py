@@ -628,11 +628,17 @@ def verify_packet(packet):
         raise AnalysisError("Malformed model payload binding", 3) from exc
 
 
-def model_payload(packet, *, exit_code=0):
-    """Exact initial model JSON object; render with model_payload.render."""
+def model_payload(packet, *, exit_code=0, root=None):
+    """Render exact packet data; supplying root also guards current lineage.
+
+    Without a root this is serialization of an already observed packet,
+    not a freshness or current revision claim.
+    """
     verify_packet(packet)
     if "payload_version" not in packet:
         raise AnalysisError("Legacy packet has no bounded payload; prepare a new revision", 3)
+    if root is not None:
+        _verify_current_revision(root, packet)
     return _payload_envelope(packet, exit_code=exit_code)[0]
 
 
@@ -648,6 +654,7 @@ def read_model_payload(root, analysis_id):
         actual = sources.excerpt(entry["path"], entry["start_line"], entry["end_line"], entry["role"])
         if actual is None or actual["end_line"] != entry["end_line"] or actual["content"] != entry["content"] or actual.get("redacted_lines") != entry.get("redacted_lines"):
             raise AnalysisError("Model source excerpt differs from the captured source", 3)
+    _verify_current_revision(root, packet)
     return result
 
 
@@ -926,8 +933,9 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     _allocate_payload(packet, sources, role_entries, role_stats, ranked)
     packet["packet_id"] = packet_identity(packet)
     if old and packet == old:
-        if _current_packet(root, analysis_id) != old:
-            raise AnalysisError("Feature packet changed during preparation", 3)
+        if freshness(root, old):
+            raise AnalysisError("Feature packet inputs changed during preparation", 3)
+        _verify_current_revision(root, old)
         return old
     selected = None
     if old:
@@ -1383,6 +1391,41 @@ def verify_retained_decisions(root: Path, packet: dict, candidate: dict) -> None
             raise AnalysisError("Retained decision cannot be relabeled under a different evidence ID", 3)
 
 
+
+def _verify_current_revision(root: Path, packet: dict) -> None:
+    """Current payload/idempotent preparation must honor live lineage.
+
+    This is read-only. Historical packet serialization remains available via
+    the ordinary packet reader; it is not an authoritative current context.
+    """
+    from .analysis_model import FeatureAnalysis
+
+    analysis_id = packet["analysis_id"]
+    if _current_packet(root, analysis_id) != packet:
+        raise AnalysisError("Feature packet changed during current observation", 3)
+    if "revision_plan" not in packet:
+        return
+    try:
+        revision_plan_basis(root, packet)
+        template_path = safe_path(root, f".kgmaker/analyses/{analysis_id}/candidate-template.json")
+        template = FeatureAnalysis.from_dict(read_json(template_path, regular_only=True)).to_dict()
+        keys = ("analysis_id", "packet_id", "revision", "baseline", "requirement_hash", "coverage")
+        if (any(template[key] != packet[key] for key in keys)
+                or template["completion"].get("processing_status") != "SEMANTIC_PENDING"
+                or template["completion"].get("decision_readiness") != "BLOCKED"):
+            raise AnalysisError("Selective revision candidate-template is not current and pending", 3)
+        verify_retained_decisions(root, packet, template)
+        applied_packet, applied, _ = _applied_revision(root, analysis_id)
+        if applied_packet == packet:
+            verify_retained_decisions(root, packet, applied)
+        elif applied_packet["packet_id"] != packet["revision_plan"]["previous"]["packet_id"]:
+            raise AnalysisError("Current applied feature is not the selected prior revision", 3)
+        if _current_packet(root, analysis_id) != packet:
+            raise AnalysisError("Feature packet changed during retained lineage observation", 3)
+    except (OSError, KeyError, AttributeError, TypeError, ValueError) as exc:
+        raise AnalysisError(f"Current selective revision lineage unavailable: {exc}", 3) from exc
+
+
 def applied_dependency_citations(root: Path, paths: set[str] | None):
     """Read receipt-bound file citations and complete negative search scopes."""
     from .analysis_model import ID_PATTERN
@@ -1515,8 +1558,7 @@ def revise(root: Path, analysis_id: str, answers: dict) -> dict:
             del updated[qid]
     new_answers = sorted(updated.values(), key=lambda a: a["question_id"])
     if new_answers == packet["answers"] and not freshness(root, packet):
-        if _current_packet(root, analysis_id) != packet:
-            raise AnalysisError("Feature packet changed during answer revision", 3)
+        _verify_current_revision(root, packet)
         return packet
     if old_packet != packet:
         raise AnalysisError("Apply a candidate for the current packet before revising answers", 3)

@@ -116,7 +116,7 @@ def _w05_candidate(packet, *, answered=True, unknown=False):
     return candidate
 
 
-def _w05_applied(root, *, age='30 seconds', unknown=False):
+def _w05_applied(root, *, age='30 seconds', unknown=False, proposal_dependency=False):
     from kgmaker import feature
     root.mkdir(exist_ok=True)
     (root/'requirement.md').write_text(' '.join(_W05_QUOTES.values())+' Both criteria are required.\n', encoding='utf-8')
@@ -126,6 +126,9 @@ def _w05_applied(root, *, age='30 seconds', unknown=False):
     assert feature.apply(root, 'quote', _w05_candidate(packet, answered=False))['valid']
     packet = feature.revise(root, 'quote', {'answers': [_w05_answer('format', 'Two decimals'), _w05_answer('age', age)]})
     candidate = _w05_candidate(packet, unknown=unknown)
+    if proposal_dependency:
+        candidate['proposal']['edges'].append({'source': _W05_PREFIX+'input:format',
+            'target': _W05_PREFIX+'question:age', 'kind': 'depends_on_decision', 'state': 'TO_BE'})
     assert feature.apply(root, 'quote', candidate)['valid']
     return packet, candidate, root/'.kgmaker/analyses/quote'
 
@@ -340,3 +343,52 @@ def test_w05_retained_decision_cannot_be_rebound_to_other_question_or_evidence(t
     assert not result['valid'], (variant, result)
     assert not feature.apply(tmp_path, 'quote', changed)['valid']
     assert _w05_tree(tmp_path) == before
+
+
+@pytest.mark.parametrize('variant', ['receipt', 'template-question', 'applied-question'])
+def test_w05_current_payload_and_idempotent_prepare_refuse_lost_retained_lineage(tmp_path, variant):
+    from kgmaker import feature
+    from kgmaker.analysis_model import AnalysisError, digest
+    packet, _, directory = _w05_applied(tmp_path)
+    revised = feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'],
+        'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+    assert feature.read_model_payload(tmp_path, 'quote')['packet_id'] == revised['packet_id']
+    if variant == 'receipt':
+        (directory/'receipts/2.json').unlink()
+    else:
+        changed = read_json(directory/'candidate-template.json')
+        if variant == 'applied-question':
+            assert feature.apply(tmp_path, 'quote', changed)['valid']
+        next(row for row in changed['questions'] if row['id'].endswith(':format'))['text'] = 'Contradict original formatting decision.'
+        if variant == 'applied-question':
+            # Even a locally recomputed current receipt cannot transfer the
+            # original decision's semantic identity to different text.
+            write_json(directory/'analysis.json', changed)
+            write_json(directory/'receipts/3.json', {'candidate_hash': digest(changed),
+                'packet_id': revised['packet_id'], 'revision': 3})
+        else:
+            write_json(directory/'candidate-template.json', changed)
+    before = _w05_tree(tmp_path)
+    for action in (lambda: feature.read_model_payload(tmp_path, 'quote'),
+                   lambda: feature.prepare(tmp_path, 'requirement.md', 'quote', 100000)):
+        with pytest.raises(AnalysisError) as error:
+            action()
+        assert error.value.code == 3 and _w05_tree(tmp_path) == before
+    # The immutable packet can still be inspected historically; the current
+    # model context is rejected, not a destructive write or reapproval.
+    assert feature.load_packet(tmp_path, 'quote') == revised
+
+
+def test_w05_explicit_proposal_dependency_reopens_source_without_claiming_execution(tmp_path):
+    from kgmaker import feature
+    packet, _, directory = _w05_applied(tmp_path, proposal_dependency=True)
+    revised = feature.revise(tmp_path, 'quote', {'packet_id': packet['packet_id'],
+        'answers': [_w05_answer('age', '45 seconds', 2, 'UNAPPROVED')]})
+    plan, template = revised['revision_plan'], read_json(directory/'candidate-template.json')
+    # The exact independent human formatting decision remains historical
+    # source proof; the conclusion has declared possible dependence on age.
+    assert plan['retained_decisions'][0]['decision_id'] == 'format-decision'
+    assert _W05_PREFIX+'input:format' not in plan['retained']
+    assert any(row['id'] == _W05_PREFIX+'input:format' and row['reason'].startswith('DEPENDENCY_REOPENED:') for row in plan['recompute'])
+    assert plan['proposal_recompute_count'] == 1 and template['proposal'] == {'nodes': [], 'edges': []}
+    assert not template['input_requirements'] and feature.validate(tmp_path, 'quote', template)['valid']

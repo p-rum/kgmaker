@@ -525,6 +525,20 @@ def revision_selection(root: Path, previous: dict, candidate: dict, packet: dict
             # mechanical facts. Leave their original records in history.
             reject(identity, 'SEMANTIC_REEVALUATION_REQUIRED')
 
+    # TO_BE relations cannot prove availability or execution. However, an
+    # explicit possible dependency from a candidate row to an affected target
+    # prevents us from asserting that row is independently retainable.
+    for edge in candidate['proposal']['edges']:
+        identity, target = edge['source'], edge['target']
+        if identity not in rows:
+            continue  # Proposal nodes themselves are always recomputed.
+        if edge['kind'] not in {'requires_input', 'depends_on_decision', 'blocked_by'}:
+            reject(identity, 'PROPOSAL_RELATION_REEVALUATION_REQUIRED')
+        elif target in rows:
+            dependencies[identity].add(target)
+        elif target not in old_graph or not graph_supported(target):
+            reject(identity, 'PROPOSAL_DEPENDENCY_UNPROVABLE')
+
     if unknown_dependency:
         for identity in rows:
             reject(identity, 'UNKNOWN_DEPENDENCY_FALLBACK')

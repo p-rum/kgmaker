@@ -340,9 +340,12 @@ inspectable; applying the previous packet's candidate is rejected.
 
 Exact unique requirement quotes, explicit evidence, questions and dependency
 IDs are required; all dependencies of derived claims must survive. Changed,
-missing/ambiguous or unapproved support reopens the affected closure. An
-unprovable dependency broadens invalidation and unsupported proposal prose is
-recomputed, not promoted by confidence. Source evidence must validate its exact
+missing/ambiguous or unapproved support reopens the affected closure. Explicit
+TO_BE `requires_input`, `depends_on_decision` or `blocked_by` relations between
+candidate rows conservatively propagate invalidation from the target to the
+source; unsupported proposal relations with candidate sources are reopened.
+These relations cannot prove execution or availability, and all proposal
+nodes/edges are recomputed. An unprovable dependency broadens invalidation. Source evidence must validate its exact
 hash and locator; graph-supported rows require unchanged graph binding. Old
 requirement-file evidence is never silently rehashed when wording changes.
 An unchanged approved decision can survive only with the exact original
@@ -353,6 +356,16 @@ is rejected. Processing status may change but the prior decision meaning may
 not. Changed or missing lineage never grants approval. The existing candidate
 validator checks retained claims again before apply; there is no automatic model call, semantic
 approval, test execution or guarantee that arbitrary prose is true.
+
+The current `feature payload` read and unchanged-input `prepare`/`revise`
+retry recheck the selected prior receipt and every advertised original decision
+binding in the generated candidate-template and any current applied candidate.
+A withdrawn/mismatching receipt, semantic substitution or unavailable template
+fails closed with exit 3 and no write. Historical packet inspection remains
+possible and is not an authoritative current model context. If the current
+applied receipt remains valid, an explicit revision can reopen missing older
+origins; an unavailable required prior receipt must be restored or analyzed
+under a new ID, not silently replaced.
 
 Packet, requirement copy, template and history publication use the existing
 store's guarded batch with the packet authoritative last. Apply publishes
