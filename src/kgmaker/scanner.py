@@ -26,7 +26,7 @@ from .analysis_model import AnalysisError, digest, publication_metadata, read_re
 from .confluence import is_generated_report
 
 SCHEMA_VERSION = 2
-IMPORT_RESOLUTION_VERSION = "import-paths-4"
+IMPORT_RESOLUTION_VERSION = "import-paths-5"
 EXTENSIONS = {
     ".py": "python",
     ".java": "jvm",
@@ -213,8 +213,10 @@ def _js_quoted_end(text: str, start: int, *, regex: bool = False) -> int | None:
 _JS_EXPRESSION_AFTER = frozenset({"", "=", "(", "[", "{", ",", ":", ";", "!", "?", "~", "&",
                                   "|", "^", "%", "+", "-", "*", "<", ">", "return", "throw",
                                   "case", "yield", "await", "void", "typeof", "delete", "of", "in",
-                                  "else", "do", "<control-end>"})
-_JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch"})
+                                  "else", "do", "=>", "<control-end>", "<block-end>"})
+_JS_CONTROL_HEADERS = frozenset({"if", "while", "for", "with", "switch", "catch", "<for-await>"})
+_JS_BLOCK_AFTER = frozenset({"<control-end>", "else", "do", "try", "finally"})
+_JS_JSX_AFTER = _JS_EXPRESSION_AFTER - {"<", ">"}
 _TSX_TYPE_PARAM = re.compile(r"<[A-Za-z_$][\w$]*\s*(?:(extends)\b|[,=])")
 
 
@@ -226,6 +228,7 @@ class _JSFrame:
     angles: int = 0
     previous: str = ""
     control_parens: list[bool] = field(default_factory=list)
+    statement_braces: list[bool] = field(default_factory=list)
 
 
 def _jsx_start(text: str, pos: int, *, tsx: bool) -> bool:
@@ -361,7 +364,20 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
                 frame.previous = "<literal>"
                 pos = end
                 continue
-        if (char == "<" and suffix != ".ts" and frame.previous in _JS_EXPRESSION_AFTER
+        if char == "/" and frame.previous == "}" and _js_quoted_end(text, pos, regex=True) is not None:
+            # An arbitrary closing brace could end an object expression or a
+            # block. Do not promote regex-body text to a call, or guess that
+            # division operands are imports. Leave an explicit source gap and
+            # resume on the next physical line.
+            gap(pos, "IMPORT_REGEX_BOUNDARY_UNSUPPORTED",
+                "Slash after an ambiguous closing brace requires compiler inspection")
+            if len(frames) == 1:
+                yield "opaque", "", pos
+            frame.previous = "<literal>"
+            end = text.find("\n", pos)
+            pos = len(text) if end < 0 else end
+            continue
+        if (char == "<" and suffix in {".jsx", ".tsx"} and frame.previous in _JS_JSX_AFTER
                 and _jsx_start(text, pos, tsx=suffix == ".tsx")):
             if len(frames) == 1:
                 yield "opaque", "", pos
@@ -386,11 +402,23 @@ def _javascript_tokens(text: str, *, path: str, diagnostics: list[dict]) -> Iter
             kind = "word"
         else:
             kind = "punct"
+            if char == "=" and text.startswith("=>", start):
+                pos += 1
         value = text[start:pos]
         if value == "(":
             frame.control_parens.append(frame.previous in _JS_CONTROL_HEADERS)
+        if value == "{":
+            frame.statement_braces.append(frame.previous in _JS_BLOCK_AFTER)
         control_end = value == ")" and frame.control_parens and frame.control_parens.pop()
-        frame.previous = "<control-end>" if control_end else value
+        block_end = value == "}" and frame.statement_braces and frame.statement_braces.pop()
+        if control_end:
+            frame.previous = "<control-end>"
+        elif block_end:
+            frame.previous = "<block-end>"
+        elif value == "await" and frame.previous == "for":
+            frame.previous = "<for-await>"
+        else:
+            frame.previous = value
         if len(frames) == 1:
             yield kind, value, start
     unfinished_jsx = next((frame for frame in frames if frame.mode.startswith("jsx-")), None)

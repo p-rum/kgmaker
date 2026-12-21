@@ -990,6 +990,16 @@ if (condition) /import "."/.test(s);
 while (condition) /require(".")/.test(s);
 if ((condition)) import("./core");
 import './core';
+if (condition) {} /require(".")/.test(s);
+if (condition) { {} } /import(".")/.test(s); import("./core");
+function example() {} /require(".")/.test(s);
+import "./core";
+const fraction = {} / require("./index") / 2;
+import "./core";
+''',
+        'shift.js': '''const shifted = 1<<2, value = 1<<amount;
+const result = amount > 1 && other < amount;
+require("./core");
 ''',
         'generic.ts': '''const identity = <T>(x:T) => x;
 import "./core";
@@ -1003,7 +1013,13 @@ import "./core";
     assert imports == {
         ('actual.tsx', 'core.ts', 1), ('actual.tsx', 'core.ts', 10), ('actual.tsx', 'core.ts', 11),
         ('plain.jsx', 'index.ts', 2), ('regex.ts', 'core.ts', 4), ('regex.ts', 'core.ts', 5),
+        ('regex.ts', 'core.ts', 7), ('regex.ts', 'core.ts', 9), ('regex.ts', 'core.ts', 11),
+        ('shift.js', 'core.ts', 3),
         ('generic.ts', 'core.ts', 2),
     }
     assert any(d.get('code') == 'IMPORT_JSX_EXPRESSION_UNSUPPORTED' and d['path'] == 'actual.tsx'
                for d in graph.diagnostics)
+    assert not any(d.get('code', '').startswith('IMPORT_JSX') and d['path'] == 'shift.js'
+                   for d in graph.diagnostics)
+    assert {d['source_line'] for d in graph.diagnostics
+            if d.get('code') == 'IMPORT_REGEX_BOUNDARY_UNSUPPORTED' and d['path'] == 'regex.ts'} == {8, 10}
