@@ -240,7 +240,8 @@ def _decode_dependency_publication(value) -> dict:
                                     "call_site_id", "context_id", "realm", "conditions_fingerprint",
                                     "caller_raw_sha256", "lookup", "resolution_reason", "evidence_ids"}
                     and reason["reason"] in ("CAPTURED_INPUT_CHANGED", "CAPTURED_CLASSPATH_CHANGED",
-                                            "SELECTED_SOURCE_ADDED", "CAPTURED_NEGATIVE_FILE_PROBE_APPEARED")
+                                            "SELECTED_SOURCE_ADDED", "CAPTURED_NEGATIVE_FILE_PROBE_APPEARED",
+                                            "CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED")
                     and all(text(reason[key]) for key in ("path", "call_site_id", "context_id", "resolution_reason"))
                     and reason["caller_id"] == identity and hash_or_absent(reason["before_raw_sha256"])
                     and hash_or_absent(reason["after_raw_sha256"]) and reason["before_raw_sha256"] != reason["after_raw_sha256"]

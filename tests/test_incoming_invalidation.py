@@ -84,6 +84,14 @@ def test_javac_negative_lookup_history_and_explicit_refresh(tmp_path, initial_pr
     else:
         assert unresolved['resolver_lookup'] == {'kind': 'JAVAC_MEMBER_REQUEST', 'owner': 'demo.Provider',
                                                   'member': 'value', 'arguments': []}
+    # A same-named addition under a genuinely independent source set is not
+    # admitted to this resolver realm, even if its text resembles the provider.
+    unrelated = _write(tmp_path, 'control/src/main/java/demo/Provider.java',
+                       'package demo; class Provider { static int value() { return 99; } }\n')
+    with patch('subprocess.Popen', side_effect=_offline):
+        unrelated_plan = dependency_impact(tmp_path, [unrelated.relative_to(tmp_path).as_posix()])
+    assert not any(row['kind'] == 'COMPILER_LOOKUP' for row in unrelated_plan['affected'])
+    unrelated.unlink()
     _write(tmp_path, provider_path, 'package demo; class Provider { static int value() { return 42; } }\n')
     revision = store.graph_revision(tmp_path)
     with patch('subprocess.Popen', side_effect=_offline):
@@ -130,6 +138,22 @@ def test_typescript_missing_import_module_history_and_explicit_refresh(tmp_path)
     assert unresolved['resolver_lookup'] == {'kind': 'TS_IMPORT_EXPORT_REQUEST', 'module': './provider', 'export': 'value'}
     assert any(p['op'] == 'file' and p['path'] == str(tmp_path / provider_path) and p['value'] is False
                for p in _context(before, 'frontend')['project']['input_discovery']['observations'])
+    # Directory membership drift invalidates the captured resolver realm even
+    # without a per-alias candidate proof. It must remain a PARTIAL recheck.
+    new_leaf = _write(tmp_path, 'src/unused.ts', 'export const marker = 1;\n')
+    with patch('subprocess.Popen', side_effect=_offline):
+        broad = dependency_impact(tmp_path, ['src/unused.ts'])
+    row, = [r for r in broad['affected'] if r['kind'] == 'COMPILER_LOOKUP']
+    assert row['reasons'][0]['reason'] == 'CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED'
+    assert broad['coverage'] == 'PARTIAL'
+    other = _write(tmp_path, 'src/unused2.ts', 'export const marker = 2;\n')
+    with patch('subprocess.Popen', side_effect=_offline), patch('kgmaker.compiler_lookups.MAX_TRIGGER_PATHS', 1):
+        bounded = dependency_impact(tmp_path, ['src/unused2.ts', 'src/unused.ts'])
+    row, = [r for r in bounded['affected'] if r['kind'] == 'COMPILER_LOOKUP']
+    assert [r['path'] for r in row['reasons']] == ['src/unused.ts']
+    assert any(d['code'] == 'COMPILER_LOOKUP_REASON_LIMIT_PARTIAL' for d in bounded['diagnostics'])
+    other.unlink()
+    new_leaf.unlink()
     _write(tmp_path, provider_path, 'export function value(): number { return 42; }\n')
     revision = store.graph_revision(tmp_path)
     with patch('subprocess.Popen', side_effect=_offline):
@@ -323,12 +347,18 @@ def test_actual_javac_classpath_profile_conditions_and_final_guard(tmp_path):
     assert caller.read_bytes() == original
 
 
-@pytest.mark.parametrize('case', ['overlapping-service', 'template-contract', 'dynamic-method', 'unmapped-prefix'])
+@pytest.mark.parametrize('case', ['overlapping-service', 'duplicate-normalized-route', 'template-contract',
+                                  'dynamic-method', 'unmapped-prefix'])
 def test_workspace_unknown_contract_boundary_never_becomes_exact_negative(tmp_path, case):
     from kgmaker.workspace import snapshot_workspace
 
     back, front = tmp_path / 'backend', tmp_path / 'frontend'
-    paths = {'/value/{id}': {'get': {'responses': {}}}} if case == 'template-contract' else {}
+    operation = {'get': {'responses': {}}}
+    paths = {'/value/{id}': operation} if case == 'template-contract' else {}
+    if case == 'overlapping-service':
+        paths = {'/value': operation, '/api/value': operation}
+    elif case == 'duplicate-normalized-route':
+        paths = {'/value': operation, '/value/': operation}
     call = 'fetch("/api/value", options)' if case == 'dynamic-method' else 'fetch("/api/value")'
     _write(front, 'src/client.ts', f'export function run() {{ return {call}; }}\n')
     _write(back, 'openapi.json', json.dumps({'openapi': '3.0.3', 'paths': paths}))
@@ -343,6 +373,10 @@ def test_workspace_unknown_contract_boundary_never_becomes_exact_negative(tmp_pa
     write_json(manifest, {'schema_version': 1, 'workspace_id': 'demo',
         'repositories': [{'id': 'back', 'role': 'backend', 'path': 'backend'},
                          {'id': 'front', 'role': 'frontend', 'path': 'frontend'}], 'services': services})
-    graph = snapshot_workspace(manifest)[3]
+    _, coverage, _, graph, _ = snapshot_workspace(manifest)
     assert not any(n.kind == 'contract_lookup' for n in graph.nodes)
     assert not any(e.kind == 'sent_to' for e in graph.edges)
+    if case == 'overlapping-service':
+        assert any('Ambiguous service identity' in item for item in coverage['pending'])
+    elif case == 'duplicate-normalized-route':
+        assert any('Ambiguous contract request target' in item for item in coverage['pending'])

@@ -12,6 +12,9 @@ from .analysis_model import digest, safe_path
 from .compiler_sources import JVM_RAW_SOURCE_SNAPSHOT, compiler_source_digest, jvm_raw_capture_id
 from .worker_protocol import WorkerError
 
+MAX_TRIGGER_PATHS = 64
+MAX_TRIGGER_REASONS_PER_CAPTURE = 50_000
+
 
 def valid_lookup(value):
     def text(item):
@@ -133,6 +136,28 @@ def _jvm_new_input(root, context, classifier, path):
     return True
 
 
+def _new_ts_directory_member(root, directories, path, *, case_sensitive):
+    """The worker captured a directory listing, not a symbol search result."""
+    from .scanner import is_default_source_path, is_generated_report
+    relative = Path(path)
+    if not is_default_source_path(root / relative, relative):
+        return False
+    if (root / relative).is_file() and is_generated_report(root / relative):
+        return False
+    for directory in directories:
+        directory_path = _relative_input(root, directory['path'])
+        if directory_path is None and Path(directory['path']) != root:
+            continue
+        try:
+            entry = relative.relative_to(directory_path or '.').parts[0]
+        except (ValueError, IndexError):
+            continue
+        same_name = lambda name: name == entry if case_sensitive else name.lower() == entry.lower()
+        if not any(same_name(item[0]) for item in directory['entries']):
+            return True
+    return False
+
+
 def _relative_input(root, absolute):
     try:
         path = Path(absolute)
@@ -192,6 +217,8 @@ def compiler_lookup_rechecks(root, graph, observed, observe, *, candidate=None, 
                 from .classification import Classifier
                 try:
                     classifier = Classifier(root, context.get('project_model'))
+                    if digest(classifier.config) != context.get('classification_override_hash'):
+                        raise ValueError('Historical classifier selection changed')
                     for path in additions:
                         if _jvm_new_input(root, context, classifier, path):
                             inputs[path] = (None, 'SELECTED_SOURCE_ADDED')
@@ -205,6 +232,11 @@ def compiler_lookup_rechecks(root, graph, observed, observe, *, candidate=None, 
                     if (relative is not None and relative not in inputs
                             and is_default_source_path(root / relative, Path(relative))):
                         inputs[relative] = (None, 'CAPTURED_NEGATIVE_FILE_PROBE_APPEARED')
+            additions = (targets if candidate is None else candidate.files.keys()) - inputs.keys() - graph.files.keys()
+            discovery = context['project']['input_discovery']
+            for path in additions:
+                if _new_ts_directory_member(root, discovery['directories'], path, case_sensitive=discovery['case_sensitive']):
+                    inputs[path] = (None, 'CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED')
         realm = {key: context[key] for key in ('repo_id', 'module', 'source_set', 'scope', 'language')}
         conditions = _conditions(context)
         drift = []
@@ -223,6 +255,17 @@ def compiler_lookup_rechecks(root, graph, observed, observe, *, candidate=None, 
                 drift.append((path, before, after, cause))
         if not drift:
             continue
+        # A single changed input already retires the captured resolver realm.
+        # Bound the cross-product without pretending that omitted trigger
+        # reasons are complete or dropping recheck rows for unchanged callers.
+        limit = min(MAX_TRIGGER_PATHS, max(1, MAX_TRIGGER_REASONS_PER_CAPTURE // len(records)))
+        if len(drift) > limit:
+            diagnostics.append({'code': 'COMPILER_LOOKUP_REASON_LIMIT_PARTIAL', 'context_id': identity,
+                                'changed_input_count': len(drift), 'recorded_input_count': limit})
+            drift = drift[:limit]
+        if any(site.get('resolver_lookup') is None for site, _, _ in records):
+            diagnostics.append({'code': 'COMPILER_LOOKUP_BOUNDARY_PARTIAL', 'context_id': identity,
+                                'reason': 'Unattributed lookup requests recheck the selected compiler capture only.'})
         for site, checksum, evidence in records:
             try:
                 if read(site['path']) != checksum:

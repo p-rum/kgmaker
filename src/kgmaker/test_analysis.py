@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from .analysis_model import safe_path
+from .analysis_model import read_regular_bytes, safe_path
 from .model import Edge, Node
 from .dataflow import masked
 from .contract_inputs import capture_file, generation_origin
@@ -36,6 +36,7 @@ def _ref(document, value):
 def federated_links(workspace, graphs, sources):
     from .workspace import qualified, source_key
     from .contract_lookups import lookup_identity, static_route
+    from .scanner import MAX_FILE_BYTES
     nodes, edges, diagnostics = {}, set(), []
     repo_map = {r['id']: r for r in workspace['repositories']}
     calls, fields, ui_elements = {}, {}, {}
@@ -111,10 +112,11 @@ def federated_links(workspace, graphs, sources):
             if consumer not in graphs:
                 continue
             for source, meta in sources.items():
-                if meta['repo_id'] != consumer or Path(meta['path']).suffix not in {'.ts', '.tsx', '.js', '.jsx', '.java', '.kt'}:
+                if (meta['repo_id'] != consumer or not meta.get('supported')
+                        or Path(meta['path']).suffix not in {'.ts', '.tsx', '.js', '.jsx', '.java', '.kt'}):
                     continue
                 file_path = meta['path']
-                raw = safe_path(Path(repo_map[consumer]['_root']), file_path).read_bytes()
+                raw = read_regular_bytes(safe_path(Path(repo_map[consumer]['_root']), file_path), max_bytes=MAX_FILE_BYTES)
                 if hashlib.sha256(raw).hexdigest() != meta['sha256']:
                     raise ValueError('Contract consumer changed during workspace snapshot')
                 text = raw.decode('utf-8'); code = masked(text)
@@ -129,36 +131,40 @@ def federated_links(workspace, graphs, sources):
                     if prefix and raw_path != prefix and not raw_path.startswith(prefix.rstrip('/') + '/'):
                         continue
                     request_path = service.get('provider_path_prefix', '') + raw_path[len(prefix):]
-                    contenders = [s for s in workspace.get('services', []) if consumer in s.get('frontend_repos', []) + s.get('test_repos', [])
-                                  and s.get('consumer_path_prefix', '') == prefix]
-                    if len(contenders) > 1:
+                    # A prefix overlap is an unresolved service selection,
+                    # regardless of whether either contract currently has the
+                    # path. Never project two positive service links by name.
+                    applicable = [s for s in workspace.get('services', []) if s.get('transport') != 'kafka'
+                                  and consumer in s.get('frontend_repos', []) + s.get('test_repos', [])
+                                  and (not s.get('consumer_path_prefix', '') or raw_path == s['consumer_path_prefix']
+                                       or raw_path.startswith(s['consumer_path_prefix'].rstrip('/') + '/'))]
+                    if len(applicable) != 1:
                         diagnostics.append('Ambiguous service identity for consumer: ' + consumer + '/' + file_path); continue
                     file_id = file_identity(consumer, file_path)
                     if file_id is None:
                         diagnostics.append('Consumer source has no structural file identity: ' + consumer + '/' + file_path); continue
                     line = text.count('\n', 0, call.start()) + 1
                     requests.setdefault((method, normalized_path(request_path)), []).append((consumer, file_path, file_id, line))
-                    # Broader overlapping prefixes, templated/dynamic paths,
-                    # unsupported contracts and undeclared backend checkouts
-                    # cannot establish an exact negative lookup.
-                    applicable = [s for s in workspace.get('services', []) if s.get('transport') != 'kafka'
-                                  and consumer in s.get('frontend_repos', []) + s.get('test_repos', [])
-                                  and (not s.get('consumer_path_prefix', '') or raw_path == s['consumer_path_prefix']
-                                       or raw_path.startswith(s['consumer_path_prefix'].rstrip('/') + '/'))]
-                    if (len(applicable) != 1 or service['backend_repo'] not in graphs or not static_route(request_path)
+                    # Templated/dynamic paths and missing provider checkouts
+                    # cannot establish an exact static lookup witness.
+                    if (service['backend_repo'] not in graphs or not static_route(request_path)
                             or not static_route(raw_path) or not re.match(r'\s*\)', text[call.end():])):
+                        diagnostics.append('Contract lookup boundary unknown: ' + service['id'] + '/' + consumer + '/' + file_path)
                         continue
                     route = normalized_path(request_path)
                     paths = document['paths']
                     # Template/path-item references and malformed operations
                     # leave a contract search boundary unknown, not absent.
-                    if any(not static_route(declared_route) or not isinstance(operations, dict)
-                           or '$ref' in operations for declared_route, operations in paths.items()):
+                    if (not isinstance(document.get('openapi'), str) or not document['openapi'].startswith('3.')
+                            or any(not static_route(declared_route) or not isinstance(operations, dict)
+                                   or '$ref' in operations for declared_route, operations in paths.items())):
+                        diagnostics.append('Contract lookup inventory incomplete: ' + service['id'])
                         continue
                     matching = [operation for declared_route, methods in paths.items()
                                 if normalized_path(declared_route) == route
                                 for verb, operation in methods.items() if verb.upper() == method]
                     if len(matching) > 1 or any(not isinstance(operation, dict) for operation in matching):
+                        diagnostics.append('Contract lookup operation ambiguous or invalid: ' + service['id'])
                         continue
                     status = 'DECLARED' if matching else 'NOT_DECLARED_IN_CONTRACT'
                     record = {'service_id': service['id'], 'manifest_sha256': workspace['_manifest_hash'],
@@ -171,6 +177,13 @@ def federated_links(workspace, graphs, sources):
                     edges.add(Edge(file_id, identity, 'contract_lookup', 'Explicit literal request and declared service map',
                                    source_file=source, source_line=line,
                                    evidence_kind='UNRESOLVED' if not matching else 'SYNTAX_CANDIDATE'))
+        request_targets = {}
+        for route, methods in document['paths'].items():
+            if isinstance(methods, dict):
+                for verb, operation in methods.items():
+                    if isinstance(operation, dict):
+                        target = (verb.upper(), normalized_path(route))
+                        request_targets[target] = request_targets.get(target, 0) + 1
         for route, methods in document['paths'].items():
             if not isinstance(methods, dict):
                 continue
@@ -219,7 +232,11 @@ def federated_links(workspace, graphs, sources):
                     if isinstance(origin, str) and spec.get('x-kgmaker-source-sha256') is None and any(n.id == origin for n in graphs.get(service['backend_repo'], graphs[repo]).nodes):
                         edge(qualified(service['backend_repo'], origin), field_node.id, 'serialized_as',
                              repo, path, 1, 'Explicit contract source annotation; business equivalence unassessed', 'INFERRED')
-                for consumer, file_path, file_id, line in requests.get((method.upper(), normalized_path(route)), []):
+                request_key = (method.upper(), normalized_path(route))
+                if request_targets[request_key] != 1 and requests.get(request_key):
+                    diagnostics.append('Ambiguous contract request target: ' + service['id'] + ':' + route)
+                    continue
+                for consumer, file_path, file_id, line in requests.get(request_key, []):
                     calls.setdefault((consumer, file_path), []).append((endpoint.id, field_nodes))
                     edge(endpoint.id, file_id, 'sent_to', consumer, file_path, line, 'Explicit HTTP call under manifest service/prefix mapping')
                     if consumer in service.get('test_repos', []):
