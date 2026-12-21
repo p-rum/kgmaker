@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [324](324_qualifyIncomingLookupRechecks.md) | Qualify historical compiler and mapped-contract lookup rechecks |
 | [323](323_recordFilesystemMutationMergeReceipt.md) | Record the actual merged filesystem mutation parity checkpoint and W05 readiness |
 | [322](322_verifyFilesystemMutationEquivalence.md) | Verify independent filesystem mutation parity, receipt rechecks and atomic rollback |
 | [321](321_recordProportionateWorkflowMergeReceipt.md) | Record the actual merged proportionate workflow checkpoint |

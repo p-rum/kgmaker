@@ -175,10 +175,11 @@ authoritative. The same positive reverse-index witnesses used by evidence-only
 impact identify historical compiler caller proofs to withdraw, schema and
 OpenAPI projections to recheck, and exact applied feature conclusions whose
 cited raw bytes changed. Complete applied local negative search inventories
-provide a separate membership witness (see below). Confirmed absence, separately
-observed local receipt inputs (including unchanged cited inputs), and captured
-negative inventory membership and bytes are checked again at the final
-publication boundary. An unavailable or
+provide a separate membership witness (see below). Captured unresolved
+compiler requests contribute separately bounded historical recheck reasons.
+Confirmed absence, separately observed local receipt inputs (including
+unchanged cited inputs), and captured negative inventory membership and bytes
+are checked again at the final publication boundary. An unavailable or
 excluded input is not evidence of deletion. A conflicting or drifting candidate
 fails without replacing the previous graph and views.
 
@@ -250,6 +251,58 @@ receipts between the twins; a clean scan without a prior graph cannot reproduce
 the prior technical transition. Invalid optional history cannot add evidence.
 See [source and compiler equivalence tests](../tests/test_incremental_equivalence.py)
 and [receipt and cancellation tests](../tests/test_reverse_dependency_index.py).
+
+### Historical unresolved compiler requests
+
+The same local historical report can emit `COMPILER_LOOKUP / RECHECK` for an
+earlier unresolved request in a content-verified raw JVM or scoped TypeScript
+capture. A reason binds the exact caller/site, raw caller SHA-256, prior
+declaration and unresolved-boundary evidence, resolver realm and conditions
+fingerprint. The native worker may record an attributed Javac owner/member/
+erased-argument request or a TypeScript relative named-import module/export
+request. Missing owners and unsupported expressions do not invent a key.
+
+A captured input edit/deletion, admitted new ordinary Java/Kotlin source in
+the selected captured scope, captured TypeScript absent file probe or
+directory membership addition, or confined recorded classpath file change
+can cause a conservative context recheck. The observed input is not proof
+that the file supplies a symbol. Prior positive same-context incoming callers
+are followed via the existing reverse index. The target of 50,000 reason
+pairs per capture (at least one per captured caller when needed) and maximum
+64 triggering paths limit the cross-product; truncation is an explicit
+PARTIAL boundary. An unknown prior raw source hash is never fabricated.
+Unattributed requests, incomplete/legacy captures, unsupported toolchains,
+classpath directories and external artifacts do not gain exact negative
+file witnesses; ordinary compiler context replay remains authoritative.
+
+The shared source publication and final guard withdraw affected historical
+proof, preserve independently verified contexts and fail without replacing
+the previous graph if admitted bytes drift. Reads do not write, run a worker
+or execute a build. Only explicit inspection re-resolves the current call.
+The compiler recheck is independent of the applied feature membership
+witness below.
+
+### Explicit mapped workspace contract requests
+
+A workspace snapshot can project a static literal HTTP request under a
+unique explicit service/prefix map to the declared method/path in the
+inventoried OpenAPI 3 JSON contract. A `contract_lookup` node/edge binds
+manifest, consumer and contract raw hashes; DECLARED is a syntax candidate,
+NOT_DECLARED_IN_CONTRACT is UNRESOLVED. Ambiguous applicable prefixes or
+duplicate normalized endpoint keys cannot yield a positive service link;
+templated, dynamic, malformed or unsupported contract inputs and requests
+remain unknown. No runtime, release deployment, compatibility or arbitrary
+cross-repository symbol proof is implied.
+
+With unchanged consumer bytes and unchanged service declaration, a mapped
+contract byte change can store a `CONTRACT_LOOKUP / RECHECK` historical row
+with the prior lookup and current DECLARED/NOT_DECLARED_IN_CONTRACT/UNKNOWN
+state in the coordinator's existing atomic `dependency_publication` metadata.
+Missing replacement contract bytes or a changed service manifest provide no
+continuous exact witness. The normal workspace input/final guard and
+expected revision still control publication; existing release-byte mapping
+checks are unchanged. Workspace `--evidence-only` is not a new supported
+CLI mode.
 
 ### Complete local negative lookup membership
 

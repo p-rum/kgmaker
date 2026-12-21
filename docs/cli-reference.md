@@ -503,6 +503,13 @@ newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
 inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
 `reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
 not proof that the new file supplies the missing symbol or value.
+A `COMPILER_LOOKUP / RECHECK` row records an older unresolved compiler
+request and content-bound changed input, not a newly resolved target.
+An unknown/unattributed resolver key is retained as a PARTIAL boundary.
+Only explicit compiler inspection can re-establish current compiler proof.
+Workspace `impact --evidence-only` remains unsupported; the separately
+coordinated workspace scan can save static mapped-contract history in graph
+metadata.
 
 ```sh
 kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
