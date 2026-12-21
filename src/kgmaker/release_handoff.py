@@ -64,7 +64,8 @@ def _public_identity(value):
         return REDACTED
     if SECRET.search(value) or any(ord(c) < 32 or ord(c) == 127 for c in value):
         return REDACTED
-    if is_sensitive_path(value) or '://' in value or value.startswith(('/', '\\')):
+    if (is_sensitive_path(value) or '://' in value or '\\' in value
+            or re.search(r'[A-Za-z]:/|(?<![A-Za-z0-9_.-])/', value)):
         return REDACTED
     return value
 
@@ -204,7 +205,7 @@ def _block(blockers, code, action, owner=None, ref=None):
         blockers.append(row)
 
 
-def _classify(row, connected, journal, root, blockers, code, needs, *, permit_unknown=False):
+def _classify(row, connected, journal, root, blockers, code, needs, sources):
     """A sourced declaration stays declared; never promote decision text to observed approval."""
     ref = row.get('source_reference')
     valid = ref is not None and connected.get(ref) == 'CURRENT_REQUEST'
@@ -213,20 +214,37 @@ def _classify(row, connected, journal, root, blockers, code, needs, *, permit_un
         status = 'STALE' if ref in connected else 'UNRESOLVED'
     elif journal['references'][ref]['repo_id'] != 'local':
         status = 'UNRESOLVED'
-    elif task_status._locator_status(root, journal['references'][ref]) == 'STALE':
+    elif ref in sources['historical']:
         status = 'STALE'
+    elif ref not in sources['current']:
+        locator = task_status._locator_status(root, journal['references'][ref])
+        status = 'DECLARED' if locator == 'MATCHED' else 'STALE' if locator == 'STALE' else 'UNRESOLVED'
     if not row.get('owner') or any(row.get(k) in (None, '', REDACTED) for k in needs):
         status = 'UNRESOLVED'
-    if row.get('owner') == REDACTED or (not permit_unknown and row.get('status') == 'UNKNOWN'):
+    if row.get('owner') == REDACTED or row.get('status') == 'UNKNOWN':
         status = 'UNRESOLVED'
     if status != 'DECLARED':
         _block(blockers, code, 'Supply a complete current sourced public decision and owner.', row.get('owner'), ref)
     return {**row, 'classification': status}
 
 
-def _decision_output(root, values, repos, connected, journal, blockers):
+def _decision_sources(task, journal):
+    # S05 keeps same-request historical plan-revision links discoverable. That
+    # selection is not evidence that every historical task/plan is current.
+    current_refs = provenance.task_references(task)
+    latest = {ref['kind']: ref['key'] for ref in current_refs}
+    current = set(latest.values())
+    historical = (provenance.known_task_reference_keys(task)
+                  | {ref['key'] for ref in provenance.artifact_references(task, current_only=False)}
+                  | {ref['key'] for ref in journal['references'].values()
+                     if ref['kind'] == 'requirement' and ref['id'] == task['id'] + ':request'}) - current
+    return {'current': current, 'historical': historical}
+
+
+def _decision_output(root, task, values, repos, connected, journal, blockers):
+    sources = _decision_sources(task, journal)
     def classify(row, code, needs):
-        return _classify(row, connected, journal, root, blockers, code, needs)
+        return _classify(row, connected, journal, root, blockers, code, needs, sources)
     blank = {'owner': None, 'source_reference': None, 'status': None}
     compat = [{**classify(values['compatibility'].get(area, blank), 'COMPATIBILITY_' + area, ('status',)),
                'area': area} for area in AREAS]
@@ -449,7 +467,7 @@ def _collect(root, task_id, expected_revision, target, binding_path, decision_pa
     repos = _repo_projection(task, bindings, connected, journal, blockers)
     features, runs, declarations, test_refs = _evidence(root, task, journal, connected, projection, observations, blockers)
     reviewers, findings, checks = _review_rows(task, journal, projection, blockers)
-    decision_output = _decision_output(root, values, {r['repo_id'] for r in repos}, connected, journal, blockers)
+    decision_output = _decision_output(root, task, values, {r['repo_id'] for r in repos}, connected, journal, blockers)
     state = request_state(task)
     pending = []
     for item in state['unresolved_decisions']:
@@ -606,17 +624,37 @@ def export(root, task_id, expected_revision, target, bindings, decisions, fmt, o
                 check()
                 if not vs._same_file(folder, temporary, owned[temporary]):
                     raise AnalysisError('Temporary release output changed', 3)
+                def cleanup_publication():
+                    # link() can succeed before a catchable interruption is
+                    # delivered. Own only the staged inode and its exact bytes,
+                    # never another writer's destination or subsequent edit.
+                    try:
+                        actual, identity = vs._read_file(folder, path.name, MAX_EXPORT)
+                        observed = os.stat(path.name, dir_fd=folder, follow_symlinks=False)
+                        if (os.path.samestat(owned[temporary], observed) and actual == raw
+                                and vs._identity(observed) == identity):
+                            vs._unlink_owned(folder, {path.name: observed})
+                    except (OSError, vs.ViewExportError):
+                        pass
                 try:
                     os.link(temporary, path.name, src_dir_fd=folder, dst_dir_fd=folder, follow_symlinks=False)
                 except FileExistsError as exc:
                     raise AnalysisError('Release output appeared during publication; retry', 3) from exc
+                except BaseException:
+                    cleanup_publication()
+                    raise
                 try:
                     with vs._directory(base, prefix) as observed:
                         if not os.path.samestat(os.fstat(observed), os.fstat(folder)):
                             raise AnalysisError('Release output directory changed during publication', 3)
+                    actual, identity = vs._read_file(folder, path.name, MAX_EXPORT)
+                    observed = os.stat(path.name, dir_fd=folder, follow_symlinks=False)
+                    if (not os.path.samestat(owned[temporary], observed) or actual != raw
+                            or vs._identity(observed) != identity):
+                        raise AnalysisError('Release output changed during publication', 3)
                     os.fsync(folder)
                 except BaseException:
-                    vs._unlink_owned(folder, {path.name: owned[temporary]})
+                    cleanup_publication()
                     raise
             finally:
                 vs._unlink_owned(folder, owned)

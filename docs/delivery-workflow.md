@@ -322,7 +322,7 @@ repository aliases, their paths relative to the manifest, exact base and
 observed HEAD commit hashes. The special `local` alias must be the exact
 task checkout and match its base. In
 [release decisions](../examples/workflows/release-decisions.json), use current
-linked source references and declared public owner aliases. The examples have
+linked source references (exact current task/requirement/artifact or matched local registered document) and declared public owner aliases. Historical task/plan references cannot source a current release decision. The examples have
 synthetic placeholders, not actual release authorization.
 
 Allowed input version is 1. Compatibility areas API, SCHEMA, MESSAGE each
@@ -382,4 +382,4 @@ snapshot or edited output requires a new filename. Symlinks and path escape
 are not supported; unsupported publication platforms fail closed. No task,
 journal, Git, model, network, test, build, migration, monitoring or deployment
 operation follows from the export. External writers are not serialized by the
-local checks.
+local checks. Catchable publication interruption removes only the still-owned staged inode and bytes; abrupt process or power loss is not certified.

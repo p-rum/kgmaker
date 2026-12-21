@@ -299,3 +299,81 @@ def test_release_skipped_captured_test_is_not_pass(fixture):
     assert 'SKIPPED_CAPTURED_TESTS' in report['coverage_gaps']
     assert 'REQUIRED_COMMANDS_UNVERIFIED' in report['coverage_gaps']
     assert report['test_runs'][0]['counts']['skipped'] == 1
+
+
+def test_release_historical_task_reference_is_not_a_current_decision_source(reviewed):
+    root, task, _ = reviewed
+    old = provenance.task_reference({**task, 'plan_revision': 0})
+    with provenance.transaction(root) as journal:
+        historical = provenance.put(journal, old)
+    journal = provenance.load(root)
+    assert historical in journal['references']
+    _, connected = provenance.scoped_task_links(journal, task)
+    # S05 keeps same-request historical plan revisions visible in the lineage.
+    assert connected[historical] == 'CURRENT_REQUEST'
+    def use_old_binding(b, d):
+        d['rollout'][0]['source_reference'] = historical
+    report = release.preview(*put_inputs(root, task, change=use_old_binding))
+    assert report['readiness']=='BLOCKED'
+    assert report['decisions']['rollout'][0]['classification'] == 'STALE'
+    assert 'ROLLOUT_STEP_1' in codes(report)
+
+
+@pytest.mark.parametrize('point', ['before', 'after', 'concurrent', 'replaced'])
+def test_release_interrupted_link_never_removes_another_output(reviewed, monkeypatch, point):
+    root, task, _ = reviewed
+    args = put_inputs(root, task)
+    output=f'{BASE}/link.json'
+    actual_link=os.link
+
+    def interrupted(src, dst, **kw):
+        if point=='before':
+            raise KeyboardInterrupt
+        if point=='concurrent':
+            # Another writer creates its own regular destination before link.
+            with os.fdopen(os.open(dst,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600,
+                                  dir_fd=kw['dst_dir_fd']), 'wb') as stream:
+                stream.write(b'Other output')
+            return actual_link(src,dst,**kw)
+        actual_link(src,dst,**kw)
+        if point=='replaced':
+            os.unlink(dst,dir_fd=kw['dst_dir_fd'])
+            with os.fdopen(os.open(dst,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600,
+                                  dir_fd=kw['dst_dir_fd']), 'wb') as stream:
+                stream.write(b'Other output')
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(os,'link',interrupted)
+    with pytest.raises(AnalysisError if point=='concurrent' else KeyboardInterrupt):
+        release.export(*args,'json',output)
+    assert not list((root/BASE).glob('.release-*'))
+    if point in {'concurrent','replaced'}:
+        assert (root/output).read_bytes() == b'Other output'
+    else:
+        assert not (root/output).exists()
+
+
+def test_release_link_in_place_edit_is_preserved_and_reported(reviewed, monkeypatch):
+    root, task, _ = reviewed
+    args=put_inputs(root,task)
+    output=f'{BASE}/edited.json'
+    actual_link=os.link
+
+    def link_then_edit(src,dst,**kw):
+        actual_link(src,dst,**kw)
+        # Another writer edits the published inode. Do not remove its bytes.
+        with os.fdopen(os.open(dst,os.O_WRONLY|os.O_TRUNC,dir_fd=kw['dst_dir_fd']), 'wb') as stream:
+            stream.write(b'Concurrent edit')
+
+    monkeypatch.setattr(os,'link',link_then_edit)
+    with pytest.raises(AnalysisError,match='output changed'):
+        release.export(*args,'json',output)
+    assert (root/output).read_bytes()==b'Concurrent edit'
+    assert not list((root/BASE).glob('.release-*'))
+
+
+@pytest.mark.parametrize('value', [r'C:\Users\Synthetic\project', 'D:/Synthetic/project',
+                                  r'\\server\Synthetic\project', 'trace: C:/Synthetic/project',
+                                  'file /home/Synthetic/project'])
+def test_release_public_identity_omits_absolute_path(value):
+    assert release._public_identity(value)==release.REDACTED
