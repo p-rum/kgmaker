@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [314](314_qualifyNegativeLookupScope.md) | Qualify bounded complete applied local negative lookup scopes on source addition |
 | [313](313_recordTaskStatusMergeReceipt.md) | Record the actual merged task continuation checkpoint and S06 readiness |
 | [312](312_resumeCurrentTaskStatus.md) | Resume one current task with exact linked evidence and next legal action |
 | [311](311_recordNpmVerificationMergeReceipt.md) | Record the actual merged approved Angular/Vitest verification checkpoint |

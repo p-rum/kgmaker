@@ -1371,12 +1371,17 @@ Use repository-relative paths for evidence-only impact.
 kgmaker impact --root ./service --evidence-only --format json src/main/java/Api.java
 ```
 
-A successful local source publication records the latest positive historical
+A successful local source publication records the latest captured historical
 invalidation in the graph generation. The JSON evidence-only report can expose
 it as `last_publication`; this is not a current dependency or completeness
 claim. Independently validated compiler contexts keep their proof; a changed
-capture loses its old authority. Receipt bytes and global feature validity
-rules are unchanged.
+capture loses its old authority. A complete, applied local
+`NOT_FOUND_IN_SCOPE` input is also rechecked when a newly admitted source was
+absent from its exact searched inventory, even if its caller is unchanged.
+The `NEGATIVE_SCOPE_ADDITION` reason is a conservative stale receipt witness,
+not a new symbol resolution or availability proof. For example, after adding
+a provider, run `kgmaker impact --root ./service --evidence-only --format json src/main/provider.py`.
+Receipt bytes and global feature validity rules are unchanged.
 
 See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
