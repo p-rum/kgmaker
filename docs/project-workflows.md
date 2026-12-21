@@ -21,10 +21,13 @@ kgmaker task add "Extend the existing export" --workflow existing-feature
 kgmaker task add "Handle empty input" --workflow bugfix
 ```
 
-`--workflow` takes precedence over the project default. Without either selection,
+`--workflow` takes precedence over the overridable project default, unless the
+team has configured a mandatory `required_profile`. Without any selection,
 tasks retain the legacy behavior (three iterations and a 4,000-token budget).
 Override these with `--max-iterations` on creation or `--token-budget` on context
-requests. The catalog is validated as a whole even for a built-in selection.
+requests. A mandatory profile also fixes its iteration limit. An existing task
+keeps its pinned profile and gates, even when the configuration later changes.
+The catalog is validated as a whole even for a built-in selection.
 Invalid configuration returns 2.
 
 ## Configuration
@@ -38,6 +41,7 @@ are data and require separate authorization.
 {
   "schema_version": 1,
   "default": "team",
+  "required_profile": null,
   "profiles": {
     "team": {
       "extends": "existing-feature",
@@ -49,6 +53,95 @@ are data and require separate authorization.
   }
 }
 ```
+
+The optional `required_profile` may be omitted, null (no mandate), or set to a
+known profile, for example `"team"`. That makes its exact profile, validations,
+phase gates and iteration limit mandatory for newly created tasks; conflicting
+explicit profiles or iteration limits are rejected even if the caller uses
+the task-persistence API directly. `workflow show` can still inspect any
+available profile. The existing active-task snapshot is not replaced; advice
+reports a conflicting current team policy for explicit reconciliation.
+
+## Recommend only the necessary work
+
+Before creating a task, or when an existing task's scope changes, request
+read-only advice from **declared** intent, impact, and current local evidence.
+No task is created, advanced, or executed. The command does not run tests, scan
+the graph, commit, migrate, deprecate, or start agents; neither the command nor
+its recommendation authorizes implementation.
+
+```bash
+kgmaker workflow recommend --input routing-evidence.json
+kgmaker workflow recommend --input routing-evidence.json --task TASK_ID --observe-diff
+kgmaker workflow recommend --input routing-evidence.json --observe-diff --base FULL_COMMIT_SHA --format text
+```
+
+The version-1 JSON request is deliberately explicit. Replace each placeholder
+hash below with the lowercase SHA-256 of that local file's current bytes, and
+list **all** affected paths and module identities. For an existing task also
+include `task_revision` from its current `task status --format json` task digest
+(or `task amend` read-only preview). Stale or missing bindings are not proof.
+Use an absolute input filename if it is outside the current working directory.
+
+```json
+{
+  "schema_version": 1,
+  "intent": "cleanup",
+  "requested_paths": ["src/app.py"],
+  "scope_complete": true,
+  "impact": {
+    "api": "none",
+    "database": "none",
+    "messaging": "none",
+    "behavior": "preserved",
+    "modules": ["app"]
+  },
+  "evidence": [
+    {"kind": "scope", "path": "src/app.py", "sha256": "ACTUAL_SHA256"},
+    {"kind": "pattern", "path": "src/other.py", "sha256": "ACTUAL_SHA256"}
+  ]
+}
+```
+
+Intent is `cleanup`, `defect`, `feature`, `mixed` or `unknown`.
+Declare API, database and messaging impact as `none`, `change` or `unknown`;
+declare behavior as `preserved`, `changed` or `unknown`. Evidence kinds are
+`scope` (one current source binding per affected path), `pattern` (verified
+existing implementation pattern), and `regression` (current source or test
+supporting the bounded defect). Verify these roles in source before supplying
+them. The command verifies file bytes, **not** the semantic truth of the
+classification or absence of external consumers.
+
+- **DIRECT**: proven internal cleanup preserving behavior, single-module and
+  using an existing pattern; no automatic architect, test run or durable workflow.
+- **FOCUSED_REGRESSION**: bounded source-backed defect with a focused regression;
+  run applicable checks only with separate authorization.
+- **CONTRACT_ANALYSIS**: REST/API, database/Flyway, messaging/Kafka,
+  cross-module, mixed or materially expanded scope; examine affected consumers,
+  migration lifecycle and contracts proportionately.
+- **CLARIFY**: missing baseline, unclear impact, incomplete scope or stale
+  evidence; ask the smallest unresolved question before proceeding.
+
+Optional diff observation uses an exact 40-character local commit ID supplied
+with `--base`, or the existing task's pinned baseline. It reads names from the
+working tree, index and nonignored untracked paths, not file contents; sensitive
+paths are excluded and their count triggers conservative advice. No observation
+is attempted when not requested. Conventional contract filenames and additional
+changed paths are grounds for escalation, not proof of actual contract changes.
+A requested comparison with no usable exact baseline returns uncertainty.
+Keep the routing input outside tracked source scope (or in an existing ignored
+working area) when comparing diffs. The existing task's accepted paths and
+profile are retained if scope grows; use the existing task's coordination
+process to reconsider the plan.
+
+Plain JSON (default) or text reports the recommended and effective route,
+confidence, reasons, source freshness and hashes, exact task/baseline when
+available, mandatory policy checks and separate suggested checks. `--workflow`
+can show the effect of an explicit profile selection. A team mandate or active
+pinned task takes precedence over direct advice; a configured default is shown
+but remains overridable for new work. A closed task is not reopened by advice.
+The caller still decides whether to opt into a workflow or authorized direct
+work. Preserve existing project edits, contracts and applied migrations.
 
 <a id="předání-mezi-rolemi"></a>
 

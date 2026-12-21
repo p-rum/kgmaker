@@ -443,9 +443,17 @@ kgmaker task add "Extend the existing export" --workflow existing-feature
 kgmaker task add "Fix the empty-input regression" --workflow bugfix
 ```
 
+For a small, source-backed cleanup or a bounded defect, use proportionate checks
+without automatically dispatching specialists. Read-only
+`kgmaker workflow recommend --input routing-evidence.json` explains a recommended
+route and its evidence; it does not create tasks or execute commands. See the
+[versioned routing input guide](docs/project-workflows.md#recommend-only-the-necessary-work).
+
 Version `.kgmaker/workflows.json` to configure role instructions, required test
 commands, iteration limits and packet budgets. Each profiled task pins its exact
-configuration and requires completed role artifacts, passed required checks and
+configuration; an optional `required_profile` mandates that profile for new
+tasks, separately from the overridable default. Profiled tasks require completed
+role artifacts, passed required checks and
 current test/review evidence before completion. Commands in a profile are data;
 kgmaker does not execute them. Legacy tasks keep their existing behavior.
 Use a persisted profile when requested or required by your project. After local

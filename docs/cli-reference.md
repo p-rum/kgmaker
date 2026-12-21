@@ -328,6 +328,14 @@ kgmaker workflow show [-h] [--root ROOT] name
 kgmaker workflow check [-h] [--root ROOT]
 ```
 
+```text
+kgmaker workflow recommend [-h] [--root ROOT] --input INPUT [--task TASK] [--workflow WORKFLOW] [--base BASE] [--observe-diff] [--format {json,text}]
+```
+
+Read-only, source-bound route advice before or during a task, including mandatory
+team profile and immutable active task context. See the [versioned input and
+routing guide](project-workflows.md#recommend-only-the-necessary-work).
+
 ## completion
 
 ```text

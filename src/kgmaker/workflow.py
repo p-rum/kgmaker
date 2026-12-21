@@ -402,7 +402,7 @@ def create_task(
         title = re.sub(r"\s+", " ", request.splitlines()[0]).strip()[:MAX_TITLE]
     title = _bounded_text(title, "title", MAX_TITLE)
     from .workflow_profiles import select_profile
-    snapshot = select_profile(root, workflow)
+    snapshot = select_profile(root, workflow, max_iterations=max_iterations)
     if max_iterations is None:
         max_iterations = snapshot['profile']['max_iterations'] if snapshot else DEFAULT_MAX_ITERATIONS
     if (isinstance(max_iterations, bool) or not isinstance(max_iterations, int)
@@ -476,6 +476,8 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
         if (validated['status'] != 'intake' or validated['artifacts'] or
                 validated['head_commit'] is not None or validated['worktree_fingerprint'] is not None):
             raise WorkflowError('A new task must start at intake without artifacts')
+        from .workflow_profiles import enforce_new_task_profile
+        enforce_new_task_profile(root, validated)
         added = []
     else:
         if expected_revision is not None and digest(existing) != expected_revision:
@@ -647,6 +649,9 @@ def save_task(root: Path, task: dict[str, Any], *, expected_revision: str | None
     validated = validate_task(copy.deepcopy(task))
     path = task_path(root, validated['id'])
     try:
+        if not path.exists():
+            from .workflow_profiles import enforce_new_task_profile
+            enforce_new_task_profile(root, validated)
         with transaction(root, expected_revision=expected_journal_revision) as journal:
             existing = load_task(root, validated['id']) if path.exists() else None
             if expected_binding is not None and source_binding(root) != expected_binding:

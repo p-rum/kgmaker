@@ -718,3 +718,218 @@ def test_task_status_uses_current_review_and_never_promotes_old_approval(tmp_pat
     assert completed['next_action']['command'] is None
     assert completed['transitions'] == []
     assert _files(tmp_path) == before
+
+
+def routing_input(root, *, intent='cleanup', paths=('app.py',), evidence_kind='pattern', impact=None):
+    from kgmaker.analysis_model import file_hash
+    from pathlib import Path
+    evidence = []
+    for path in paths:
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            target.write_text('fixture source\n', encoding='utf-8')
+        evidence.append({'kind': 'scope', 'path': path, 'sha256': file_hash(target)})
+    if evidence_kind:
+        reference = root / ('tests/test_app.py' if evidence_kind == 'regression' else 'known_pattern.py')
+        reference.parent.mkdir(parents=True, exist_ok=True)
+        if not reference.exists():
+            reference.write_text('fixture existing pattern or regression\n', encoding='utf-8')
+        evidence.append({'kind': evidence_kind, 'path': reference.relative_to(root).as_posix(),
+                         'sha256': file_hash(reference)})
+    return {'schema_version': 1, 'intent': intent, 'requested_paths': list(paths), 'scope_complete': True,
+            'impact': {'api': 'none', 'database': 'none', 'messaging': 'none',
+                       'behavior': 'changed' if intent == 'defect' else 'preserved', 'modules': ['root'],
+                       **(impact or {})}, 'evidence': evidence}
+
+
+def _tree_bytes(root):
+    return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob('*') if path.is_file()}
+
+
+@pytest.mark.parametrize('intent,impact,kind,route,reason', [
+    ('cleanup', {}, 'pattern', 'DIRECT', 'DECLARED_INTERNAL_CLEANUP_CURRENT_SCOPE_AND_PATTERN'),
+    ('defect', {}, 'regression', 'FOCUSED_REGRESSION', 'DECLARED_BOUNDED_DEFECT_CURRENT_SCOPE_AND_REGRESSION'),
+    ('feature', {'api': 'change'}, None, 'CONTRACT_ANALYSIS', 'CONTRACT_API'),
+    ('cleanup', {'database': 'change'}, 'pattern', 'CONTRACT_ANALYSIS', 'CONTRACT_DATABASE'),
+    ('feature', {'messaging': 'change'}, None, 'CONTRACT_ANALYSIS', 'CONTRACT_MESSAGING'),
+    ('cleanup', {'modules': ['service', 'legacy']}, 'pattern', 'CONTRACT_ANALYSIS', 'CROSS_MODULE'),
+    ('mixed', {}, 'pattern', 'CONTRACT_ANALYSIS', 'MIXED_CHANGE'),
+    ('cleanup', {'api': 'unknown'}, 'pattern', 'CLARIFY', 'CONTRACT_IMPACT_UNKNOWN'),
+    ('cleanup', {}, None, 'CLARIFY', 'PATTERN_REQUIRED'),
+    ('defect', {}, None, 'CLARIFY', 'REGRESSION_REQUIRED'),
+    ('cleanup', {'behavior': 'changed'}, 'pattern', 'CLARIFY', 'CLEANUP_BEHAVIOR_CONFLICT'),
+])
+def test_proportionate_route_table_no_implicit_work(tmp_path, monkeypatch, intent, impact, kind, route, reason):
+    from kgmaker.workflow_routing import recommend, render_text
+    proposal = routing_input(tmp_path, intent=intent, evidence_kind=kind, impact=impact)
+    before = _tree_bytes(tmp_path)
+    def forbidden(*args, **kwargs):
+        raise AssertionError('no implicit processes or graph refresh')
+    monkeypatch.setattr(subprocess, 'run', forbidden)
+    monkeypatch.setattr('kgmaker.feature.source_inventory', forbidden)
+    result = recommend(tmp_path, proposal)
+    assert result['recommended_route'] == result['effective_route'] == route
+    assert reason in result['reason_codes'] and reason in render_text(result)
+    assert result['mandatory_checks'] == []
+    assert result['implementation_authorized'] is result['execution_authorized'] is result['state_written'] is False
+    assert bool(result['question']) == (route == 'CLARIFY')
+    assert _tree_bytes(tmp_path) == before
+    assert not (tmp_path / '.kgmaker').exists()
+
+
+def test_routing_stale_missing_scope_and_missing_explicit_baseline(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend
+    proposal = routing_input(tmp_path)
+    (tmp_path / 'app.py').write_text('changed since supplied hash')
+    result = recommend(tmp_path, proposal)
+    assert result['recommended_route'] == 'CLARIFY'
+    assert any(item['freshness'] == 'STALE' for item in result['evidence'])
+    proposal = routing_input(tmp_path)
+    proposal['evidence'] = [item for item in proposal['evidence'] if item['kind'] != 'scope']
+    assert recommend(tmp_path, proposal)['reason_codes'] == ['SOURCE_BINDING_REQUIRED']
+    with monkeypatch.context() as context:
+        context.setattr(subprocess, 'run', lambda *args, **kwargs: pytest.fail('no Git with missing base'))
+        result = recommend(tmp_path, proposal, observe_diff=True)
+    assert result['diff_observation']['status'] == 'BASELINE_REQUIRED'
+    assert result['reason_codes'] == ['DIFF_BASELINE_UNAVAILABLE']
+
+
+def test_workflow_routing_required_team_policy_enforced_in_creation_and_direct_save(tmp_path, monkeypatch):
+    from kgmaker.workflow_routing import recommend, render_text
+    raw = create_task(tmp_path, 'legacy bypass attempt')
+    prior = create_task(tmp_path, 'profile bypass attempt', workflow='bugfix')
+    path = configure(tmp_path)
+    config = json.loads(path.read_text())
+    config.update(required_profile='team', default='bugfix')
+    path.write_text(json.dumps(config))
+    proposal = routing_input(tmp_path)
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, workflow='bugfix')
+    assert result['recommended_route'] == 'DIRECT' and result['effective_route'] == 'REQUIRED_WORKFLOW'
+    assert 'REQUESTED_OVERRIDE_CONFLICTS_WITH_TEAM_POLICY' in result['reason_codes']
+    assert 'TEAM_REQUIRED_PROFILE' in render_text(result)
+    assert result['mandatory_checks'] == [{'label': 'unit', 'command': 'python -m unittest discover',
+                                           'source': 'TEAM_REQUIRED_PROFILE', 'profile': 'team'}]
+    # Same profile name and internally valid digest are not sufficient: the
+    # exact policy snapshot, including required checks, must be pinned.
+    from kgmaker.workflow import task_id
+    forged = create_task(tmp_path, 'same-name policy bypass')
+    forged['workflow']['profile']['validations'] = []
+    forged['workflow']['sha256'] = digest({key: value for key, value in forged['workflow'].items() if key != 'sha256'})
+    forged['id'] = task_id(forged['title'], forged['request'], forged['max_iterations'],
+                           forged['base_commit'], forged['workflow'])
+    for task in (raw, prior, forged):
+        with pytest.raises(WorkflowError, match='team policy requires'):
+            save_task(tmp_path, task)
+    with pytest.raises(WorkflowError, match='team policy requires'):
+        add_task(tmp_path, 'attempt override', workflow='bugfix')
+    with pytest.raises(WorkflowError, match='iteration limit'):
+        add_task(tmp_path, 'attempt cap override', max_iterations=10)
+    assert _tree_bytes(tmp_path) == before
+    # No hidden execution of the profile's validations. Task only created on opt-in.
+    task = add_task(tmp_path, 'intake after policy check')
+    assert task['workflow']['name'] == 'team' and task['status'] == 'intake'
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_required_snapshot_checked_under_save_lock_even_after_preflight(tmp_path, monkeypatch):
+    from kgmaker import workflow_profiles
+    path = configure(tmp_path)
+    config = json.loads(path.read_text())
+    config['required_profile'] = 'team'
+    path.write_text(json.dumps(config))
+    task = create_task(tmp_path, 'candidate before policy edit')
+    original = workflow_profiles.enforce_new_task_profile
+    calls = []
+    def concurrent_edit(root, record):
+        calls.append(True)
+        original(root, record)
+        if len(calls) == 1:
+            config['profiles']['team']['validations'].append({'label':'new','command':'python -m unittest extra'})
+            path.write_text(json.dumps(config))
+    monkeypatch.setattr(workflow_profiles, 'enforce_new_task_profile', concurrent_edit)
+    with pytest.raises(WorkflowError, match='current team workflow snapshot'):
+        save_task(tmp_path, task)
+    assert len(calls) == 2 and not task_path(tmp_path, task['id']).exists()
+    from kgmaker.provenance import JOURNAL
+    assert not (tmp_path / JOURNAL).exists()
+
+
+def test_active_profile_not_downgraded_or_changed_by_new_required_policy(tmp_path):
+    from kgmaker.workflow_routing import recommend
+    path = configure(tmp_path)
+    task = add_task(tmp_path, 'existing work')
+    proposal = routing_input(tmp_path)
+    proposal['task_revision'] = digest(task)
+    config = json.loads(path.read_text())
+    config['profiles']['new-team'] = {'extends': 'bugfix', 'validations': [{'label':'new','command':'python -m unittest extra'}]}
+    config['required_profile'] = 'new-team'
+    path.write_text(json.dumps(config))
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, task_id_value=task['id'], workflow='bugfix')
+    assert result['effective_route'] == 'ACTIVE_WORKFLOW' and result['recommended_route'] == 'DIRECT'
+    assert result['policy']['active_profile']['name'] == 'team'
+    assert result['policy']['required_profile']['name'] == 'new-team'
+    assert 'TEAM_POLICY_DIFFERS_FROM_PINNED_TASK_REQUIRES_CLARIFICATION' in result['reason_codes']
+    assert 'CANNOT_OVERRIDE_PINNED_TASK' in result['reason_codes']
+    assert [item['label'] for item in result['mandatory_checks']] == ['unit']
+    assert [item['label'] for item in result['pending_policy_checks']] == ['new']
+    assert _tree_bytes(tmp_path) == before
+    advanced = advance_task(tmp_path, task['id'], 'analyze')
+    assert advanced['workflow'] == task['workflow'] and advanced['status'] == 'analyze'
+    # Advice from an earlier task revision cannot narrow its current route.
+    stale = recommend(tmp_path, proposal, task_id_value=task['id'])
+    assert stale['effective_route'] == 'ACTIVE_WORKFLOW' and stale['recommended_route'] == 'CLARIFY'
+    assert 'TASK_REVISION_REQUIRED_OR_STALE' in stale['reason_codes']
+
+
+def test_git_observed_mid_task_expansion_includes_index_even_when_worktree_reverts(tmp_path):
+    from kgmaker.workflow_routing import recommend
+    def git(*args):
+        return subprocess.run(['git', '-C', str(tmp_path), *args], check=True, capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    proposal = routing_input(tmp_path)
+    (tmp_path / '.gitignore').write_text('.kgmaker/workflow/\n')
+    git('add', '--', 'app.py', 'known_pattern.py', '.gitignore')
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture baseline')
+    base = git('rev-parse', 'HEAD')
+    task = add_task(tmp_path, 'Move a private helper', workflow='bugfix')
+    proposal['task_revision'] = digest(task)
+    initial = recommend(tmp_path, proposal, task_id_value=task['id'], observe_diff=True)
+    # Runtime bookkeeping is outside the product diff but source input is tracked.
+    assert initial['diff_observation']['base_commit'] == base
+    assert initial['recommended_route'] == 'DIRECT' and initial['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert initial['diff_observation']['paths'] == [] and initial['diff_observation']['excluded_count'] == 0
+    migration = tmp_path / 'db/migration/V2__other.sql'
+    migration.parent.mkdir(parents=True)
+    migration.write_text('-- fixture SQL, never executed\n')
+    git('add', '--', 'db/migration/V2__other.sql')
+    migration.unlink()  # index still contains a change, working tree matches baseline
+    before = _tree_bytes(tmp_path)
+    result = recommend(tmp_path, proposal, task_id_value=task['id'], observe_diff=True)
+    assert result['effective_route'] == 'ACTIVE_WORKFLOW'
+    assert result['recommended_route'] == 'CONTRACT_ANALYSIS'
+    assert 'db/migration/V2__other.sql' in result['diff_observation']['paths']
+    assert 'CONTRACT_DATABASE' in result['reason_codes'] and 'DIFF_SCOPE_EXPANDED' in result['reason_codes']
+    assert _tree_bytes(tmp_path) == before and not migration.exists()
+    assert load_task(tmp_path, task['id']) == task
+
+
+def test_routing_cli_text_and_json_from_explicit_input(tmp_path, monkeypatch, capsys):
+    proposal = routing_input(tmp_path)
+    evidence = tmp_path / 'route.json'
+    evidence.write_text(json.dumps(proposal))
+    before = _tree_bytes(tmp_path)
+    def invoke(*args):
+        monkeypatch.setattr('sys.argv', ['kgmaker', 'workflow', 'recommend', '--root', str(tmp_path),
+                                         '--input', str(evidence), *args])
+        with pytest.raises(SystemExit) as result:
+            main()
+        assert result.value.code == 0
+        return capsys.readouterr().out
+    projection = json.loads(invoke())
+    text = invoke('--format', 'text')
+    assert projection['effective_route'] == 'DIRECT' and 'Route: DIRECT' in text
+    assert projection['evidence'][0]['sha256'] in text
+    assert _tree_bytes(tmp_path) == before
