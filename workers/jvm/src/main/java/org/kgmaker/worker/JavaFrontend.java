@@ -233,6 +233,24 @@ public final class JavaFrontend {
             }catch(IllegalArgumentException error){reason="UNSUPPORTED_SIGNATURE:"+error.getMessage();}
             if(tree instanceof MemberReferenceTree)kind="METHOD_REFERENCE";
             String identity=state.site(caller,location,target,kind,receiver,reason);calls.put(tree,identity);
+            // Negative lookup requests are not targets. Admit only an attributed,
+            // non-error owner and argument types; unresolved receivers stay unknown.
+            if(target==null && tree instanceof MethodInvocationTree invocation &&
+                    invocation.getMethodSelect() instanceof MemberSelectTree select) {
+                var qualifier=trees.getTypeMirror(TreePath.getPath(unit,select.getExpression()));
+                if(qualifier!=null && qualifier.getKind()==TypeKind.DECLARED &&
+                        ((DeclaredType)qualifier).asElement() instanceof TypeElement owner) try {
+                    var arguments=new ArrayList<String>();
+                    for(var argument:invocation.getArguments()) {
+                        var type=trees.getTypeMirror(TreePath.getPath(unit,argument));
+                        if(type==null || type.getKind()==TypeKind.ERROR)throw new IllegalArgumentException();
+                        arguments.add(typeDescriptor(type));
+                    }
+                    state.sites.getLast().put("resolver_lookup",map("kind","JAVAC_MEMBER_REQUEST",
+                        "owner",elements.getBinaryName(owner).toString(),"member",select.getIdentifier().toString(),
+                        "arguments",arguments));
+                }catch(IllegalArgumentException ignored) { /* unsupported argument/owner */ }
+            }
             if(tree instanceof MethodInvocationTree invocation && element instanceof ExecutableElement executable &&
                     !executable.getModifiers().contains(Modifier.STATIC)) {
                 String receiverKind=null,receiverIdentity=null;

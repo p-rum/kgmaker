@@ -272,11 +272,14 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
                 old, prepared[path] = prepared[path], replacement
                 old.unlink(missing_ok=True)
             guard(destination)
-            # Capture ownership before the commit operation: no fallible read
-            # may turn a successful final graph replacement into an exception.
+            # Register ownership before the commit operation, not merely the
+            # temporary file's state. An interrupt may arrive after the kernel
+            # rename but before os.replace returns to Python. The rollback's
+            # exact inode/content check also skips destinations where the
+            # rename failed or a concurrent writer replaced our output.
             owned = _file_state(prepared[path])
-            os.replace(prepared[path], path)
             replaced[path] = owned
+            os.replace(prepared[path], path)
     except BaseException:
         for path, owned in reversed(list(replaced.items())):
             # A concurrently changed file is not ours to restore or delete.

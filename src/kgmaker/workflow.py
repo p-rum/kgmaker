@@ -242,8 +242,14 @@ def validate_artifact(record: Any, index: int | None = None) -> dict[str, Any]:
     if phase not in ROLE_PHASES[role]:
         raise WorkflowError(f"{prefix} role {role} cannot record phase {phase}")
     expected_fields = _artifact_fields(role, phase)
-    if set(record) not in (expected_fields, expected_fields | {'request_revision'}):
+    optional = {'request_revision'}
+    if role == 'review':
+        optional.add('review_evidence')
+    if not expected_fields <= set(record) or set(record) - expected_fields - optional:
         raise WorkflowError(f"{prefix} must contain exactly the {role} artifact fields")
+    if 'review_evidence' in record:
+        from .review_bindings import validate_evidence
+        validate_evidence(record['review_evidence'])
     if 'request_revision' in record and (not isinstance(record['request_revision'], str)
             or not _HEX_64.fullmatch(record['request_revision'])):
         raise WorkflowError(f"{prefix}.request_revision must be a SHA-256 digest")
@@ -402,7 +408,7 @@ def create_task(
         title = re.sub(r"\s+", " ", request.splitlines()[0]).strip()[:MAX_TITLE]
     title = _bounded_text(title, "title", MAX_TITLE)
     from .workflow_profiles import select_profile
-    snapshot = select_profile(root, workflow)
+    snapshot = select_profile(root, workflow, max_iterations=max_iterations)
     if max_iterations is None:
         max_iterations = snapshot['profile']['max_iterations'] if snapshot else DEFAULT_MAX_ITERATIONS
     if (isinstance(max_iterations, bool) or not isinstance(max_iterations, int)
@@ -476,6 +482,8 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
         if (validated['status'] != 'intake' or validated['artifacts'] or
                 validated['head_commit'] is not None or validated['worktree_fingerprint'] is not None):
             raise WorkflowError('A new task must start at intake without artifacts')
+        from .workflow_profiles import enforce_new_task_profile
+        enforce_new_task_profile(root, validated)
         added = []
     else:
         if expected_revision is not None and digest(existing) != expected_revision:
@@ -488,6 +496,9 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
             raise WorkflowError('Requirement history is immutable; use explicit task amend')
         if existing['schema_version'] == 4 and existing['status'] in TERMINAL_STATUSES:
             raise WorkflowError('Terminal task history is immutable')
+        from .review_bindings import POLICY as INDEPENDENT_REVIEW_POLICY
+        if existing['status'] == 'done' and journal['policy'].get(INDEPENDENT_REVIEW_POLICY):
+            raise WorkflowError('Strict independent review completion history is immutable')
         if validated.get('workflow') != existing.get('workflow'):
             raise WorkflowError('Workflow snapshot is immutable')
         count = len(existing['artifacts'])
@@ -552,6 +563,8 @@ def _persist_task_locked(root, validated, path, existing, expected_revision, jou
     elif existing is not None and any(validated[k] != existing[k]
                                      for k in ('head_commit', 'worktree_fingerprint')):
         raise WorkflowError('Source observations require a new implementation/review artifact')
+    from .review_bindings import record_artifacts
+    record_artifacts(root, validated, added, journal)
     enforce_delivery_gates(root, existing, validated, journal, added=added)
     _atomic_write(path, validated)
     return path
@@ -571,16 +584,20 @@ def enforce_decision_transition(previous, candidate):
         raise WorkflowError('Unanswered required decision(s): ' + ', '.join(blocked))
 
 
-def enforce_delivery_gates(root, existing, validated, journal, *, added=(), verification_observation=None):
+def enforce_delivery_gates(root, existing, validated, journal, *, added=(), verification_observation=None, review_observation=None):
     """Check shared gates; previews may reuse their exact verification observation.
 
     The locked persistence path always omits verification_observation and
     independently evaluates the current receipt before publication.
     """
     from .provenance import VERIFICATION_POLICY, enforce_gate
+    from .review_bindings import enforce as enforce_independent_review
     if existing is not None and ('workflow' in validated or validated['schema_version'] == 4):
         from .workflow_profiles import enforce_handoff
-        enforce_handoff(root, existing, validated)
+        enforce_handoff(root, existing, validated, journal=journal,
+                        **({"review_observation": review_observation} if review_observation is not None else {}))
+    elif existing is not None and existing['status'] != 'done' and validated['status'] == 'done':
+        enforce_independent_review(root, validated, journal, review_observation=review_observation)
     if validated['status'] in {'implement', 'done'}:
         enforce_gate(root, validated, validated['status'], data=journal)
     elif any(artifact['phase'] == 'implement' for artifact in added):
@@ -617,12 +634,12 @@ def transition_candidate(task, target):
     return candidate
 
 
-def check_transition(root, task, target, journal, *, verification_observation=None):
+def check_transition(root, task, target, journal, *, verification_observation=None, review_observation=None):
     """Preview a legal transition using the same read-only persistence gates."""
     candidate = validate_task(transition_candidate(task, target))
     enforce_decision_transition(task, candidate)
     enforce_delivery_gates(root, task, candidate, journal,
-                           verification_observation=verification_observation)
+                           verification_observation=verification_observation, review_observation=review_observation)
 
 
 def _captures_binding(task, artifact):
@@ -647,6 +664,9 @@ def save_task(root: Path, task: dict[str, Any], *, expected_revision: str | None
     validated = validate_task(copy.deepcopy(task))
     path = task_path(root, validated['id'])
     try:
+        if not path.exists():
+            from .workflow_profiles import enforce_new_task_profile
+            enforce_new_task_profile(root, validated)
         with transaction(root, expected_revision=expected_journal_revision) as journal:
             existing = load_task(root, validated['id']) if path.exists() else None
             if expected_binding is not None and source_binding(root) != expected_binding:

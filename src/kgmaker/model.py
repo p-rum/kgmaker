@@ -318,6 +318,38 @@ def _decode_dependency_publication(value) -> dict:
                     and (selection["context_id"] is None or text(selection["context_id"]))
                     and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
                             for row in value["source_observations"]))
+        if kind == "CONTRACT_LOOKUP":
+            from .contract_lookups import valid_lookup, lookup_identity
+            lookup = reason.get("lookup")
+            return (set(reason) == {"reason", "path", "before_sha256", "after_sha256", "lookup", "after_status"}
+                    and reason["reason"] == "MAPPED_CONTRACT_INPUT_CHANGED" and valid_lookup(lookup)
+                    and lookup_identity(lookup) == identity and reason["path"] == lookup["contract_path"]
+                    and reason["before_sha256"] == lookup["contract_sha256"] and sha256(reason["after_sha256"])
+                    and reason["before_sha256"] != reason["after_sha256"]
+                    and reason["after_status"] in ("DECLARED", "NOT_DECLARED_IN_CONTRACT", "UNKNOWN")
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
+                            and reason["before_sha256"] in row["before_raw_sha256"] for row in value["source_observations"]))
+        if kind == "COMPILER_LOOKUP":
+            from .compiler_lookups import valid_lookup
+            realm = reason.get("realm")
+            evidence = reason.get("evidence_ids")
+            return (set(reason) == {"reason", "path", "before_raw_sha256", "after_raw_sha256", "caller_id",
+                                    "call_site_id", "context_id", "realm", "conditions_fingerprint",
+                                    "caller_raw_sha256", "lookup", "resolution_reason", "evidence_ids"}
+                    and reason["reason"] in ("CAPTURED_INPUT_CHANGED", "CAPTURED_CLASSPATH_CHANGED",
+                                            "SELECTED_SOURCE_ADDED", "CAPTURED_NEGATIVE_FILE_PROBE_APPEARED",
+                                            "CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED")
+                    and all(text(reason[key]) for key in ("path", "call_site_id", "context_id", "resolution_reason"))
+                    and reason["caller_id"] == identity and hash_or_absent(reason["before_raw_sha256"])
+                    and hash_or_absent(reason["after_raw_sha256"]) and reason["before_raw_sha256"] != reason["after_raw_sha256"]
+                    and sha256(reason["conditions_fingerprint"]) and sha256(reason["caller_raw_sha256"])
+                    and isinstance(realm, dict) and set(realm) == {"repo_id", "module", "source_set", "scope", "language"}
+                    and all(text(item) for item in realm.values()) and realm["language"] in ("jvm", "typescript")
+                    and (reason["lookup"] is None or valid_lookup(reason["lookup"]))
+                    and isinstance(evidence, list) and len(evidence) >= 2 and all(text(item) for item in evidence)
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_raw_sha256"]
+                            and (reason["before_raw_sha256"] is None or reason["before_raw_sha256"] in row["before_raw_sha256"])
+                            for row in value["source_observations"]))
         if not sha256(reason.get("before_sha256")):
             return False
         if kind == "FEATURE_CONCLUSION":
@@ -342,6 +374,8 @@ def _decode_dependency_publication(value) -> dict:
     reprojected = ("REPROJECTED", "REMOVED_FROM_PROJECTION")
     variants = {
         "COMPILER_CALLER": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "COMPILER_LOOKUP": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "CONTRACT_LOOKUP": ("RECHECK", reprojected),
         "SCHEMA_DEPENDENT": ("RECHECK", reprojected),
         "CONTRACT_DECLARATION": ("RECHECK", reprojected),
         "FEATURE_CONCLUSION": ("STALE", ("STALE_RECEIPT_INPUT",)),
@@ -358,6 +392,11 @@ def _decode_dependency_publication(value) -> dict:
                 or (row["path"] is not None if kind == "FEATURE_CONCLUSION" else not text(row["path"]))
                 or not isinstance(row["reasons"], list) or not row["reasons"]
                 or not all(valid_reason(kind, row["id"], reason) for reason in row["reasons"])):
+            return {}
+        if kind == "CONTRACT_LOOKUP" and any(
+                row["path"] != reason["lookup"]["consumer_path"] or
+                (row["publication_outcome"] == "REMOVED_FROM_PROJECTION") != (reason["after_status"] == "UNKNOWN")
+                for reason in row["reasons"]):
             return {}
     try:
         expected = digest({k: v for k, v in value.items() if k != "record_sha256"})

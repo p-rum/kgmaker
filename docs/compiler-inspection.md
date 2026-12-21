@@ -80,6 +80,11 @@ Offline readers check stored hashes and report stale contexts. A normal scan
 does not run Maven, Gradle, Node or the application. Use explicit inspection to
 refresh compiler evidence. Check [TypeScript freshness](typescript-freshness.md),
 [callback evidence](typescript-callbacks.md) and [inspection cache](stage-content-cache.md).
+Historical unresolved Javac member and relative named-import TypeScript
+requests may produce a bounded `COMPILER_LOOKUP / RECHECK` after input
+changes. A request/key and changed input do not prove a target; all prior
+compiler authority is still subject to the selected capture's freshness.
+See [historical unresolved requests](stage-content-cache.md#historical-unresolved-compiler-requests).
 
 ## Bounded static safeguard evidence
 

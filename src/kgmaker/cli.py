@@ -129,7 +129,7 @@ include-custom-instructions: false
 
 You are the read-only repository context scout for implementation work. Your job is to make the primary coding agent understand the existing design before it edits anything. Do not modify files, generate patches, or implement the request.
 
-For the architectural uncertainty or cross-module impact identified in the request:
+For the architectural uncertainty, cross-module impact or pinned workflow stage identified in the request. A proven internal cleanup does not require this specialist:
 
 1. Use `kgmaker status` to inspect source and compiler freshness separately.
    If the graph is missing or stale, verify relevant leads directly in source.
@@ -155,7 +155,7 @@ context before refreshing the structural graph as part of graph maintenance.
 
 For a bounded local edit, inspect the affected source, callers and checks directly.
 Consult `kgmaker-architect` when material uncertainty remains about architecture,
-contracts or cross-module impact. Verify graph leads in source and tests. If the
+contracts or cross-module impact, or the pinned workflow requires its stage. Verify graph leads in source and tests. If the
 host cannot delegate, do the scoped reconnaissance directly. Recall implementation
 memory when prior decisions could affect the change.
 
@@ -988,6 +988,23 @@ def task_stop(root: Path, task_id_value: str, reason: str) -> int:
     return 0
 
 
+def task_review_binding(root: Path, task_id_value: str, reviewer: str, council: Path | None) -> int:
+    """Preview exact local review evidence; neither confirm nor persist it."""
+    from . import provenance, review_bindings
+    try:
+        task = load_task(root, task_id_value)
+        journal = provenance.load(root)
+        data = review_bindings.evidence(root, task, journal, reviewer)
+        if council is not None:
+            imported = review_bindings.import_council(root, council, data['binding_sha256'])
+            data = review_bindings.evidence(root, task, journal, reviewer, council=imported)
+    except (OSError, ValueError) as error:
+        print(f"Review binding is unavailable: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
+
+
 def task_record(root: Path, task_id_value: str, role: str, artifact_path: Path) -> int:
     try:
         resolved = artifact_path.resolve()
@@ -1131,6 +1148,11 @@ def build_parser() -> argparse.ArgumentParser:
     task_stop_parser.add_argument("task_id")
     task_stop_parser.add_argument("--reason", required=True)
     task_stop_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_review_parser = task_sub.add_parser("review-binding", help="preview exact local review scope (no execution or confirmation)")
+    task_review_parser.add_argument("task_id")
+    task_review_parser.add_argument("--reviewer", required=True, help="declared reviewer; confirmation requires a distinct local human")
+    task_review_parser.add_argument("--council", type=Path, help="optional bounded versioned Council JSON file")
+    task_review_parser.add_argument("--root", type=Path, default=Path.cwd())
     task_record_parser = task_sub.add_parser("record", help="append a validated role artifact")
     task_record_parser.add_argument("task_id")
     task_record_parser.add_argument("--role", required=True, choices=ROLES)
@@ -1283,6 +1305,8 @@ def main() -> None:
         code = task_advance(root, args.task_id, args.status)
     elif args.command == "task" and args.task_command == "stop":
         code = task_stop(root, args.task_id, args.reason)
+    elif args.command == "task" and args.task_command == "review-binding":
+        code = task_review_binding(root, args.task_id, args.reviewer, args.council)
     elif args.command == "task" and args.task_command == "record":
         code = task_record(root, args.task_id, args.role, args.artifact)
     elif args.command == "task" and args.task_command == "context":
