@@ -248,3 +248,19 @@ Hosted CI on the actual product `4bc2dcbb` was observed queued
 no completed hosted CI PASS or concrete failure at this checkpoint.
 Final state is separately recorded at review; no arbitrary production
 support or Windows/runtime matrix PASS is claimed.
+
+
+## Actual W03 merge receipt
+
+The PR_OPEN checkpoint above describes the review candidate at its
+verification time. [PR #297](https://github.com/p-rum/kgmaker/pull/297)
+is now actually merged as `b08030db3c14daa15cbb217186234537dbe0ef4b` (2026-12-21
+10:04:10 UTC). The [independent T045 APPROVE verdict](https://github.com/p-rum/kgmaker/pull/297#pullrequestreview-6438170654)
+was recorded as a COMMENT because formal own-PR approval was unavailable;
+it binds exact base `31236a12caafd9b655553b0eb6a97ac46864b372` and
+approved head `bc18c3c23cffe6a02c0e8a1c35341dd58dfa3ffd`. The actual merge has
+these parents and tree `f7efb8e9423e0a01c3f8de083ee7e71512cff4e6`, identical to the
+approved head. [Change315](315_recordNegativeLookupMergeReceipt.md) binds the actual merged
+delivery, preserves VERIFIED_IN_SCOPE, and records the isolated canonical
+inventory/planner checks. Neither the wider T047-S04 resolver/cross-repository
+contract nor T003-AC10 is closed by this local feature negative-scope evidence.

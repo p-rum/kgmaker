@@ -9,6 +9,7 @@
 - Depends on: T003-S10-W02; shared requirements `T003-R01–R10`.
 - Verified dependencies: T003-S10-W02.
 - Parent acceptance: `T003-AC10`.
+- Delivery evidence: [Change314](../changes/314_qualifyNegativeLookupScope.md); [actual merged receipt Change315](../changes/315_recordNegativeLookupMergeReceipt.md).
 
 ## Goal
 

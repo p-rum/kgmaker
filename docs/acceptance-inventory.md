@@ -670,7 +670,11 @@ a W03 dál vyžaduje `MERGED/VERIFIED_IN_SCOPE`.
 
 ## T003-S10-W03 — bounded complete local negative lookup membership
 
-**2026-12-21: PR_OPEN / VERIFIED_IN_SCOPE** on [#297](https://github.com/p-rum/kgmaker/pull/297).
+**2026-12-21: MERGED / VERIFIED_IN_SCOPE** on [#297](https://github.com/p-rum/kgmaker/pull/297).
+Actual merge `b08030db3c14daa15cbb217186234537dbe0ef4b`, approved head
+`bc18c3c23cffe6a02c0e8a1c35341dd58dfa3ffd`, merge tree `f7efb8e9423e0a01c3f8de083ee7e71512cff4e6`,
+with [independent T045 APPROVE](https://github.com/p-rum/kgmaker/pull/297#pullrequestreview-6438170654) recorded as a COMMENT:
+formal own-PR approval unavailable. [Actual merge receipt Change315](changes/315_recordNegativeLookupMergeReceipt.md).
 Actual base `31236a12caafd9b655553b0eb6a97ac46864b372`, exact tested local
 product `e5baeaf6d2a45ccd189f1f58307b95b272f3209c`, published product
 `4bc2dcbb4f63683f8e14029c7f3104f3ae793111`, tree
