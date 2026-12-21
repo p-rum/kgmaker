@@ -259,12 +259,18 @@ def test_reprojection_preserves_another_framework_producer_in_same_context(tmp_p
              'relation': 'defines_http_request', 'rule': 'http-client-execution-1', 'context_ids': [ctx['id']]}
     edge = Edge('caller', 'http-request', 'defines_http_request', evidence_kind='FRAMEWORK_DERIVED',
                 context_ids=(ctx['id'],), evidence_ids=('http-proof',))
+    # These paths put ID order at odds with the canonical node order;
+    # direct reprojection must share persistence order.
     graph = KnowledgeGraph(3, str(tmp_path), 'now',
-        [Node('caller', 'method', 'caller', 'Caller.java'),
-         Node('http-request', 'http_request_definition', 'GET /orders', 'Caller.java')], [edge], {}, [ctx], [], [proof])
+        [Node('caller', 'method', 'caller', 'Z.java'),
+         Node('http-request', 'http_request_definition', 'GET /orders', 'Caller.java')],
+        [edge], {}, [ctx], [], [proof]).canonical_order()
+    before = deepcopy(graph.to_dict())
     result = augment_framework_graph(tmp_path, graph, ctx)
+    assert result.to_dict() == result.canonical_order().to_dict()
+    assert graph.to_dict() == before
     assert edge in result.edges and proof in result.evidence
-    assert next(n for n in result.nodes if n.id == 'http-request') == graph.nodes[1]
+    assert next(n for n in result.nodes if n.id == 'http-request') == next(n for n in graph.nodes if n.id == 'http-request')
     assert not any(d.get('code') == 'PERSISTENCE_REALM_UNPROVEN' for d in result.diagnostics)
 
 
@@ -412,6 +418,7 @@ def test_actual_two_persistence_units_choose_their_own_physical_realm(actual_rea
     foreign = contexts[1]['id']
     foreign_nodes = deepcopy([n for n in local.nodes if (n.metadata or {}).get('context_id') == foreign])
     fresh = augment_framework_graph(root, local, contexts[0])
+    assert fresh.to_dict() == fresh.canonical_order().to_dict()
     assert [n for n in fresh.nodes if (n.metadata or {}).get('context_id') == foreign] == foreign_nodes
     before = (root / '.kgmaker/graph.json').read_bytes()
     ambiguous = inspect_jvm(root, home=home, kotlin_backend=backend, classpath=jars, publish=False,

@@ -253,3 +253,16 @@ ranking nor framework discovery proves dispatch, test execution, data
 availability or completeness. S17 is responsible for model-budget/inventory
 separation; other source, compiler, native platform and optional toolchain
 combinations remain covered only by their owning checks where actually run.
+
+
+## Corrective native CI integration checkpoint (2026-12-21)
+
+The prior integration hold was not ignored: [#285](https://github.com/p-rum/kgmaker/pull/285)
+was independently [approved](https://github.com/p-rum/kgmaker/pull/285#pullrequestreview-6434939473)
+at `4fe254fbfb65522bbbb616d214fdd303311d0afc` and merged into actual
+main `bcb39b5e5e58ee4a91ff95efadb90e4a1d619c39` (tree
+`d32a77b004001edca47f2a8d45b29c3323cece64`). See
+[Change300](300_canonicalNativeGraphOrder.md) for the reproduced five failures,
+scoped correction tests, and actual merge receipt. That correction resolves
+the prior known hold; current integrated #284 verification is separate
+and pending at this checkpoint. Earlier frozen measurements remain historical.

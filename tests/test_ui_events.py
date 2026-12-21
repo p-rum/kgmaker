@@ -65,16 +65,28 @@ def test_intrinsic_and_verified_wrapper_have_library_bound_event_evidence(ui_pro
 
 @pytest.mark.parametrize('change', ['runtime-version', 'types-version', 'declaration'])
 def test_changed_or_unsupported_library_never_reuses_version_rule(ui_project, change):
-    _, original = inspect(ui_project)
+    original_result, original = inspect(ui_project)
+    assert handler_names(original) == {'direct', 'forwarded'}
     if change == 'declaration':
         file = ui_project / 'node_modules/@types/react/index.d.ts'
         file.write_text(file.read_text() + '\n// changed declaration\n')
     else:
         file = ui_project / ('node_modules/react/package.json' if change == 'runtime-version' else 'node_modules/@types/react/package.json')
         data = json.loads(file.read_text()); data['version'] = '99.0.0'; file.write_text(json.dumps(data))
-    _, changed = inspect(ui_project)
+    changed_result, changed = inspect(ui_project)
     assert not handler_names(changed)
-    assert changed.contexts[-1]['id'] != original.contexts[-1]['id']
+    # The context inventory is canonical, not in compiler-capture order.
+    # Compare the unique selected production TypeScript compiler context.
+    def compiler_context_id(result, graph):
+        contexts = [c for c in graph.contexts if c.get('language') == 'typescript'
+                    and c.get('scope') == 'production' and c.get('mode') == 'BUILD_IMPORT'
+                    and c.get('repo_id') == 'ui-fixture']
+        assert len(contexts) == 1
+        assert contexts[0]['id'] == result['context']['id']
+        return contexts[0]['id']
+
+    assert compiler_context_id(changed_result, changed) != compiler_context_id(original_result, original)
+    assert changed.fingerprint() != original.fingerprint()
     assert any(d['code'] == 'UNSUPPORTED_UI_ADAPTER' for d in changed.diagnostics)
 
 

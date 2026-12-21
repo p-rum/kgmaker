@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [300](300_canonicalNativeGraphOrder.md) | Correct native graph order after integration |
 | [299](299_unifyContextRanking.md) | Unify scoped source and test navigation |
 | [298](298_recordJvmDiscoveryMergeReceipt.md) | Record the merged JVM test discovery verification gate |
 | [297](297_resolveScopedFileImpact.md) | Resolve scoped file impact |
