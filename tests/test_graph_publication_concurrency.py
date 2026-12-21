@@ -297,7 +297,8 @@ def test_confluence_scan_stages_related_outputs_on_destination_filesystem(tmp_pa
 
     monkeypatch.setattr(store.os, "replace", no_cross_directory_replace)
     assert scan(root, generate_docs=False, confluence_dir="export", report=str(report_arg)) == 0
-    assert replaced == [report, index, graph]
+    marker = root / store.PUBLICATION_LOCK
+    assert replaced == [marker, marker, report, index, graph]
     assert "Gateway" in report.read_text()
     assert "Routing.html" in index.read_text()
     assert any(node.id == "confluence:Routing.html" for node in store.load_graph(root).nodes)

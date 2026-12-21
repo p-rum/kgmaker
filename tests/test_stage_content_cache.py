@@ -651,7 +651,12 @@ def test_abort_removes_own_empty_directories_without_deleting_concurrent_content
         calls += 1
         if calls == 2: raise RuntimeError('aborted')
     with pytest.raises(RuntimeError): store.save_graph(graph, tmp_path, before_replace=guard)
-    assert not (tmp_path / '.kgmaker').exists()
+    # Keep exactly the stable kernel-arbitration inode. Unlinking it on
+    # failure could split cooperating publishers across two lock inodes.
+    guard_path = store.PUBLICATION_GUARD.as_posix()
+    assert snapshot(tmp_path) == {'main.py': b'x = 1\n', guard_path: b''}
+    assert sorted(path.relative_to(tmp_path).as_posix() for path in (tmp_path / '.kgmaker').rglob('*')) == [
+        '.kgmaker/workflow', guard_path]
     calls = 0
     def concurrent():
         nonlocal calls
@@ -660,7 +665,7 @@ def test_abort_removes_own_empty_directories_without_deleting_concurrent_content
             (tmp_path / '.kgmaker/concurrent').write_text('other writer')
             raise RuntimeError('aborted')
     with pytest.raises(RuntimeError): store.save_graph(graph, tmp_path, before_replace=concurrent)
-    assert snapshot(tmp_path) == {'main.py': b'x = 1\n', '.kgmaker/concurrent': b'other writer'}
+    assert snapshot(tmp_path) == {'main.py': b'x = 1\n', '.kgmaker/concurrent': b'other writer', guard_path: b''}
 
 
 def test_rollback_does_not_overwrite_concurrently_replaced_generated_file(tmp_path):

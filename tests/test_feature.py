@@ -149,13 +149,19 @@ class FeatureTests(unittest.TestCase):
             try:
                 graph.chmod(0)
                 self.assertFalse(os.access(graph, os.R_OK))
-                prior_revision = store.graph_revision(self.root)
-                self.assertIsNotNone(prior_revision)
+                # Metadata remains observable, but an unreadable graph has no
+                # content-bound CAS identity and cannot be published over.
+                prior_stamp = store.graph_stamp(self.root)
+                self.assertIsNotNone(prior_stamp)
+                with self.assertRaises(store.GraphPublicationConflict):
+                    store.graph_revision(self.root)
                 code, result = self.cli('prepare', '--requirement', 'requirement.md', '--id', 'unreadable')
                 self.assertEqual((code, result['exit_code']), (2, 2), result)
                 self.assertIn('Unavailable Flyway configuration: src/main/resources/application.properties', result['error'])
                 self.assertFalse((self.root / '.kgmaker/analyses/unreadable').exists())
-                self.assertEqual(store.graph_revision(self.root), prior_revision)
+                self.assertEqual(store.graph_stamp(self.root), prior_stamp)
+                with self.assertRaises(store.GraphPublicationConflict):
+                    store.graph_revision(self.root)
             finally:
                 graph.chmod(mode)
         self.assertEqual(graph.read_bytes(), before)

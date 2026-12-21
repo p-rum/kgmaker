@@ -27,6 +27,8 @@ jobs:
       - run: mvn -B -ntp -C -f workers/excel/pom.xml package
       - run: python workers/excel/verify_distribution.py
       - run: python -m pytest -q tests/test_excel_migration.py
+      - name: Native local graph publication and restart recovery
+        run: python -m pytest -q tests/test_atomic_generations.py
 
   windows-user-install:
     runs-on: windows-latest

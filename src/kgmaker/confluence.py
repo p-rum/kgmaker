@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from .analysis_model import AnalysisError, atomic_write, read_json, read_regular_prefix
+from .analysis_model import AnalysisError, atomic_write, decode_json, read_regular_bytes, read_regular_prefix, safe_path
 from .model import Edge, KnowledgeGraph, Node
 
 CONFLUENCE_CACHE_FILE = Path(".kgmaker/confluence-index.json")
@@ -232,9 +232,9 @@ def _parse_mermaid(source: str) -> list[tuple[str, str, str]]:
     return relations
 
 
-def _parse_drawio(path: Path, source_file: str) -> list[tuple[str, str, str]]:
+def _parse_drawio(data: bytes, source_file: str) -> list[tuple[str, str, str]]:
     try:
-        root = ET.fromstring(path.read_text(encoding="utf-8", errors="ignore"))
+        root = ET.fromstring(data.decode("utf-8", errors="ignore"))
     except (OSError, ET.ParseError, UnicodeError):
         return []
     labels: dict[str, str] = {}
@@ -255,21 +255,21 @@ def _parse_drawio(path: Path, source_file: str) -> list[tuple[str, str, str]]:
     return relations
 
 
-def _parse_svg(path: Path) -> list[tuple[str, str, str]]:
+def _parse_svg(data: bytes) -> list[tuple[str, str, str]]:
     # Structured SVG text is useful as entity evidence; connectors without a
     # semantic marker remain intentionally unasserted.
     try:
-        root = ET.fromstring(path.read_text(encoding="utf-8", errors="ignore"))
+        root = ET.fromstring(data.decode("utf-8", errors="ignore"))
     except (OSError, ET.ParseError, UnicodeError):
         return []
     labels = [" ".join("".join(node.itertext()).split()) for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "text"]
     return [] if len(labels) < 2 else []
 
 
-def _document_from_html(path: Path, export_root: Path, digest: str) -> ConfluenceDocument:
+def _document_from_html(path: Path, export_root: Path, digest: str, data: bytes) -> ConfluenceDocument:
     relative = _safe_rel(str(path.relative_to(export_root)))
     parser = _ExportHTMLParser()
-    parser.feed(path.read_text(encoding="utf-8", errors="replace"))
+    parser.feed(data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
     title = parser.title or (parser.headings[0] if parser.headings else path.stem)
     links = sorted({_resolve_local_ref(value, relative) for value in parser.links if _resolve_local_ref(value, relative)})
     attachments = sorted({_resolve_local_ref(value, relative) for value in parser.attachments if _resolve_local_ref(value, relative)})
@@ -316,7 +316,8 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
     attachments: list[dict[str, Any]] = []
     for path in discover_export(export_root):
         relative = _safe_rel(str(path.relative_to(export_root)))
-        digest = _sha(path)
+        data = read_regular_bytes(safe_path(export_root, relative))
+        digest = hashlib.sha256(data).hexdigest()
         cached = old_pages.get(relative)
         if isinstance(cached, dict) and cached.get("sha256") == digest:
             documents.append(ConfluenceDocument(**{key: cached.get(key, default) for key, default in {
@@ -325,13 +326,16 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
                 "approvals": [],
             }.items()}))
         else:
-            documents.append(_document_from_html(path, export_root, digest))
+            documents.append(_document_from_html(path, export_root, digest, data))
     for document in documents:
         document.approvals = []
     by_file = {document.file: document for document in documents}
-    approvals_path = export_root / APPROVALS_FILE
+    approvals_path = safe_path(export_root, APPROVALS_FILE)
+    approvals_hash = None
     if approvals_path.is_file():
-        approvals = read_json(approvals_path)
+        data = read_regular_bytes(approvals_path)
+        approvals_hash = hashlib.sha256(data).hexdigest()
+        approvals = decode_json(data, approvals_path.name)
         if not isinstance(approvals, dict) or approvals.get("schema_version") != 1 \
                 or not isinstance(approvals.get("requirements"), list):
             raise AnalysisError("Invalid approved-requirements sidecar")
@@ -363,14 +367,17 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
             document.approvals.append(item)
     referenced = {item for doc in documents for item in [*doc.attachments, *doc.images]}
     for relative in sorted(referenced):
-        attachment_path = export_root / relative
+        attachment_path = safe_path(export_root, relative)
         if not attachment_path.is_file():
             continue
-        digest = _sha(attachment_path)
         relations: list[tuple[str, str, str]] = []
         ext = attachment_path.suffix.casefold()
         if ext in DIAGRAM_EXTENSIONS:
-            relations = _parse_drawio(attachment_path, relative) if ext in {".drawio", ".xml"} else _parse_svg(attachment_path)
+            data = read_regular_bytes(attachment_path)
+            digest = hashlib.sha256(data).hexdigest()
+            relations = _parse_drawio(data, relative) if ext in {".drawio", ".xml"} else _parse_svg(data)
+        else:
+            digest = _sha(attachment_path)
         attachments.append({"file": relative, "sha256": digest, "kind": "DIAGRAM" if ext in DIAGRAM_EXTENSIONS else "IMAGE", "relations": relations})
         for doc in documents:
             if relative in doc.attachments:
@@ -378,11 +385,39 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
     # Validate exact extraction before publishing any cache generation.
     for document in documents:
         _assertions_from_document(document)
-    cache = {"approvals_sha256": _sha(approvals_path) if approvals_path.is_file() else None,
+    cache = {"approvals_sha256": approvals_hash,
              "schema_version": 1, "directory": str(export_root), "pages": {doc.file: asdict(doc) for doc in documents}, "attachments": attachments}
     if persist_cache:
         _write_cache(repository_root, cache)
     return documents, attachments, cache
+
+
+def verify_export_publication(export_root, documents, attachments, cache):
+    """Verify exact captured local export inputs, including absent references."""
+    from .store import GraphPublicationConflict
+
+    pages = {document.file: document.sha256 for document in documents}
+    referenced = {path for document in documents for path in (*document.attachments, *document.images)}
+    attached = {item['file']: item['sha256'] for item in attachments}
+    expected = {'pages': pages, 'approvals': cache['approvals_sha256'],
+                'attachments': {path: attached.get(path) for path in sorted(referenced)}}
+    try:
+        if not export_root.is_dir():
+            raise GraphPublicationConflict("Confluence export directory unavailable before graph publication")
+        def observe(relative):
+            path = safe_path(export_root, relative)
+            return _sha(path) if path.is_file() else None
+        actual = {'pages': {_safe_rel(str(path.relative_to(export_root))): observe(_safe_rel(str(path.relative_to(export_root))))
+                            for path in discover_export(export_root)},
+                  'approvals': observe(APPROVALS_FILE),
+                  'attachments': {path: observe(path) for path in sorted(referenced)}}
+        if actual != expected:
+            raise GraphPublicationConflict('Confluence export inputs changed before graph publication')
+        return expected
+    except (OSError, ValueError) as error:
+        if isinstance(error, GraphPublicationConflict):
+            raise
+        raise GraphPublicationConflict('Confluence export inputs unavailable before graph publication') from error
 
 
 def current_documentation_assertions(cache: dict[str, Any]) -> list[dict[str, Any]]:
