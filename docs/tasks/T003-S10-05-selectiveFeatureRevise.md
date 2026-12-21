@@ -74,4 +74,4 @@ simultaneous revisions, missing lineage and rollback. Validate retained claims
 against a fresh analysis oracle. Count retained and recomputed IDs. Check no
 automatic model call, no automatic approval and no write on a rejected patch.
 
-Current scoped implementation and actual product evidence: [Change330](../changes/330_implementSelectiveFeatureRevision.md), [AC05 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+Current scoped implementation and actual product evidence: [Change330](../changes/330_implementSelectiveFeatureRevision.md), [AC05 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct. Actual merged receipt: [Change331](../changes/331_recordSelectiveFeatureRevisionMergeReceipt.md).

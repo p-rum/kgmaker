@@ -62,3 +62,7 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$PWD/src /workspace/scratch/957593fd6ee0/te
 ## Planner and review
 
 Independent actual-product [APPROVE on e8faceca](https://github.com/p-rum/kgmaker/pull/314#pullrequestreview-6439511617): 224 independently focused PASS, exact 17-document parity exception checked, no material findings. Final metadata head review and actual merge remain separate. Pure completion planner PASS, 154 IDs, jobs=32; all task declarations, owner, dependencies and verification dependencies unchanged. W05 PLANNED/NOT_RUN → PR_OPEN/VERIFIED_IN_SCOPE, action implement → resume, priority 2 → 1; one PR link (314), no blockers. Only the two still-blocked S11-W05/S11-W07 descriptions updated; both remain blocked until actual merge. Dispatch membership identical, W05 resume prioritized. One specification fingerprint changed solely due to reciprocal evidence link. Serialized plan SHA256 before `b440a6fe9140c1242e2da8a13bd16125fca1ddab298427d08c4738d5272e0bc7`, after `3708c7fd3aba550229cf7f7e280aa0c199ed83775aacaedb43d60295d875fd1a`. No task dispatch or external operation. Numbering: actual main maximum Change329, reserved next Change330.
+
+## Actual W05 merge receipt
+
+Historical PR_OPEN evidence above is preserved. [Change331](331_recordSelectiveFeatureRevisionMergeReceipt.md) records the actual merged main `6bbce96bd14beef271acc1e0a3e5f1f500cff75d`, approved head `ebc4edfa5c22d8b6bd62d58dc7a42e2c0762aa0e`, bounded MERGED / VERIFIED_IN_SCOPE and dependency readiness.
