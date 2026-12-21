@@ -507,3 +507,53 @@ def test_machine_only_scan_ignores_invalid_unused_view_but_not_its_recovery(tmp_
     assert (other / store.GRAPH_FILE).read_bytes() == before[store.GRAPH_FILE]
     assert (other / 'report.md').read_bytes() == interrupted[Path('report.md')]
     assert (other / store.PUBLICATION_LOCK).exists()
+
+
+def test_caught_interruption_with_foreign_index_keeps_journal_until_repaired(tmp_path, monkeypatch):
+    from kgmaker.cli import check
+    from kgmaker.confluence import CONFLUENCE_CACHE_FILE
+    from kgmaker.analysis_model import read_json
+    from kgmaker.graph_provider import QueryReadRace, _query_generation_revision
+
+    graph = tmp_path / store.GRAPH_FILE
+    marker = tmp_path / store.PUBLICATION_LOCK
+    index = tmp_path / CONFLUENCE_CACHE_FILE
+    export = tmp_path / 'export'
+    export.mkdir()
+    page = export / 'Routing.html'
+    page.write_text('<h1>First</h1>')
+    assert scan(tmp_path, confluence_dir='export', report='report.md') == 0
+    prior_graph, prior_index = graph.read_bytes(), index.read_bytes()
+    page.write_text('<h1>Second</h1>')
+    real_replace = store.os.replace
+    independent = b'{"external":true}\n'
+
+    def interrupt(source, destination):
+        real_replace(source, destination)
+        if destination == index:
+            index.write_bytes(independent)
+            raise KeyboardInterrupt
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(store.os, 'replace', interrupt)
+        with pytest.raises(KeyboardInterrupt):
+            scan(tmp_path, confluence_dir='export', report='report.md')
+    assert index.read_bytes() == independent and graph.read_bytes() == prior_graph
+    assert marker.is_file()
+    record = read_json(marker)
+    entry = next(row for row in record['entries'] if row['target'] == str(index))
+    backup = index.parent / entry['backup']
+    assert backup.read_bytes() == prior_index
+    with pytest.raises(QueryReadRace):
+        _query_generation_revision(tmp_path)
+    assert check(tmp_path) == 3
+    assert any('publication in progress or interrupted' in item
+               for item in feature.snapshot(tmp_path)[1]['limitations'])
+    assert scan(tmp_path, confluence_dir='export', report='report.md') == 3
+    assert index.read_bytes() == independent and graph.read_bytes() == prior_graph
+    assert read_json(marker) == record and backup.read_bytes() == prior_index
+    # The owner resolves the edit by restoring prior bytes, then retries.
+    index.write_bytes(prior_index)
+    assert scan(tmp_path, confluence_dir='export', report='report.md') == 0
+    assert not marker.exists() and not backup.exists()
+    assert b'Second' in index.read_bytes()
