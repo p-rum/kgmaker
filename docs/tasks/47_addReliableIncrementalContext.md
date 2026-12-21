@@ -217,15 +217,18 @@ zachová důvod i při změně doloženého místního člena. Rozsah se týká 
 migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověření.
 [Záznam důkazu](../changes/291_indexLocalForeignKeyMembers.md).
 
-Samostatné ověření T047-AC03 v [PR #296](https://github.com/p-rum/kgmaker/pull/296) nad aktuální
-sloučenou W03 základnou rozlišuje kompletní AND alternativy, nezávislé OR
-citace a stabilní ID přežívajících důkazů u sdílených entit. Zachová původ a
-SYNTAX_CANDIDATE kind bez povýšení na compiler/runtime důkaz; odmítne neúplné
-skupiny, neplatného producenta, odkaz a konflikt zachycené revize. Používá
-existující W01/W02 kontrakty, nikoli novou publikační autoritu; nemění vlastní
-přejímku W02/W03. [Přesné aktuální ověření, limity a stav PR_OPEN](../changes/316_supportGroupedSemanticEvidence.md).
-Obecné compiler AND producenty, S04 dirty closure a W04 parity tento rozsah
-nedokládá.
+Independent T047-AC03 verification in merged [PR #296](https://github.com/p-rum/kgmaker/pull/296)
+on the actual merged W03 base distinguishes complete AND alternatives,
+independent OR citations and stable surviving evidence IDs for shared entities.
+It preserves provenance and `SYNTAX_CANDIDATE` kind without promotion to
+compiler/runtime evidence; it rejects incomplete groups, invalid producers or
+references, and captured revision conflicts. It reuses existing W01/W02
+contracts rather than introducing a new publication authority, and does not
+change W02/W03 acceptance. [Exact verification and limits](../changes/316_supportGroupedSemanticEvidence.md)
+record the tested product. [Actual merge receipt](../changes/317_recordGroupedSupportMergeReceipt.md)
+records MERGED / VERIFIED_IN_SCOPE and the independent review. This scope does
+not certify general compiler AND producers, S04 dirty closure or W04 parity.
+
 
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 

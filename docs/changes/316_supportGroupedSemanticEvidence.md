@@ -36,3 +36,16 @@ Pure completion planner on isolated copies of the before/after canonical task sp
 Run the default full suite with CPython 3.12.16 and test dependencies (`PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/src" python -B -m pytest -p no:cacheprovider -q -rs`); for actual focused/native checks supply prepared JDK21, TS5.7.3, actual K1/K2 workers and `KGMAKER_REQUIRE_WORKERS=1 KGMAKER_REQUIRE_K2=1`. Native selection: `tests/test_graph_provider.py::test_real_compiler_query_remains_conservative_and_offline`, `tests/test_reverse_dependency_index.py::test_actual_jvm_isolated_stale_peer_publication_and_guards`, `::test_actual_frontend_publication_retains_javac_flyway_and_index_owner`, `::test_actual_javac_records_historical_callers_only_in_local_publication`. Build the wheel from a clean Git archive with `pip wheel --no-build-isolation --no-deps`; install into an independent venv with `pip install --no-deps --no-index`, run installed tests with `-o pythonpath=` and only pytest dependency site-packages on `PYTHONPATH`, never the source checkout. Exact current test log SHA256: focused `c7c33b3ccea92526d2d27bfc5b6719fefa920af55b9eed58b4db308d4a4d076c`, completion `6459acd90064b0cf61bcaf7fbaa2bf2cf65c7aa0714d36f5860364fe654c3889`, combined `bdbeb06d5245b877ff9f6a9d9b7add58aed1b8982f27e0ec3178748c6cd0c00d`, native `3c12b4a197f162fe9601272b5134f32a3f64353b6bfdb01e916e33a98b836e0b`, installed `f18afe4dcef7972d23d59cd05f957c5133d374e668752575bc677fed0e61f697`, final note-completion `5a7a0b1ded7ae20d7c0fb9a0fdac451dee15f72ac198b798ff6b5ae57686c526`.
 
 At 10:12 UTC, exact published integrated-product hosted [Test](https://github.com/p-rum/kgmaker/actions/runs/50777327946) and [PR Review Agent](https://github.com/p-rum/kgmaker/actions/runs/50777328059) both queued; no concrete hosted failure observed then, not successful CI. Actual product and docs independent current-head review/ready/mergeability/CI observation remain separate. Update canonical status and acceptance only after exact scoped gates, preserve historical W02/W03 and other acceptance records. No actual S03 merge claimed by this implementation note.
+
+## Actual S03 merge receipt
+
+[PR #296](https://github.com/p-rum/kgmaker/pull/296) actually merged
+`da88905905a1d15a18cf36907921599dd8654013`, approved head
+`97a21456669e7b7f77a18eca2dd8048b801e8f33`, base `3e2be6d027bb0a99dea3ce912094c83b6e3fadb9`,
+merge tree `2173c5ddeb420c78fe0820be82c26e2ed5d1aed9` (identical to approved head).
+[Independent final T045 APPROVE](https://github.com/p-rum/kgmaker/pull/296#pullrequestreview-6438324120)
+was a GitHub review COMMENT, not formal APPROVED. See [Change317](317_recordGroupedSupportMergeReceipt.md)
+for the actual merge, scoped acceptance boundary, hosted CI observation and
+completion inventory reconciliation. The original implementation evidence above
+retains its dated PR_OPEN state at recording time; current canonical delivery
+is MERGED / VERIFIED_IN_SCOPE.
