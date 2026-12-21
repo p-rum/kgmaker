@@ -33,7 +33,8 @@ def _location(root: Path, item: dict, packet: dict) -> None:
     kind = item.get("kind")
     if kind == "HUMAN_DECISION":
         decision = next((a for a in packet["answers"] if a["decision_id"] == item.get("decision_id")), None)
-        if decision is None or any(item.get(k) != decision[k] for k in ("answer", "revision", "approval_status")):
+        if (decision is None or any(item.get(k) != decision[k] for k in ("answer", "revision", "approval_status"))
+                or item.get("question_id", decision["question_id"]) != decision["question_id"]):
             raise AnalysisError("Human decision must match an explicit packet answer and approval status")
         return
     if kind == "REQUIREMENT":
@@ -255,6 +256,12 @@ def _validate_candidate(root: Path, packet: dict, data: object) -> list[str]:
             errors.append("question.blocking must be boolean")
         if item.get("status") == "ANSWERED" and not any(a["question_id"] == item.get("id") for a in packet["answers"]):
             errors.append("Answered question has no explicit packet answer")
+    if packet.get("revision_plan", {}).get("retained_decisions"):
+        from .feature import verify_retained_decisions
+        try:
+            verify_retained_decisions(root, packet, candidate)
+        except AnalysisError as exc:
+            errors.append(str(exc))
     for item in candidate["input_requirements"]:
         strings(item, "name")
         refs(item, "requirement_ids", requirements, True)
@@ -403,3 +410,194 @@ def _validate_candidate(root: Path, packet: dict, data: object) -> list[str]:
                 or any(q.get("blocking") and (q.get("status") != "ANSWERED" or not any(a["question_id"] == q.get("id") and a["approval_status"] == "APPROVED" for a in packet["answers"])) for q in candidate["questions"])):
             errors.append("READY requires complete processing and approved blocking decisions")
     return sorted(set(errors))
+
+
+def revision_selection(root: Path, previous: dict, candidate: dict, packet: dict) -> tuple[dict, dict]:
+    """Select a mechanically supportable subset, never infer semantic independence.
+
+    Old IDs are exact receipt-bound records, not names to match. A retained
+    row and every explicit dependency must remain supportable in the new
+    packet; unsupported/missing lineage is conservatively recomputed. The
+    candidate template remains pending and is independently validated.
+    """
+    from copy import deepcopy
+    from .analysis_model import digest, inventory_candidate
+
+    rows = {item['id']: (collection, item) for collection in COLLECTIONS for item in candidate[collection]}
+    reasons, dependencies = {}, {identity: set() for identity in rows}
+    old_answers = {answer['question_id']: answer for answer in previous['answers']}
+    new_answers = {answer['question_id']: answer for answer in packet['answers']}
+    changed_questions = {key for key in old_answers.keys() | new_answers.keys()
+                         if old_answers.get(key) != new_answers.get(key)}
+    requirements = {item['id']: item for item in candidate['requirements']}
+    questions = {item['id']: item for item in candidate['questions']}
+    changed_requirements = {identity for qid in changed_questions if qid in questions
+                            for identity in questions[qid]['requirement_ids']}
+    exact_quotes = {identity for identity, item in requirements.items()
+                    if previous['requirement'].count(item['source_quote']) == 1
+                    and packet['requirement'].count(item['source_quote']) == 1}
+    old_graph = set(previous['allowed_graph_ids'])
+    fresh_graph = set(packet['allowed_graph_ids'])
+    graph_unchanged = (previous.get('graph_selection') == packet.get('graph_selection')
+                       and isinstance(previous['baseline'].get('graph_fingerprint'), str)
+                       and previous['baseline'].get('graph_fingerprint') == packet['baseline'].get('graph_fingerprint'))
+    decision_origins = {}
+    unknown_dependency = False
+    proposal_ids = {row['id'] for row in candidate['proposal']['nodes']}
+
+    def reject(identity, reason):
+        reasons.setdefault(identity, reason)
+
+    def graph_supported(identity):
+        return identity in fresh_graph and graph_unchanged
+
+    for identity, (collection, item) in rows.items():
+        for field in ('requirement_ids', 'question_ids', 'evidence_ids', 'dependency_ids', 'entity_ids',
+                      'source_ids', 'proposal_ids'):
+            for reference in item.get(field, []):
+                if reference in rows:
+                    dependencies[identity].add(reference)
+                elif reference in old_graph:
+                    if not graph_supported(reference):
+                        reject(identity, 'GRAPH_SUPPORT_CHANGED')
+                elif reference in proposal_ids:
+                    reject(identity, 'PROPOSAL_REEVALUATION_REQUIRED')
+                else:
+                    reject(identity, 'UNKNOWN_DEPENDENCY')
+                    unknown_dependency = True
+        if collection == 'requirements':
+            if identity not in exact_quotes:
+                reject(identity, 'REQUIREMENT_QUOTE_CHANGED_OR_AMBIGUOUS')
+            if identity in changed_requirements:
+                reject(identity, 'LINKED_DECISION_CHANGED')
+        elif collection == 'questions':
+            if identity in changed_questions:
+                reject(identity, 'DECISION_CHANGED')
+            if item['status'] == 'ANSWERED' and (not new_answers.get(identity) or
+                                               new_answers[identity]['approval_status'] != 'APPROVED'):
+                reject(identity, 'DECISION_NOT_APPROVED')
+        elif collection == 'evidence':
+            if item['validity'] != 'VALID':
+                reject(identity, 'EVIDENCE_NOT_VALID')
+            if item['kind'] == 'HUMAN_DECISION':
+                matches = [answer for answer in previous['answers'] if answer['decision_id'] == item.get('decision_id')]
+                if len(matches) != 1 or matches[0]['question_id'] not in questions:
+                    reject(identity, 'DECISION_LINEAGE_UNAVAILABLE')
+                    unknown_dependency = True
+                else:
+                    answer = matches[0]
+                    qid = answer['question_id']
+                    dependencies[identity].add(qid)
+                    if (new_answers.get(qid) != answer or answer['approval_status'] != 'APPROVED'
+                            or any(item.get(key) != answer[key] for key in ('answer', 'revision', 'approval_status'))
+                            or item.get('question_id', qid) != qid):
+                        reject(identity, 'DECISION_CHANGED_OR_NOT_APPROVED')
+                    else:
+                        from .feature import retained_decision_origin
+                        try:
+                            origin = retained_decision_origin(root, previous, item, candidate)
+                            decision_origins[identity] = ({key: value for key, value in origin.items() if key != 'evidence_id'} if origin else
+                                {'question_id': qid, 'decision_id': answer['decision_id'],
+                                 'decision_revision': answer['revision'], 'packet_id': previous['packet_id'],
+                                 'analysis_revision': previous['revision'], 'candidate_hash': digest(candidate)})
+                        except AnalysisError:
+                            reject(identity, 'DECISION_ORIGIN_UNAVAILABLE')
+            try:
+                _location(root, item, packet)
+            except (AnalysisError, OSError, UnicodeError, KeyError, IndexError, TypeError, ValueError):
+                reject(identity, 'EVIDENCE_REVALIDATION_FAILED')
+        elif collection == 'input_requirements':
+            if not (item['evidence_ids'] or item['dependency_ids']):
+                # A declaration with no exact support links does not prove
+                # independence even if its labels resemble an old decision.
+                reject(identity, 'UNKNOWN_DEPENDENCY')
+                unknown_dependency = True
+            if item['availability'] == 'NOT_FOUND_IN_SCOPE' and (
+                    item.get('search_fingerprint') != packet['baseline']['working_tree_fingerprint']):
+                reject(identity, 'NEGATIVE_SCOPE_CHANGED')
+        elif collection in {'capability_matches', 'impact_paths', 'test_plan'}:
+            if not item.get('evidence_ids'):
+                reject(identity, 'SUPPORT_REEVALUATION_REQUIRED')
+            if item.get('validity', 'VALID') != 'VALID':
+                reject(identity, 'EVIDENCE_NOT_VALID')
+        else:
+            # Proposal prose, alternatives and unbound criteria are not
+            # mechanical facts. Leave their original records in history.
+            reject(identity, 'SEMANTIC_REEVALUATION_REQUIRED')
+
+    # TO_BE relations cannot prove availability or execution. However, an
+    # explicit possible dependency from a candidate row to an affected target
+    # prevents us from asserting that row is independently retainable.
+    for edge in candidate['proposal']['edges']:
+        identity, target = edge['source'], edge['target']
+        if identity not in rows:
+            continue  # Proposal nodes themselves are always recomputed.
+        if edge['kind'] not in {'requires_input', 'depends_on_decision', 'blocked_by'}:
+            reject(identity, 'PROPOSAL_RELATION_REEVALUATION_REQUIRED')
+        elif target in rows:
+            dependencies[identity].add(target)
+        elif target not in old_graph or not graph_supported(target):
+            reject(identity, 'PROPOSAL_DEPENDENCY_UNPROVABLE')
+
+    if unknown_dependency:
+        for identity in rows:
+            reject(identity, 'UNKNOWN_DEPENDENCY_FALLBACK')
+
+    # A row's independent proof requires all of its explicitly named
+    # dependencies, not just one surviving citation. Addressed requirements
+    # also need their original solution/reuse support to remain represented.
+    while True:
+        count = len(reasons)
+        for identity, linked in dependencies.items():
+            affected = sorted(linked.intersection(reasons))
+            if affected:
+                reject(identity, 'DEPENDENCY_REOPENED:' + ','.join(affected))
+        for identity, item in requirements.items():
+            if item['status'] == 'ADDRESSED' and not any(identity in row.get('requirement_ids', []) and
+                    row['id'] not in reasons for row in candidate['changes'] + candidate['capability_matches']):
+                reject(identity, 'SOLUTION_SUPPORT_REOPENED')
+            if item['status'] == 'OPEN_QUESTION' and not any(identity in row['requirement_ids'] and
+                    row['id'] not in reasons for row in candidate['questions']):
+                reject(identity, 'QUESTION_REOPENED')
+        if count == len(reasons):
+            break
+
+    def template():
+        result = inventory_candidate(packet)
+        for collection in COLLECTIONS:
+            retained = [deepcopy(item) for item in candidate[collection] if item['id'] not in reasons]
+            if collection == 'requirements':
+                # A still-quoted requirement may be reopened, not copied as
+                # addressed. A missing quote needs fresh decomposition.
+                reopened = [{**deepcopy(item), 'status': 'UNRESOLVED'} for item in candidate['requirements']
+                            if item['id'] in reasons and item['id'] in exact_quotes]
+                if retained or reopened:
+                    result[collection] = retained + reopened
+            elif collection == 'questions':
+                represented = {item['id'] for item in result['requirements']}
+                reopened = [{**deepcopy(item), 'status': 'OPEN'} for item in candidate['questions']
+                            if item['id'] in reasons and set(item['requirement_ids']) <= represented]
+                result[collection] = retained + reopened
+            else:
+                result[collection] = retained
+        result['completion']['pending'].append('Re-evaluate reopened revision dependencies; no automatic approval.')
+        return result
+
+    selected = template()
+    if validate_candidate(root, packet, selected):
+        # Do not keep a subset which a fresh candidate cannot validate. Keep
+        # old evidence inspectable and require a new semantic assessment.
+        for identity in rows:
+            reject(identity, 'FRESH_VALIDATION_FALLBACK')
+        selected = inventory_candidate(packet)
+        selected['completion']['pending'].append('Prior subset could not be revalidated; re-evaluate all conclusions.')
+    retained_ids = sorted(set(rows) - set(reasons))
+    recompute = {**reasons, **{identity: 'PROPOSAL_REEVALUATION_REQUIRED' for identity in proposal_ids}}
+    plan = {'previous': {'packet_id': previous['packet_id'], 'revision': previous['revision'],
+                         'candidate_hash': digest(candidate)},
+            'retained': retained_ids, 'recompute': [{'id': key, 'reason': recompute[key]} for key in sorted(recompute)],
+            'retained_count': len(retained_ids), 'recompute_count': len(recompute),
+            'retained_decisions': [{'evidence_id': key, **decision_origins[key]}
+                                   for key in retained_ids if key in decision_origins],
+            'proposal_recompute_count': len(candidate['proposal']['nodes']) + len(candidate['proposal']['edges'])}
+    return plan, selected

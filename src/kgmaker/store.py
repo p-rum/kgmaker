@@ -218,19 +218,48 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         reserved.add(target)
         targets.append((destination, target, text.encode('utf-8')))
     targets.append((GRAPH_FILE, _graph_target(root, GRAPH_FILE), payload.encode('utf-8')))
+    def check(destination):
+        callback = before_replace
+        if destination == GRAPH_FILE:
+            if before_graph_replace is not None:
+                before_graph_replace()
+            if before_final_replace is not None:
+                callback = before_final_replace
+        if callback is not None:
+            callback()
+
+    def replacement_payload(destination):
+        if (destination == GRAPH_FILE and read_snapshot is not None and read_snapshot_guard is not None
+                and not read_snapshot_guard()):
+            # Optional proof drift need not invalidate otherwise sound graph
+            # facts. Discard the proof before the ordinary final source guard.
+            graph_data.pop("validated_source_read")
+            return (json.dumps(graph_data, indent=2, ensure_ascii=False,
+                               allow_nan=False, sort_keys=True) + "\n").encode('utf-8')
+        return None
+
+    _publish_files(targets, target_for, authoritative=GRAPH_FILE, check=check,
+                   replacement_payload=replacement_payload)
+    return graph_path, markdown_path
+
+
+def _publish_files(targets, target_for, *, authoritative, check=None, replacement_payload=None):
+    """Publish an ordered batch under the caller's existing publication lock.
+
+    Targets contain logical destination, resolved path and prepared bytes.
+    Authoritative destination is last. Every destination is re-resolved and
+    checked for concurrent changes; rollback only touches owned outputs.
+    This is in-process failure/cancellation protection, not crash recovery.
+    """
+    if not targets or targets[-1][0] != authoritative or len({path for _, path, _ in targets}) != len(targets):
+        raise ValueError('Publication must have distinct targets and an authoritative final destination')
     originals = {path: _file_state(path) for _, path, _ in targets}
     prepared, backups, replaced = {}, {}, {}
     created = []
 
     def guard(destination=None):
-        check = before_replace
-        if destination == GRAPH_FILE:
-            if before_graph_replace is not None:
-                before_graph_replace()
-            if before_final_replace is not None:
-                check = before_final_replace
         if check is not None:
-            check()
+            check(destination)
         for output, path, _ in targets:
             expected = replaced.get(path, originals[path])
             if target_for(output) != path or _file_state(path) != expected:
@@ -260,15 +289,10 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
             if original is not None:
                 backups[path] = temporary(path.parent, original[3], original[2])
         for destination, path, _ in targets:
-            if (destination == GRAPH_FILE and read_snapshot is not None and read_snapshot_guard is not None
-                    and not read_snapshot_guard()):
-                # Optional proof drift need not invalidate otherwise sound
-                # graph facts (e.g. changed, still-undecodable source bytes).
-                # Discard the proof BEFORE the ordinary final source guard.
-                graph_data.pop("validated_source_read")
-                proofless = json.dumps(graph_data, indent=2, ensure_ascii=False, allow_nan=False, sort_keys=True) + "\n"
+            payload = replacement_payload(destination) if replacement_payload is not None else None
+            if payload is not None:
                 original = originals[path]
-                replacement = temporary(path.parent, proofless.encode('utf-8'), original[2] if original else None)
+                replacement = temporary(path.parent, payload, original[2] if original else None)
                 old, prepared[path] = prepared[path], replacement
                 old.unlink(missing_ok=True)
             guard(destination)
@@ -295,7 +319,6 @@ def _save_graph(graph, root, generate_docs, before_replace, before_graph_replace
         for directory in reversed(created):
             with suppress(OSError):
                 directory.rmdir()
-    return graph_path, markdown_path
 
 
 def load_graph(root: Path) -> KnowledgeGraph | None:
