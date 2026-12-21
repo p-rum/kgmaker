@@ -225,3 +225,31 @@ corrected by #285 and integrated into #284. #286 doc-only Gradle job
 156546351252 failed during curl prerequisite download (HTTP 429 retries) before
 a product test executed. This is infrastructure-unverified, not evidence of
 a new product regression.
+
+
+## Actual merge receipt — 2026-12-21
+
+The [independent T045 verdict](https://github.com/p-rum/kgmaker/pull/287#pullrequestreview-6435333130)
+approved exact base `b1803e7927bacf482b6c88270498451b0deea30d` and head
+`8209d71459ee07456b445fe238aa27ad14fff453`. It was published as COMMENT
+because GitHub disallows formal own-PR approval. The review recorded 166
+PASS, 1 SKIP and 18 subtests, verified full/native test results and the
+actual four installed-wheel payloads, both reopened 8k outputs, binding
+digests, source citations, legacy read and fail-closed cases.
+
+Actual [PR #287](https://github.com/p-rum/kgmaker/pull/287) merged as
+`fe593b9cb2fbb44988f1b2fae84cb58863c4ced5`; its tree
+`c62f6119265af71204ed4dea25d4f0b764182bf2` equals the approved head.
+Only documentary evidence differs from the tested integrated product.
+Historical hosted Python 3.12 job 156553560709 failed exactly two old
+budget-contract tests (3381 PASS, 1443 SKIP, 1 expected XFAIL); both were
+corrected and independently rerun. On the corrected product all eight
+non-compiler [Test jobs](https://github.com/p-rum/kgmaker/actions/runs/50735151964)
+and [PR Review Agent Test Status](https://github.com/p-rum/kgmaker/actions/runs/50735152054)
+passed. Broader compiler-worker and final documentation-head CI remained
+pending at review; no overall CI PASS is claimed.
+
+[Change303](303_recordModelPayloadMergeReceipt.md) records the separate
+T048-S09 integration checkpoint. The actual merged S17 satisfies scoped
+T047-AC17 on current evidence; previous limits, unsupported guard cases,
+source-only provenance and S18/W06 performance exclusions remain unchanged.
