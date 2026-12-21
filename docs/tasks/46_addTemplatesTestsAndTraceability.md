@@ -129,6 +129,14 @@ Share the classifier with context suggestions. Reject ambiguous frameworks for
 code generation under AC03 while preserving supported case and data proposals.
 Never infer execution from discovery.
 
+Keep the current T046-S03 inventory row MERGED/PARTIAL until the revision-7
+classifier is merged and T046-AC09, including the affected AC03 selection
+regressions, is verified in scope. Cite its current revision and evidence in
+both inventories before changing the current step verdict to VERIFIED_IN_SCOPE.
+This gate concerns supported test discovery and selection; preserve earlier
+results and unsupported or untested variants at their original scope rather
+than re-certifying unrelated T046 criteria.
+
 **Tests.** Extend `tests/test_delivery.py` and `tests/test_production_scope.py`.
 On [Kotlin owners](48_completeImplementationHandoff.md#real-project-audit-handoff)
 select `OwnerRepositoryTest.kt` and JUnit Jupiter with a citation. In temporary

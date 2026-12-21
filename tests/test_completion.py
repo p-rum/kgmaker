@@ -137,6 +137,43 @@ def test_real_inventory_is_readable_without_a_network_or_a_graph(tmp_path):
     assert "T003-S11-W07" not in result["items"]["T047-S13"]["dependencies"]
 
 
+def test_ranking_waits_for_verified_jvm_discovery(tmp_path):
+    copy_real_inventory(tmp_path)
+    inventory = tmp_path / INVENTORY
+    links = [(row[1], row[2]) for line in inventory.read_text(encoding="utf-8").splitlines()
+             if (row := ROW.fullmatch(line))]
+
+    def ready(delivery, verification):
+        rows = []
+        for step, path in links:
+            if step == "T046-S03":
+                state = f"{delivery} | {verification}"
+            elif step in {"T047-S16", "T046-S04"}:
+                state = "PLANNED | NOT_RUN"
+            else:
+                state = "MERGED | VERIFIED_IN_SCOPE"
+            rows.append(f"| [{step}]({path}) | {state} | fixture | source | — | fixture |")
+        inventory.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        return plan(tmp_path, jobs=32)
+
+    # An earlier merged testgen implementation is not proof of the new JVM
+    # classifier. Ordinary testgen consumers retain their original contract.
+    partial = ready("MERGED", "PARTIAL")
+    assert "T047-S16" not in partial["dispatch"]
+    assert partial["items"]["T047-S16"]["verification_dependencies"] == ("T046-S03",)
+    assert partial["items"]["T047-S16"]["blockers"] == [
+        "T046-S03: MERGED/PARTIAL; VERIFIED_IN_SCOPE required",
+    ]
+    assert "T046-S04" in partial["dispatch"]
+
+    failed = ready("MERGED", "FAIL")
+    assert "T047-S16" not in failed["dispatch"]
+    unmerged = ready("PR_OPEN", "VERIFIED_IN_SCOPE")
+    assert "T047-S16" not in unmerged["dispatch"]
+    verified = ready("MERGED", "VERIFIED_IN_SCOPE")
+    assert "T047-S16" in verified["dispatch"]
+
+
 @pytest.mark.parametrize("first,second", [("T051-S05", "T051-S07"), ("T051-S07", "T051-S05")])
 def test_release_waits_for_status_and_review_before_incident_followup(tmp_path, first, second):
     copy_real_inventory(tmp_path)

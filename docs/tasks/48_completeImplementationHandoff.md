@@ -26,7 +26,10 @@ owners. It has no separate product implementation.
 Start with **[T047-S14](47_addReliableIncrementalContext.md#t047-s14--canonical-graph-order-across-processes)**.
 A false stale verdict makes evidence from later steps difficult to trust.
 T047-S15 can proceed independently on import resolution. Reproduce the JVM
-discovery gap under T046-S03 before integrating test suggestions in S16.
+discovery gap under T046-S03 before integrating test suggestions in S16. S16
+has an explicit verified dependency on T046-S03: the classifier must be merged,
+with current T046-AC09 evidence checked before dispatch. Ordinary consumers of
+its previously merged testgen contract retain their original dependencies.
 Defer additional specialist agents until the first three rows pass.
 
 | Audit priority | Assign to | Exit check for the owner |
@@ -116,7 +119,8 @@ kgmaker inspect frontend --tsconfig src/tsconfig.app.json --ui-framework angular
 
 **T048-AC11 check.** In an isolated copy of the inventory, verify unique IDs,
 step-specific dependencies, existing owner links and no pending cycle. Simulate
-blocked and delivered prerequisites through the release and incident steps.
+blocked and delivered prerequisites through the classifier/ranking, release and
+incident steps.
 Run `PYTHONPATH=src python -m pytest -q tests/test_completion.py tests/test_completion_handoff.py`.
 These tests validate the handoff only. The product criteria above start NOT_RUN.
 

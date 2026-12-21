@@ -16,6 +16,9 @@ The [2026-12-21 handoff](tasks/48_completeImplementationHandoff.md#real-project-
 adds 13 planned steps and [new criteria](acceptance-inventory.md#real-project-audit-criteria)
 under existing owners and T061. T046-S03, T047-S13 and six T003 packages
 retain their original rows. Their new scenarios have no product verdict yet.
+T046-S03 stays MERGED/PARTIAL until its merged revision-7 classifier has current
+T046-AC09 evidence and affected selection regressions verified in scope. T047-S16
+requires that verification; older testgen results retain their original scope.
 T048-S09 covers planning only. See [change 294](changes/294_planRealProjectAudit.md).
 
 ## Vývoj bez vlastního KGMAKERu — 2026-11-24

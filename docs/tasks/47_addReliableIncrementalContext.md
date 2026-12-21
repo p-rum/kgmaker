@@ -496,9 +496,15 @@ HTTP client remains unresolved. Compare refreshed and clean fixture results.
 ### T047-S16 — Consistent source and test selection
 
 - Depends on: T047-S01, T046-S03.
+- Verified dependencies: T046-S03.
 - Branch: `fix/t047-s16-context-ranking`.
 - T047-R16. A code question should reach implementation and callers before
   incidental references to the same spelling.
+
+Do not start from the historical testgen merge alone. The verified dependency
+requires the revision-7 JVM classifier (`T046-AC09`) and its affected regression
+checks on the current integrated revision. The host checks the cited evidence
+before dispatch; a planner verdict alone cannot certify freshness.
 
 1. Capture the candidates and reasons from `store.query_nodes`, task context,
    `context._rank_nodes` and feature preparation. Share the relevance policy

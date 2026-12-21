@@ -49,8 +49,12 @@ A changed inventory or specification fingerprint may invalidate an older plannin
 snapshot. Re-read the current source before dispatch. The T052 algorithm and
 its priorities are unchanged.
 
-Example for a coordinator. Start T047-S14 on the Kotlin reproduction. S17
-requires both S14 and S16. In the workflow track T051-S04 precedes S05 and S07.
+Example for a coordinator. Start T047-S14 on the Kotlin reproduction. S16
+requires the merged and verified revision-7 T046-S03 classifier (AC09 and
+selection regressions), not merely its historical partial delivery. This uses
+T052's existing verified dependency mechanism. The host checks the cited
+current evidence; prior untested or unsupported variants remain explicitly
+scoped. S17 requires both S14 and S16. In the workflow track T051-S04 precedes S05 and S07.
 Either can finish first. T061-S01 waits for both and S02 waits for S01.
 [Planner tests](../../tests/test_completion.py) cover both orders with copied
 specifications and controlled upstream delivery in temporary directories.
@@ -76,3 +80,37 @@ and attach actual evidence before upgrading a verdict.
 - NOT_RUN · full product suite, new product scenarios, independent review,
   live IDE, Windows, release and team pilot. This change only prepares the work.
   Earlier audit measurements serve as reproduction inputs.
+
+### Review follow-up — classifier readiness gate
+
+2026-12-21 · T048-S09/T048-AC11, T047-S16, T046-S03/T046-AC09 · base
+`157f3bd98f4690ec8a0da33e7bfa601cc163012c` (initial PR #279 head).
+The independent review found a concrete readiness mismatch: an ordinary merged
+dependency let T047-S16 dispatch while the new JVM classifier was still unverified.
+The copied-inventory regression `test_ranking_waits_for_verified_jvm_discovery`
+failed before the fix: the dispatch list included S16 with S03 MERGED/PARTIAL.
+
+The T047-S16 specification now uses T052's existing `Verified dependencies`
+declaration for T046-S03. T046 revision 7, the handoff and both inventories
+explain when the current step verdict may be upgraded: after the new classifier
+is merged and AC09 with affected AC03 regressions is verified in scope and
+cited by revision. Historical verdicts, untested variants, unrelated T046
+criteria, ordinary dependencies and the planner's implementation are unchanged.
+The host still checks actual evidence freshness; simulated dispatch outcomes
+are not product verification. No CLI, API, runtime or registry identity changes.
+
+- RED → GREEN · `PYTHONPATH=src python -m pytest -q tests/test_completion.py::test_ranking_waits_for_verified_jvm_discovery`
+  failed before the new declaration (1 failed), then passed (1 passed). It
+  covers partial, failed, unmerged but verified, and merged/verified evidence,
+  plus continued eligibility of ordinary T046-S04 after partial delivery.
+- PASS · `PYTHONPATH=src python -m pytest -q tests/test_completion.py tests/test_completion_handoff.py`
+  62 passed, including the new regression.
+- PASS with exclusions · the broader selection from the preceding verification
+  section yielded 161 passed, 25 skipped and 1 xfailed (24 require a full JDK
+  21+ with `javac`, one requires Gradle 8.13, the same expected T047-S02
+  failure). Python 3.12.16 and pytest 8.3.4.
+- PASS · `plan(tmp_copy, jobs=32)` on an isolated copy of the actual revised
+  inventory read 154 items and blocks S16 on `T046-S03: MERGED/PARTIAL;
+  VERIFIED_IN_SCOPE required`.
+- PASS · `git diff --check`. No product acceptance status changed; full suite,
+  actual classifier, platform and pilot checks remain NOT_RUN for this follow-up.

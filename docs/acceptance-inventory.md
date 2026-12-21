@@ -12,6 +12,9 @@ The [2026-12-21 handoff](tasks/48_completeImplementationHandoff.md#real-project-
 extends existing contracts at `ab176ebd`. The following product checks are
 planned. Previous results still apply only to their original criteria and
 revisions. Keep planner validation separate from product acceptance.
+T047-S16 requires T046-AC09 on the current merged owner revision, including
+affected AC03 regressions. Until that evidence is recorded, T046-S03 remains
+MERGED/PARTIAL; its historical delivery does not satisfy this verification gate.
 
 | Criterion | Owner | Verification | Required evidence |
 |---|---|---|---|
