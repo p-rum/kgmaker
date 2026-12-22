@@ -320,10 +320,19 @@ def graph_for_packet(root: Path, packet: dict):
     return project(graph, selection["scope"], context_id=context_id)
 
 
-def _navigation_details(graph, query, scope, details):
+def _navigation_details(graph, query, scope, details, *, full_files=None):
     if query is None or details is None:
         return
     from .navigation import rank_navigation
+    from .views import project, CURRENT_COMPILER_FRESHNESS
+    selected = details.get("graph_selection", {}).get("context_id")
+    current = any(c.get("id") == selected and c.get("freshness") in CURRENT_COMPILER_FRESHNESS
+                  and c.get("analyzer_version") for c in graph.contexts)
+    if not current and any(c.get("analyzer_version") for c in graph.contexts):
+        graph = project(graph, scope, source_only=True)
+    details["_path_graph"] = graph
+    details["_path_files"] = full_files if full_files is not None else graph.files
+    details["_path_context"] = selected if current else None
     ranking = rank_navigation(graph, query, scope=scope)
     details["ranking"] = ranking.diagnostic(12)
     # Preserve node order before grouping by file. Unmatched eligible files
@@ -340,6 +349,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
     if workspace is not None:
         from .workspace import snapshot_workspace
         baseline, coverage, sources, graph, metadata = snapshot_workspace(workspace, cache_root=root, persist_cache=_persist_cache)
+        full_files = graph.files
         if _select_context:
             from .views import project, select_context
             context_id = select_context(graph, scope, context_id, allow_stale=True)
@@ -356,7 +366,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         if _details is not None:
             _details['workspace'] = metadata
             _details.update(details)
-        _navigation_details(graph, _ranking_query, scope, _details)
+        _navigation_details(graph, _ranking_query, scope, _details, full_files=full_files)
         return baseline, coverage, sources, graph.nodes
     schema = None
 
@@ -371,6 +381,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
     artifact_diagnostics = [dict(item) for item in graph.diagnostics
                             if item.get("code") in {"BINARY_XLS_UNSUPPORTED", "XLSX_PARSE_FAILED"}
                             and (scope == "all" or item.get("scope") == scope)]
+    full_files = graph.files
     if _select_context:
         from .views import project, select_context
         context_id = select_context(graph, scope, context_id, allow_stale=True)
@@ -430,7 +441,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         coverage['schemas'] = {'.': [schema]}
         coverage['parser_capabilities']['flyway'] = schema['schema_parser_version']
         coverage['pending'] = schema['diagnostics'] + [d['reason'] for d in schema['mapping_diagnostics']]
-    _navigation_details(graph, _ranking_query, scope, _details)
+    _navigation_details(graph, _ranking_query, scope, _details, full_files=full_files)
     return baseline, coverage, sources, graph.nodes
 
 
@@ -489,6 +500,11 @@ def _risk_summary(packet):
         "approved_document_sha256") if key in row} for row in coverage.get("documentation_conflicts", [])]
     pending = sorted(set(safe_reason(row) for row in coverage.get("pending", [])
                          if not str(row).startswith(("Source not included in agent context: ", "Data-flow unresolved: "))))
+    guards = coverage.get("safeguards", "UNKNOWN where no supported safeguard was captured; never infer absence from omitted context")
+    if "context_traversal" in coverage:
+        from .context_paths import selectable_guards
+        if selectable_guards(guards):
+            guards = guards[:packet["budget"]["guard_count"]]
     return {
         "limitations": [safe_reason(row) for row in coverage.get("limitations", [])],
         "unresolved_counts": {key: len(coverage.get(key, [])) for key in (
@@ -500,7 +516,7 @@ def _risk_summary(packet):
                               "artifact_code_counts": dict(sorted(unrelated_artifacts.items())),
                               "retrieval": "Full unresolved entries remain in local audit coverage.dataflow_diagnostics / coverage.artifact_diagnostics; not absence proof."},
         "pending_investigation": pending,
-        "safeguards": coverage.get("safeguards", "UNKNOWN where no supported safeguard was captured; never infer absence from omitted context"),
+        "safeguards": guards,
         "analysis_context_status": packet["budget"]["analysis_context_status"],
         "unavailable_contexts": [{key: safe_reason(row[key]) for key in (
             "id", "mode", "scope", "freshness", "status", "stale_reason", "next_command")
@@ -513,7 +529,7 @@ def _payload_body(packet):
     from .model_payload import ESTIMATOR, VERSION
     budget = packet["budget"]
     analysis_id = packet["analysis_id"]
-    result = {
+    payload = {
         "payload_version": VERSION, "analysis_id": analysis_id, "revision": packet["revision"],
         "requirement": packet["requirement"], "requirement_hash": packet["requirement_hash"],
         "answers": packet["answers"], "baseline": packet["baseline"],
@@ -540,11 +556,21 @@ def _payload_body(packet):
                                     "dropped_reason": "role excerpts take priority; unsupported or outside initial budget"}},
         "risks": _risk_summary(packet), "context": packet["context"],
     }
-
+    coverage = packet["coverage"]
+    if "context_traversal" in coverage:
+        from .context_paths import omissions, selectable_guards
+        guards = coverage["safeguards"]
+        kept = guards[:budget["guard_count"]] if selectable_guards(guards) else guards
+        payload.update(context_traversal=coverage["context_traversal"],
+                       impact_paths=coverage["impact_paths"][:budget["path_count"]],
+                       coverage_gaps=coverage["coverage_gaps"],
+                       verification_summary=coverage["verification_summary"],
+                       omitted_required_context=omissions(guards, kept),
+                       omitted_impact_paths=len(coverage["impact_paths"])-budget["path_count"])
     if "revision_plan" in packet:
         plan = packet["revision_plan"]
-        result["revision_selection"] = {key: plan[key] for key in ("retained_count", "recompute_count", "proposal_recompute_count")}
-    return result
+        payload["revision_selection"] = {key: plan[key] for key in ("retained_count", "recompute_count", "proposal_recompute_count")}
+    return payload
 
 
 def _payload_envelope(packet, *, exit_code=0):
@@ -612,6 +638,14 @@ def verify_packet(packet):
         if (packet["inventory_digest"] != rendered_digest(inventory)
                 or packet["budget"]["inventory_bytes"] != size(inventory)):
             raise AnalysisError("Local evidence inventory integrity mismatch", 3)
+        if "context_traversal" in packet["coverage"]:
+            from .context_paths import selectable_guards
+            for key, count in (("path_count", len(packet["coverage"]["impact_paths"])),
+                               ("guard_count", len(packet["coverage"]["safeguards"])
+                                if selectable_guards(packet["coverage"]["safeguards"]) else 0)):
+                value = packet["budget"][key]
+                if type(value) is not int or not 0 <= value <= count:
+                    raise AnalysisError("Model path/safeguard selection outside inventory", 3)
         envelope, cost = _payload_envelope(packet)
         if (envelope["payload_digest"] != packet["payload_digest"]
                 or cost != packet["budget"]["payload_estimated_tokens"]
@@ -690,6 +724,9 @@ def _allocate_payload(packet, sources, role_entries, role_stats, ranked):
     # All available role citations and mandatory risks/instructions have
     # priority over optional full-file content. No silent underflow.
     requested = budget["requested_tokens"]
+    if "context_traversal" in coverage:
+        from .context_paths import selectable_guards
+        budget.update(path_count=0, guard_count=0)
     minimum = update()
     while budget["requested_tokens"] != minimum:
         budget["requested_tokens"] = minimum
@@ -699,6 +736,19 @@ def _allocate_payload(packet, sources, role_entries, role_stats, ranked):
         categories = ["instructions", "requirement", "unresolved_risks", "safeguards"] + [
             role for role, stats in role_stats.items() if stats["selected"]]
         raise AnalysisError(f"Model payload BLOCKED: token budget cannot fit required context; minimum_tokens={minimum}; missing_categories={','.join(categories)}", 2)
+    if "context_traversal" in coverage:
+        guards = coverage["safeguards"]
+        if selectable_guards(guards):
+            for _ in guards:
+                budget["guard_count"] += 1
+                if update() > requested:
+                    budget["guard_count"] -= 1
+                    break
+        for _ in coverage["impact_paths"]:
+            budget["path_count"] += 1
+            if update() > requested:
+                budget["path_count"] -= 1
+                break
     for path in ranked:
         if path in included:
             continue
@@ -862,7 +912,10 @@ def _drop_unproved_approvals(packet, previous, retained_decisions):
 
 def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 8000, *,
             _answers: list | None = None, workspace: Path | None = None,
-            scope: str = "all", context_id: str | None = None, _revision_basis=None, _revision_requirement_hash=None) -> dict:
+            scope: str = "all", context_id: str | None = None,
+            target_ids: list[str] | None = None, max_depth: int | None = None,
+            max_nodes: int | None = None, max_edges: int | None = None,
+            _revision_basis=None, _revision_requirement_hash=None) -> dict:
     if type(token_budget) is not int or token_budget < 1:
         raise AnalysisError("token-budget must be a positive integer")
     directory = analysis_dir(root, analysis_id)
@@ -884,6 +937,13 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
     if old and context_id is None and "graph_selection" in old:
         context_id = old["graph_selection"].get("context_id")
         scope = old["graph_selection"]["scope"]
+    from .context_paths import limits as path_limits, report as path_report, validate_targets, eligible_targets
+    old_bounds = old.get("coverage", {}).get("context_traversal", {}).get("limits", {}) if old else {}
+    bounds = path_limits(max_depth if max_depth is not None else old_bounds.get("max_depth"),
+                         max_nodes if max_nodes is not None else old_bounds.get("max_nodes"),
+                         max_edges if max_edges is not None else old_bounds.get("max_edges"))
+    if target_ids is None and old:
+        target_ids = old.get("coverage", {}).get("context_traversal", {}).get("explicit_target_ids")
     details = {}
     try:
         baseline, coverage, manifest, nodes = snapshot(
@@ -908,6 +968,25 @@ def prepare(root: Path, requirement: str, analysis_id: str, token_budget: int = 
               "context": []}
     ranked = details.pop("_ranking_paths")
     ranking = details.pop("_ranking")
+    path_graph = details.pop("_path_graph")
+    path_context = details.pop("_path_context")
+    path_files = details.pop("_path_files")
+    available = eligible_targets(path_graph)
+    try:
+        validate_targets(target_ids, available, bounds)
+    except ValueError as exc:
+        raise AnalysisError(str(exc)) from exc
+    seeds = target_ids if target_ids is not None else [hit.node.id for hit in ranking.matches[:1]]
+    traversal = path_report(root, path_graph, seed_ids=seeds, context_id=path_context,
+                            bounds=bounds, workspace=details.get("workspace"), manifest=manifest,
+                            files=path_files, scope=scope)
+    if target_ids is not None:
+        traversal["context_traversal"]["explicit_target_ids"] = sorted(set(target_ids))
+    # Legacy inventory integrations can supply an unaddressable guard list.
+    # It remains required exactly as before; do not overwrite or trim it.
+    if "safeguards" in coverage:
+        traversal["safeguards"] = coverage["safeguards"]
+    coverage.update(traversal)
     packet.update(details)
     from .navigation import attach_test_frameworks
     attach_test_frameworks(packet["ranking"]["test_suggestions"],

@@ -714,6 +714,8 @@ def test_task_context_stale_source_suppresses_historical_compiler_caller(tmp_pat
     assert stale["graph_status"] == "stale"
     assert not any(row["ranking"]["reason"] == "supported_caller" for row in stale["nodes"])
     assert stale["nodes"][0]["ranking"]["source_freshness"].startswith("STALE")
+    assert stale["impact_paths"] == [] and isinstance(stale["safeguards"], str)
+    assert any(g["code"] == "STALE_SOURCE" for g in stale["coverage_gaps"])
     assert (tmp_path / ".kgmaker/graph.json").read_bytes() == before
 
 

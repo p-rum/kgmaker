@@ -1020,9 +1020,9 @@ def task_record(root: Path, task_id_value: str, role: str, artifact_path: Path) 
     return 0
 
 
-def task_context(root: Path, task_id_value: str, role: str, token_budget: int) -> int:
+def task_context(root: Path, task_id_value: str, role: str, token_budget: int, **selection) -> int:
     try:
-        packet = prepare_task_packet(root, task_id_value, role, token_budget=token_budget)
+        packet = prepare_task_packet(root, task_id_value, role, token_budget=token_budget, **selection)
     except (OSError, ValueError, WorkflowError) as error:
         print(f"Task context could not be prepared: {error}", file=sys.stderr)
         return 2
@@ -1163,6 +1163,11 @@ def build_parser() -> argparse.ArgumentParser:
     task_context_parser.add_argument("--role", required=True, choices=ROLES)
     task_context_parser.add_argument("--token-budget", type=int, default=None)
     task_context_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_context_parser.add_argument("--scope", choices=("production", "test", "test_fixture", "development", "unknown", "all"), default="all")
+    task_context_parser.add_argument("--context")
+    task_context_parser.add_argument("--target", action="append", dest="target_ids", help="explicit graph ID (repeatable)")
+    for bound in ("depth", "nodes", "edges"):
+        task_context_parser.add_argument(f"--max-{bound}", type=int)
 
     scan_parser = sub.add_parser("scan", help="scan source files and update the local graph")
     scan_parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -1310,7 +1315,9 @@ def main() -> None:
     elif args.command == "task" and args.task_command == "record":
         code = task_record(root, args.task_id, args.role, args.artifact)
     elif args.command == "task" and args.task_command == "context":
-        code = task_context(root, args.task_id, args.role, args.token_budget)
+        code = task_context(root, args.task_id, args.role, args.token_budget, scope=args.scope,
+                            context_id=args.context, target_ids=args.target_ids,
+                            max_depth=args.max_depth, max_nodes=args.max_nodes, max_edges=args.max_edges)
     elif args.command in {"scan", "build", "update"}:
         code = scan(root, generate_docs=not args.no_docs, confluence_dir=args.confluence_dir, report=args.confluence_report)
     elif args.command == "status":
