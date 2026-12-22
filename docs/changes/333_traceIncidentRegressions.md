@@ -81,3 +81,16 @@ Linux, CPython 3.12.14, pytest 8.3.4. Use isolated targets with
   `7e216dbf`. The source merged automatically and passed 126 / SKIP 0.
 - `git diff --check main` PASS. See the PR for the final full-suite
   rerun, hosted CI and exact-head review status. No merge.
+
+## Base integration
+
+T061-S02/AC03–04 and T047-S08/AC08: integrated base
+`3eee721a8e9e63f3b70e045f841a51bba70b258c` into `13b54cff`.
+Kept both change-index entries in `docs/changes/README.md`; the automatic
+context merge retains both incident lessons and bounded impact paths. Their
+contracts and historical evidence are unchanged.
+
+- `PYTHONPATH=/tmp/kgmaker-merge-test-deps:src python -m pytest -q -rs tests/test_context_paths.py tests/test_incident_followup.py tests/test_context_roles.py`:
+  PASS 46, SKIP 3. Prepared Spring classpath and offline Maven exporter were
+  unavailable; native acceptance and the full suite were NOT_RUN.
+- Hosted CI and current-head independent review remain NOT_RUN for this integration.
