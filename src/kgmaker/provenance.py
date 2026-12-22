@@ -92,6 +92,8 @@ def _validate_data(data):
             or not policy.keys() <= approvals | {VERIFICATION_POLICY, INDEPENDENT_REVIEW_POLICY}
             or any(type(v) is not bool for v in policy.values())):
         raise AnalysisError('Invalid approval policy')
+    from .incident_followup import validate_journal
+    validate_journal(data)
     return data
 
 
@@ -136,6 +138,8 @@ def transaction(root: Path, expected_revision=None):
                 events = data.get('events') if isinstance(data, dict) else None
                 if isinstance(events, list) and events[:len(before['events'])] != before['events']:
                     raise AnalysisError('Audit event history is immutable')
+                from .incident_followup import protect_history
+                protect_history(before, data)
                 _validate_data(data)
             except AnalysisError:
                 raise
@@ -391,12 +395,17 @@ def _superseded_task_reference(root, ref, cache):
     return ref['key'] not in current[0]
 
 
-def trace(root, selector=None, *, data=None):
+def trace(root, selector=None, *, data=None, include_incidents=True):
     from .verification import freshness, summary
 
     if data is None:
         data = load(root)
     refs = data['references']
+    links = data['links']
+    if not include_incidents:
+        from .incident_followup import is_incident_reference
+        refs = {k: r for k, r in refs.items() if not is_incident_reference(r)}
+        links = [l for l in links if l['source'] in refs and l['target'] in refs]
     if selector:
         seeds = {key for key,r in refs.items() if key == selector or r['id'] == selector}
         if not seeds:
@@ -405,7 +414,7 @@ def trace(root, selector=None, *, data=None):
         seeds = set(refs)
     selected = set(seeds)
     while True:
-        extra = {v for link in data['links'] if link['source'] in selected or link['target'] in selected
+        extra = {v for link in links if link['source'] in selected or link['target'] in selected
                  for v in (link['source'], link['target'])}
         if extra <= selected:
             break
@@ -490,7 +499,7 @@ def trace(root, selector=None, *, data=None):
                        **verification,
                        'requested_by': next((e['actor'] for e in events if e['action']=='requested'), 'UNKNOWN'),
                        'decisions': events})
-    links = [l for l in data['links'] if l['source'] in selected and l['target'] in selected]
+    links = [l for l in links if l['source'] in selected and l['target'] in selected]
     linked = {v for l in links for v in (l['source'],l['target'])}
     gaps=[{'reference':r['key'],'reason':'ORPHAN'} for r in result if r['key'] not in linked]
     for task_ref in [r for r in result if r['kind']=='task']:

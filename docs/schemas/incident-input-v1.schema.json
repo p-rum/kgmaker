@@ -1,0 +1,210 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KGMAKER incident lineage input v1",
+  "description": "Closed shapes; runtime additionally validates sanitization, chronology, exact local references, current evidence and expected journal revision.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/observation"
+    },
+    {
+      "$ref": "#/$defs/followup"
+    },
+    {
+      "$ref": "#/$defs/deployment"
+    }
+  ],
+  "$defs": {
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cause",
+        "deployment_reference",
+        "environment",
+        "id",
+        "owner",
+        "release_digest",
+        "schema_version",
+        "source",
+        "symptom",
+        "window"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "release_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "end",
+            "start"
+          ],
+          "properties": {
+            "start": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "format": "date-time"
+            },
+            "end": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+              "format": "date-time"
+            }
+          }
+        },
+        "symptom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "cause": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "classification",
+                "summary"
+              ],
+              "properties": {
+                "classification": {
+                  "enum": [
+                    "HYPOTHESIS",
+                    "CONFIRMED_LOCAL"
+                  ]
+                },
+                "summary": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              }
+            }
+          ]
+        },
+        "deployment_reference": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "pattern": "^ref:[0-9a-f]{64}$"
+            }
+          ]
+        }
+      }
+    },
+    "followup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "case_id",
+        "corrective_task",
+        "failing_reference",
+        "id",
+        "incident_reference",
+        "owner",
+        "passing_reference",
+        "schema_version",
+        "test_path"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "incident_reference": {
+          "type": "string",
+          "pattern": "^ref:[0-9a-f]{64}$"
+        },
+        "corrective_task": {
+          "type": "string",
+          "pattern": "^task:[0-9a-f]{64}$"
+        },
+        "test_path": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_./-]{1,500}$"
+        },
+        "case_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "failing_reference": {
+          "type": "string",
+          "pattern": "^ref:[0-9a-f]{64}$"
+        },
+        "passing_reference": {
+          "type": "string",
+          "pattern": "^ref:[0-9a-f]{64}$"
+        },
+        "owner": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        }
+      }
+    },
+    "deployment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment",
+        "id",
+        "release_digest",
+        "schema_version",
+        "source"
+      ],
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "release_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "environment": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+        }
+      }
+    }
+  }
+}

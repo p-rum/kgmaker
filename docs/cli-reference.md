@@ -578,3 +578,21 @@ kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS 
 
 Read-only local revision-bound application handoff or explicit immutable
 local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).
+
+## incident
+
+```text
+kgmaker incident preview --input PATH [--release PATH] [--root ROOT]
+kgmaker incident import --input PATH [--release PATH] --expected-revision N [--root ROOT]
+kgmaker incident deployment-confirm --input PATH [--release PATH] --expected-revision N [--root ROOT]
+kgmaker incident cases --run RECEIPT_REF [--root ROOT]
+kgmaker incident followup-preview --input PATH [--root ROOT]
+kgmaker incident link --input PATH --expected-revision N [--root ROOT]
+kgmaker incident show (--incident INCIDENT_ID_OR_REF | --test REGRESSION_REF_OR_CASE_ID) [--root ROOT]
+```
+
+The versioned [incident contract](delivery-workflow.md#incident-follow-up) is
+local and read-only unless explicitly importing, confirming a local reference,
+or linking with an expected journal revision. Exit 0 successful projection,
+4 blocked current regression evidence, 3 conflict, 2 invalid or unsupported
+input. No implicit execution or deployment; historical links stay immutable.

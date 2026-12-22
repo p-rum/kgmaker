@@ -151,11 +151,12 @@ def _ignored_scope(root, ignored, required):
     return excluded
 
 
-def _git_scope(root, base, required):
+def repository_identity(root):
+    """Identify the exact local checkout without reading worktree contents."""
     root = root.resolve()
     top = Path(_decode(_git(root, 'rev-parse', '--show-toplevel')).strip()).resolve()
-    if top != root or not isinstance(base, str) or not HEX.fullmatch(base):
-        raise WorkflowError('Independent review requires an exact local Git checkout and task base commit')
+    if top != root:
+        raise WorkflowError('Independent review requires an exact local Git checkout')
     # A configured partial clone may fetch a missing tree during ls-tree or
     # revision verification. Refuse even fully hydrated promisor checkouts so
     # old Git versions that ignore GIT_NO_LAZY_FETCH cannot attempt a fetch.
@@ -167,10 +168,17 @@ def _git_scope(root, base, required):
         raise WorkflowError(f'Independent review Git scope {error}') from error
     if unsupported:
         raise WorkflowError('Independent review cannot cover a partial/promisor Git checkout')
+    return digest({'root': str(root), 'git_dir': _decode(_git(root, 'rev-parse', '--absolute-git-dir')).strip()})
+
+
+def _git_scope(root, base, required):
+    root = root.resolve()
+    if not isinstance(base, str) or not HEX.fullmatch(base):
+        raise WorkflowError('Independent review requires an exact local Git checkout and task base commit')
+    repo = repository_identity(root)
     head = _decode(_git(root, 'rev-parse', '--verify', 'HEAD^{commit}')).strip()
     if not HEX.fullmatch(head):
         raise WorkflowError('Independent review requires a current Git HEAD')
-    repo = digest({'root': str(root), 'git_dir': _decode(_git(root, 'rev-parse', '--absolute-git-dir')).strip()})
     original, committed, index = _tree(root, base), _tree(root, head), _index(root)
     untracked = set(_paths(_git(root, 'ls-files', '--others', '--exclude-standard', '-z')))
     ignored = set(_paths(_git(root, 'ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z')))
