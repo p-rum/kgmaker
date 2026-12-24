@@ -1,8 +1,22 @@
 param([Parameter(Mandatory = $true)][string]$Python,
-      [Parameter(Mandatory = $true)][string]$WorkRoot)
+      [Parameter(Mandatory = $true)][string]$WorkRoot,
+      [string]$OfflineBundle,
+      [string]$ManifestSHA256)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+
+# Revision 2: direct, standard-user Windows 11 pilot. No downloads or
+# restricted-token launcher in this branch. Existing CI smoke below retains
+# its historical restricted-admin and explicit online preparation scope.
+if ($OfflineBundle -or $ManifestSHA256) {
+    if (-not $OfflineBundle -or -not $ManifestSHA256) {
+        throw 'Supply both OfflineBundle and the independently trusted ManifestSHA256'
+    }
+    $pilot = Join-Path $PSScriptRoot 'offline_pilot.py'
+    & $Python -I $pilot --bundle $OfflineBundle --manifest-sha256 $ManifestSHA256 --work-root $WorkRoot
+    exit $LASTEXITCODE
+}
 $resultPath = Join-Path $WorkRoot 'result.json'
 $logPath = Join-Path $WorkRoot 'restricted-smoke.log'
 $code = 1
