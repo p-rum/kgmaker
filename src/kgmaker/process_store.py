@@ -437,19 +437,27 @@ def persist_process_review(root,process,packet,candidate,*,action,reviewer,opera
         return _receipt(entry,entry['head'],status=status)
 
 
-def read_process_reviews(root,process,*,documents=(),conflicts=()):
-    """History is readable; effective approval requires the exact current snapshot."""
+def read_process_reviews(root, process, *, documents=(), conflicts=(), at_head=None):
+    """Evaluate the latest history or an explicit head against the supplied snapshot."""
+    if at_head is not None:
+        _hash(at_head)
     try:
         packet=prepare_process_label_packet(process,documents=documents,conflicts=conflicts)['packet']
     except (ProcessLabelPacketError,UnicodeError):
         _fail('INVALID_CURRENT_INPUT')
     _,path,_=_paths(root,packet['identity'])
     value=_read(path,packet['identity'])
-    if value is None:
+    history = value['history'] if value is not None else []
+    if at_head is not None:
+        prefix_length = next((index for index, entry in enumerate(history, 1) if entry['head'] == at_head), 0)
+        if not prefix_length:
+            _fail('REVIEW_HEAD_NOT_FOUND')
+        history = history[:prefix_length]
+    if not history:
         return {'schema_version':1,'history':[],'head':None,'effective_status':'EMPTY',
             'active_annotations':[],'identity_assurance':_IDENTITY_ASSURANCE}
-    latest=value['history'][-1]
-    approved=next((e for e in reversed(value['history']) if e['action']=='APPROVE'),None)
+    latest=history[-1]
+    approved=next((e for e in reversed(history) if e['action']=='APPROVE'),None)
     current_for=approved or latest
     budgets=current_for['prepared']['baseline']['budgets']
     try:
@@ -463,6 +471,6 @@ def read_process_reviews(root,process,*,documents=(),conflicts=()):
                     or current_packet['input_binding_hash'] != baseline['input_binding_hash']):
         _fail('INVALID_STORE')
     effective=('NEEDS_REVALIDATION' if not matches else 'APPROVED' if approved else 'REJECTED')
-    return {'schema_version':1,'head':value['head'],'history':deepcopy(value['history']),
+    return {'schema_version':1,'head':latest['head'],'history':deepcopy(history),
         'effective_status':effective,'active_annotations':deepcopy(approved['prepared']['annotations'])
             if approved and matches else [],'identity_assurance':_IDENTITY_ASSURANCE}

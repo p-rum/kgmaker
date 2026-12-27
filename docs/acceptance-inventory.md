@@ -2107,6 +2107,13 @@ na `17e9e736`, původní ověření na `fad4fc6` a přenos na `c2885a6`.
 | T032-AC05 | VERIFIED_IN_SCOPE | `test_review_store_rejects_modified_normalized_context_bindings` odmítá změny i po přepočtu řetězce hashů. `test_forged_hash_binding_is_not_a_raw_context_capture` zachovává vstupní kontrakt T030. |
 | T032-AC06 | VERIFIED_IN_SCOPE | Sloučený POSIX rozsah. 3698 PASS / 2 SKIP / 0 FAIL / 0 ERROR v úplné cloudové sadě, z toho 43 T032 PASS. Reálný uložený Javac 21.0.6/K1 kontext prošel. T045 APPROVE je doložené pro přesný pár. GitHub Actions NEOVĚŘENO. Windows zápis a T034 zůstávají mimo tento rozsah. |
 
+### Read a recorded T032 review head
+
+T032-AC03–AC05 scoped verification on the local candidate covered exact history
+selection, revalidation, invalid and missing heads, and a damaged later journal entry.
+The three regressions passed within a 141-case run with zero skips. See the
+[implementation and test evidence](changes/344_readHistoricalProcessReview.md).
+
 ## T033 — read-only process catalog (final review candidate)
 
 | AC | Concrete public evidence | Result |
