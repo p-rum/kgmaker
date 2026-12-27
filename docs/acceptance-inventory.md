@@ -2284,6 +2284,15 @@ ověřila následující část matice. [Doklad změny](changes/220_retainDisjoi
 
 T041-AC06 nadále čeká na úplnou přejímku a její vlastní dodávku.
 
+## T041 — Public HTTP release-only rejection
+
+The scoped native check preserves the provider, operation and contract hash
+while changing its declared release. Public topology keeps the expected
+edge for the compatible declaration and an unresolved boundary for the
+incompatible declaration. Inputs retain their bytes and modification times.
+This supplies bounded T041-AC02, T041-AC04 and T041-AC05 evidence. Aggregate
+T041 remains `NOT_RUN`. [Fixture and results](changes/343_verifyHttpReleaseOnlyTopologyNegative.md).
+
 ## T041 — statický Kafka scénář architektonické přejímky
 
 Dílčí přípravný důkaz vznikl nad přijatým main po #226 `8720a8e71488532a419352c158a8555735131692` s přidanou fixture.
