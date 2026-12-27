@@ -2,7 +2,7 @@
 
 - Task ID: `T039`
 - Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
-- Revision: 1
+- Revision: 2
 - Date: 2026-10-20
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
@@ -69,3 +69,21 @@ supplied T016 snapshots with matching selection and declared releases. The cloud
 environment passed 214 targeted tests and seven public CLI checks on isolated
 fixtures. See [change 259](../changes/259_compareServiceTopologyCaptures.md) for
 AC01–AC06, limitations and review. T039 remains PARTIAL.
+
+## Revision 2 — compare effective process review labels
+
+2026-12-27. Main baseline `3eee721a8e9e63f3b70e045f841a51bba70b258c`. Dependent candidate base
+[#329](https://github.com/p-rum/kgmaker/pull/329) at `edbce803216c22a3a4723b7bde31d686fb7cc4ce`. This amendment
+requires [T032 Revision 3](T-032_persist-process-review.md#revision-3--read-a-recorded-decision-head)
+for historical journal reads. Retarget to main after that prerequisite is integrated.
+
+T039-S02–S05, scoped T039-AC02–AC06. Accept two explicit `ProcessView` inputs
+and both decision heads. Compare effective presentation labels by target in
+a separate `effective_review` record after the ordinary scope and context
+checks. Revalidate each stored decision against its supplied view. Reporting
+`NEEDS_REVALIDATION` preserves the technical comparison on documentary drift.
+The revision covers the paired-head flags. Per-side documents and conflicts,
+cross-release pairing and aggregate T039 acceptance remain separate.
+
+[CLI example](../architecture-json-cli.md#compare-effective-t032-process-review-labels) ·
+[Candidate evidence](../changes/345_comparePairedProcessReviewHeads.md).

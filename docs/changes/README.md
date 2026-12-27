@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [345](345_comparePairedProcessReviewHeads.md) | Compare paired process review heads |
 | [344](344_readHistoricalProcessReview.md) | Read a historical process review decision |
 | [332](332_boundAgentContext.md) | Bound typed task and feature paths and account for omitted safeguards |
 | [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
