@@ -86,6 +86,12 @@ node. [Scoped performance evidence](changes/189_reduceBoundedCfgTraversal.md)
 `--max-depth` bounds process expansion. Neither limit rewires branches to invented
 steps. Missing compiler/CFG support remains a gap rather than a guessed sequence.
 
+A statically admissible call expands when its complete callee CFG fits in
+the remaining visible-node budget, including an exact fit. An over-budget
+callee leaves the original caller occurrence and its local continuation
+with a `node limit` boundary.
+[Exact-fit regression](changes/338_verifyProcessNodeBudgetBoundary.md).
+
 Control-flow and process retain the first 256 source diagnostic rows in each
 of `diagnostics` and `cfg.diagnostics` when the list is present. Coverage reflects
 the retained report diagnostics together with structural and provenance gaps.

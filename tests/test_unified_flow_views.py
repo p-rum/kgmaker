@@ -634,6 +634,77 @@ def nested_process_graph():
     return KnowledgeGraph.from_dict(graph.to_dict())
 
 
+def test_t043_process_cli_admits_nested_cfg_at_exact_node_budget(tmp_path, monkeypatch, capsys):
+    from collections import Counter
+
+    from kgmaker.cli import main
+    from kgmaker.store import save_graph
+
+    source = tmp_path / SOURCE
+    source.parent.mkdir(parents=True)
+    source.write_bytes((ROOT / 'fixtures/unified-flow' / SOURCE).read_bytes())
+    save_graph(nested_process_graph(), tmp_path, generate_docs=False)
+    inputs = (source, tmp_path / '.kgmaker/graph.json')
+    before = [(path.read_bytes(), path.stat().st_mtime_ns) for path in inputs]
+
+    def render(max_nodes):
+        monkeypatch.setattr('sys.argv', [
+            'kgmaker', 'flow', 'render', '--root', str(tmp_path), '--entry', 'method',
+            '--view', 'process', '--format', 'json', '--context', 'ctx',
+            '--max-depth', '2', '--max-nodes', str(max_nodes),
+        ])
+        with pytest.raises(SystemExit) as outcome:
+            main()
+        captured = capsys.readouterr()
+        assert outcome.value.code == 0, captured
+        assert not captured.err
+        return captured.out
+
+    def nested_edges(report):
+        blocks = {block['id']: block for block in report['cfg']['blocks']}
+        edges = [edge for edge in report['cfg']['edges']
+                 if edge.get('call_site') == 'nested-site'
+                 or 'nested-block' in blocks[edge['source']]['original_ids']]
+        return [(edge, blocks[edge['source']], blocks[edge['target']])
+                for edge in sorted(edges, key=lambda edge: edge['kind'])]
+
+    # The fixture contains eight root, four intermediate and three leaf blocks.
+    limited = json.loads(render(14))
+    exact_text = render(15)
+    exact = json.loads(exact_text)
+    assert Counter(block['method'] for block in limited['cfg']['blocks']) == {'method': 8, 'callee': 4}
+    assert Counter(block['method'] for block in exact['cfg']['blocks']) == {'method': 8, 'callee': 4, 'leaf': 3}
+    assert limited['truncated'] is True and exact['truncated'] is False
+    assert limited['boundaries'] == [{'call_site': 'nested-site', 'target': 'leaf', 'reason': 'node limit'}]
+    assert exact['boundaries'] == []
+    (local, limited_caller, local_successor), = nested_edges(limited)
+    (call, exact_caller, leaf_entry), (resume, leaf_exit, exact_successor) = nested_edges(exact)
+    assert (local['kind'], call['kind'], resume['kind']) == ('normal', 'call', 'returns_to')
+    assert limited_caller['id'] == exact_caller['id']
+    assert {'nested-block', 'nested-site'} <= set(exact_caller['original_ids'])
+    assert local_successor['id'] == exact_successor['id']
+    assert exact_successor['method'] == 'callee' and 'child-exit' in exact_successor['original_ids']
+    assert leaf_entry['method'] == leaf_exit['method'] == 'leaf'
+    assert 'child-entry' in leaf_entry['original_ids'] and 'child-exit' in leaf_exit['original_ids']
+    for edge, proof in ((call, 'nested-call-proof'), (resume, 'body-proof:callee')):
+        assert edge['call_site'] == 'nested-site' and edge['caller_block'] == 'nested-block'
+        assert edge['context_ids'] == ['ctx'] and edge['evidence_ids'] == [proof]
+        assert {'nested-block', 'nested-site'} <= set(edge['original_ids'])
+    limited_proofs = {'body-proof:method', 'body-proof:callee', 'call-proof', 'nested-call-proof'}
+    assert set(limited['provenance']['evidence_ids']) == limited_proofs
+    assert set(exact['provenance']['evidence_ids']) == limited_proofs | {'body-proof:leaf'}
+    for max_nodes, report in ((14, limited), (15, exact)):
+        assert report['limits'] == {'max_depth': 2, 'max_nodes': max_nodes}
+        assert report['status'] == report['coverage']['status'] == 'PARTIAL'
+        gaps = {gap['code'] for gap in report['coverage']['gaps']}
+        assert ('NODE_LIMIT' in gaps) is report['truncated']
+        assert report['scope'] == 'production'
+        assert all(block['context_ids'] == ['ctx'] for block in report['cfg']['blocks'])
+        assert report['execution'] == 'NOT_OBSERVED' and report['availability'] == 'UNKNOWN'
+    assert render(15) == exact_text
+    assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in inputs] == before
+
+
 @pytest.mark.parametrize('nested',[False,True])
 @pytest.mark.parametrize('damage',['foreign_caller','stale_cfg','missing_cfg_proof','foreign_cfg_proof',
     'cfg_source_hash','cfg_source_path','cfg_source_range','site_source_path','site_source_hash',
