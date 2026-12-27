@@ -2308,6 +2308,18 @@ Verze grafů, artefakty, vstupy i stav Git zůstávají doložené.
 Celá T041 a skutečné doručení přes broker mají stav `NOT_RUN`.
 [Příkazy a výsledky](changes/286_verifyMissingKafkaCheckout.md).
 
+## T041 — Static Kafka topology resource evidence
+
+| Criterion | Scoped evidence |
+|---|---|
+| T041-AC02 | The native topology matches the declared database dependency, JPA read and external system edges. Flyway and JPA evidence carry their source locators and exact content hashes. The wrong Kafka realm retains the resource edges and reports the missing Kafka link. |
+| T041-AC04 | A mismatched scope returns code 2 and preserves the inputs and previously published JSON, Markdown and Mermaid artifacts. |
+| T041-AC05 | The JPA read is framework-derived in the selected production context, and the external declaration is source-only. Runtime execution and data availability retain their unobserved and unknown states. |
+
+One native case and ten focused offline cases passed without skips on the
+scoped replay. Aggregate T041 verification remains `NOT_RUN`.
+[Fixture, commands and results](changes/340_verifyKafkaArchitectureResources.md).
+
 ## T014 — current-parent descendant-result transfer
 
 - AC01–03: public hand-labelled HTTP/Kafka mapping, same URL/no mapping, wrong
