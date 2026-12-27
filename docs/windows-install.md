@@ -48,6 +48,8 @@ requires neither `uv`, activation, a global PATH edit, nor a package index. The
 following procedure is a portable installation contract; native Windows 11,
 Python 3.14 and each native worker must still be observed to close
 [T003-S11-W03-AC05](tasks/T003-S11-03-windowsNoAdminInstall.md#revision-2--windows-11-pilot-with-prepared-workers).
+The [implementation and review evidence](changes/335_recordOfflinePilotReview.md)
+separates portable checks from the unrun native acceptance.
 
 ### Preparation host (explicit, separate from the analyzed project)
 

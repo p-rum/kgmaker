@@ -183,6 +183,42 @@ def test_offline_install_detects_staged_copy_change_before_pip(offline_bundle, t
     assert not list(tmp_path.glob('.kgmaker-stage-*'))
 
 
+@pytest.mark.parametrize('replace_destination', [False, True])
+def test_offline_install_rolls_back_after_stage_cleanup_failure(offline_bundle, tmp_path, replace_destination):
+    tool, _, bundle, sha = offline_bundle
+    destination = tmp_path / 'new venv'
+    temporary_directory = tool.tempfile.TemporaryDirectory
+
+    class FailingTeardown:
+        def __init__(self, *args, **kwargs):
+            self.stage = temporary_directory(*args, **kwargs)
+
+        def __enter__(self):
+            return self.stage.__enter__()
+
+        def __exit__(self, *args):
+            self.stage.__exit__(*args)
+            if replace_destination:
+                destination.rename(tmp_path / 'moved original')
+                destination.mkdir()
+                (destination / 'keep').write_text('replacement')
+            raise PermissionError('staging cleanup failed')
+
+    def run_process(*args, **kwargs):
+        python = destination / ('Scripts/python.exe' if os.name == 'nt' else 'bin/python')
+        python.parent.mkdir(parents=True, exist_ok=True)
+        python.touch()
+
+    with patch.object(tool.tempfile, 'TemporaryDirectory', FailingTeardown), \
+            patch.object(tool.subprocess, 'run', side_effect=run_process):
+        with pytest.raises(PermissionError, match='staging cleanup failed'):
+            tool.install(bundle, destination, manifest_sha256=sha)
+    if replace_destination:
+        assert (destination / 'keep').read_text() == 'replacement'
+    else:
+        assert not destination.exists()
+
+
 @pytest.mark.parametrize('enabled,present,elevation,expected', [
     (False, False, 1, 'STANDARD_USER_TOKEN'),
     (False, True, 1, 'ADMIN_OR_FILTERED_OR_UNKNOWN'),
@@ -249,8 +285,41 @@ def test_pilot_report_process_error_and_runtime_output_are_bounded():
         assert private not in json.dumps(report)
         assert 'private-user-name' not in json.dumps(report)
     assert pilot.runtime_version('java', 'openjdk version "21.0.6" ' + private) == '21.0.6'
+    for banner in ('JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JDK_JAVA_OPTIONS'):
+        assert pilot.runtime_version('java', f'Picked up {banner}: {private}\nopenjdk version "21.0.6"') == '21.0.6'
+    assert pilot.runtime_version('java', f'Picked up JAVA_TOOL_OPTIONS: {private}') is None
     assert pilot.runtime_version('node', private) is None
     assert pilot.runtime_version('node', 'v24.24.0') == 'v24.24.0'
+
+
+@pytest.mark.parametrize('backend', ['java', 'k1', 'k2', 'typescript'])
+@pytest.mark.parametrize('status', ['PARTIAL', 'COMPLETE_WITHIN_SUPPORTED_MATRIX'])
+def test_pilot_worker_requires_complete_inspection(monkeypatch, capsys, backend, status):
+    import ast
+    import types
+
+    path = Path(__file__).resolve().parent / 'windows/offline_pilot.py'
+    tree = ast.parse(path.read_text(encoding='utf-8'))
+    script = next(node.value.value for node in ast.walk(tree)
+                  if isinstance(node, ast.Assign) and any(
+                      isinstance(target, ast.Name) and target.id == 'common' for target in node.targets))
+    result = {'status': status, 'graph': {'call_sites': [{'declared_target': 'target'}]},
+              'context': {'worker': {'compiler_version': 'fixture',
+                                     'kotlin_backend': 'k2-analysis-api-2.1.10-v1'}}}
+    inspection = types.ModuleType('kgmaker.inspection')
+    inspection.inspect_jvm = lambda *args, **kwargs: result
+    inspection.inspect_frontend = lambda *args, **kwargs: result
+    inspection.worker_home = lambda: Path('/fixture/site-packages/kgmaker_workers')
+    monkeypatch.setitem(sys.modules, 'kgmaker.inspection', inspection)
+    monkeypatch.setattr(sys, 'argv', ['probe', '/fixture/project', backend])
+    if status == 'PARTIAL':
+        with pytest.raises(AssertionError):
+            exec(script, {})
+        assert not capsys.readouterr().out
+    else:
+        exec(script, {})
+        import json
+        assert json.loads(capsys.readouterr().out)['status'] == 'PASS'
 
 
 def test_pilot_negative_bundle_probes_preserve_approved_source(offline_bundle, tmp_path):

@@ -60,10 +60,12 @@ def runtime_version(runtime, output):
     """Whitelist a version token; never echo a runtime's unrestricted output."""
     pattern = (r'^(?:openjdk|java) version "([0-9][0-9A-Za-z._+\-]{0,50})"'
                if runtime == 'java' else r'^(v[0-9][0-9A-Za-z._+\-]{0,50})$')
-    if not output.splitlines():
-        return None
-    match = re.match(pattern, output.splitlines()[0])
-    return match.group(1) if match else None
+    lines = output.splitlines()
+    for line in lines if runtime == 'java' else lines[:1]:
+        match = re.match(pattern, line)
+        if match:
+            return match.group(1)
+    return None
 
 
 def snapshot(root):
@@ -305,7 +307,8 @@ def run(bundle, manifest_sha256, root, *, portable=False):
             try:
                 result = subprocess.run([executable, arg], cwd=root, env=env,
                                         capture_output=True, text=True, timeout=30)
-                version = runtime_version(runtime, result.stdout or result.stderr) if result.returncode == 0 else None
+                output = '\n'.join((result.stdout, result.stderr)) if runtime == 'java' else result.stdout or result.stderr
+                version = runtime_version(runtime, output) if result.returncode == 0 else None
             except (OSError, subprocess.SubprocessError):
                 version = None
             report['runtime_versions'][runtime] = version
@@ -322,6 +325,7 @@ if backend == 'typescript':
 else:
     cp = [] if backend == 'java' else [str(worker_home() / 'jvm' / ('target-k2' if backend == 'k2' else 'target') / 'lib/kotlin-stdlib.jar')]
     result = inspect_jvm(root, kotlin_backend='k2' if backend == 'k2' else 'k1', classpath=cp)
+assert result['status'] == 'COMPLETE_WITHIN_SUPPORTED_MATRIX'
 assert any(item.get('declared_target') for item in result['graph']['call_sites'])
 if backend == 'k2':
     assert result['context']['worker']['kotlin_backend'] == 'k2-analysis-api-2.1.10-v1'

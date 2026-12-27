@@ -308,13 +308,14 @@ def install(bundle, destination, *, manifest_sha256):
         raise BundleError('Destination already exists; choose a fresh side-by-side venv')
     # Copy into a private directory on the destination volume. Bind the actual
     # install input to the trusted digest, not a removable/replaceable bundle path.
-    with tempfile.TemporaryDirectory(prefix='.kgmaker-stage-', dir=path.parent) as stage:
-        staged = Path(stage) / wheel.name
-        expected = manifest['wheel_sha256']
-        if hashed(wheel, destination=staged) != expected or hashed(staged) != expected:
-            raise BundleError('Staged wheel digest mismatch')
-        path, original = fresh_directory(path)
-        try:
+    original = None
+    try:
+        with tempfile.TemporaryDirectory(prefix='.kgmaker-stage-', dir=path.parent) as stage:
+            staged = Path(stage) / wheel.name
+            expected = manifest['wheel_sha256']
+            if hashed(wheel, destination=staged) != expected or hashed(staged) != expected:
+                raise BundleError('Staged wheel digest mismatch')
+            path, original = fresh_directory(path)
             # Use explicit interpreter and no activation/global PATH edits. The
             # interpreter's bundled ensurepip supplies pip without a download.
             subprocess.run([sys.executable, '-I', '-m', 'venv', '--copies', str(path)],
@@ -329,9 +330,10 @@ def install(bundle, destination, *, manifest_sha256):
                            check=True, env=offline_environment(), timeout=180, stdout=subprocess.DEVNULL)
             if hashed(staged) != expected:
                 raise BundleError('Staged wheel changed during pip')
-        except BaseException:
+    except BaseException:
+        if original is not None:
             cleanup(path, original)
-            raise
+        raise
     return {'status': 'INSTALLED', 'venv_python': str(python), 'manifest': manifest}
 
 
