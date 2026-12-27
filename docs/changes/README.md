@@ -7,6 +7,29 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | Record | Topic |
 |---|---|
 | [335](335_recordOfflinePilotReview.md) | Record offline pilot implementation and review evidence |
+| [332](332_boundAgentContext.md) | Bound typed task and feature paths and account for omitted safeguards |
+| [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
+| [330](330_implementSelectiveFeatureRevision.md) | Implement bounded selective feature revision and exact decision lineage |
+| [329](329_recordReleaseHandoffMergeReceipt.md) | Record the actual merged application release handoff checkpoint and S02 readiness |
+| [328](328_exportRevisionBoundReleaseHandoff.md) | Export revision-bound application release handoff and explicit blocked drafts |
+| [327](327_recordSafeguardMergeReceipt.md) | Record the actual merged bounded safeguard evidence checkpoint |
+| [326](326_extractBoundedSafeguardEvidence.md) | Extract bounded server safeguard evidence from selected compiler context |
+| [325](325_recordIncomingLookupMergeReceipt.md) | Record the actual merged scoped compiler and mapped-contract lookup checkpoint |
+| [324](324_qualifyIncomingLookupRechecks.md) | Qualify historical compiler and mapped-contract lookup rechecks |
+| [323](323_recordFilesystemMutationMergeReceipt.md) | Record the actual merged filesystem mutation parity checkpoint and W05 readiness |
+| [322](322_verifyFilesystemMutationEquivalence.md) | Verify independent filesystem mutation parity, receipt rechecks and atomic rollback |
+| [321](321_recordProportionateWorkflowMergeReceipt.md) | Record the actual merged proportionate workflow checkpoint |
+| [320](320_recommendProportionateWorkflow.md) | Recommend the smallest workflow consistent with evidence and mandatory team policy |
+| [319](319_recordIndependentReviewMergeReceipt.md) | Record the actual merged independent review checkpoint and T061-S01 readiness |
+| [318](318_bindIndependentReviewToActualChange.md) | Bind independent review to exact current local change, command evidence and distinct confirmation |
+| [317](317_recordGroupedSupportMergeReceipt.md) | Record the actual merged grouped semantic support checkpoint and S07 readiness |
+| [316](316_supportGroupedSemanticEvidence.md) | Preserve complete grouped semantic support alternatives and actual integrated evidence |
+| [315](315_recordNegativeLookupMergeReceipt.md) | Record the actual merged W03 local negative search checkpoint and W04 readiness |
+| [314](314_qualifyNegativeLookupScope.md) | Qualify bounded complete applied local negative lookup scopes on source addition |
+| [313](313_recordTaskStatusMergeReceipt.md) | Record the actual merged task continuation checkpoint and S06 readiness |
+| [312](312_resumeCurrentTaskStatus.md) | Resume one current task with exact linked evidence and next legal action |
+| [311](311_recordNpmVerificationMergeReceipt.md) | Record the actual merged approved Angular/Vitest verification checkpoint |
+| [310](310_captureApprovedNpmVerification.md) | Capture approved Angular/Vitest execution and current source-bound evidence |
 | [309](309_recordSelectivePublicationMergeReceipt.md) | Record the merged W02 selective publication checkpoint and W03 verified dependency |
 | [308](308_qualifyLocalDependencyPublication.md) | Qualify positive dependency invalidation in the local graph transaction and record the merged S18 checkpoint |
 | [307](307_validateUnchangedLocalQueries.md) | Validate unchanged local query reads |

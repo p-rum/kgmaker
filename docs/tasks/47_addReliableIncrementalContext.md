@@ -203,19 +203,32 @@ Každý krok má samostatnou větev a PR. Uvedené nové názvy modulů/testů j
 - **T047-R03 / T047-AC03:** Dvě nezávislé podpory → odstranění jedné zachová vztah; odstranění poslední jej odvolá. AND skupina po ztrátě jednoho členu neplatí. Sdílený kontrakt s druhým zdrojem přežije. Opakované apply nevytvoří duplicity.
 - Ověření: `tests/test_evidence_support.py`, vadné evidence refs, support cycle/unknown producer, duplicate receipt a semantic packet mismatch.
 
-Dílčí lokální ověření pokrývá singleton OR alternativy sémantického artefaktu
+Historické dílčí lokální ověření pokrývalo singleton OR alternativy sémantického artefaktu
 v3 přes veřejné CLI pod vlastníkem [T003-S10-W02](T003-S10-02-reverseDependencyIndexes.md#dílčí-odvolání-sémantické-podpory).
 Po ztrátě kterékoliv podpory drží hranu druhá platná citace. Ověření zahrnuje
 opakování patche a konflikt po novějším zániku či zápisu téže relace.
-V tomto rozsahu se paket připravuje před běžnou aktualizací grafu. Obecné AND
-skupiny a úplná přejímka T047-AC03 zůstávají otevřené.
+V tomto rozsahu se paket připravoval před běžnou aktualizací grafu. Obecné AND
+skupiny a úplná přejímka T047-AC03 tehdy zůstávaly otevřené.
 [Záznam a testy](../changes/287_supportIndependentSemanticCitations.md).
 
-Další dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
+Další historické dílčí ověření pod upstream W02 používá seřazené nutné členy jednoho
 složeného cizího klíče v úplném lokálním Flyway replayi. Historický dopad
 zachová důvod i při změně doloženého místního člena. Rozsah se týká této
 migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověření.
 [Záznam důkazu](../changes/291_indexLocalForeignKeyMembers.md).
+
+Independent T047-AC03 verification in merged [PR #296](https://github.com/p-rum/kgmaker/pull/296)
+on the actual merged W03 base distinguishes complete AND alternatives,
+independent OR citations and stable surviving evidence IDs for shared entities.
+It preserves provenance and `SYNTAX_CANDIDATE` kind without promotion to
+compiler/runtime evidence; it rejects incomplete groups, invalid producers or
+references, and captured revision conflicts. It reuses existing W01/W02
+contracts rather than introducing a new publication authority, and does not
+change W02/W03 acceptance. [Exact verification and limits](../changes/316_supportGroupedSemanticEvidence.md)
+record the tested product. [Actual merge receipt](../changes/317_recordGroupedSupportMergeReceipt.md)
+records MERGED / VERIFIED_IN_SCOPE and the independent review. This scope does
+not certify general compiler AND producers, S04 dirty closure or W04 parity.
+
 
 ### T047-S04 — Příchozí hrany, negative lookups a dirty closure
 
@@ -228,6 +241,18 @@ migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověřen�
 - Offline cesta uchová platné nedotčené kontexty; dotčené compiler vazby se vrátí až po explicitním inspect. Neznámou dependency boundary označ PARTIAL a invaliduj bezpečně širší oblast.
 - **T047-R04 / T047-AC04:** Po podporovaném explicitním refreshi je nezměněný caller zachován pro platný cíl, odstraněn/označen unresolved pro zaniklý cíl a nově vyřešen po přidání dříve chybějícího cíle; stejně přes dvě repo. Nezávislý modul zůstává použitelný.
 - Ověření: `tests/test_incoming_invalidation.py`, negativa rename/overload/profile/classpath/nový provider; test nulového subprocess během scan/context.
+
+Scoped delivery: [#307](https://github.com/p-rum/kgmaker/pull/307) MERGED `7d8a53980738a64f32eb7d644642e47381d0d0a6`; T047-AC04 VERIFIED_IN_SCOPE on the actual
+integrated base and exact tested product recorded in [Change324](../changes/324_qualifyIncomingLookupRechecks.md).
+[Actual canonical merge receipt](../changes/325_recordIncomingLookupMergeReceipt.md) binds the reviewed head, actual merge and scope.
+The independent supported Javac/TypeScript request and explicit refresh,
+same-context historical incoming closure, retained independent context,
+and unique static HTTP contract add/remove across two actual local repos
+are evidenced. W03 complete applied local feature inventory membership
+remains a separate owner; no duplicate acceptance. Unknown or unsupported
+resolver/contract boundaries remain PARTIAL. Contract declaration candidates
+are not runtime availability, deployment or arbitrary cross-repo symbol
+proof. Parent T003-AC10 is still PARTIAL.
 
 ### T047-S05 — Atomická generace a souběh
 
@@ -262,6 +287,15 @@ migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověřen�
 - **T047-R07 / T047-AC07:** Podporovaný endpoint má dohledatelnou ochranu; vypnuté method security nebo změna profilu ji zneplatní/podmíní. Stejnojmenná vlastní anotace, pouhý tenantId a TS-only validace neprojdou jako prokázaná serverová ochrana.
 - Ověření: `tests/test_safeguards.py`, skutečné compiler fixtures a explicitní negativní runtime fixture tests v samostatně povoleném test běhu.
 
+The bounded static implementation contract and input-selection requirements are
+in [Safeguard evidence](../compiler-inspection.md#bounded-static-safeguard-evidence).
+The [local fixture](../../fixtures/safeguards/README.md) provides compiler and
+separately approved in-process runtime verification. This specification does
+not equate static assignment with runtime enforcement or completeness.
+The exact scoped implementation and verification are recorded in
+[Change326](../changes/326_extractBoundedSafeguardEvidence.md); its actual
+merged delivery is recorded in [Change327](../changes/327_recordSafeguardMergeReceipt.md).
+
 ### T047-S08 — Řízený průchod a bezpečnostní kontext pod rozpočtem
 
 - Větev: `feat/t047-s08-bounded-agent-context`.
@@ -273,6 +307,8 @@ migrační vazby. Obecné AND skupiny a celá T047-AC03 mají vlastní ověřen�
 - Historická epizoda jen jako hint, s freshness; nepřidává proven edge ani neodstraňuje coverage gap.
 - **T047-R08 / T047-AC08:** FE → client → endpoint → service → persistence cesta je vysvětlitelná ve fixture; cyklus skončí; výsledek je deterministický; různé profily se nepromíchají. Povinná ochrana je obsažena nebo je její vynechání explicitní.
 - Ověření: `tests/test_context_paths.py`, rozpočty 2k/4k/8k (nad skutečným minimem API), hranice hloubky 1/2/4/6, citlivé cesty a stale kontext. Dokumentuj co je omezený statický průchod.
+
+Implementation and scoped checks for T047-AC08 are recorded in [Change 332](../changes/332_boundAgentContext.md).
 
 ### T047-S09 — Fingerprint kontraktů a vysvětlitelná hranice dopadu
 
@@ -640,6 +676,8 @@ timeout, report replay, partial selection and imported results. In an approved
 prepared Angular copy exercise `npm run test:ci -- --include=src/app/owners/owner.service.spec.ts`
 with the project's supported reporter. Record an unavailable toolchain as
 blocked. Verify trace synchronization preserves provenance and freshness.
+
+[Merged implementation and scoped evidence](../changes/310_captureApprovedNpmVerification.md#actual-merge-receipt) · [actual pinned Vitest observations](../validation/t047-s19-vitestEvidence.json) · [integration receipt](../changes/311_recordNpmVerificationMergeReceipt.md).
 
 ## Additional acceptance for T047-S13
 

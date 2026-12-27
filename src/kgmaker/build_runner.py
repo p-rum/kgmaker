@@ -14,7 +14,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from .analysis_model import AnalysisError, digest, file_hash, read_json, safe_path, write_json
+from .analysis_model import AnalysisError, canonical, decode_json, digest, file_hash, read_json, safe_path, write_json
 from .inspection import artifact_hash, worker_home
 
 VERSION = 'build-plan-1'
@@ -124,11 +124,19 @@ def build_output_realms(contexts: list[dict]) -> tuple[dict, list[dict]]:
 
 def create_plan(root: Path, *, phase='test-compile', build_system=None, executable=None,
                 profiles=None, timeout=300, policy='LOCAL_TRUSTED', home=None, environment=None,
-                offline=False, java_home: Path | None = None) -> dict:
+                offline=False, java_home: Path | None = None, script=None, test_files=None, node=None, node_version=None) -> dict:
     if not _BUILD_EXECUTE_SUPPORTED:
         raise AnalysisError('UNSUPPORTED_PLATFORM: Windows BUILD_EXECUTE is not supported; use BUILD_IMPORT with verified local artifacts', 3)
     root=root.resolve()
     if policy != 'LOCAL_TRUSTED': raise AnalysisError('Host execution policy unavailable; use BUILD_IMPORT')
+    if build_system == 'npm':
+        from . import npm_runner
+        if phase != 'test' or profiles or java_home or home or environment:
+            raise AnalysisError('Npm capture supports explicit test phase and prepared local dependencies only')
+        return npm_runner.create_plan(root, script=script, selection=test_files, executable=executable,
+                                      node=node, node_version=node_version, timeout=timeout)
+    if any(value is not None for value in (script, test_files, node, node_version)):
+        raise AnalysisError('Npm script options require --build-system npm')
     if phase not in {'compile','test-compile','test'}: raise AnalysisError('Unsupported build phase')
     if timeout <= 0 or timeout > 86400: raise AnalysisError('Invalid build timeout')
     systems=[s for s,p in [('maven','pom.xml'),('gradle','build.gradle'),('gradle','build.gradle.kts')] if (root/p).is_file()]
@@ -192,9 +200,24 @@ def tests_report(work: Path, phase: str) -> dict:
     return {'status':status,**totals,'reports':records,'coverage':'PARTIAL' if any('total' not in r for r in records) or (phase=='test' and not valid) else 'SUPPORTED_XML_REPORTS'}
 
 
-def run_plan(plan: dict, *, cancel_file: Path | None=None, verification_task: str | None = None) -> dict:
+def run_plan(plan: dict, *, cancel_file: Path | None=None, verification_task: str | None = None, consent_reference=None) -> dict:
     if not _BUILD_EXECUTE_SUPPORTED:
         raise AnalysisError('UNSUPPORTED_PLATFORM: Windows BUILD_EXECUTE is not supported; use BUILD_IMPORT with verified local artifacts', 3)
+    # Own one canonical private JSON snapshot before validation. A caller may
+    # retain and mutate the original plan while the explicit build runs; all
+    # validation, launch arguments and the detached receipt bind this snapshot.
+    try:
+        plan = decode_json(canonical(plan), 'BuildPlan')
+    except (ValueError, TypeError, RuntimeError) as error:
+        raise AnalysisError('Invalid BuildPlan inputs') from error
+    if not isinstance(plan, dict):
+        raise AnalysisError('Invalid BuildPlan inputs')
+    if plan.get('build_system') == 'npm':
+        from . import npm_runner
+        return npm_runner.run_plan(plan, verification_task=verification_task,
+                                   consent_reference=consent_reference, cancel_file=cancel_file)
+    if consent_reference is not None:
+        raise AnalysisError('Npm consent reference requires npm BuildPlan')
     original={k:v for k,v in plan.items() if k!='plan_hash'}
     if plan.get('schema_version')!=1 or plan.get('plan_hash')!=digest(original):raise AnalysisError('BuildPlan content binding mismatch')
     if plan.get('execution_policy',{}).get('mode')!='LOCAL_TRUSTED':raise AnalysisError('Host execution policy unavailable; use BUILD_IMPORT')
@@ -370,6 +393,9 @@ def run_plan(plan: dict, *, cancel_file: Path | None=None, verification_task: st
     report_status='PARTIAL' if state=='SUCCESS' and (manifest['diagnostics'] or any(c.get('diagnostics') for c in contexts)) else state
     report = {'status':report_status,'build_id':plan['build_id'],'result':result,'manifest_path':str(run/'manifest.json'),'diagnostics':manifest['diagnostics']}
     if task is not None:
+        # Preserve the exact runner-owned plan for local strict review.
+        # It is already bound to this run and validated before execution.
+        write_json(run/'plan.json', plan)
         after = verification.observation(root, current)
         try:
             copied_after = verification.input_fingerprint(work, snapshot(work))

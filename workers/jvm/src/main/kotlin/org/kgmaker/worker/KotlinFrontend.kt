@@ -120,6 +120,13 @@ class KotlinFrontend(private val state: State) {
                 if(descriptor.modality==Modality.FINAL)"final" else null,
                 if(descriptor.modality==Modality.ABSTRACT)"abstract" else null,
                 if(descriptor.dispatchReceiverParameter==null && descriptor !is ConstructorDescriptor)"static" else null))
+        // Preserve exact value-parameter position and resolved, non-generic DTO type.
+        val guardParameters=descriptor.valueParameters.mapIndexedNotNull { index, parameter ->
+            val names=parameter.annotations.mapNotNull { it.fqName?.asString() }
+            if (names.none { it=="jakarta.validation.Valid" || it=="javax.validation.Valid" }) null
+            else declaredType(parameter.type)?.let { type -> State.map("index",index,"type",type,"annotations",names) }
+        }
+        if (guardParameters.isNotEmpty()) meta["safeguard_parameters"]=guardParameters
         if (element is KtNamedFunction)
             declaration(descriptor, element, name)?.let { meta["kotlin_declaration"] = it }
         return state.method(owner(descriptor),name,signature.descriptor,element?.let(::loc),meta)
@@ -128,6 +135,12 @@ class KotlinFrontend(private val state: State) {
         val meta=State.map("annotations",(descriptor.annotations.toList()+descriptor.backingField?.annotations?.toList().orEmpty()).map(::annotation),
             "getter_annotations",descriptor.getter?.annotations?.map(::annotation).orEmpty(),"type",descriptor.type.toString(),
             "nullable_type",descriptor.type.isMarkedNullable,"mutable",descriptor.isVar)
+        // A constructor parameter/property annotation alone is not a Bean Validation field constraint.
+        val fieldConstraints=descriptor.backingField?.annotations?.map(::annotation).orEmpty().filter {
+            (it["name"] as? String)?.let { name -> name.startsWith("jakarta.validation.constraints.") ||
+                name.startsWith("javax.validation.constraints.") } == true
+        }
+        if (fieldConstraints.isNotEmpty()) meta["safeguard_field_annotations"]=fieldConstraints
         return state.field(owner(descriptor),descriptor.name.asString(),mapper.mapType(descriptor.type).descriptor,element?.let(::loc),meta)
     }
     fun analyze(files: List<Path>) {

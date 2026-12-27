@@ -360,6 +360,20 @@ function analyze(request) {
       if (reason==='AMBIGUOUS_CALLBACK') site.dispatch_candidates=proof.targets.map(n=>register(n)).sort();
       if (proof.parameter && reason!=='DYNAMIC_ANY') parameterCalls.push({site,parameter:register(proof.parameter)});
       if (symbol) site.expression_symbol=checker.getFullyQualifiedName(symbol);
+      // A direct named import can identify the unsuccessful compiler request,
+      // not a resolved target or the exact filesystem candidate for its alias.
+      if (!target && ts.isIdentifier(node.expression) && symbol && (symbol.flags&ts.SymbolFlags.Alias)) {
+        const declarations=symbol.declarations||[];
+        if (declarations.length===1 && ts.isImportSpecifier(declarations[0])) {
+          const alias=declarations[0], imported=alias.parent?.parent?.parent;
+          if (imported && ts.isImportDeclaration(imported) && ts.isStringLiteral(imported.moduleSpecifier)) {
+            const module=imported.moduleSpecifier.text, name=(alias.propertyName||alias.name).text;
+            const moduleSymbol=checker.getSymbolAtLocation(imported.moduleSpecifier);
+            if (/^\.\.?\//.test(module) && (!moduleSymbol || !checker.getExportsOfModule(moduleSymbol).some(exp=>exp.name===name)))
+              site.resolver_lookup={kind:'TS_IMPORT_EXPORT_REQUEST',module,export:name};
+          }
+        }
+      }
       sites.push(site); siteByNode.set(node,identity);
       if (reason) diagnostics.push({code:reason,path:loc.path,range:loc.range,call_site:identity});
       const bindingError=bindingErrors.some(error=>error.file===node.getSourceFile().fileName && error.start<node.end && error.end>node.getStart());

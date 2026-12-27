@@ -17,6 +17,7 @@ from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
 from . import feature
+from .model import edge_record
 from .analysis_model import AnalysisError, ID_PATTERN, digest, file_hash, read_json, read_regular_bytes, safe_path, write_json
 from .artifact_templates import render, render_snapshot
 from .classification import is_test_source
@@ -346,7 +347,7 @@ def prepare(root: Path, suite: str, selector: str, *, scope='production', contex
               'target':asdict(target),'baseline':baseline,'scope':scope,'context_id':selected,
               'workspace':workspace_meta,'workspace_manifest':str(workspace.resolve()) if workspace else None,
               'source_manifest':{},'sources':[], 'nodes':[asdict(n) for n in related[:40]],
-              'edges':[asdict(e) for e in neighbors[:80]],'coverage':coverage,
+              'edges':[edge_record(e) for e in neighbors[:80]],'coverage':coverage,
               'framework':chosen,'framework_evidence':framework_evidence,'analysis':None,
               'templates':{},'limitations':['Static characterisation is not business approval.',
                  'No test was executed; all generated results are proposals.'], 'budget':token_budget}

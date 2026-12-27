@@ -75,7 +75,7 @@ def schema_command(args):
 
 def workspace_command(args):
     from .workspace import _snapshot_workspace, snapshot_workspace
-    from .store import graph_revision, save_graph, load_graph, query_nodes
+    from .store import graph_revision, save_graph, load_graph, load_graph_generation, query_nodes
     from .dataflow import impact_paths
     try:
         command = args.command
@@ -92,6 +92,11 @@ def workspace_command(args):
         if publishes:
             if command == 'docs' and (args.confluence_dir or args.action):
                 raise AnalysisError('Workspace docs renders federated graph only; Confluence checks are per-repo')
+            from dataclasses import replace
+            from .contract_lookups import workspace_dependency_publication
+            saved = load_graph_generation(root)
+            if saved is not None and graph_revision(root) == previous:
+                graph = replace(graph, dependency_publication=workspace_dependency_publication(saved, graph))
             save_graph(graph, root, generate_docs=not getattr(args, 'no_docs', False),
                        before_replace=check_flyway_publication, before_final_replace=check_final_publication,
                        expected_revision=previous)

@@ -92,6 +92,10 @@ def _qualified_edge(repo: str, edge: Edge) -> Edge:
     return replace(edge, source=qualified(repo, edge.source), target=qualified(repo, edge.target),
                    context_ids=tuple(qualified(repo, c) for c in edge.context_ids),
                    evidence_ids=tuple(sorted(qualified(repo, e) for e in edge.evidence_ids)),
+                   support_groups=tuple(sorted(
+                       (replace(g, id=qualified(repo, g.id),
+                                evidence_ids=tuple(sorted(qualified(repo, e) for e in g.evidence_ids)))
+                        for g in edge.support_groups), key=lambda g: g.id)),
                    source_file=source_key(repo, edge.source_file) if edge.source_file else None)
 
 

@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kgmaker:npm-plan-v1",
+  "title": "kgmaker npm-plan-v1 (Angular/Vitest adapter)",
+  "description": "Structural schema; exact plan digests, source/selection binding, lifecycle compatibility, tool versions and approval are additionally validated at runtime.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "version",
+    "root",
+    "build_id",
+    "build_system",
+    "phase",
+    "snapshot",
+    "npm",
+    "argv",
+    "version_probes",
+    "cwd",
+    "run_root",
+    "executable",
+    "environment",
+    "timeout",
+    "execution_policy",
+    "plan_hash"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "version": {
+      "const": "npm-plan-1"
+    },
+    "root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "build_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "build_system": {
+      "const": "npm"
+    },
+    "phase": {
+      "const": "test"
+    },
+    "snapshot": {
+      "type": "object",
+      "required": [
+        "sources",
+        "content_hash",
+        "inventory"
+      ],
+      "properties": {
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "inventory": {
+          "const": "NPM_BUILD_INPUTS_V1"
+        }
+      },
+      "additionalProperties": false
+    },
+    "npm": {
+      "type": "object",
+      "required": [
+        "adapter",
+        "script",
+        "lifecycle",
+        "selection",
+        "project",
+        "lock_sha256",
+        "package_sha256",
+        "angular_sha256",
+        "versions",
+        "node",
+        "npm",
+        "npm_distribution_sha256",
+        "dependencies_sha256"
+      ],
+      "properties": {
+        "adapter": {
+          "const": "angular-vitest-1"
+        },
+        "script": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9:_-]{1,80}$"
+        },
+        "lifecycle": {
+          "type": "object",
+          "minProperties": 3,
+          "maxProperties": 3,
+          "additionalProperties": {
+            "enum": [
+              null,
+              "ng test --no-watch --no-progress"
+            ]
+          }
+        },
+        "selection": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_./-]+\\.spec\\.ts$"
+          },
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true
+        },
+        "project": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lock_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "package_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "angular_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "versions": {
+          "type": "object",
+          "required": [
+            "node",
+            "npm",
+            "@angular/cli",
+            "@angular/build",
+            "vitest",
+            "typescript"
+          ],
+          "properties": {
+            "node": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            },
+            "npm": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            },
+            "@angular/cli": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            },
+            "@angular/build": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            },
+            "vitest": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            },
+            "typescript": {
+              "type": "string",
+              "pattern": "^v?\\d+\\.\\d+\\.\\d+(?:[-+][A-Za-z0-9.\\-]+)?$"
+            }
+          },
+          "additionalProperties": false
+        },
+        "node": {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256",
+            "mode"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            }
+          },
+          "additionalProperties": false
+        },
+        "npm": {
+          "type": "object",
+          "required": [
+            "path",
+            "sha256",
+            "mode"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "mode": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4095
+            }
+          },
+          "additionalProperties": false
+        },
+        "npm_distribution_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dependencies_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 6
+    },
+    "version_probes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "prefixItems": [
+        {
+          "type": "object",
+          "required": [
+            "tool",
+            "argv",
+            "timeout",
+            "stdout_limit"
+          ],
+          "properties": {
+            "tool": {
+              "const": "node"
+            },
+            "argv": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "const": "--version"
+                }
+              ]
+            },
+            "timeout": {
+              "const": 10
+            },
+            "stdout_limit": {
+              "const": 256
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "required": [
+            "tool",
+            "argv",
+            "timeout",
+            "stdout_limit"
+          ],
+          "properties": {
+            "tool": {
+              "const": "npm"
+            },
+            "argv": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "const": "--version"
+                }
+              ]
+            },
+            "timeout": {
+              "const": 10
+            },
+            "stdout_limit": {
+              "const": 256
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1
+    },
+    "run_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "executable": {
+      "type": "object",
+      "required": [
+        "path",
+        "sha256",
+        "mode"
+      ],
+      "properties": {
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "mode": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4095
+        }
+      },
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "required": [
+        "PATH"
+      ],
+      "properties": {
+        "PATH": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "timeout": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400
+    },
+    "execution_policy": {
+      "type": "object",
+      "required": [
+        "mode",
+        "host_enforced",
+        "isolation"
+      ],
+      "properties": {
+        "mode": {
+          "const": "LOCAL_TRUSTED"
+        },
+        "host_enforced": {
+          "const": true
+        },
+        "isolation": {
+          "const": "SEPARATE_SNAPSHOT_NOT_SECURITY_SANDBOX"
+        }
+      },
+      "additionalProperties": false
+    },
+    "plan_hash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "additionalProperties": false
+}

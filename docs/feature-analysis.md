@@ -11,7 +11,7 @@ are implemented in the supported subset described in
 
 | Area | Implemented | Remaining |
 |---|---|---|
-| Lifecycle | prepare, validate, apply, report, status, revise, compare, data-check | Selective revision packets and dependency invalidation |
+| Lifecycle | prepare, validate, apply, report, status, revise, compare, data-check; bounded selective revision using exact prior receipt and support links | General semantic recomputation/unsupported dependency inference |
 | Provenance | Byte hashes, exact line quotes, JSON pointer/value, workbook sheet/cell/value, requirement/decision evidence, repo-qualified references | HTML-section localization |
 | Graph | Reader accepts graph v1/v2/v3; feature envelope is separately version 1; fresh compiler contexts/call sites/CFG are retained | Unified explicit context selection in every feature/report view |
 | Availability | OBSERVED_VALUE_PATH with approved mappings, CLOSED_CONTRACT_ABSENCE and APPROVED_MISSING; scoped negative search | Wider automatic value-path construction and selective proof reuse |
@@ -86,12 +86,18 @@ the revision and archives the previous packet. It never overwrites candidate.jso
 The agent must regenerate stale conclusions rather than replacing packet IDs.
 
 `validate` is read-only. Invalid/stale `apply` never writes. Successful apply
-atomically replaces only analysis.json (and archives a previous applied revision).
-An applied revision cannot be edited in place. `revise` validates explicit question
-IDs and decision revisions, preserves the old analysis unchanged and prepares the
-next packet. A newly created answers file is included in the refreshed baseline.
-The agent must carry forward/recheck conclusions; selective automatic invalidation
-is deferred. A retry with identical answers is idempotent.
+publishes its receipt/history and `analysis.json` last under the existing local
+publication lock. An applied revision cannot be edited in place. `revise`
+validates explicit question IDs, decision revisions and the exact prior apply
+receipt. It preserves the old applied analysis and prepares the next packet,
+including the bounded selection described below. A newly created answers file
+is included in the refreshed baseline. Retrying identical answers on the same
+unchanged packet is idempotent. Ordinary `prepare` on changed inputs returns
+a fresh inventory. A source-only refresh with the exact same requirement and
+answer binding preserves explicit existing answers; their scoped source proofs
+are still revalidated. Changed requirement identity clears prior answers, and
+previously retained decisions whose original source would be lost need `revise`
+to preserve their exact lineage. This does not grant automatic approval.
 
 `compare` returns the chosen stored alternative alongside proposed changes and
 questions; it never synthesizes an absent variant. Plain query remains AS_IS only.
@@ -303,6 +309,106 @@ Answer file:
 Approval values are APPROVED/UNAPPROVED/UNKNOWN. A changed decision requires a
 higher decision revision. Its status is never inferred from an affirmative sentence.
 
+### Selective revision from an applied packet
+
+Prefer a packet-bound patch: copy the exact current `packet_id` from the saved
+packet or bounded model payload into the answer object. The legacy nonempty
+`{"answers": [...]}` object still works. A bound empty patch explicitly
+re-evaluates changed requirement/source snapshots without supplying a new decision.
+For example, after updating the source requirement but keeping its affected
+criterion IDs and exact quotes available, save:
+
+```json
+{"packet_id":"CURRENT_PACKET_ID","answers":[]}
+```
+
+Run `kgmaker feature revise --root . --analysis additional-hedge --answers requirements/additional-hedge-answers.json`.
+A mismatching bound packet is rejected with exit 3 even when the answer text
+matches; a changed answer still requires a higher explicit decision revision.
+A missing/mismatched prior apply receipt or an unapplied current packet blocks
+revision publication. No model or worker is called implicitly.
+
+The local packet's optional `revision_plan` binds the previous exact packet ID,
+revision and candidate hash. It lists retained IDs and reopened IDs/reasons with
+counts, prior decision origin receipt/packet/revision, and proposal reevaluation
+count. The bounded model payload delivers only `revision_selection` counts;
+inspect the local audit packet or `feature status` for the plan. The new
+candidate-template contains only the mechanically selected subset and reopened
+questions/requirements whose exact quotes remain present. It always stays
+SEMANTIC_PENDING / BLOCKED. The prior candidate and receipt are unchanged and
+inspectable; applying the previous packet's candidate is rejected.
+
+Exact unique requirement quotes, explicit evidence, questions and dependency
+IDs are required; all dependencies of derived claims must survive. Changed,
+missing/ambiguous or unapproved support reopens the affected closure. Explicit
+TO_BE `requires_input`, `depends_on_decision` or `blocked_by` relations between
+candidate rows conservatively propagate invalidation from the target to the
+source; unsupported proposal relations with candidate sources are reopened.
+These relations cannot prove execution or availability, and all proposal
+nodes/edges are recomputed. An unprovable dependency broadens invalidation. Source evidence must validate its exact
+hash and locator; graph-supported rows require unchanged graph binding. Old
+requirement-file evidence is never silently rehashed when wording changes.
+An unchanged approved decision can survive only with the exact original
+receipt-bound HUMAN_DECISION evidence, semantic question text/identity and
+attached requirement IDs, text and unique exact source quotes. Replacing the
+evidence with source code or changing the semantic question under the same ID
+is rejected. Processing status may change but the prior decision meaning may
+not. Changed or missing lineage never grants approval. The existing candidate
+validator checks retained claims again before apply; there is no automatic model call, semantic
+approval, test execution or guarantee that arbitrary prose is true.
+
+The current `feature payload` read and unchanged-input `prepare`/`revise`
+retry recheck the selected prior receipt and every advertised original decision
+binding in the generated candidate-template and any current applied candidate.
+A withdrawn/mismatching receipt, semantic substitution or unavailable template
+fails closed with exit 3 and no write. Historical packet inspection remains
+possible and is not an authoritative current model context. If the current
+applied receipt remains valid, an explicit revision can reopen missing older
+origins; an unavailable required prior receipt must be restored or analyzed
+under a new ID, not silently replaced.
+
+Packet, requirement copy, template and history publication use the existing
+store's guarded batch with the packet authoritative last. Apply publishes
+history and receipt before the authoritative candidate. Concurrent stale
+writers are rejected; the final authoritative guard rechecks retained original
+receipts (including older origins through multiple revisions) and semantic
+bindings. Withdrawal during publication rejects the transaction and restores
+its owned outputs without undoing the independently withdrawn receipt.
+An interrupted in-process transaction likewise preserves independently changed files. This is not power-loss or
+process-crash durability, and does not guarantee atomic reads of separate files.
+
+## Bounded impact paths
+
+For a project containing `main.py`, use the exact graph ID from the selected
+snapshot. Substitute an existing task ID and requirement path.
+
+```bash
+kgmaker task context TASK_ID --role architect --target file:main.py:main.py --max-depth 2 --max-nodes 24 --max-edges 48
+kgmaker feature prepare --requirement requirements/change.md --id change --target file:main.py:main.py --token-budget 4000
+```
+
+Repeat `--target` for several IDs. The default depth, node and edge limits are
+6, 32 and 64. Each limit is positive and capped at 32, 256 and 1024 respectively.
+The limits bound traversal after indexing the graph. Use `--context` for one
+current compiler profile and `--scope` to restrict the projection. A feature
+with ambiguous profiles requires explicit selection. Subsequent preparation
+of the same analysis retains explicit targets and bounds unless replaced.
+An unavailable target or invalid limit returns exit 2 without publishing.
+
+Read `context_traversal` for targets, visited counts and a frontier sample.
+`impact_paths` gives one shortest static witness per discovered node, including
+edge direction and evidence. Membership only supports navigation. A declared
+HTTP mapping is a candidate. A compiler declaration cannot establish execution.
+`coverage_gaps` includes unsupported steps and deferred safeguard targets.
+Up to eight visited endpoints or explicit method targets receive safeguard
+checks. Treat missing evidence as unknown.
+
+The feature payload exposes selected safeguards in `risks.safeguards`.
+Retrieve each `omitted_required_context.ids` entry from local
+`packet.json` under `coverage.safeguards` before using the analysis. Review
+`omitted_impact_paths` against `coverage.impact_paths`. Even a zero omission
+count leaves static coverage partial. A historical hint cannot close a gap.
+
 ## Context budget and known limits
 
 The model payload uses `payload_version: 1` and the named
@@ -331,7 +437,8 @@ local packet excluding itself. They are integrity checks, not signatures.
 Candidate schema and historical receipt identities are unchanged.
 
 The body reserves the required request, instructions, unresolved risks,
-supported safeguards and available cited definition/caller/test roles first.
+safeguard IDs and available cited definition/caller/test roles first. It then fits
+addressable safeguard details and typed paths ahead of optional file excerpts.
 Distinct actionable limitations on exact/linked/selected paths are cited;
 disconnected repetitive dataflow and artifact diagnostics use reason/code counts
 with retrieval references to the full local entries. Repeated per-file omissions

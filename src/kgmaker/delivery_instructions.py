@@ -35,6 +35,12 @@ requires current requirement/plan approval before implementation and current
 review approval before completion; changed content needs a new decision.
 ## Connected project workflows
 
+Before opting in, use `kgmaker workflow recommend --input <routing-evidence.json>`
+when explicit route advice is useful. A proven internal cleanup can use direct
+editing and source inspection; a bounded defect may need a focused regression;
+contract, migration, messaging and cross-module impact requires scoped analysis.
+No recommendation executes checks or creates task state. `required_profile` in
+local profile configuration takes precedence over an overridable default.
 Use a persisted workflow when explicitly requested or required by target policy.
 Continue review follow-ups on the existing task. For durable work inspect
 `kgmaker workflow list` and `kgmaker workflow show <name>`. Builtins include

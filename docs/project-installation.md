@@ -19,7 +19,7 @@ timestamps. Template pairs have additional protection even with `init --force`.
 Junie commands, skills, references, templates and ignore entries. It adds missing
 files and removes recognized retired ones. It preserves graph data, analysis history
 and local notes. Neither the Python environment nor the project is built or updated
-by this operation. Resume a profiled task with `kgmaker task show TASK_ID`.
+by this operation. Resume a profiled task with [`kgmaker task status TASK_ID`](project-workflows.md#resume-one-current-task); `task show` remains the raw stored document.
 
 ## Resolve conflicts
 

@@ -55,3 +55,10 @@ Only `uri_status=DECLARED_LITERAL` can resolve a captured route. Other or future
 nonempty status strings remain opaque upstream status, produce an explicit URI
 UNKNOWN reason and never become a resolved route or observed network call. The
 projector does not add another URI interpreter or extend upstream client support.
+
+The separate source-only workspace static HTTP contract projection is documented
+in [historical mapped contract requests](stage-content-cache.md#explicit-mapped-workspace-contract-requests).
+It binds a literal request to an explicit unique service/prefix mapping and
+inventoried OpenAPI JSON declaration; it does not supply a W06 compiler
+consumer's missing request/response references or runtime/service binding.
+Do not promote a contract declaration candidate into a proved call.

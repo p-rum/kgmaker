@@ -1,6 +1,7 @@
 {
   "schema_version": 1,
   "default": "team-feature",
+  "required_profile": null,
   "profiles": {
     "team-feature": {
       "extends": "existing-feature",

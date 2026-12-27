@@ -29,9 +29,15 @@ def register(sub):
     p = actions.add_parser("build-plan", help="prepare explicit content-bound build execution; does not execute")
     common(p)
     p.add_argument("--phase", choices=("compile", "test-compile", "test"), default="test-compile")
-    p.add_argument("--build-system", choices=("maven", "gradle"))
+    p.add_argument("--build-system", choices=("maven", "gradle", "npm"))
     p.add_argument("--executable")
     p.add_argument("--profile", action="append", default=[])
+    p.add_argument("--script", help="explicit supported npm CI script")
+    p.add_argument("--test-file", action="append", help="repository-relative Angular spec file (repeatable)")
+    p.add_argument("--node", help="explicit Node executable (npm adapter)")
+    p.add_argument("--node-version", help="expected exact Node version, e.g. v24.24.0")
+    p.add_argument("--request-approval", action="store_true",
+                   help="register an exact npm plan for a local human trace decision; requires --output")
     p.add_argument("--timeout", type=float, default=300)
     p.add_argument("--worker-home", type=Path)
     p.add_argument("--java-home", type=Path,
@@ -42,6 +48,7 @@ def register(sub):
     common(p)
     p.add_argument("--plan", type=Path, required=True)
     p.add_argument("--cancel-file", type=Path)
+    p.add_argument("--consent-reference", help="approved exact npm BuildPlan reference from trace")
     p.add_argument("--record-verification", metavar="TASK_ID",
                    help="record a local, file-bound test receipt in the plan checkout's existing task journal")
     for action in ("inspect", "classify"):
@@ -95,16 +102,27 @@ def run(args):
             if args.project_command == "build-plan":
                 result = create_plan(root, phase=args.phase, build_system=args.build_system, executable=args.executable,
                                      profiles=args.profile, timeout=args.timeout, home=args.worker_home,
-                                     offline=args.offline, java_home=args.java_home)
+                                     offline=args.offline, java_home=args.java_home,
+                                     script=args.script, test_files=args.test_file, node=args.node,
+                                     node_version=args.node_version)
+                if args.request_approval and (args.build_system != "npm" or not args.output):
+                    raise AnalysisError("--request-approval requires npm and --output")
                 if args.output:
+                    if args.build_system == "npm" and args.output.resolve().is_relative_to(root) and not args.output.resolve().is_relative_to(root/".kgmaker"):
+                        raise AnalysisError("Store npm plans outside checkout inputs or in .kgmaker")
                     write_json(args.output, result)
+                if args.request_approval:
+                    from .npm_runner import request_approval
+                    result = {"plan": result, "consent_reference": request_approval(result)}
                 code = 0
             else:
                 if args.record_verification is not None and args.workspace is not None:
                     raise AnalysisError("Verification capture supports a single plan checkout")
                 result = run_plan(read_json(args.plan), cancel_file=args.cancel_file,
-                                  verification_task=args.record_verification)
+                                  verification_task=args.record_verification, consent_reference=args.consent_reference)
                 code = 0 if result["result"]["status"] == "SUCCESS" else 3
+                if args.consent_reference is not None and result["status"] != "SUCCESS":
+                    code = 3
                 if args.strict and result["status"] == "PARTIAL":
                     code = 4
             print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))

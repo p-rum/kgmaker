@@ -46,6 +46,13 @@ Scan and update check source snapshots before writing. A concurrent change can
 invalidate publication. Inspect status and resolve the input problem before
 retrying. Keep the last valid graph for diagnosis.
 
+For catchable publication interruptions, the replacement temporary file's
+identity is tracked before its rename. This also covers cancellation delivered
+just after a successful rename, before control returns to Python. The previous
+graph and generated views are restored when the failed publication still owns
+the replaced files; an independently changed destination is not overwritten.
+This is not a crash-recovery or power-loss guarantee.
+
 ```bash
 kgmaker status --root ./service
 kgmaker check --root ./service
@@ -167,28 +174,34 @@ before publishing. The existing source, compiler and Flyway final guards remain
 authoritative. The same positive reverse-index witnesses used by evidence-only
 impact identify historical compiler caller proofs to withdraw, schema and
 OpenAPI projections to recheck, and exact applied feature conclusions whose
-cited raw bytes changed. Confirmed absence and separately observed local receipt
-inputs (including unchanged cited inputs) are checked again at the final
-publication boundary. An unavailable or
+cited raw bytes changed. Complete applied local negative search inventories
+provide a separate membership witness (see below). Captured unresolved
+compiler requests contribute separately bounded historical recheck reasons.
+Confirmed absence, separately observed local receipt inputs (including
+unchanged cited inputs), and captured negative inventory membership and bytes
+are checked again at the final publication boundary. An unavailable or
 excluded input is not evidence of deletion. A conflicting or drifting candidate
 fails without replacing the previous graph and views.
 
 `impact --evidence-only --format json FILE` still reports current observations
 for the requested file paths. When present, `last_publication` is **the previous
-positive publication event**, not another set of current impact rows or a claim
+historical publication event**, not another set of current impact rows or a claim
 that the event's published fingerprint is the current graph. The event is
 stored in the same atomic graph JSON transaction as its replacement. It includes:
 
 - `previous_graph_sha256`, the exact former saved graph bytes hash;
 - `published_graph_fingerprint`, the event's logical replacement graph identity;
-- `changed_sources`, normalized file differences, and `source_observations`,
-  admitted raw observations and former raw hashes (including CRLF-only changes);
+- `changed_sources`, normalized differences of previously captured graph files,
+  and `source_observations`, admitted raw observations and known former raw
+  hashes (including CRLF-only changes). A negative scope addition has no
+  fabricated former hash; its new raw hash is recorded even if there is no
+  previously captured graph file;
 - `affected`, the exact historical reasons and publication outcomes
   (`WITHDRAWN_HISTORICAL_PROOF`, `REPROJECTED`, `REMOVED_FROM_PROJECTION`,
   `STALE_RECEIPT_INPUT`), `coverage: PARTIAL`, and boundary diagnostics;
 - `record_sha256`, an integrity checksum of the record, not an authenticity proof.
 
-An unchanged retry or a later graph write without a new positive transition
+An unchanged retry or a later graph write without a new captured transition
 may retain the earlier historical event. Current stale receipt-input reasons
 can accompany a new technical transition; not every such receipt became stale
 in that transition. Applied analysis receipts remain unchanged; no preserved
@@ -201,15 +214,139 @@ optional historical
 record. An optional record with invalid required field/row shapes or integrity
 checksum is ignored; heterogeneous schema witness details are retained.
 
-This is selective positive **evidence** invalidation, not a new selective parser
+This is selective **evidence** invalidation, not a new selective parser
 or compiler. The ordinary structural replay still runs. A captured context
 whose inputs change must retire all old authority belonging to it, even where
 only some callers have exact reverse-index reasons. Independent content-verified
 contexts retain their facts; source-only name matches never become compiler
 proof. Schema evidence does not establish live database availability. Contract
-projection does not imply compatibility. Negative lookups, uncaptured edges,
-cross-workspace dependency qualification, selective feature revision, cold/warm
-parity and recovery are separate work packages or unsupported boundaries.
+projection does not imply compatibility. Uncaptured edges, cross-workspace
+dependency qualification, selective feature revision, general cross-store
+recovery and unsupported compiler configurations remain separate boundaries.
+
+### Filesystem mutation equivalence
+
+The source-only `update` and clean `scan` paths use the same structural scanner.
+Canonical facts, evidence identities, counts and diagnostics can be compared
+between independent targets after caller edits, file addition, deletion,
+movement, case changes, import collisions and content changes with restored
+timestamps. A missing or ambiguous import remains a diagnostic, not a resolved
+execution fact. The normal structural stage runs for all selected sources;
+this comparison does not imply selective parsing or a performance speedup.
+
+Explicit compiler snapshots carry selected input and classification identities.
+An offline update retires stale compiler authority without running a worker;
+independent, still-valid compiler stages and evidence can survive a local edit.
+The offline source partition and retained compiler partition are checked
+separately, because a new explicit inspection can strengthen source-set
+classification or produce a new content-addressed compiler context. Compiler
+snapshots binding absolute inputs are compared in separate disposable trees
+run sequentially at the same target path, preserving proof IDs and all public
+provenance. A fresh explicit capture of the same selected scopes is the cold
+oracle; an offline update must not claim that it already performed one.
+
+Receipt-bound positive and negative recheck reasons remain historical rather
+than active graph facts. Compare current feature status and exact affected
+receipts between the twins; a clean scan without a prior graph cannot reproduce
+the prior technical transition. Invalid optional history cannot add evidence.
+See [source and compiler equivalence tests](../tests/test_incremental_equivalence.py)
+and [receipt and cancellation tests](../tests/test_reverse_dependency_index.py).
+
+### Historical unresolved compiler requests
+
+The same local historical report can emit `COMPILER_LOOKUP / RECHECK` for an
+earlier unresolved request in a content-verified raw JVM or scoped TypeScript
+capture. A reason binds the exact caller/site, raw caller SHA-256, prior
+declaration and unresolved-boundary evidence, resolver realm and conditions
+fingerprint. The native worker may record an attributed Javac owner/member/
+erased-argument request or a TypeScript relative named-import module/export
+request. Missing owners and unsupported expressions do not invent a key.
+
+A captured input edit/deletion, admitted new ordinary Java/Kotlin source in
+the selected captured scope, captured TypeScript absent file probe or
+directory membership addition, or confined recorded classpath file change
+can cause a conservative context recheck. The observed input is not proof
+that the file supplies a symbol. Prior positive same-context incoming callers
+are followed via the existing reverse index. The target of 50,000 reason
+pairs per capture (at least one per captured caller when needed) and maximum
+64 triggering paths limit the cross-product; truncation is an explicit
+PARTIAL boundary. An unknown prior raw source hash is never fabricated.
+Unattributed requests, incomplete/legacy captures, unsupported toolchains,
+classpath directories and external artifacts do not gain exact negative
+file witnesses; ordinary compiler context replay remains authoritative.
+
+The shared source publication and final guard withdraw affected historical
+proof, preserve independently verified contexts and fail without replacing
+the previous graph if admitted bytes drift. Reads do not write, run a worker
+or execute a build. Only explicit inspection re-resolves the current call.
+The compiler recheck is independent of the applied feature membership
+witness below.
+
+### Explicit mapped workspace contract requests
+
+A workspace snapshot can project a static literal HTTP request under a
+unique explicit service/prefix map to the declared method/path in the
+inventoried OpenAPI 3 JSON contract. A `contract_lookup` node/edge binds
+manifest, consumer and contract raw hashes; DECLARED is a syntax candidate,
+NOT_DECLARED_IN_CONTRACT is UNRESOLVED. Ambiguous applicable prefixes or
+duplicate normalized endpoint keys cannot yield a positive service link;
+templated, dynamic, malformed or unsupported contract inputs and requests
+remain unknown. No runtime, release deployment, compatibility or arbitrary
+cross-repository symbol proof is implied.
+
+With unchanged consumer bytes and unchanged service declaration, a mapped
+contract byte change can store a `CONTRACT_LOOKUP / RECHECK` historical row
+with the prior lookup and current DECLARED/NOT_DECLARED_IN_CONTRACT/UNKNOWN
+state in the coordinator's existing atomic `dependency_publication` metadata.
+Missing replacement contract bytes or a changed service manifest provide no
+continuous exact witness. The normal workspace input/final guard and
+expected revision still control publication; existing release-byte mapping
+checks are unchanged. Workspace `--evidence-only` is not a new supported
+CLI mode.
+
+### Complete local negative lookup membership
+
+A local applied feature input with `availability: NOT_FOUND_IN_SCOPE` records
+the fingerprint of the searched source manifest. The same receipt reader used
+for positive file citations checks the immutable candidate/packet/revision
+binding. A negative scope is admitted only when the exact manifest digest
+matches the search fingerprint, coverage lists all and only the included
+supported manifest paths with no omitted or unsupported sources, the ordinary
+inventory policy is applicable, and conclusion identities and packet graph
+selection are unambiguous. Non-policy exclusions, missing/corrupt receipts,
+legacy or incomplete bindings and workspace packets do not supply a negative
+scope. A valid `UNKNOWN` input is not a negative lookup.
+
+When a supported file admitted by ordinary feature inventory policy was absent
+from that historical manifest, evidence-only impact for that path emits
+`FEATURE_CONCLUSION / STALE`. Its `NEGATIVE_SCOPE_ADDITION` reason gives the
+analysis/revision, packet ID, conclusion ID, search fingerprint, packet graph
+selection, explicit verification scope, new path and raw SHA-256. There is no
+old file hash, positive evidence ID or provider resolution. A source with no
+matching symbol or an ambiguous new provider can still invalidate the old
+search. The packet graph selection scopes the graph projection, not the
+full-root inventory fingerprint; free-text verification scope is not parsed
+into a new file filter. Hidden/sensitive, generated and unsupported artifacts
+that are not admitted supported sources do not create scope-addition reasons.
+
+The write gate observes the same strict source inventory when a complete
+negative scope is present, even if there are no additions yet. It rechecks
+inventory membership and bytes around the ordinary final guard. Late source
+additions or content drift reject the write without replacing the prior graph,
+views or analysis receipt. The history record remains outside the graph's
+logical fingerprint and supports the existing graph v1/v2/v3 without
+migration. `changed_sources` continues to mean normalized differences of
+previously captured graph paths; the new member is recorded in its reason and
+`source_observations`. The current evidence-only report is limited to requested
+paths; the local source publication qualifies all admitted additions.
+
+No input becomes AVAILABLE, no applied receipt is rewritten, and no caller
+is promoted to a compiler-resolved relationship by this reason. Existing
+file edits/deletions without a captured positive citation are not this
+source-addition mechanism; normal global feature freshness still applies.
+An unavailable inventory yields a partial diagnostic on read or aborts
+qualification before write. New or revised concurrent receipts outside the
+captured receipt set remain the responsibility of live feature validation.
 
 See [local members](changes/291_indexLocalForeignKeyMembers.md) and
 [reverse indexes](changes/145_buildReverseDependencyIndexes.md).

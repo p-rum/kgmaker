@@ -836,3 +836,361 @@ def test_typed_semantic_publication_retires_a_file_replaced_by_directory(target,
     assert run_patch(root) == 2
     assert "semantic update packet was modified after preparation" in capsys.readouterr().err
     assert (artifact.read_bytes(), artifact.stat().st_mtime_ns) == before and stored_outputs(root) == outputs
+
+
+def test_explicit_and_group_requires_all_members(target):
+    root, graph, edge = target
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "semantic", "validate") == 0
+    assert command(root, "update") == 0
+    published = store.load_graph(root)
+    relationship, = [row for row in published.edges if row.kind == "depends_on"]
+    assert len(relationship.evidence_ids) == 2
+    commit_fixture(root, "joint support")
+    (root / B).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    assert run_patch(root) == 0
+    assert command(root, "update") == 0
+    assert not [row for row in store.load_graph(root).edges if row.kind == "depends_on"]
+
+
+def _typed_relationship(root, edge):
+    graph = store.load_graph(root)
+    assert KnowledgeGraph.from_dict(json.loads(json.dumps(graph.to_dict()))) == graph
+    relationship, = [e for e in graph.edges if (e.source, e.target, e.kind) ==
+                      (edge["source"], edge["target"], edge["kind"])]
+    proofs = {e["id"]: e for e in graph.evidence if e.get("extractor") == "semantic-support-1"}
+    assert relationship.evidence_kind == "SYNTAX_CANDIDATE"
+    assert set(relationship.evidence_ids) == set(proofs)
+    return relationship, proofs
+
+
+@pytest.mark.parametrize("lost", [A, B])
+def test_group_and_overlapping_independent_alternative_survive_only_complete_support(target, lost):
+    from copy import deepcopy
+    root, graph, edge = target
+    a, b = deepcopy(edge["supports"])
+    surviving = b if lost == A else a
+    edge["supports"] = [{"all_of": [a, b]}, surviving]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    relationship, proofs = _typed_relationship(root, edge)
+    group, = relationship.support_groups
+    assert {proofs[i]["support"] for i in group.evidence_ids} == {"ALL_OF"}
+    singleton, = set(relationship.evidence_ids) - set(group.evidence_ids)
+    assert proofs[singleton]["support"] == "ALTERNATIVE"
+    commit_fixture(root, "AND and OR alternatives")
+    (root / lost).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    assert command(root, "update") == 0
+    remaining, proofs_after = _typed_relationship(root, edge)
+    assert remaining.support_groups == () and remaining.evidence_ids == (singleton,)
+    assert proofs_after == {singleton: proofs[singleton]}
+    assert run_patch(root) == 0
+    accepted = (root / SEMANTIC_FILE).read_bytes()
+    assert run_patch(root) == 0 and (root / SEMANTIC_FILE).read_bytes() == accepted
+    assert json.loads(accepted)["edges"][0]["supports"] == [surviving]
+    assert command(root, "semantic", "validate") == 0 and command(root, "update") == 0
+    commit_fixture(root, "retire all-of group")
+    (root / surviving["source_file"]).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    assert run_patch(root) == 0 and command(root, "update") == 0
+    assert published_supports(root, graph, edge) == {}
+
+
+def test_overlapping_all_of_groups_keep_stable_surviving_group_and_shared_leaves(target):
+    root, _, edge = target
+    a, b = edge["supports"]
+    c, = additional_citation(root, edge)["supports"]
+    edge["supports"] = [{"all_of": [a, b]}, {"all_of": [a, c]}]
+    assert command(root, "update") == 0
+    artifacts(root, store.load_graph(root), edge)
+    assert command(root, "update") == 0
+    relationship, proofs = _typed_relationship(root, edge)
+    assert len(relationship.support_groups) == 2 and len(proofs) == 3
+    surviving, = [g for g in relationship.support_groups
+                  if {proofs[i]["source_file"] for i in g.evidence_ids} == {A, c["source_file"]}]
+    commit_fixture(root, "two joint support alternatives")
+    (root / B).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    assert run_patch(root) == 0 and command(root, "update") == 0
+    current, remaining = _typed_relationship(root, edge)
+    assert current.support_groups == (surviving,)
+    assert remaining == {i: proofs[i] for i in surviving.evidence_ids}
+    assert command(root, "status") == 0
+
+
+def test_append_and_retry_with_untouched_group_uses_alternative_count_not_leaf_count(target):
+    root, graph, edge = target
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    initial, proofs = _typed_relationship(root, edge)
+    commit_fixture(root, "group baseline")
+    extra = additional_citation(root, edge)
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    packet = json.loads((root / SEMANTIC_UPDATE_FILE).read_bytes())
+    assert packet["affected_semantic_edges"] == []
+    assert [row[1] for row in packet["semantic_edge_state"].values()] == [1]
+    assert run_patch(root, [extra]) == 0
+    accepted = (root / SEMANTIC_FILE).read_bytes()
+    assert run_patch(root, [extra]) == 0 and (root / SEMANTIC_FILE).read_bytes() == accepted
+    assert command(root, "update") == 0
+    current, current_proofs = _typed_relationship(root, edge)
+    assert current.support_groups == initial.support_groups
+    assert {i: current_proofs[i] for i in proofs} == proofs
+    assert len(current_proofs) == 3
+    # A patch from a different packet must not replace the grouped row.
+    (root / B).write_text("# Changed\nSource changed after patch.\n")
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    before = stored_outputs(root)
+    assert command(root, "semantic", "apply") == 2
+    assert (root / SEMANTIC_FILE).read_bytes() == accepted and stored_outputs(root) == before
+
+
+@pytest.mark.parametrize("case", ["empty", "singleton", "duplicate-source", "duplicate-group", "nested", "cycle",
+                                  "unknown-producer", "unknown-source", "top-level-groups", "wrong-bytes", "bad-line"])
+def test_malformed_group_rejected_by_validate_and_patch_without_publication(target, case):
+    from copy import deepcopy
+    root, graph, edge = target
+    a, b = deepcopy(edge["supports"])
+    valid = {**edge, "supports": [{"all_of": [a, b]}]}
+    artifacts(root, graph, valid)
+    assert command(root, "update") == 0
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    invalid = deepcopy(valid)
+    group = invalid["supports"][0]["all_of"]
+    if case == "empty":
+        group.clear()
+    elif case == "singleton":
+        group.pop()
+    elif case == "duplicate-source":
+        group.append(deepcopy(a))
+    elif case == "duplicate-group":
+        invalid["supports"].append({"all_of": [b, a]})
+    elif case == "nested":
+        group[1] = {"all_of": [a, b]}
+    elif case == "cycle":
+        group[1] = {"group_ref": "self"}
+    elif case == "unknown-producer":
+        group[1]["extractor"] = "compiler"
+    elif case == "unknown-source":
+        group[1]["source_file"] = "missing.md"
+    elif case == "top-level-groups":
+        invalid["support_groups"] = invalid.pop("supports")
+    elif case == "wrong-bytes":
+        group[1]["sha256"] = "a" * 64
+    elif case == "bad-line":
+        group[1]["source_line"] = 99
+    before = stored_outputs(root)
+    artifact = (root / SEMANTIC_FILE).read_bytes()
+    assert run_patch(root, [invalid]) == 2
+    assert (root / SEMANTIC_FILE).read_bytes() == artifact
+    assert stored_outputs(root) == before
+    artifacts(root, graph, invalid)
+    assert command(root, "semantic", "validate") == 2
+    assert stored_outputs(root) == before
+
+
+@pytest.mark.parametrize("case", ["dangling", "partial", "cyclic", "unknown-producer", "duplicate-group",
+                                  "no-group", "wrong-edge", "wrong-content", "counterfeit-singleton"])
+def test_graph_loader_rejects_malformed_group_references(target, case):
+    root, graph, edge = target
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    data = json.loads((root / store.GRAPH_FILE).read_bytes())
+    row, = [e for e in data["edges"] if e["kind"] == edge["kind"]]
+    group, = row["support_groups"]
+    proof = next(e for e in data["evidence"] if e["id"] == group["evidence_ids"][0])
+    if case == "dangling":
+        group["evidence_ids"][0] = "unknown"
+    elif case == "partial":
+        group["evidence_ids"].pop()
+    elif case == "cyclic":
+        group["evidence_ids"][0] = group["id"]
+    elif case == "unknown-producer":
+        proof["extractor"] = "unknown-compiler"
+    elif case == "duplicate-group":
+        row["support_groups"].append(group)
+    elif case == "no-group":
+        row.pop("support_groups")
+    elif case == "wrong-edge":
+        proof["target"] = row["source"]
+    elif case == "wrong-content":
+        proof["note"] = "Unbound changed evidence"
+    elif case == "counterfeit-singleton":
+        row.pop("support_groups")
+        for proof in data["evidence"]:
+            if proof.get("support") == "ALL_OF":
+                proof["support"] = "ALTERNATIVE"
+    with pytest.raises(ValueError):
+        KnowledgeGraph.from_dict(data)
+
+
+def test_group_round_trip_canonical_order_workspace_and_legacy_graph_bytes(target):
+    from dataclasses import replace
+    from kgmaker.analysis_model import digest
+    from kgmaker.workspace import (_qualified_context, _qualified_edge, _qualified_evidence, _qualified_node,
+                                   qualified, source_key)
+
+    root, graph, edge = target
+    # The complete graph fingerprint continues to use the exact legacy raw
+    # serialization when no all-of group occurs on any edge.
+    legacy = graph.canonical_order().to_dict()
+    assert all("support_groups" not in row for row in legacy["edges"])
+    legacy.pop("generated_at")
+    assert graph.fingerprint() == digest({"fingerprint_version": 2, "graph": legacy})
+
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    grouped = store.load_graph(root)
+    relation, _ = _typed_relationship(root, edge)
+    identity = relation.support_groups[0].id
+    reordered = replace(relation, evidence_ids=tuple(reversed(relation.evidence_ids)),
+                        support_groups=(replace(relation.support_groups[0],
+                                                evidence_ids=tuple(reversed(relation.evidence_ids))),))
+    shuffled = replace(grouped, edges=[reordered if e == relation else e for e in grouped.edges])
+    assert shuffled.fingerprint() == grouped.fingerprint()
+    # Full workspace projection, not a local ID masquerading as a qualified ref.
+    repo = "ledger/α"
+    federated = replace(grouped, schema_version=3,
+                        nodes=[_qualified_node(repo, n) for n in grouped.nodes],
+                        edges=[_qualified_edge(repo, e) for e in grouped.edges],
+                        evidence=[_qualified_evidence(repo, e) for e in grouped.evidence],
+                        contexts=[{**_qualified_context(repo, c), "repo_id": repo} for c in grouped.contexts if "id" in c],
+                        files={source_key(repo, p): h for p, h in grouped.files.items()})
+    decoded = KnowledgeGraph.from_dict(json.loads(json.dumps(federated.to_dict())))
+    row, = [e for e in decoded.edges if e.kind == edge["kind"]]
+    assert row.support_groups[0].id == qualified(repo, identity)
+    assert set(row.support_groups[0].evidence_ids) == set(row.evidence_ids)
+    assert all(i.startswith("repo:") for i in row.evidence_ids)
+
+
+def test_group_retirement_does_not_remove_shared_contract_with_second_declaration(target):
+    root, _, edge = target
+    paths = ["first.openapi.json", "second.openapi.json"]
+    for path in paths:
+        write_json(root / path, {"openapi": "3.0.3", "paths": {"/settlements": {
+            "get": {"operationId": "settlements", "responses": {"200": {"description": "OK"}}}}}})
+    assert command(root, "update") == 0
+    graph = store.load_graph(root)
+    declaration, = [n for n in graph.nodes if n.kind == "api_endpoint" and n.name == "GET /settlements"]
+    contract_citations = [{"source_file": path, "source_line": 2,
+                           "evidence": "Declared GET settlement endpoint.",
+                           "sha256": sha256((root / path).read_bytes()).hexdigest()} for path in paths]
+    a, b = edge["supports"]
+    edge.update(target=declaration.id, supports=[{"all_of": [a, b, contract_citations[0]]}, contract_citations[1]])
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    initial, proofs = _typed_relationship(root, edge)
+    independent, = set(initial.evidence_ids) - set(initial.support_groups[0].evidence_ids)
+    commit_fixture(root, "shared contract supported by independent declarations")
+    (root / paths[0]).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    assert run_patch(root) == 0 and command(root, "update") == 0
+    current, remaining = _typed_relationship(root, edge)
+    assert current.evidence_ids == (independent,) and current.support_groups == ()
+    assert remaining == {independent: proofs[independent]}
+    projected = store.load_graph(root)
+    assert any(n.id == declaration.id and n.path == paths[1] for n in projected.nodes)
+    assert [e.source_file for e in projected.edges if e.target == declaration.id and e.kind == "declares_endpoint"] == paths[1:]
+
+
+def test_late_change_to_nonprimary_group_citation_rejects_publication(target, monkeypatch, capsys):
+    root, graph, edge = target
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    commit_fixture(root, "accepted all-of group")
+    (root / A).unlink()
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    artifact = (root / SEMANTIC_FILE).read_bytes()
+    before = stored_outputs(root)
+    raw = (root / B).read_bytes()
+    real_lock = cli._publication_lock
+
+    @contextmanager
+    def drift_after_lock(project):
+        with real_lock(project):
+            (root / B).write_bytes(raw.replace(b"\n", b"\r\n"))
+            yield
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(cli, "_publication_lock", drift_after_lock)
+        assert run_patch(root) == 2
+    assert f"raw support source changed before semantic publication: {B}" in capsys.readouterr().err
+    assert (root / SEMANTIC_FILE).read_bytes() == artifact and stored_outputs(root) == before
+    (root / B).write_bytes(raw)
+    assert run_patch(root) == 0
+
+
+def test_public_graph_schemas_admit_grouped_relationships_without_changing_legacy(target):
+    from dataclasses import replace
+    from pathlib import Path
+    from jsonschema import Draft202012Validator
+
+    root, graph, edge = target
+    schemas = Path(__file__).resolve().parents[1] / "docs" / "schemas"
+
+    def serialized(value):
+        return json.loads(json.dumps(value.to_dict()))
+
+    legacy_graphs = {version: serialized(replace(graph, schema_version=version)) for version in (2, 3)}
+    edge["supports"] = [{"all_of": edge["supports"]}]
+    artifacts(root, graph, edge)
+    assert command(root, "update") == 0
+    grouped = store.load_graph(root)
+    for version in (2, 3):
+        schema = json.loads((schemas / f"graph-v{version}.schema.json").read_bytes())
+        Draft202012Validator.check_schema(schema)
+        validator = Draft202012Validator(schema)
+        public = serialized(replace(grouped, schema_version=version))
+        grouped_row, = [e for e in public["edges"] if e["kind"] == edge["kind"]]
+        # Independently validate the complete emitted edge records under their
+        # public schema, including the group shape. No legacy edge gains a key.
+        edge_validator = validator.evolve(schema={"$ref": "#/$defs/edge", "$defs": schema["$defs"]})
+        for row in public["edges"] + legacy_graphs[version]["edges"]:
+            edge_validator.validate(row)
+        assert all("support_groups" not in row for row in legacy_graphs[version]["edges"])
+        # v2 has a predating node-metadata/schema mismatch; the actual current
+        # v2 graph must not introduce any additional validation errors.
+        baseline_errors = {(e.json_path, e.message) for e in validator.iter_errors(legacy_graphs[version])}
+        assert {(e.json_path, e.message) for e in validator.iter_errors(public)} == baseline_errors
+        if version == 3:
+            validator.validate(public)
+        for invalid_group in ([], [{"id": "test", "evidence_ids": ["one"]}],
+                              [{"id": "test", "evidence_ids": ["one", "one"]}],
+                              [{"id": "test", "evidence_ids": ["one", "two"], "nested": []}]):
+            assert not edge_validator.is_valid({**grouped_row, "support_groups": invalid_group})
+
+
+def test_delayed_unrelated_packet_cannot_withdraw_newer_group_with_uncaptured_member(target, capsys):
+    root, _, edge = target
+    commit_fixture(root, "baseline sources")
+    c, = additional_citation(root, edge)["supports"]
+    commit_fixture(root, "additional independent source")
+    original = (root / A).read_bytes()
+    crlf = original.replace(b"\n", b"\r\n")
+    (root / A).write_bytes(crlf)
+    assert command(root, "semantic", "update", "--base", "HEAD") == 0
+    delayed = (root / SEMANTIC_UPDATE_FILE).read_bytes()
+    assert c["source_file"] not in json.loads(delayed)["raw_file_hashes"]
+
+    (root / A).write_bytes(original)
+    edge["supports"] = [{"all_of": [edge["supports"][0], c]}]
+    assert command(root, "semantic", "update", "--base", "HEAD~2") == 0
+    assert run_patch(root, [edge]) == 0
+    accepted = (root / SEMANTIC_FILE).read_bytes()
+    assert command(root, "update") == 0
+    before = stored_outputs(root)
+
+    # Recreate the older packet's exact raw observation without changing the
+    # normalized structural context. The new group also contains uncaptured C.
+    (root / A).write_bytes(crlf)
+    (root / SEMANTIC_UPDATE_FILE).write_bytes(delayed)
+    assert run_patch(root) == 2
+    assert "outside its source capture" in capsys.readouterr().err
+    assert (root / SEMANTIC_FILE).read_bytes() == accepted and stored_outputs(root) == before

@@ -99,13 +99,24 @@ The baseline scanner/domain modules are source-pattern parsers, not SQL engines 
 ## Independent semantic citations
 
 A schema-v3 `.kgmaker/semantic.json` relationship may have a `supports` array.
-Each citation names a distinct indexed repository file and supplies `source_file`,
-`source_line`, `evidence` and `sha256` for the exact source bytes. The relationship's
-legacy citation fields match the first alternative. The alternatives share the
-relationship kind, confidence and score. A duplicate logical row remains invalid.
-The graph projects one logical edge with one `SYNTAX_CANDIDATE` evidence record per
-current citation. The remaining records retain their IDs when an alternative is
-removed. With no current alternatives the edge disappears.
+Each flat citation is an independent OR alternative and supplies `source_file`,
+`source_line`, `evidence` and `sha256` for the exact source bytes. An explicit
+`{"all_of": [citation1, citation2]}` entry is one AND alternative: all members
+must be current, with at least two distinct indexed source files. A source may
+participate in different alternatives; duplicate alternative source sets, nested
+groups, group/evidence references and unknown citation fields are rejected.
+The relationship's legacy citation fields match the first member of the first
+alternative. The alternatives share the relationship kind, confidence and score.
+A duplicate logical row remains invalid.
+
+The graph projects one logical edge with `SYNTAX_CANDIDATE` evidence records.
+Flat records have `support: ALTERNATIVE`; group members have `support: ALL_OF`
+and belong to a content-addressed `support_groups` entry on the edge. Members
+are not independently sufficient and a group disappears together when any
+member is unavailable or stale. Surviving groups and evidence retain their IDs;
+a leaf shared with another complete group remains active. With no complete
+alternative the edge disappears. Graphs without explicit groups keep the
+legacy public serialization and fingerprint contract.
 
 For an edited target repository, prepare the packet before running the ordinary
 refresh. After the reviewed agent writes `.kgmaker/semantic-patch.json`, apply it and
@@ -146,8 +157,9 @@ are involved, apply keeps the existing behavior.
 For a deleted file, an ordinary refresh first can discard the source baseline
 needed to prepare that deletion packet. The live view can still project surviving
 citations, but durable revocation in this workflow requires preparation first.
-This covers local independent singleton alternatives. Composite AND groups and
-aggregate selective invalidation remain open.
+This covers local singleton alternatives and explicit direct-citation AND
+groups. Groups do not upgrade semantic facts to compiler or runtime evidence.
+Aggregate selective invalidation remains a separate task.
 [T047-S03 specification](tasks/47_addReliableIncrementalContext.md) ·
 [Change record](changes/287_supportIndependentSemanticCitations.md).
 
@@ -252,7 +264,10 @@ facts; `framework.py` adds only annotation-backed Spring/JPA projections with se
 `RUNTIME_OBSERVED` edges. `control_flow.py` constructs CFG and `flow.py` renders it
 without LLM ordering. Schema v3 extends v2 while old source-only indices stay readable. `build_runner.py`
 executes only an explicit content-bound plan; `build_model.py` validates/imports the
-same manifest path. Maven EventSpy and Gradle source-set exports belong to that
+same manifest path. The constrained `npm_runner.py` adapter uses the same build-plan
+entry points and the versioned local `verification.py`/provenance journal for
+approved Angular/Vitest test outcomes, without producing a compiler manifest.
+Maven EventSpy and Gradle source-set exports belong to that
 execution workflow, while `build_maven.py` provides a read-only declared Maven model
 for project inspection. This is a partial supported matrix, documented in
 [compiler inspection](compiler-inspection.md); complete Spring conditions, Hibernate

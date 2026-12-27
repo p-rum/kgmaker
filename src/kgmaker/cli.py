@@ -129,7 +129,7 @@ include-custom-instructions: false
 
 You are the read-only repository context scout for implementation work. Your job is to make the primary coding agent understand the existing design before it edits anything. Do not modify files, generate patches, or implement the request.
 
-For the architectural uncertainty or cross-module impact identified in the request:
+For the architectural uncertainty, cross-module impact or pinned workflow stage identified in the request. A proven internal cleanup does not require this specialist:
 
 1. Use `kgmaker status` to inspect source and compiler freshness separately.
    If the graph is missing or stale, verify relevant leads directly in source.
@@ -155,7 +155,7 @@ context before refreshing the structural graph as part of graph maintenance.
 
 For a bounded local edit, inspect the affected source, callers and checks directly.
 Consult `kgmaker-architect` when material uncertainty remains about architecture,
-contracts or cross-module impact. Verify graph leads in source and tests. If the
+contracts or cross-module impact, or the pinned workflow requires its stage. Verify graph leads in source and tests. If the
 host cannot delegate, do the scoped reconnaissance directly. Recall implementation
 memory when prior decisions could affect the change.
 
@@ -235,6 +235,8 @@ The artifact must have this shape:
 Concept IDs use the exact source path and a slug made by lowercasing the concept name and replacing each run of non-ASCII-alphanumeric characters with `_`, then trimming `_`: `concept:<source_file>:<slug>`. Use only node IDs in the input manifest or concept IDs defined in this artifact.
 
 Relations must come from the `relations` list in `semantic-input.json` for initial extraction or `semantic-update.json` for an incremental patch. `EXTRACTED` means the source states the link explicitly and always uses score `1.0`. `INFERRED` uses exactly one of `0.55`, `0.65`, `0.75`, `0.85`, or `0.95`; use `AMBIGUOUS` with a score from `0.1` to `0.3` when evidence is uncertain. Every edge needs a concise evidence note and the repository-relative file and line that supports the claim. Never turn an existing `INFERRED` static-call edge into a fact. Do not copy source files into the artifact, include secrets, or claim a link merely because names are similar.
+
+For an explicitly supported relationship, use an optional `supports` array. Each flat citation has exactly `source_file`, `source_line`, `evidence` and `sha256` (exact raw source bytes). Flat entries are independent OR alternatives; an entry of the form `{"all_of": [citation1, citation2]}` is one AND alternative and requires every distinct source member. Use actual citations, not references to other evidence or groups. The edge's legacy citation fields must match the first member of its first alternative. Do not remove the entire edge when only one alternative loses support; submit revalidated contributions or an empty patch for automatic revocation of stale alternatives. Use the packet's exact raw source inventory for incremental changes.
 
 Each semantic entry is validated against the hash of its cited source file. Changes to unrelated files do not invalidate untouched semantic entries. Use `kgmaker semantic update` to review only affected entries.
 """
@@ -986,6 +988,23 @@ def task_stop(root: Path, task_id_value: str, reason: str) -> int:
     return 0
 
 
+def task_review_binding(root: Path, task_id_value: str, reviewer: str, council: Path | None) -> int:
+    """Preview exact local review evidence; neither confirm nor persist it."""
+    from . import provenance, review_bindings
+    try:
+        task = load_task(root, task_id_value)
+        journal = provenance.load(root)
+        data = review_bindings.evidence(root, task, journal, reviewer)
+        if council is not None:
+            imported = review_bindings.import_council(root, council, data['binding_sha256'])
+            data = review_bindings.evidence(root, task, journal, reviewer, council=imported)
+    except (OSError, ValueError) as error:
+        print(f"Review binding is unavailable: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0
+
+
 def task_record(root: Path, task_id_value: str, role: str, artifact_path: Path) -> int:
     try:
         resolved = artifact_path.resolve()
@@ -1001,9 +1020,9 @@ def task_record(root: Path, task_id_value: str, role: str, artifact_path: Path) 
     return 0
 
 
-def task_context(root: Path, task_id_value: str, role: str, token_budget: int) -> int:
+def task_context(root: Path, task_id_value: str, role: str, token_budget: int, **selection) -> int:
     try:
-        packet = prepare_task_packet(root, task_id_value, role, token_budget=token_budget)
+        packet = prepare_task_packet(root, task_id_value, role, token_budget=token_budget, **selection)
     except (OSError, ValueError, WorkflowError) as error:
         print(f"Task context could not be prepared: {error}", file=sys.stderr)
         return 2
@@ -1102,6 +1121,16 @@ def build_parser() -> argparse.ArgumentParser:
     task_show_parser = task_sub.add_parser("show", help="show one workflow task as JSON")
     task_show_parser.add_argument("task_id")
     task_show_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser = task_sub.add_parser("status", help="read current task decisions, evidence and next legal action")
+    task_status_parser.add_argument("task_id")
+    task_status_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_status_parser.add_argument("--format", choices=("text", "json"), default="text")
+    task_status_parser.add_argument("--feature", help="exact linked feature analysis ID")
+    task_status_parser.add_argument("--feature-revision", type=int)
+    task_status_parser.add_argument("--test-suite", help="exact linked test suite ID")
+    task_status_parser.add_argument("--test-suite-revision", type=int)
+    task_status_parser.add_argument("--trace", help="exact linked trace reference key")
+    task_status_parser.add_argument("--snapshot", help="exact registered T060 document reference key")
     task_amend_parser = task_sub.add_parser("amend", help="preview or explicitly apply a requirement revision")
     task_amend_parser.add_argument("task_id")
     amend_mode = task_amend_parser.add_mutually_exclusive_group()
@@ -1119,6 +1148,11 @@ def build_parser() -> argparse.ArgumentParser:
     task_stop_parser.add_argument("task_id")
     task_stop_parser.add_argument("--reason", required=True)
     task_stop_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_review_parser = task_sub.add_parser("review-binding", help="preview exact local review scope (no execution or confirmation)")
+    task_review_parser.add_argument("task_id")
+    task_review_parser.add_argument("--reviewer", required=True, help="declared reviewer; confirmation requires a distinct local human")
+    task_review_parser.add_argument("--council", type=Path, help="optional bounded versioned Council JSON file")
+    task_review_parser.add_argument("--root", type=Path, default=Path.cwd())
     task_record_parser = task_sub.add_parser("record", help="append a validated role artifact")
     task_record_parser.add_argument("task_id")
     task_record_parser.add_argument("--role", required=True, choices=ROLES)
@@ -1129,6 +1163,11 @@ def build_parser() -> argparse.ArgumentParser:
     task_context_parser.add_argument("--role", required=True, choices=ROLES)
     task_context_parser.add_argument("--token-budget", type=int, default=None)
     task_context_parser.add_argument("--root", type=Path, default=Path.cwd())
+    task_context_parser.add_argument("--scope", choices=("production", "test", "test_fixture", "development", "unknown", "all"), default="all")
+    task_context_parser.add_argument("--context")
+    task_context_parser.add_argument("--target", action="append", dest="target_ids", help="explicit graph ID (repeatable)")
+    for bound in ("depth", "nodes", "edges"):
+        task_context_parser.add_argument(f"--max-{bound}", type=int)
 
     scan_parser = sub.add_parser("scan", help="scan source files and update the local graph")
     scan_parser.add_argument("--root", type=Path, default=Path.cwd())
@@ -1220,10 +1259,10 @@ def main() -> None:
         from .excel.cli import run as run_excel
         raise SystemExit(run_excel(args))
     root = args.root.resolve()
-    if args.command in {"template", "testgen", "trace"}:
+    if args.command in {"template", "testgen", "trace", "release"}:
         from .delivery_cli import run
         code = run(args)
-    elif args.command in {"inspect", "callgraph", "entrypoints", "flow", "runtime"}:
+    elif args.command in {"inspect", "callgraph", "entrypoints", "flow", "runtime", "safeguards"}:
         from .inspection_cli import run
         code = run(args)
     elif args.command in {"project", "graph", "coverage"}:
@@ -1261,6 +1300,9 @@ def main() -> None:
         code = task_list(root, args.status)
     elif args.command == "task" and args.task_command == "show":
         code = task_show(root, args.task_id)
+    elif args.command == "task" and args.task_command == "status":
+        from .task_status import run
+        code = run(root, args)
     elif args.command == "task" and args.task_command == "amend":
         code = task_amend(root, args.task_id, args.amendment, args.follow_up, args.apply,
                           args.expected_revision, args.expected_journal_revision)
@@ -1268,10 +1310,14 @@ def main() -> None:
         code = task_advance(root, args.task_id, args.status)
     elif args.command == "task" and args.task_command == "stop":
         code = task_stop(root, args.task_id, args.reason)
+    elif args.command == "task" and args.task_command == "review-binding":
+        code = task_review_binding(root, args.task_id, args.reviewer, args.council)
     elif args.command == "task" and args.task_command == "record":
         code = task_record(root, args.task_id, args.role, args.artifact)
     elif args.command == "task" and args.task_command == "context":
-        code = task_context(root, args.task_id, args.role, args.token_budget)
+        code = task_context(root, args.task_id, args.role, args.token_budget, scope=args.scope,
+                            context_id=args.context, target_ids=args.target_ids,
+                            max_depth=args.max_depth, max_nodes=args.max_nodes, max_edges=args.max_edges)
     elif args.command in {"scan", "build", "update"}:
         code = scan(root, generate_docs=not args.no_docs, confluence_dir=args.confluence_dir, report=args.confluence_report)
     elif args.command == "status":

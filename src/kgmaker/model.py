@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field, replace
 import re
+from pathlib import PurePosixPath
 from typing import Any
 
 from .analysis_model import canonical, digest
@@ -30,6 +31,114 @@ class Node:
 
 
 @dataclass(frozen=True)
+class SafeguardSource:
+    """One exact, byte-bound local source citation for a derived safeguard."""
+
+    path: str
+    line: int
+    sha256: str
+
+    def __post_init__(self):
+        if not isinstance(self.path, str) or not isinstance(self.sha256, str):
+            raise ValueError("Invalid safeguard source citation")
+        path = PurePosixPath(self.path)
+        if (not self.path or not path.parts or path.is_absolute() or ".." in path.parts or path.as_posix() != self.path
+                or "\\" in self.path or ":" in self.path or type(self.line) is not int or self.line < 1
+                or not re.fullmatch(r"[a-f0-9]{64}", self.sha256)):
+            raise ValueError("Invalid safeguard source citation")
+
+
+@dataclass(frozen=True)
+class Safeguard:
+    """Static applicability, not a runtime guarantee or vulnerability verdict.
+
+    This is a versioned derived record, not another stored graph authority.
+    Only selected compiler/framework proofs can establish PROVEN_STATIC.
+    """
+
+    target_id: str
+    kind: str
+    enforcement: str
+    applicability: str
+    origin: str
+    context_ids: tuple[str, ...]
+    evidence_ids: tuple[str, ...]
+    sources: tuple[SafeguardSource, ...]
+    conditions: tuple[str, ...]
+    coverage_gaps: tuple[str, ...]
+    rule: str
+
+    def __post_init__(self):
+        fields = (self.target_id, self.kind, self.enforcement, self.applicability, self.origin, self.rule)
+        if (any(not isinstance(value, str) or not value.strip() for value in fields)
+                or any(not isinstance(values, tuple) or any(not isinstance(value, str) or not value.strip() for value in values)
+                       for values in (self.context_ids, self.evidence_ids, self.conditions, self.coverage_gaps))
+                or not isinstance(self.sources, tuple) or any(not isinstance(source, SafeguardSource) for source in self.sources)
+                or self.kind not in {"AUTHORIZATION", "INPUT_VALIDATION", "TENANT_ISOLATION", "DATA_ACCESS"}
+                or self.enforcement not in {"SERVER", "CLIENT", "UNKNOWN"}
+                or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL", "UNKNOWN"}
+                or self.origin not in {"COMPILER_FRAMEWORK", "USER_DECLARED", "NO_PROOF"}
+                or not self.rule or len(self.context_ids) != 1
+                or tuple(sorted(set(self.evidence_ids))) != self.evidence_ids
+                or tuple(sorted(set(self.sources), key=lambda source: (source.path, source.line, source.sha256))) != self.sources
+                or not self.coverage_gaps):
+            raise ValueError("Invalid safeguard record")
+        if self.origin == "COMPILER_FRAMEWORK" and (self.enforcement != "SERVER" or not self.evidence_ids
+                or not self.sources or not self.conditions or self.applicability not in {"PROVEN_STATIC", "CONDITIONAL"}):
+            raise ValueError("Compiler safeguard requires bound server evidence")
+        if self.applicability == "PROVEN_STATIC" and self.origin != "COMPILER_FRAMEWORK":
+            raise ValueError("Static safeguard requires bound server evidence")
+        if self.origin == "NO_PROOF" and (self.enforcement != "UNKNOWN" or self.applicability != "UNKNOWN"
+                or self.evidence_ids or self.sources or self.conditions):
+            raise ValueError("Unknown safeguard cannot contain positive evidence")
+        if self.origin == "USER_DECLARED" and (self.applicability != "CONDITIONAL" or not self.sources
+                                                or not self.conditions or self.evidence_ids):
+            raise ValueError("User safeguard is a sourced declaration, not compiler proof")
+
+    def to_dict(self) -> dict:
+        body = asdict(self)
+        # JSON-shaped deterministic, versioned data and content fingerprint.
+        for name in ("context_ids", "evidence_ids", "sources", "conditions", "coverage_gaps"):
+            body[name] = list(body[name])
+        body["schema_version"] = 1
+        identity = "safeguard:" + digest([self.target_id, self.kind, self.context_ids, self.rule, self.origin])
+        return {"id": identity, **body, "fingerprint": digest(body)}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Safeguard":
+        if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+            raise ValueError("Unsupported safeguard schema")
+        from dataclasses import fields
+        values = {f.name for f in fields(cls)}
+        if set(data) != values | {"schema_version", "id", "fingerprint"}:
+            raise ValueError("Invalid safeguard record fields")
+        args = {key: data[key] for key in values}
+        try:
+            for key in ("context_ids", "evidence_ids", "conditions", "coverage_gaps", "sources"):
+                if not isinstance(args[key], list):
+                    raise ValueError("Invalid safeguard inventory")
+                args[key] = tuple(args[key])
+            args["sources"] = tuple(SafeguardSource(**source) for source in args["sources"])
+            result = cls(**args)
+        except (TypeError, KeyError) as error:
+            raise ValueError("Invalid safeguard record") from error
+        if result.to_dict() != data:
+            raise ValueError("Safeguard content fingerprint mismatch")
+        return result
+
+
+@dataclass(frozen=True)
+class SupportGroup:
+    """One complete all-of alternative, owned by direct evidence leaves."""
+    id: str
+    evidence_ids: tuple[str, ...]
+
+
+def support_group_id(edge_key: tuple[str, str, str], members: tuple[str, ...]) -> str:
+    return "support:semantic-all-of:" + digest([edge_key, sorted(members)])
+
+
+@dataclass(frozen=True)
 class Edge:
     source: str
     target: str
@@ -42,6 +151,15 @@ class Edge:
     evidence_kind: str = "SYNTAX_CANDIDATE"
     context_ids: tuple[str, ...] = ()
     evidence_ids: tuple[str, ...] = ()
+    support_groups: tuple[SupportGroup, ...] = ()
+
+
+def edge_record(edge: Edge) -> dict:
+    record = asdict(edge)
+    if not edge.support_groups:
+        # Legacy ungrouped snapshots keep their exact public representation.
+        record.pop("support_groups")
+    return record
 
 
 def node_order_key(node: Node) -> tuple:
@@ -53,7 +171,93 @@ def node_order_key(node: Node) -> tuple:
 def edge_order_key(edge: Edge) -> tuple:
     # Same endpoints and relation do not imply the same fact. Source lines,
     # evidence kinds, scores, provenance and references all break ties.
-    return (edge.source, edge.kind, edge.target, canonical(asdict(edge)))
+    return (edge.source, edge.kind, edge.target, canonical(edge_record(edge)))
+
+
+def _validate_support_groups(edge: Edge, evidence_index: dict[str, dict]) -> None:
+    """Reject dangling, cyclic, cross-claim or counterfeit grouped support."""
+    all_of_refs = {i for i in edge.evidence_ids if evidence_index[i].get("support") == "ALL_OF"}
+    typed_refs = {i for i in edge.evidence_ids
+                  if evidence_index[i].get("extractor") == "semantic-support-1"
+                  or i.startswith("evidence:semantic-support:") or "evidence%3Asemantic-support%3A" in i}
+    if not edge.support_groups and not all_of_refs and not typed_refs:
+        return
+
+    from .workspace import qualified, source_key, split_id
+
+    key = edge.source, edge.target, edge.kind
+    repo = None
+    local_key = key
+    if edge.source.startswith("repo:") and edge.target.startswith("repo:"):
+        # Qualified semantic proofs must stay within the same source repo.
+        repo, source = split_id(edge.source)
+        target_repo, target = split_id(edge.target)
+        if target_repo != repo:
+            raise ValueError("Cross-repository semantic support group")
+        local_key = source, target, edge.kind
+
+    def local_identity(identity: str) -> str:
+        if repo is None:
+            return identity
+        owner, original = split_id(identity)
+        if owner != repo:
+            raise ValueError("Cross-repository semantic support group")
+        return original
+
+    def semantic_proof(identity: str) -> dict:
+        proof = dict(evidence_index[identity])
+        if (proof.pop("id") != identity or proof.get("extractor") != "semantic-support-1"
+                or proof.get("kind") != "SYNTAX_CANDIDATE"
+                or (proof.get("source"), proof.get("target"), proof.get("relation")) != key
+                or proof.get("confidence") != edge.confidence or proof.get("confidence_score") != edge.confidence_score
+                or proof.get("freshness") != "CONTENT_VERIFIED"):
+            raise ValueError("Invalid semantic support producer or relationship")
+        if repo is not None:
+            path = proof.get("source_file")
+            prefix = source_key(repo, "")
+            if (proof.pop("repo_id", None) != repo or proof.pop("context_ids", None) != []
+                    or not isinstance(path, str) or not path.startswith(prefix)):
+                raise ValueError("Invalid qualified semantic support producer")
+            proof["source_file"] = path[len(prefix):]
+            proof["source"], proof["target"] = local_key[:2]
+        path = proof.get("source_file")
+        relative = PurePosixPath(path) if isinstance(path, str) else PurePosixPath("")
+        if (set(proof) != {"kind", "extractor", "source_file", "source_line", "sha256", "note",
+                           "source", "target", "relation", "confidence", "confidence_score", "support", "freshness"}
+                or not isinstance(path, str) or not relative.parts or relative.is_absolute()
+                or ".." in relative.parts or str(relative) != path or "\\" in path or ":" in path
+                or type(proof["source_line"]) is not int or proof["source_line"] < 1
+                or not isinstance(proof["sha256"], str) or not re.fullmatch(r"[a-f0-9]{64}", proof["sha256"])
+                or not isinstance(proof["note"], str) or not proof["note"].strip() or len(proof["note"]) > 600
+                or proof["support"] not in ("ALL_OF", "ALTERNATIVE")
+                or local_identity(identity) != "evidence:semantic-support:" + digest(proof)):
+            raise ValueError("Invalid semantic support evidence identity")
+        return proof
+
+    grouped_refs = set()
+    group_ids = set()
+    group_sources = set()
+    if edge.evidence_kind != "SYNTAX_CANDIDATE" or len(set(edge.evidence_ids)) != len(edge.evidence_ids):
+        raise ValueError("Invalid grouped semantic edge")
+    # Every active ref on a typed semantic edge must be a direct producer
+    # citation. No references to groups, arbitrary graph records or other claims.
+    proofs = {i: semantic_proof(i) for i in edge.evidence_ids}
+    for group in edge.support_groups:
+        members = set(group.evidence_ids)
+        if len(members) < 2 or len(members) != len(group.evidence_ids) or not members <= all_of_refs:
+            raise ValueError("Invalid all-of support member reference")
+        expected = support_group_id(local_key, tuple(local_identity(i) for i in members))
+        if (group.id != (qualified(repo, expected) if repo is not None else expected)
+                or group.id in group_ids):
+            raise ValueError("Invalid or duplicate all-of support identity")
+        paths = frozenset(proofs[i]["source_file"] for i in members)
+        if len(paths) != len(members) or paths in group_sources:
+            raise ValueError("Invalid or duplicate all-of support ownership")
+        group_ids.add(group.id)
+        group_sources.add(paths)
+        grouped_refs.update(members)
+    if grouped_refs != all_of_refs:
+        raise ValueError("All-of evidence has no complete support group")
 
 
 def _reference_order(record: dict, *fields: str) -> dict:
@@ -95,7 +299,58 @@ def _decode_dependency_publication(value) -> dict:
         return {}
 
     def valid_reason(kind, identity, reason):
-        if not isinstance(reason, dict) or not sha256(reason.get("before_sha256")):
+        if not isinstance(reason, dict):
+            return False
+        if kind == "FEATURE_CONCLUSION" and reason.get("reason") == "NEGATIVE_SCOPE_ADDITION":
+            selection = reason.get("graph_selection")
+            return (set(reason) == {"reason", "path", "analysis_id", "revision", "collection",
+                                    "conclusion_id", "packet_id", "search_fingerprint",
+                                    "verification_scope", "graph_selection", "after_sha256"}
+                    and text(reason["path"]) and text(reason["analysis_id"])
+                    and reason["conclusion_id"] == identity
+                    and identity.startswith(f"analysis:{reason['analysis_id']}:")
+                    and reason["collection"] == "input_requirements"
+                    and type(reason["revision"]) is int and reason["revision"] > 0
+                    and all(sha256(reason[key]) for key in ("packet_id", "search_fingerprint", "after_sha256"))
+                    and text(reason["verification_scope"])
+                    and isinstance(selection, dict) and set(selection) == {"scope", "context_id"}
+                    and selection["scope"] in ("all", "production", "test", "test_fixture", "development", "unknown")
+                    and (selection["context_id"] is None or text(selection["context_id"]))
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
+                            for row in value["source_observations"]))
+        if kind == "CONTRACT_LOOKUP":
+            from .contract_lookups import valid_lookup, lookup_identity
+            lookup = reason.get("lookup")
+            return (set(reason) == {"reason", "path", "before_sha256", "after_sha256", "lookup", "after_status"}
+                    and reason["reason"] == "MAPPED_CONTRACT_INPUT_CHANGED" and valid_lookup(lookup)
+                    and lookup_identity(lookup) == identity and reason["path"] == lookup["contract_path"]
+                    and reason["before_sha256"] == lookup["contract_sha256"] and sha256(reason["after_sha256"])
+                    and reason["before_sha256"] != reason["after_sha256"]
+                    and reason["after_status"] in ("DECLARED", "NOT_DECLARED_IN_CONTRACT", "UNKNOWN")
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_sha256"]
+                            and reason["before_sha256"] in row["before_raw_sha256"] for row in value["source_observations"]))
+        if kind == "COMPILER_LOOKUP":
+            from .compiler_lookups import valid_lookup
+            realm = reason.get("realm")
+            evidence = reason.get("evidence_ids")
+            return (set(reason) == {"reason", "path", "before_raw_sha256", "after_raw_sha256", "caller_id",
+                                    "call_site_id", "context_id", "realm", "conditions_fingerprint",
+                                    "caller_raw_sha256", "lookup", "resolution_reason", "evidence_ids"}
+                    and reason["reason"] in ("CAPTURED_INPUT_CHANGED", "CAPTURED_CLASSPATH_CHANGED",
+                                            "SELECTED_SOURCE_ADDED", "CAPTURED_NEGATIVE_FILE_PROBE_APPEARED",
+                                            "CAPTURED_DIRECTORY_MEMBERSHIP_CHANGED")
+                    and all(text(reason[key]) for key in ("path", "call_site_id", "context_id", "resolution_reason"))
+                    and reason["caller_id"] == identity and hash_or_absent(reason["before_raw_sha256"])
+                    and hash_or_absent(reason["after_raw_sha256"]) and reason["before_raw_sha256"] != reason["after_raw_sha256"]
+                    and sha256(reason["conditions_fingerprint"]) and sha256(reason["caller_raw_sha256"])
+                    and isinstance(realm, dict) and set(realm) == {"repo_id", "module", "source_set", "scope", "language"}
+                    and all(text(item) for item in realm.values()) and realm["language"] in ("jvm", "typescript")
+                    and (reason["lookup"] is None or valid_lookup(reason["lookup"]))
+                    and isinstance(evidence, list) and len(evidence) >= 2 and all(text(item) for item in evidence)
+                    and any(row["path"] == reason["path"] and row["after_raw_sha256"] == reason["after_raw_sha256"]
+                            and (reason["before_raw_sha256"] is None or reason["before_raw_sha256"] in row["before_raw_sha256"])
+                            for row in value["source_observations"]))
+        if not sha256(reason.get("before_sha256")):
             return False
         if kind == "FEATURE_CONCLUSION":
             return (all(text(reason.get(key)) for key in ("path", "analysis_id", "evidence_id"))
@@ -119,6 +374,8 @@ def _decode_dependency_publication(value) -> dict:
     reprojected = ("REPROJECTED", "REMOVED_FROM_PROJECTION")
     variants = {
         "COMPILER_CALLER": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "COMPILER_LOOKUP": ("RECHECK", ("WITHDRAWN_HISTORICAL_PROOF",)),
+        "CONTRACT_LOOKUP": ("RECHECK", reprojected),
         "SCHEMA_DEPENDENT": ("RECHECK", reprojected),
         "CONTRACT_DECLARATION": ("RECHECK", reprojected),
         "FEATURE_CONCLUSION": ("STALE", ("STALE_RECEIPT_INPUT",)),
@@ -135,6 +392,11 @@ def _decode_dependency_publication(value) -> dict:
                 or (row["path"] is not None if kind == "FEATURE_CONCLUSION" else not text(row["path"]))
                 or not isinstance(row["reasons"], list) or not row["reasons"]
                 or not all(valid_reason(kind, row["id"], reason) for reason in row["reasons"])):
+            return {}
+        if kind == "CONTRACT_LOOKUP" and any(
+                row["path"] != reason["lookup"]["consumer_path"] or
+                (row["publication_outcome"] == "REMOVED_FROM_PROJECTION") != (reason["after_status"] == "UNKNOWN")
+                for reason in row["reasons"]):
             return {}
     try:
         expected = digest({k: v for k, v in value.items() if k != "record_sha256"})
@@ -161,7 +423,7 @@ class KnowledgeGraph:
     extraction_cache: dict[str, Any] = field(default_factory=dict)
     # Scanner-only byte hashes for inputs whose normalized text hash differs.
     raw_file_hashes: dict[str, str] | None = field(default=None, repr=False, compare=False)
-    # Latest positive dependency transition, historical store metadata only.
+    # Latest captured dependency transition, historical store metadata only.
     # A captured reason must never become active graph evidence or affect
     # feature packet fingerprints / canonical graph equivalence.
     dependency_publication: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
@@ -179,7 +441,10 @@ class KnowledgeGraph:
         # Context reference order can be mirrored exactly by proof records
         # (e.g. a provider/consumer binding); retain that order. Evidence
         # references are the unordered inventory of distinct support IDs.
-        edges = [replace(e, evidence_ids=tuple(sorted(e.evidence_ids))) for e in self.edges]
+        edges = [replace(e, evidence_ids=tuple(sorted(e.evidence_ids)),
+                         support_groups=tuple(sorted(
+                             (replace(g, evidence_ids=tuple(sorted(g.evidence_ids))) for g in e.support_groups),
+                             key=lambda g: (g.id, g.evidence_ids)))) for e in self.edges]
         sites = [_reference_order(site, "dispatch_candidates", "evidence_ids") for site in self.call_sites]
         annotations = [_reference_order(item, "target_ids", "evidence_ids") for item in self.analysis_annotations]
         return replace(
@@ -223,7 +488,7 @@ class KnowledgeGraph:
             "root": self.root,
             "generated_at": self.generated_at,
             "nodes": [asdict(node) for node in self.nodes],
-            "edges": [asdict(edge) for edge in self.edges],
+            "edges": [edge_record(edge) for edge in self.edges],
             "files": self.files,
             "contexts": self.contexts,
             "diagnostics": self.diagnostics,
@@ -270,6 +535,15 @@ class KnowledgeGraph:
                     if not isinstance(item[key], (list, tuple)) or not all(isinstance(v, str) for v in item[key]):
                         raise ValueError("Invalid edge reference array")
                     item[key] = tuple(item[key])
+            if "support_groups" in item:
+                groups = item["support_groups"]
+                if (version == 1 or not isinstance(groups, (list, tuple)) or not groups or any(
+                        not isinstance(g, dict) or set(g) != {"id", "evidence_ids"}
+                        or not isinstance(g["id"], str) or not isinstance(g["evidence_ids"], (list, tuple))
+                        or len(g["evidence_ids"]) < 2 or not all(isinstance(i, str) for i in g["evidence_ids"])
+                        or len(set(g["evidence_ids"])) != len(g["evidence_ids"]) for g in groups)):
+                    raise ValueError("Invalid all-of support group")
+                item["support_groups"] = tuple(SupportGroup(g["id"], tuple(g["evidence_ids"])) for g in groups)
             if version == 1:
                 item["evidence_kind"] = "SYNTAX_CANDIDATE"
             edges.append(Edge(**item))
@@ -303,6 +577,7 @@ class KnowledgeGraph:
                     raise ValueError("Dangling context/evidence reference")
                 if any(evidence_index[i].get("kind") != e.evidence_kind for i in e.evidence_ids):
                     raise ValueError("Evidence kind does not support the claimed relationship")
+                _validate_support_groups(e, evidence_index)
                 if e.evidence_kind not in {"SYNTAX_CANDIDATE", "UNRESOLVED"} and (not e.context_ids or not e.evidence_ids):
                     raise ValueError("Resolved/derived evidence requires context and evidence IDs")
             if version == 3:

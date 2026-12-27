@@ -164,6 +164,8 @@ kgmaker trace check
 
 ## Verification and optional policy
 
+For strict local independent review, see [the separate opt-in review binding and policy](project-workflows.md#independent-review-of-the-actual-change). New JVM verification records use v4 with a content-bound runner-owned `plan.json`; legacy records remain readable. The stricter command matching uses those plan bytes, never free-text test declarations.
+
 <a id="dokumentace-skutečného-testovacího-běhu"></a>
 
 ### Record a test run
@@ -193,13 +195,78 @@ kgmaker project build-run --plan /tmp/plan.json --record-verification TASK_ID
 kgmaker trace show REF --root /repo --format json
 ```
 
+### Explicit Angular/Vitest npm capture
+
+The opt-in [`npm-plan-1`](schemas/npm-plan-v1.schema.json) adapter supports a
+single local POSIX Git checkout and Angular project with the `@angular/build:unit-test` builder, Vitest 5.x, lockfile v3 and
+already installed dependencies. Specify a named script whose value is exactly
+`ng test --no-watch --no-progress`, with no matching pre/post lifecycle hooks,
+and one or more repository-relative `.spec.ts` paths. Custom selection/reporter
+options, npm workspaces, project npmrc, arbitrary npm scripts and other Vitest
+runners or non-POSIX platforms are not supported. Prepare Node/npm and
+dependencies independently; planning does not execute a script, install or
+download dependencies. The
+expected exact Node version must be supplied. For example:
+
+```bash
+kgmaker project build-plan --root /repo --build-system npm --phase test \
+  --script test:ci --test-file src/app/owner.service.spec.ts \
+  --node-version v24.24.0 --offline --output /tmp/npm-plan.json --request-approval
+# Review the returned plan, lifecycle entries, tool/input digests, selection and argv.
+# Copy the returned consent_reference into REF; a local human must decide.
+kgmaker trace decide --root /repo --subject REF --action approved --reason 'Exact plan reviewed'
+kgmaker project build-run --root /repo --plan /tmp/npm-plan.json \
+  --consent-reference REF --record-verification TASK_ID
+kgmaker trace show TASK_ID --root /repo --format json
+```
+
+Each separately approved plan is single-use. Denial, revocation, changed
+source/dependencies/tool identity or a mismatched plan prevents launch. The
+runner copies the bound input/dependency inventory into a fresh private run
+directory; recognized generated root `.angular` output is excluded, not copied
+or treated as evidence. The approved npm test command uses Angular JSON
+reporter flags and a new runner-owned report destination. The exact plan
+also shows both Node/npm `--version` probes, each bounded to 10 seconds and 256
+bytes of stdout. Every launch checks the current consent while holding the
+existing journal writer lock through process creation, and rechecks external
+Node/npm executable and npm distribution identities immediately before each
+launch. The lock is released for
+execution; a revocation between launches blocks all later launches, and a
+revocation during a launch's execution prevents current verification. Probes
+and the script share POSIX group cleanup; a probe error or lingering child
+prevents script launch, and no partial version output is retained. The environment
+uses private npm config/cache/home/temp paths and npm offline mode.
+`LOCAL_TRUSTED` is **not a security sandbox**, and the local trace approval is a
+declared human decision, not authenticated identity.
+
+The runner checks the bounded report's selection, timestamps, individual case
+identities/outcomes and aggregate counts (including consistent, nonzero
+selected suite counts) against the process result. A valid executed nonempty green run can yield RUNNER_CAPTURED / PASS / CURRENT; absent,
+malformed, inconsistent, cancelled or timed-out evidence cannot. Only the raw
+report digest and a bounded redacted receipt (hashed case identities and
+outcomes, no failure text or raw test names) are retained; stdout/stderr are
+discarded. The v3 test-run entry binds the plan, consent, Git HEAD, source and
+dependency inventories, tool identities and private receipt digest, and is
+rechecked on read. Editing inputs or revoking consent after execution prevents
+current verification. Selection is explicit and incomplete coverage of the
+task's latest current architect plan's required test files cannot satisfy
+required verification before done. Superseded plan artifacts remain in history
+but do not impose obsolete required test paths on an amended request.
+The result proves just the recorded local test selection, not the whole
+repository or deployability. Imported reports and agent declarations remain
+separate provenance; they are never promoted to runner-captured evidence.
+For an independently produced report, use the existing file-bound registration
+(`kgmaker trace register --kind test_run --id external-vitest --revision 1
+--path reports/test-summary.json`); it stays IMPORTED.
+
 <a id="aktuální-ověření-před-dokončením-t047-s11"></a>
 
 ### Verification before completion
 
 This policy defaults to off. Read the journal revision with `kgmaker trace show
 --format json` before updating it. Run the test plan in test or review. Completion
-checks the latest started v2 record for this exact task revision and iteration.
+checks the latest started v2 (JVM) or v3 (npm/Vitest) record for this exact task
+revision and iteration.
 It must be RUNNER_CAPTURED, PASS and CURRENT. Ties require a new unambiguous run.
 Returning to implementation starts a new iteration even at the same HEAD.
 An import, an agent declaration or a historical v1 record cannot satisfy this
@@ -241,3 +308,78 @@ availability. See [project workflows](project-workflows.md) and
 [compiler inspection](compiler-inspection.md).
 
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/delivery-workflow.md)
+
+## Application release handoff
+
+The target application's handoff is a read-only observation, not KGMAKER's own
+release and not production deployment. Start with a current reviewed task.
+Take its exact digest from `kgmaker task status TASK_ID --format json`
+(`task_revision`); use the current request reference from `kgmaker trace show
+TASK_ID --format json`. Provide explicit JSON files in the target checkout;
+these are local data, never executed. In
+[release bindings](../examples/workflows/release-bindings.json), list local
+repository aliases, their paths relative to the manifest, exact base and
+observed HEAD commit hashes. The special `local` alias must be the exact
+task checkout and match its base. In
+[release decisions](../examples/workflows/release-decisions.json), use current
+linked source references (exact current task/requirement/artifact or matched local registered document) and declared public owner aliases. Historical task/plan references cannot source a current release decision. The examples have
+synthetic placeholders, not actual release authorization.
+
+Allowed input version is 1. Compatibility areas API, SCHEMA, MESSAGE each
+need a status (UNCHANGED, COMPATIBLE, COORDINATED or UNKNOWN). Consumers
+need NONE (only permitted for the local task with no other consumer), COMPATIBLE,
+COORDINATED or UNKNOWN. Migration status NONE, REVERSIBLE, IRREVERSIBLE
+or UNKNOWN must agree with ordered steps. Rollout and rollback/forward fix
+require complete ordered steps/action and owner/source on each. An irreversible
+migration requires FORWARD_FIX, not an invented rollback. Observation needs
+signal, threshold, window_seconds (1 to 2592000) and owner/source. Missing
+declarations are unresolved. Unknown additional properties and versions
+are rejected, rather than silently copied.
+
+```bash
+kgmaker release preview --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --decisions .kgmaker/workflow/releases/decisions.json
+kgmaker release export --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --decisions .kgmaker/workflow/releases/decisions.json --format markdown \
+  --output .kgmaker/workflow/releases/staging-v1.md
+# Omit --decisions to request an explicitly blocked draft; choose a fresh name.
+kgmaker release export --task TASK_ID --expected-revision TASK_SHA256 \
+  --target staging --bindings .kgmaker/workflow/releases/bindings.json \
+  --output .kgmaker/workflow/releases/blocked.json
+```
+
+The versioned [public schema](schemas/release-handoff-v1.schema.json) is closed
+at every object boundary; JSON and Markdown render the same snapshot with
+the same SHA-256 digest (calculated from the canonical object excluding its
+`snapshot_sha256`). Public classifications OBSERVED, DECLARED, STALE and
+UNRESOLVED preserve source reference identities, historical context and test
+coverage gaps without turning a proposal into execution. The required-command
+links use actual bound runner receipts; declared validations are separately
+labeled. Exact linked test-suite case identities are declared NOT_RUN; only genuine captured runner evidence provides execution counts. Raw command lines, report/log contents, source text, repository paths
+and finding summaries are omitted. Sensitive path/credential-shaped values
+are redacted; still provide only deliberately public sanitized rollout text
+and actor aliases. A digest is not identity authentication, and a declared
+compatibility or roll-forward plan is not a verified compatibility test.
+
+Exit 0 = READY, 4 = BLOCKED (document still renderable/exportable), 3 = revision,
+existing-output or observation conflict, 2 = invalid input or CLI usage. Readiness is distinct from task phase and deployment (always
+UNKNOWN). Legacy unbound reviews cannot certify the release. S07 reviews cover
+one local repo: explicit other consumer repos can be observed if clean; changed
+external repos and actively linked external evidence remain blocked until an
+independent supported handoff covers that scope. Linked feature apply receipts
+can be observed, but graph revalidation is explicitly a coverage gap; no new
+graph/compiler/test run is implied.
+
+Preview does not write or run a command beyond confined local Git metadata
+reads. Publication is explicit under `.kgmaker/workflow/releases/`, a new
+regular .json or .md file directly in this directory. The exporter checks
+inputs twice, renders one bounded object, stages it, and checks inputs again
+before atomic no-clobber publication using POSIX confined directory
+descriptors. Identical retries do not modify the existing file; a different
+snapshot or edited output requires a new filename. Symlinks and path escape
+are not supported; unsupported publication platforms fail closed. No task,
+journal, Git, model, network, test, build, migration, monitoring or deployment
+operation follows from the export. External writers are not serialized by the
+local checks. Catchable publication interruption removes only the still-owned staged inode and bytes; abrupt process or power loss is not certified.

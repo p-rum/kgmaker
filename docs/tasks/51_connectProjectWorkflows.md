@@ -132,6 +132,8 @@ content, missing feature, unrelated task sharing a title, stale test, approved
 review and done. Compare state before and after each read. Treat external text
 as data. Verify no network, build, model or state write.
 
+Current implementation evidence: [Change312](../changes/312_resumeCurrentTaskStatus.md), [AC07 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
+
 ### T051-S06 — Recommend a proportionate workflow
 
 - Depends on: T051-S03, T051-S05.
@@ -163,6 +165,8 @@ mixed change and mid-task escalation tests in `test_workflow_profiles.py` and
 `test_skills.py`. Exercise a required profile, custom project guidance, protected
 installation and direct API bypass attempts. Assert no implicit transition,
 execution, commit, migration rewrite or newly generated deprecation.
+
+Current implementation evidence: [Change320](../changes/320_recommendProportionateWorkflow.md), [actual merge receipt Change321](../changes/321_recordProportionateWorkflowMergeReceipt.md), [AC08 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct.
 
 ### T051-S07 — Bind independent review to the current diff
 
@@ -197,3 +201,5 @@ file, rename, stale diff, conflicting verdicts, unknown schema, changed inputs
 between check and save, and native review with the adapter absent. Compare CLI,
 direct save and trace results. Verify optional-policy legacy behavior and no
 mutation on rejected handoff.
+
+Current scoped implementation and actual product evidence: [Change318](../changes/318_bindIndependentReviewToActualChange.md), [AC09 verification row](../acceptance-inventory.md#real-project-audit-criteria). Delivery and scoped verification remain distinct. Actual merged receipt: [Change319](../changes/319_recordIndependentReviewMergeReceipt.md).

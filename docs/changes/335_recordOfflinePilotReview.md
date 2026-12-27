@@ -48,3 +48,21 @@ as independently verified evidence here.
   remains NOT_RUN on Windows; portable fixtures cannot close it.
 - NOT_RUN: full repository and native worker suites; these focused changes do
   not establish arbitrary project or runtime compatibility.
+
+## Base integration
+
+The conflict resolution integrates base
+`3eee721a8e9e63f3b70e045f841a51bba70b258c` into published head
+`7536a773bfc18562ee5c644cbbc64470516ba8d8`. The acceptance inventory preserves
+the base's W04 and W05 verified results and this PR's AC05 NOT_RUN entry.
+The change index retains both sets of records. No runtime contract changes are
+intended by this integration.
+
+- PASS on the resolved tree: `python -m pytest -q tests/test_windows_install.py`
+  — 46 passed, 1 skipped.
+- PASS on the resolved tree: `python -m pytest -q tests/test_installation_distribution.py`
+  — 1 passed in an isolated Linux target.
+- NOT_RUN: prepared worker pilot and native Windows acceptance; prepared JVM
+  and TypeScript worker resources were unavailable in this environment.
+- CodeQL before integration reported zero Python alerts; analysis of other
+  languages timed out and is not reported as passed.

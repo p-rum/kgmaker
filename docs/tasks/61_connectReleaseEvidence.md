@@ -68,6 +68,8 @@ approval, absent rollback, skipped test, blocked draft, interrupted write,
 symlink, redaction and unknown schema. Use spies for network, execution and
 Git writes. Run delivery, provenance and workflow profile regressions.
 
+Implementation evidence: [Change328](../changes/328_exportRevisionBoundReleaseHandoff.md), [target release handoff contract](../delivery-workflow.md#application-release-handoff). Actual merged delivery: [Change329](../changes/329_recordReleaseHandoffMergeReceipt.md).
+
 ### T061-S02 — Link an incident to a regression and a follow-up
 
 - Depends on: T046-S06, T061-S01.

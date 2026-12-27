@@ -93,7 +93,7 @@ kgmaker process export [-h] [--root ROOT] --snapshot SNAPSHOT --output OUTPUT [-
 ## feature
 
 ```text
-kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --requirement REQUIREMENT --id ID [--token-budget TOKEN_BUDGET]
+kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --requirement REQUIREMENT --id ID [--token-budget TOKEN_BUDGET] [--target TARGET] [--max-depth MAX_DEPTH] [--max-nodes MAX_NODES] [--max-edges MAX_EDGES]
 ```
 
 ```text
@@ -126,6 +126,14 @@ kgmaker feature status [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {prod
 ```text
 kgmaker feature revise [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --answers ANSWERS
 ```
+
+`ANSWERS` accepts the legacy nonempty `{"answers":[...]}` or a packet-bound
+`{"packet_id":"CURRENT_PACKET_ID","answers":[...]}` object. A bound empty
+array re-evaluates changed snapshots. Old-bound patches fail stale (exit 3).
+A revised payload reports retained/recomputed counts; inspect `feature status`
+or the audit packet's `revision_plan` for exact IDs/reasons and decision origins.
+The new candidate is pending, not automatically applied or approved.
+See [selective revision](feature-analysis.md#selective-revision-from-an-applied-packet).
 
 ```text
 kgmaker feature compare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --analysis ANALYSIS --variant VARIANT
@@ -181,7 +189,7 @@ kgmaker trace identity [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION
 ```
 
 ```text
-kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}]
+kgmaker trace policy [-h] [--root ROOT] [--expected-revision EXPECTED_REVISION] [--before-implement {on,off}] [--before-done {on,off}] [--verification-before-done {on,off}] [--independent-review-before-done {on,off}]
 ```
 
 ```text
@@ -227,11 +235,11 @@ kgmaker project build-import [-h] [--root ROOT] [--workspace WORKSPACE] [--repo 
 ```
 
 ```text
-kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle}] [--executable EXECUTABLE] [--profile PROFILE] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
+kgmaker project build-plan [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] [--phase {compile,test-compile,test}] [--build-system {maven,gradle,npm}] [--executable EXECUTABLE] [--profile PROFILE] [--script SCRIPT] [--test-file TEST_FILE] [--node NODE] [--node-version NODE_VERSION] [--request-approval] [--timeout TIMEOUT] [--worker-home WORKER_HOME] [--java-home JAVA_HOME] [--output OUTPUT] [--offline]
 ```
 
 ```text
-kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--record-verification TASK_ID]
+kgmaker project build-run [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict] --plan PLAN [--cancel-file CANCEL_FILE] [--consent-reference CONSENT_REFERENCE] [--record-verification TASK_ID]
 ```
 
 ```text
@@ -286,6 +294,14 @@ kgmaker callgraph callees [-h] [--root ROOT] [--scope {production,test,test_fixt
 kgmaker callgraph path [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] [--format {json}] --from FROM_SYMBOL --to TO_SYMBOL [--max-depth MAX_DEPTH] [--include-dispatch-candidates]
 ```
 
+## safeguards
+
+```text
+kgmaker safeguards [-h] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--strict] --target TARGET [--mapping MAPPING] [--format {json}]
+```
+
+Read-only bounded static safeguard assignment for an exact selected compiler or Spring endpoint ID. See [Safeguard evidence](compiler-inspection.md#bounded-static-safeguard-evidence) for the versioned report and mapping contract. It does not assess runtime security or execute a project.
+
 ## entrypoints
 
 ```text
@@ -327,6 +343,14 @@ kgmaker workflow show [-h] [--root ROOT] name
 ```text
 kgmaker workflow check [-h] [--root ROOT]
 ```
+
+```text
+kgmaker workflow recommend [-h] [--root ROOT] --input INPUT [--task TASK] [--workflow WORKFLOW] [--base BASE] [--observe-diff] [--format {json,text}]
+```
+
+Read-only, source-bound route advice before or during a task, including mandatory
+team profile and immutable active task context. See the [versioned input and
+routing guide](project-workflows.md#recommend-only-the-necessary-work).
 
 ## completion
 
@@ -385,6 +409,13 @@ kgmaker task show [-h] [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task status [-h] [--root ROOT] [--format {text,json}] [--feature FEATURE] [--feature-revision FEATURE_REVISION] [--test-suite TEST_SUITE] [--test-suite-revision TEST_SUITE_REVISION] [--trace TRACE] [--snapshot SNAPSHOT] task_id
+```
+
+See [one current task and next legal action](project-workflows.md#resume-one-current-task).
+
+
+```text
 kgmaker task amend [-h] [--amendment AMENDMENT | --follow-up FOLLOW_UP] [--apply] [--expected-revision EXPECTED_REVISION] [--expected-journal-revision EXPECTED_JOURNAL_REVISION] [--root ROOT] task_id
 ```
 
@@ -399,11 +430,17 @@ kgmaker task stop [-h] --reason REASON [--root ROOT] task_id
 ```
 
 ```text
+kgmaker task review-binding [-h] --reviewer REVIEWER [--council COUNCIL] [--root ROOT] task_id
+```
+
+Read-only exact local review evidence; see [independent review](project-workflows.md#independent-review-of-the-actual-change).
+
+```text
 kgmaker task record [-h] --role {architect,implementation,test_expert,review,orchestrator} --artifact ARTIFACT [--root ROOT] task_id
 ```
 
 ```text
-kgmaker task context [-h] --role {architect,implementation,test_expert,review,orchestrator} [--token-budget TOKEN_BUDGET] [--root ROOT] task_id
+kgmaker task context [-h] --role {architect,implementation,test_expert,review,orchestrator} [--token-budget TOKEN_BUDGET] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--target TARGET] [--max-depth MAX_DEPTH] [--max-nodes MAX_NODES] [--max-edges MAX_EDGES] task_id
 ```
 
 ## scan
@@ -423,6 +460,11 @@ kgmaker build [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [
 ```text
 kgmaker update [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE]
 ```
+
+Local `update` runs the full structural scanner. It retains eligible unchanged
+compiler evidence, marks stale evidence for explicit reinspection, and rolls
+back its own outputs on catchable publication interruption. See
+[filesystem mutation equivalence](stage-content-cache.md#filesystem-mutation-equivalence).
 
 ## status
 
@@ -471,8 +513,25 @@ kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include
 ```
 
 With `--evidence-only --format json`, use local file paths. The optional
-`last_publication` field describes the saved historical positive invalidation
-record, separate from current path-scoped `affected` results. See
+`last_publication` field describes the saved historical invalidation record,
+separate from current path-scoped `affected` results. If a requested path was
+newly admitted into a complete applied local `NOT_FOUND_IN_SCOPE` search
+inventory, a `FEATURE_CONCLUSION` row can report `STALE` with
+`reason: NEGATIVE_SCOPE_ADDITION`. This is a receipt-bound inventory change,
+not proof that the new file supplies the missing symbol or value.
+A `COMPILER_LOOKUP / RECHECK` row records an older unresolved compiler
+request and content-bound changed input, not a newly resolved target.
+An unknown/unattributed resolver key is retained as a PARTIAL boundary.
+Only explicit compiler inspection can re-establish current compiler proof.
+Workspace `impact --evidence-only` remains unsupported; the separately
+coordinated workspace scan can save static mapped-contract history in graph
+metadata.
+
+```sh
+kgmaker impact --root ./service --evidence-only --format json src/main/provider.py
+```
+
+See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
 ## query
@@ -509,3 +568,13 @@ kgmaker schema diff [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--
 ```text
 kgmaker schema compatibility [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--stream STREAM] [--target TARGET] [--database DATABASE] [--context CONTEXT] [--config CONFIG] [--format {json,text}]
 ```
+
+## release
+
+```
+kgmaker release preview --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] [--root ROOT]
+kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS --bindings PATH [--decisions PATH] [--format {json,markdown}] --output PATH [--root ROOT]
+```
+
+Read-only local revision-bound application handoff or explicit immutable
+local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).

@@ -4233,3 +4233,185 @@ def test_publication_history_coexists_with_validated_source_query(tmp_path, caps
     with patch.object(feature, 'scan_repository', wraps=feature.scan_repository) as extraction:
         assert cli.query(target, 'alpha', read_timings=True) == 0
         assert capsys.readouterr().out == result.out and extraction.call_count == 0
+
+
+@pytest.mark.parametrize('when', ['before-replace', 'after-replace', 'concurrent-output'])
+@pytest.mark.parametrize('destination', [store.MERMAID_FILE, store.MARKDOWN_FILE, store.GRAPH_FILE],
+                         ids=['diagram', 'markdown', 'authoritative-graph'])
+def test_w04_cancelled_update_never_leaves_a_half_published_generation(tmp_path, monkeypatch, when, destination):
+    """An interrupt can arrive after the kernel rename but before Python returns."""
+    root = tmp_path / 'incremental'
+    caller = _write(root, 'src/main/caller.py', 'def old():\n    return 1\n')
+    assert scan(root) == 0
+    before = _store_bytes(root)
+    revision = store.graph_revision(root)
+    original_fingerprint = store.load_graph(root).fingerprint()
+    # Both rendered artifacts must change, not merely the graph hash.
+    caller.write_text('from .target import target\ndef replacement():\n    return target()\n', encoding='utf-8')
+    _write(root, 'src/main/target.py', 'def target():\n    return 2\n')
+    old_replace = store.os.replace
+    interrupted = []
+    external = (before[store.GRAPH_FILE] + b'\n' if destination == store.GRAPH_FILE
+                else b'Independent user output written during cancellation.\n')
+
+    def interrupt(source, path):
+        if path != root / destination or interrupted:
+            return old_replace(source, path)
+        interrupted.append(path)
+        if when != 'before-replace':
+            old_replace(source, path)
+            assert path.read_bytes() != before[destination]
+            if when == 'concurrent-output':
+                path.write_bytes(external)
+        raise KeyboardInterrupt('cancel in the publication window')
+
+    def update():
+        with patch.object(sys, 'argv', ['kgmaker', 'update', '--root', str(root)]), \
+                patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            main()
+
+    with monkeypatch.context() as context:
+        context.setattr(store.os, 'replace', interrupt)
+        with pytest.raises(KeyboardInterrupt, match='publication window'):
+            update()
+    assert interrupted == [root / destination]
+    # A rollback after the authoritative rename restores its old bytes via
+    # the prepared backup. The optimistic inode/ctime revision token can
+    # legitimately change even though the previous public graph is exact.
+    if destination != store.GRAPH_FILE or when == 'before-replace':
+        assert store.graph_revision(root) == revision
+    expected = before if when != 'concurrent-output' else {**before, destination: external}
+    assert _store_bytes(root) == expected
+    assert store.load_graph(root).fingerprint() == original_fingerprint
+
+    # The next legal update and a genuinely independent full scan agree.
+    clean = tmp_path / 'clean'
+    _write(clean, 'src/main/caller.py', caller.read_text(encoding='utf-8'))
+    _write(clean, 'src/main/target.py', (root / 'src/main/target.py').read_text(encoding='utf-8'))
+    with pytest.raises(SystemExit) as result:
+        update()
+    assert result.value.code == 0
+    assert scan(clean) == 0
+    assert store.load_graph(root).fingerprint() == store.load_graph(clean).fingerprint()
+
+
+def test_w04_independent_cold_scan_and_update_preserve_exact_receipt_rechecks(tmp_path):
+    """W02 positive and W03 negative rechecks share the prior, real receipts."""
+    from test_incremental_equivalence import _w04_cli, _w04_public
+    from test_negative_lookup_invalidation import _negative_candidate
+
+    roots = (tmp_path / 'incremental', tmp_path / 'clean')
+    caller, target = 'src/main/caller.ts', 'src/main/target.ts'
+    declaration = '{"openapi":"3.0.3","paths":{"/balance":{"get":{"operationId":"getBalance"}}}}'
+    packet_ids, receipts = [], []
+    for root in roots:
+        _write(root, caller, 'import { target } from "./target";\nexport function run() { return target(); }\n')
+        _write(root, 'requirement.md', 'Find the required provider and the operation.')
+        _write(root, 'openapi.json', declaration)
+        _write(root, 'independent.openapi.json',
+               '{"openapi":"3.0.3","paths":{"/health":{"get":{"operationId":"getHealth"}}}}')
+        _w04_cli(root, 'scan')
+        packet, candidate = _negative_candidate(root, 'lookup', 'NOT_FOUND_IN_SCOPE')
+        assert feature.apply(root, 'lookup', candidate)['valid']
+        positive = _apply_openapi_inputs(root, 'contracts')
+        packet_ids.append((packet['packet_id'], positive['packet_id']))
+        receipts.append({path: data for path, data in _store_bytes(root).items()
+                         if path.is_relative_to(Path('.kgmaker/analyses'))})
+    assert packet_ids[0] == packet_ids[1]
+    assert receipts[0] == receipts[1]
+    assert _w04_public(store.load_graph(roots[0])) == _w04_public(store.load_graph(roots[1]))
+    incremental, clean = roots
+
+    def compare_receipts():
+        for root, receipt in zip(roots, receipts, strict=True):
+            assert {path: data for path, data in _store_bytes(root).items()
+                    if path.is_relative_to(Path('.kgmaker/analyses'))} == receipt
+
+    def receipt_rows(report):
+        return [row for row in report['affected'] if row['kind'] == 'FEATURE_CONCLUSION']
+
+    for label, path, content in (
+        ('addition', target, 'export function target() { return 7; }\n'),
+        ('contract', 'openapi.json', declaration.replace('getBalance', 'fetchBalance')),
+    ):
+        for root in roots:
+            _write(root, path, content)
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            before = dependency_impact(incremental, [path])
+            before_clean = dependency_impact(clean, [path])
+        assert before['coverage'] == before_clean['coverage'] == 'PARTIAL'
+        assert before['affected'] == before_clean['affected']
+        assert before['diagnostics'] == before_clean['diagnostics']
+        assert any(row['code'] == 'HISTORICAL_DEPENDENCY_COVERAGE_PARTIAL' for row in before['diagnostics'])
+        affected = receipt_rows(before)
+        if label == 'addition':
+            row, = affected
+            reason, = row['reasons']
+            assert row['id'] == 'analysis:lookup:input:provider'
+            assert reason['packet_id'] == packet_ids[0][0] and reason['reason'] == 'NEGATIVE_SCOPE_ADDITION'
+            assert reason['path'] == target and reason['after_sha256'] == hashlib.sha256((incremental / target).read_bytes()).hexdigest()
+            assert not before['changed_sources']
+        else:
+            assert {row['id'] for row in affected} == {
+                'analysis:contracts:input:' + name for name in ('balance', 'label', 'style', 'summary', 'page')}
+            # W02 positive reasons carry the receipt's exact analysis/revision
+            # locator (unlike W03 negative reasons, which include packet_id).
+            for row in affected:
+                for reason in row['reasons']:
+                    assert reason['analysis_id'] == 'contracts' and reason['revision'] == 1
+                    for root in roots:
+                        receipt = read_json(root / '.kgmaker/analyses/contracts/receipts/1.json')
+                        assert receipt['packet_id'] == packet_ids[0][1]
+            assert {row['kind'] for row in before['affected']} == {'CONTRACT_DECLARATION', 'FEATURE_CONCLUSION'}
+
+        prior_graph_sha = store.load_graph_generation(incremental)[1]
+        _w04_cli(incremental, 'update')
+        # Clean twin has only independently saved receipts, not an earlier
+        # graph or its historical dependency-publication metadata.
+        (clean / GRAPH_FILE).unlink()
+        _w04_cli(clean, 'scan')
+        current, cold = (store.load_graph(root) for root in roots)
+        assert _w04_public(current) == _w04_public(cold)
+        assert current.fingerprint() == cold.fingerprint()
+        history = current.dependency_publication
+        assert history['previous_graph_sha256'] == prior_graph_sha
+        assert history['published_graph_fingerprint'] == current.fingerprint()
+        assert not cold.dependency_publication
+        # W03 may also retain independently still-stale historical receipts
+        # outside this step's selected path. Scope the comparison explicitly.
+        path_rows = [{k: v for k, v in row.items() if k != 'publication_outcome'}
+                     for row in history['affected']
+                     if any(path in (reason.get('path'), reason.get('dependency_path')) for reason in row['reasons'])]
+        order = lambda row: (row['kind'], row['id'])
+        assert sorted(path_rows, key=order) == sorted(before['affected'], key=order)
+        with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+            after = dependency_impact(incremental, [path])
+            after_cold = dependency_impact(clean, [path])
+        assert receipt_rows(after) == receipt_rows(after_cold) == affected
+        assert after['last_publication'] == history and 'last_publication' not in after_cold
+        for identity in ('contracts', 'lookup'):
+            assert feature.status(incremental, identity) == feature.status(clean, identity)
+        compare_receipts()
+
+    # A historical record can legitimately predate the current graph. A
+    # malformed reason, even with a recomputed checksum, is not historical
+    # authority. Current source/receipt facts must remain independently valid.
+    raw = read_json(incremental / GRAPH_FILE)
+    audit = raw['dependency_publication']
+    negative = next(row for row in audit['affected'] if row['id'] == 'analysis:lookup:input:provider')
+    negative['reasons'][0]['revision'] = True
+    audit['record_sha256'] = digest({key: value for key, value in audit.items() if key != 'record_sha256'})
+    write_json(incremental / GRAPH_FILE, raw)
+    before = _store_bytes(incremental)
+    invalid = store.load_graph(incremental)
+    assert not invalid.dependency_publication and _w04_public(invalid) == _w04_public(cold)
+    with patch('subprocess.Popen', side_effect=AssertionError('implicit process')):
+        assert 'last_publication' not in dependency_impact(incremental, [target, 'openapi.json'])
+    assert _store_bytes(incremental) == before
+    _w04_cli(incremental, 'update')
+    recovered = store.load_graph(incremental)
+    assert _w04_public(recovered) == _w04_public(cold)
+    assert recovered.dependency_publication
+    assert all(row['kind'] == 'FEATURE_CONCLUSION' and row['publication_outcome'] == 'STALE_RECEIPT_INPUT'
+               for row in recovered.dependency_publication['affected'])
+    compare_receipts()

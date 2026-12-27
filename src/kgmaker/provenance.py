@@ -16,6 +16,7 @@ from .memory import is_sensitive_path
 
 JOURNAL = '.kgmaker/workflow/lineage.json'
 VERIFICATION_POLICY = 'verification_before_done'
+INDEPENDENT_REVIEW_POLICY = 'independent_review_before_done'
 KINDS = {'requirement', 'analysis', 'task', 'plan', 'change', 'test_suite', 'test_case',
          'dataset', 'test_run', 'review', 'document'}
 RELATIONS = {'analyzes', 'implements', 'verifies', 'uses_dataset', 'depends_on', 'supersedes'}
@@ -88,7 +89,7 @@ def _validate_data(data):
     policy = data['policy']
     approvals = {'before_implement', 'before_done'}
     if (not isinstance(policy, dict) or not approvals <= policy.keys()
-            or not policy.keys() <= approvals | {VERIFICATION_POLICY}
+            or not policy.keys() <= approvals | {VERIFICATION_POLICY, INDEPENDENT_REVIEW_POLICY}
             or any(type(v) is not bool for v in policy.values())):
         raise AnalysisError('Invalid approval policy')
     return data
@@ -229,7 +230,7 @@ def artifact_references(task, *, current_only=True):
     return result
 
 
-def task_references(task):
+def task_reference(task):
     request = requirement_reference(task)
     # Task reference excludes transient status but binds each effective revision.
     payload = {k: task[k] for k in ('id', 'title', 'request', 'base_commit', 'plan_revision')}
@@ -237,8 +238,63 @@ def task_references(task):
     if task.get('amendments'):
         payload.update(request=request['payload']['text'], request_revision=request['revision'])
         revision += ':' + request['revision']
-    item = reference('task', task['id'], revision, payload)
-    return [request, item, *artifact_references(task)]
+    return reference('task', task['id'], revision, payload)
+
+
+def task_references(task):
+    return [requirement_reference(task), task_reference(task), *artifact_references(task)]
+
+
+def known_task_reference_keys(task, *, current_request_only=False):
+    """Reconstruct exact plan-revision identities from validated immutable history.
+
+    Historical links can establish selection, not current approval or freshness.
+    Do not guess missing legacy plan history.
+    """
+    keys = {task_reference(task)['key']}
+    amendments = task.get('amendments', [])
+    legacy = task.get('legacy_backup', task)
+    if not amendments or not current_request_only:
+        legacy_plans = sum(row['phase'] == 'plan' and row['role'] == 'architect'
+                           for row in legacy['artifacts'])
+        keys.add(task_reference(legacy)['key'])
+        if legacy['plan_revision'] == legacy_plans:
+            keys.update(task_reference({**legacy, 'plan_revision': revision})['key']
+                        for revision in range(legacy_plans + 1))
+    if amendments:
+        revision = legacy['plan_revision']
+        start = len(legacy['artifacts'])
+        for index in range(len(amendments)):
+            end = (amendments[index + 1]['artifact_count'] if index + 1 < len(amendments)
+                   else len(task['artifacts']))
+            plans = sum(row['phase'] == 'plan' and row['role'] == 'architect'
+                        for row in task['artifacts'][start:end])
+            if not current_request_only or index + 1 == len(amendments):
+                prefix = {**task, 'amendments': amendments[:index + 1]}
+                keys.update(task_reference({**prefix, 'plan_revision': num})['key']
+                            for num in range(revision, revision + plans + 1))
+            revision += plans
+            start = end
+    return keys
+
+
+def scoped_task_links(journal, task):
+    """Select exact direct task links without traversing unrelated shared evidence."""
+    known = known_task_reference_keys(task)
+    current = known_task_reference_keys(task, current_request_only=True)
+    anchors = known & journal['references'].keys()
+    connected = {key: 'CURRENT_REQUEST' if key in current else 'HISTORICAL_REQUEST'
+                 for key in anchors}
+    for link in journal['links']:
+        if link['relation'] == 'supersedes':
+            continue
+        for anchor, other in ((link['source'], link['target']), (link['target'], link['source'])):
+            if anchor not in anchors:
+                continue
+            status = 'CURRENT_REQUEST' if anchor in current else 'HISTORICAL_REQUEST'
+            if connected.get(other) != 'CURRENT_REQUEST':
+                connected[other] = status
+    return anchors, connected
 
 
 def sync_task(data, task):
@@ -272,7 +328,8 @@ def enforce_gate(root, task, target, *, data=None):
         raise AnalysisError('Approval gate requires a current plan')
     required.append(plan[-1])
     if target == 'done':
-        reviews = [r for r in refs if r['kind'] == 'review']
+        reviews = [r for r in refs if r['kind'] == 'review'
+                   and r['payload']['review']['iteration'] == task['iteration']]
         if not reviews or reviews[-1]['payload']['review'].get('overall') != 'approve':
             raise AnalysisError('Approval gate requires an approved review result')
         last_change = max((i for i,r in enumerate(refs) if r['kind'] == 'change'), default=-1)
@@ -367,11 +424,31 @@ def trace(root, selector=None, *, data=None):
                 stale = file_hash(safe_path(root, ref['locator']['path'])) != ref['locator']['sha256']
             except (OSError, AnalysisError):
                 stale = True
-        if ref['kind'] == 'review' and isinstance(ref['payload'],dict) and ref['payload'].get('binding'):
+        if ref['kind'] == 'review' and isinstance(ref['payload'], dict) and ref['payload'].get('binding'):
             from .feature import source_inventory
-            from .workflow import _git_head
+            from .workflow import _git_head, load_task, WorkflowError
+            from .review_bindings import trace_status
             binding = ref['payload']['binding']
-            stale = stale or digest(source_inventory(root)[0]) != binding['source_fingerprint'] or binding['head_commit'] != _git_head(root)
+            if not isinstance(binding, dict):
+                stale = True
+            else:
+                stale = stale or digest(source_inventory(root)[0]) != binding.get('source_fingerprint') or binding.get('head_commit') != _git_head(root)
+            # A local declaration or imported reference may reuse an artifact
+            # ID. Only the exact native artifact reference (including payload,
+            # origin, binding and revision) owns its confirmation evidence.
+            artifact = ref['payload'].get('review')
+            verification = {'review_origin': 'IMPORTED', 'review_independence': 'UNCONFIRMED',
+                            'review_freshness': 'UNKNOWN', 'review_gate_eligible': False}
+            if isinstance(artifact, dict):
+                try:
+                    task = load_task(root, artifact.get('task_id'))
+                except WorkflowError:
+                    pass
+                else:
+                    actual = next((r for r in artifact_references(task, current_only=False) if r['key'] == key), None)
+                    if actual == ref:
+                        verification = trace_status(root, task, artifact, data, observed_freshness=observed_freshness)
+            stale = stale or verification['review_freshness'] == 'STALE'
         if ref['kind'] == 'test_suite':
             try:
                 from . import testgen
@@ -406,7 +483,10 @@ def trace(root, selector=None, *, data=None):
             verification['request_revision_status'] = 'SUPERSEDED'
         stale = stale or superseded
         events = [e for e in data['events'] if e['subject'] == key]
-        result.append({**ref, 'stale': stale, 'approved': approved(data,key) and not stale,
+        approval = approved(data,key) and not stale
+        if ref['kind'] == 'review' and data['policy'].get(INDEPENDENT_REVIEW_POLICY):
+            approval = approval and verification.get('review_gate_eligible', False)
+        result.append({**ref, 'stale': stale, 'approved': approval,
                        **verification,
                        'requested_by': next((e['actor'] for e in events if e['action']=='requested'), 'UNKNOWN'),
                        'decisions': events})
@@ -451,6 +531,12 @@ def markdown(report):
             lines.append(f"- `{row['id']}` — workflow `{row['workflow_status']}`, iterace "
                          f"{row['workflow_iteration']}, ověření `{verification['status']}` "
                          f"(`{verification['reason']}`).")
+    reviews = [row for row in report['references'] if 'review_freshness' in row]
+    if reviews:
+        lines += ['', '## Independent review', '']
+        for row in reviews:
+            lines.append(f"- `{row['id']}` — {row['review_origin']}; {row['review_independence']}; "
+                         f"{row['review_freshness']}; reviewer local declaration: {row.get('reviewer', 'UNKNOWN')}.")
     lines += ['', '## Vazby', '']
     lines += [f"- `{l['source']}` — {l['relation']} → `{l['target']}`" for l in report['links']]
     lines += ['', '## Rozhodnutí', '']
