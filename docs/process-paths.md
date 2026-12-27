@@ -483,6 +483,12 @@ retry explanation use the same baseline. In this partial fixture, normal
 explanation returns 0 and strict explanation returns 4 with the same JSON.
 [Combined fixture evidence](changes/292_verifyHttpKafkaRetryFlow.md).
 
+The accepted branch reaches an unresolved repository call before Kafka publication.
+Its explanation points to the captured Java call site. The T015 projection separately
+identifies the framework-derived read and its repository and Flyway sources.
+Data availability remains unknown.
+[Static persistence evidence](changes/336_verifyStaticPersistenceEvidence.md).
+
 ## Compare supplied process views (T039)
 
 Use the read-only CLI with two explicit schema-1 `ProcessView` JSON files.

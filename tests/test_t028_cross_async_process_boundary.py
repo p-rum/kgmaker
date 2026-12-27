@@ -279,13 +279,14 @@ public class Code {
 }
 '''}
     sources = {repository: {'Code.java': code} for repository, code in bodies.items()}
-    processes, remote, captured, _ = capture_native_fanout(
+    processes, remote, captured, *_ = capture_native_fanout(
         tmp_path_factory.mktemp('t028-' + backend), backend, sources,
     )
     return processes, remote, captured
 
 
-def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_workspace_repo_ids=False):
+def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_workspace_repo_ids=False,
+                          producer_persistence=None):
     """Capture two pinned Kafka groups from supplied Java fixture files."""
     import json
     from pathlib import Path
@@ -300,6 +301,18 @@ def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_
     from test_t024_discover_process_triggers import actual_prerequisites
     from test_cross_service_contract_mapping import _declare_real_pair
     root, manifest, document = kafka_workspace.__wrapped__(directory)
+    producer_context = {'spring_profiles': ['blue']}
+    if producer_persistence is not None:
+        migration_path = Path(producer_persistence['migration_path'])
+        migration = root / 'producer' / migration_path
+        migration.parent.mkdir(parents=True)
+        migration.write_text(producer_persistence['migration_sql'], encoding='utf-8')
+        database = producer_persistence['database_id']
+        stream = producer_persistence['stream_id']
+        producer, = [repo for repo in document['repositories'] if repo['id'] == 'producer']
+        producer['flyway'] = [{'database_id': database, 'stream_id': stream,
+                               'locations': [migration_path.parent.as_posix()]}]
+        producer_context.update(database_id=database, schema_stream_id=stream)
     jars = actual_prerequisites(backend) + extra_api_jars()
     config = root/'consumer/src/main/resources/application.properties'
     config.write_text(config.read_text()+'spring.cloud.stream.bindings.orders-in-0.group=group-one\n'
@@ -315,7 +328,7 @@ def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_
         classpath = jars if repository != 'producer' else jars + [jar for jar in producer_jars if jar not in jars]
         response = inspect_jvm(root / repository, home=Path(__file__).resolve().parents[1] / 'workers',
             kotlin_backend=backend, repo_id=repository if use_workspace_repo_ids else 'local',
-            classpath=classpath, build_context={'spring_profiles':['blue']})
+            classpath=classpath, build_context=producer_context if repository == 'producer' else {'spring_profiles':['blue']})
         assert not any('.err.' in str(d.get('code','')) for d in response['diagnostics'])
         graph = KnowledgeGraph.from_dict(response['graph'])
         facts[repository] = (response['context']['id'], {n.metadata['method_name']:n for n in graph.nodes
@@ -352,7 +365,7 @@ def capture_native_fanout(directory, backend, sources, *, producer_jars=(), use_
         name = next(n.name for n in graph.nodes if n.id == trigger.attributes['entry_symbol_id'])
         processes[name]=build_local_process(graph,inventory,trigger.id,process_id='actual:'+name)
     assert {'publish','one','two'} <= set(processes), inventory.to_dict()
-    return processes, remote, captured, graph
+    return processes, remote, captured, graph, workspace, coverage
 
 
 def test_actual_t012_t014_t025_t028_fanout_paths_and_exact_identity(actual_pipeline):

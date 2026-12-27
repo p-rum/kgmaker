@@ -411,16 +411,44 @@ def assert_supplied_process_explanation(root, snapshot, view, boundary, metadata
             assert available[reference] == json.loads(locator)
 
 
+def _assert_repository_read_evidence(data, root, context):
+    database, = [node for node in data.nodes if node.kind == 'database_resource'
+                 and node.attributes['database_id'] == 'orders-db']
+    assert database.attributes['schema_stream_id'] == 'orders-schema'
+    assert database.attributes['context_ids'] == [context]
+    assert database.attributes['data_availability'] == 'UNKNOWN'
+    read, = [edge for edge in data.edges if edge.relation == 'reads' and edge.target == database.id]
+    assert read.source == 'service:producer-svc'
+    assert read.attributes['context_ids'] == [context] and read.attributes['scope'] == 'production'
+    assert read.evidence_kinds == ('FRAMEWORK_DERIVED',)
+    proofs = {proof['id']: proof for proof in data.provenance}
+    query, = [proofs[ref] for ref in read.evidence_refs
+              if proofs[ref].get('original_edge', {}).get('relation') == 'query_reads']
+    schema, = [proofs[ref] for ref in read.evidence_refs
+               if proofs[ref].get('original_edge', {}).get('relation') == 'resolves_to_schema_table']
+    repository = 'src/main/java/demo/OrdersRepository.java'
+    migration = 'src/main/resources/db/migration/V1__orders.sql'
+    assert query['source_file'] == schema['source_file'] == '@producer/' + repository
+    assert query['content_hash'] == schema['content_hash'] == sha256((root / 'producer' / repository).read_bytes()).hexdigest()
+    assert schema['target_source_file'] == '@producer/' + migration
+    assert schema['target_content_hash'] == sha256((root / 'producer' / migration).read_bytes()).hexdigest()
+    for proof in (query, schema):
+        assert proof['context_ids'] == proof['original_edge']['context_ids'] == [context]
+    return read.evidence_refs, schema['target_content_hash']
+
+
 def test_native_http_branch_and_kafka_fanout_with_declared_retry(tmp_path, monkeypatch, capsys):
     if os.name != 'posix' or not hasattr(os, 'O_NOFOLLOW') or not hasattr(os, 'O_DIRECTORY'):
         pytest.skip('confined process review and publication require POSIX descriptor operations')
 
+    from kgmaker.data_resources import project_data_resources
     from kgmaker.worker_protocol import WorkerError
     from test_cross_service_contract_mapping import _http_toolchain_error
     from test_http_client_execution import api_jars
+    from test_t015_project_data_resources import jpa_api_jars
 
     try:
-        producer_jars = api_jars()
+        producer_jars = list(dict.fromkeys([*api_jars(), *jpa_api_jars()]))
     except WorkerError as error:
         _http_toolchain_error(error)
     java_sources = {
@@ -431,10 +459,27 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.client.RestClient;
 @RestController public class Code {
  private KafkaTemplate<String,String> template;
+ private OrdersRepository orders;
  @PostMapping("/checkout") public void publish(boolean accepted) {
-   if (accepted) { template.send("orders-blue", "payload"); }
+   if (accepted) {
+     orders.readOrders();
+     template.send("orders-blue", "payload");
+   }
    else { RestClient.create("https://unavailable.example.invalid").post().uri("/orders").retrieve().body(String.class); }
  }
+}
+''', 'OrdersRepository.java': '''package demo;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.stereotype.Repository;
+@Entity @Table(name="orders")
+class StoredOrder { @Id Long id; }
+@Repository public interface OrdersRepository extends JpaRepository<StoredOrder,Long> {
+ @Query(value="select * from orders", nativeQuery=true)
+ java.util.List<StoredOrder> readOrders();
 }
 '''},
         'consumer': {'Code.java': '''package demo;
@@ -460,8 +505,13 @@ public class Second {
     source_root.mkdir()
     coordinator = tmp_path / 'coordinator'
     coordinator.mkdir()
-    processes, remote, _, graph = capture_native_fanout(
+    processes, remote, _, graph, workspace, coverage = capture_native_fanout(
         source_root, 'k1', java_sources, producer_jars=producer_jars, use_workspace_repo_ids=True,
+        producer_persistence={
+            'database_id': 'orders-db', 'stream_id': 'orders-schema',
+            'migration_path': 'src/main/resources/db/migration/V1__orders.sql',
+            'migration_sql': 'CREATE TABLE orders (id BIGINT PRIMARY KEY);\n',
+        },
     )
     sources = file_state(source_root)
     publisher = processes['publish']
@@ -478,8 +528,19 @@ public class Second {
     sites = {request.metadata.get('origin_call_site'), request.metadata.get('terminal_call_site')} - {None}
     http_call, = [node for node in publisher.steps
                   if sites & (set(node.original_ids) | set(node.attributes.get('call_site_ids', [])))]
+    producer_context, = publisher.definition.to_dict()['context_ids']
+    method, = [symbol for symbol in graph.symbols if symbol.get('name') == 'readOrders'
+               and symbol['context_id'] == producer_context]
+    site, = [call for call in graph.call_sites if call.get('declared_target') == method['id']
+              and call['context_id'] == producer_context and call['caller'] == trigger.attributes['entry_symbol_id']]
+    read, = [node for node in publisher.steps if site['id'] in node.attributes.get('call_site_ids', [])]
+    assert read.kind == 'unresolved_boundary' and read.resolution_status == 'UNRESOLVED'
+    assert read.attributes['boundary_reason'] == 'unresolved/opaque callee'
+    assert read.attributes['context_ids'] == [producer_context] and read.attributes['scope'] == 'production'
 
-    with offline_supplied_process_files():
+    with offline_supplied_process_files(), patch('sqlite3.connect', side_effect=AssertionError('unexpected DB access')):
+        data = project_data_resources(workspace, graph, source_coverage=coverage)
+        persistence_proofs, migration_hash = _assert_repository_read_evidence(data, source_root, producer_context)
         fanout = project_async_process_boundary(publisher, remote, target_processes=[processes['one'], processes['two']])
         view = project_process_failures(fanout, graph)
         assert view.technical_status == 'PARTIAL'
@@ -491,6 +552,11 @@ public class Second {
         assert not paths(view.transitions, declined.target, publish.id)
         assert paths(view.transitions, declined.target, http_call.id)
         assert not paths(view.transitions, accepted.target, http_call.id)
+        assert paths(view.transitions, accepted.target, read.id)
+        assert not paths(view.transitions, declined.target, read.id)
+        assert paths(view.transitions, read.id, publish.id)
+        assert not paths([edge for edge in view.transitions if edge.source != read.id], accepted.target, publish.id)
+        assert not set(persistence_proofs) & {proof['id'] for proof in view.technical_view.provenance}
 
         subscriptions = [node for node in view.steps if node.attributes.get('async_role') == 'subscription']
         assert sorted(node.attributes['consumer_group'] for node in subscriptions) == ['group-one', 'group-two'], (
@@ -542,9 +608,10 @@ public class Second {
         after = file_state(coordinator)
         assert all(after[name] == value for name, value in before.items())
 
-        explain = ('architecture', 'explain', '--root', str(coordinator), '--process-view',
-                   'export/' + manifest['artifacts']['json']['path'], '--element', retry.id,
-                   '--expected-fingerprint', view.content_fingerprint)
+        explain_view = ('architecture', 'explain', '--root', str(coordinator), '--process-view',
+                        'export/' + manifest['artifacts']['json']['path'],
+                        '--expected-fingerprint', view.content_fingerprint)
+        explain = (*explain_view, '--element', retry.id)
         raw, out, err = invoke_process_cli(monkeypatch, capsys, *explain)
         assert (raw, err) == (0, '')
         assert invoke_process_cli(monkeypatch, capsys, *explain, '--strict') == (4, out, '')
@@ -553,9 +620,27 @@ public class Second {
         assert report['element']['evidence_refs'] == list(retry.evidence_refs)
         assert report['view_fingerprint'] == view.content_fingerprint
         assert report['current_source_status'] == 'NOT_CHECKED'
+        raw, out, err = invoke_process_cli(monkeypatch, capsys, *explain_view, '--element', read.id)
+        assert (raw, err) == (0, '')
+        read_report = json.loads(out)
+        assert read_report['view_fingerprint'] == view.content_fingerprint
+        assert read_report['current_source_status'] == 'NOT_CHECKED'
+        assert read_report['element']['kind'] == 'unresolved_boundary'
+        assert read_report['element']['resolution_status'] == 'UNRESOLVED'
+        assert read_report['element']['evidence_refs'] == list(read.evidence_refs)
+        locator, = read_report['source_locators']
+        assert locator['path'] == '@producer/src/main/java/demo/Code.java'
+        assert locator['content_hash'] == sha256((source_root / 'producer/src/main/java/demo/Code.java').read_bytes()).hexdigest()
         assert file_state(coordinator) == after and file_state(source_root) == sources
 
-    assert json.loads(published['json']) == document
+    published_document = json.loads(published['json'])
+    assert published_document == document
+    restored = ProcessView.from_dict(published_document)
+    assert migration_hash.encode('ascii') not in published['json']
+    persistence_relations = {'query_reads', 'resolves_to_schema_table'}
+    for proof in restored.technical_view.provenance:
+        assert proof.get('original_relation') not in persistence_relations
+        assert proof.get('original_edge', {}).get('relation') not in persistence_relations
     tables, diagram = inspect_report(published['markdown'].decode())
     metadata = {row['Snapshot']: row['Captured value'] for row in tables['Snapshot']}
     assert json.loads(metadata['Baseline fingerprint']) == report['baseline_fingerprint']
