@@ -940,7 +940,7 @@ def select_context(graph: KnowledgeGraph, scope: str, context_id: str | None = N
     return active[0]["id"] if active else None
 
 
-def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "architecture", context_id: str | None = None) -> KnowledgeGraph:
+def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "architecture", context_id: str | None = None, source_only: bool = False) -> KnowledgeGraph:
     if scope not in {"production", "test", "test_fixture", "development", "unknown", "all"}:
         raise ValueError("invalid scope: " + scope)
     context_index = {c.get('id'): c for c in graph.contexts}
@@ -948,10 +948,13 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
     # witness is omitted as a whole; stripping its context IDs would forge it.
     provenance_contexts = {c.get('id') for c in graph.contexts
                            if c.get('mode') == 'SOURCE_ONLY' and not c.get('analyzer_version')}
-    allowed_contexts = provenance_contexts | {context_id}
+    if source_only and context_id is not None:
+        raise ValueError("Source-only projection cannot select a compiler context")
+    isolate = context_id is not None or source_only
+    allowed_contexts = provenance_contexts | ({context_id} if not source_only else set())
     proof_index = {p.get('id'): p for p in graph.evidence}
     def isolated_proof(identity):
-        if context_id is None:
+        if not isolate:
             return True
         proof = proof_index.get(identity, {})
         refs = proof.get('context_ids', [])
@@ -962,16 +965,17 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
             refs.add(proof['context_id'])
         return refs <= allowed_contexts
     def isolated_edge(edge):
-        return context_id is None or (set(edge.context_ids) <= allowed_contexts
+        return not isolate or (set(edge.context_ids) <= allowed_contexts
                                       and all(isolated_proof(i) for i in edge.evidence_ids))
     # Implementation episodes are repository history, not source-set code.
     nodes = [n for n in graph.nodes if scope == "all" or n.scope == scope or n.kind == "implementation_episode"]
-    if context_id is not None:
-        compiler_ids = {item.get("id") for item in [*graph.symbols, *graph.call_sites]}
+    if isolate:
+        compiler_ids = {item.get("id") for item in [*graph.symbols, *graph.call_sites]
+                        if not source_only or item.get("context_id") not in provenance_contexts}
         compiler_ids.update(item.get("method") for item in graph.cfgs)
-        selected_ids = {item.get("id") for item in graph.symbols if item.get("context_id") == context_id}
-        selected_ids.update(item.get("id") for item in graph.call_sites if item.get("context_id") == context_id)
-        selected_ids.update(item.get("method") for item in graph.cfgs if item.get("context_id") == context_id)
+        selected_ids = {item.get("id") for item in graph.symbols if not source_only and item.get("context_id") == context_id}
+        selected_ids.update(item.get("id") for item in graph.call_sites if not source_only and item.get("context_id") == context_id)
+        selected_ids.update(item.get("method") for item in graph.cfgs if not source_only and item.get("context_id") == context_id)
         for node in graph.nodes:
             owner = node.metadata.get('context_id') if isinstance(node.metadata, Mapping) else None
             if owner is not None and not isinstance(owner, str):
@@ -983,7 +987,7 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
                     selected_ids.add(node.id)
         nodes = [node for node in nodes if node.id not in compiler_ids or node.id in selected_ids]
     ids = {n.id for n in nodes}
-    omitted_edges = [e for e in graph.edges if context_id is not None and not isolated_edge(e)
+    omitted_edges = [e for e in graph.edges if isolate and not isolated_edge(e)
                      and e.source in ids and (e.target in ids or context_id in e.context_ids)]
     edges = [e for e in graph.edges if e.source in ids and e.target in ids and isolated_edge(e)]
     retained_proofs = {identity for e in edges for identity in e.evidence_ids}
@@ -1023,7 +1027,7 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
     for original in graph.call_sites:
         if original.get("id") not in ids or original.get("caller") not in ids:
             continue
-        if context_id is not None and original.get("context_id") != context_id:
+        if isolate and original.get("context_id") != context_id:
             continue
         site = dict(original)
         target = site.get("declared_target")
@@ -1046,7 +1050,7 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
     selected_evidence.update(identity for site in sites for identity in site.get("evidence_ids", []))
     selected_cfgs = []
     for cfg in graph.cfgs:
-        if cfg.get('method') not in ids or (context_id is not None and cfg.get('context_id') != context_id):
+        if cfg.get('method') not in ids or (isolate and cfg.get('context_id') != context_id):
             continue
         operation_refs = []
         for block in cfg.get('blocks', []):
@@ -1063,7 +1067,8 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
         selected_cfgs.append(cfg)
         selected_evidence.update(refs)
     selected_symbols = [symbol for symbol in graph.symbols if symbol.get('id') in ids
-                        and (context_id is None or symbol.get('context_id') == context_id)]
+                        and (not isolate or symbol.get('context_id') == context_id
+                             or source_only and symbol.get('context_id') in provenance_contexts)]
     # Retained structural/source edges still need their original provenance
     # contexts when an explicit compiler variant is selected. Keep only contexts
     # actually referenced by selected records; this does not select more variants.
@@ -1078,9 +1083,9 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
     return replace(graph, nodes=nodes, edges=edges,
                    files={p: h for p, h in graph.files.items() if any(n.path == p for n in nodes)},
                    contexts=[c for c in graph.contexts if c.get("id") in referenced_contexts or
-                             (scope == "all" or c.get("scope") == scope) and (context_id is None or c.get("id") == context_id)],
+                             (scope == "all" or c.get("scope") == scope) and (not isolate or c.get("id") == context_id or source_only and c.get("id") in provenance_contexts)],
                    diagnostics=[d for d in graph.diagnostics
-                                if (context_id is None or not d.get('context_id') or d['context_id'] in allowed_contexts)
+                                if (not isolate or not d.get('context_id') or d['context_id'] in allowed_contexts)
                                 and (not (d.get('path') or d.get('source_file'))
                                      or (d.get('path') or d.get('source_file')) in {n.path for n in nodes})] + boundary_diagnostics,
                    evidence=[e for e in graph.evidence if e.get("id") in selected_evidence],

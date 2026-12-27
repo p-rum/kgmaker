@@ -15,6 +15,7 @@ from .scanner import scan_repository
 from .semantic import SEMANTIC_FILE
 from .model_payload import ESTIMATOR, VERSION as PAYLOAD_VERSION, estimate, render, rendered_digest, settle, size, with_transport_estimate
 from .store import load_graph
+from .context_paths import limits as path_limits, report as path_report, selectable_guards, omissions, validate_targets, eligible_targets
 from .workflow import (
     ROLES,
     WorkflowError,
@@ -82,7 +83,8 @@ def _neighbors(graph: KnowledgeGraph, seeds: list[Any], limit: int, *, exclude_t
     seed_ids = {node.id for node in seeds}
     items: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for edge in graph.edges:
+    from .model import edge_order_key
+    for edge in sorted(graph.edges, key=edge_order_key):
         for node_id in (edge.source, edge.target):
             other = edge.target if node_id == edge.source else edge.source
             if node_id not in seed_ids or other in seed_ids or other in seen or other not in nodes:
@@ -161,7 +163,7 @@ def _semantic_hits(graph: KnowledgeGraph, root: Path, terms: list[str], limit: i
     return [item for _, item in hits[:limit]]
 
 
-def _impact_items(graph: KnowledgeGraph, seed_paths: list[str], limit: int) -> list[dict[str, Any]]:
+def _impact_items(graph: KnowledgeGraph, seed_paths: list[str], limit: int, bounds: dict) -> list[dict[str, Any]]:
     file_nodes = {node.id: node.path for node in graph.nodes if node.kind == "file"}
     node_by_id = {node.id: node for node in graph.nodes}
     path_nodes = set(file_nodes.values())
@@ -187,12 +189,18 @@ def _impact_items(graph: KnowledgeGraph, seed_paths: list[str], limit: int) -> l
     relations: dict[str, set[str]] = {}
     queue = list(seeds)
     cursor = 0
-    while cursor < len(queue):
+    examined = 0
+    while cursor < len(queue) and examined < bounds["max_edges"]:
         dependency = queue[cursor]
         cursor += 1
         next_distance = distance[dependency] + 1
+        if next_distance > bounds["max_depth"]:
+            continue
         for dependent, relation in sorted(dependents.get(dependency, set())):
-            if dependent in seeds:
+            if examined >= bounds["max_edges"] or len(distance) >= bounds["max_nodes"]:
+                break
+            examined += 1
+            if dependent in seeds or is_sensitive_path(dependent):
                 continue
             relations.setdefault(dependent, set()).add(relation)
             if dependent not in distance:
@@ -253,7 +261,7 @@ def _token_estimate(payload: dict[str, Any]) -> int:
 
 _OPTIONAL_CONTEXT = (
     "neighbors", "episodes", "semantic_hits", "impact", "test_suggestions",
-    "ranking_ambiguities", "nodes", "prior_artifacts", "query_terms",
+    "ranking_ambiguities", "nodes", "prior_artifacts", "query_terms", "impact_paths",
 )
 
 
@@ -266,12 +274,17 @@ def _truncate(packet: dict[str, Any], token_budget: int) -> dict[str, Any]:
         drop_order = tuple(k for k in drop_order if k != "test_suggestions") + ("test_suggestions",)
     overhead = packet.pop("_transport_overhead", 0)
     eligible = {key: len(packet[key]) for key in drop_order if isinstance(packet.get(key), list)}
+    full_guards = list(packet["safeguards"]) if selectable_guards(packet.get("safeguards")) else None
     packet["omitted"] = {}
     def update(payload):
+        if full_guards is not None:
+            payload["omitted_required_context"] = omissions(full_guards, payload["safeguards"])
         payload["omitted"] = {key: count-len(payload[key]) for key, count in eligible.items() if count}
         settle(payload)
         return with_transport_estimate(payload, overhead)
     minimum = {key: [] if key in eligible else value for key, value in packet.items()}
+    if full_guards is not None:
+        minimum["safeguards"] = []
     required = update(minimum)
     # Report a self-consistent minimum, including decimal budget digits.
     if required > token_budget:
@@ -289,7 +302,10 @@ def _truncate(packet: dict[str, Any], token_budget: int) -> dict[str, Any]:
                 packet[key].pop()
                 break
         else:
-            raise ContextError(f"token budget cannot fit required context; minimum_tokens={required}")
+            if full_guards is not None and packet["safeguards"]:
+                packet["safeguards"].pop()
+            else:
+                raise ContextError(f"token budget cannot fit required context; minimum_tokens={required}")
     return packet
 
 
@@ -321,6 +337,13 @@ def verify_packet_inventory(path: Path, packet: dict) -> None:
             raise ContextError("task omission metadata does not match optional inventory")
         for key, value in inventory.items():
             if key == "ranking_inventory":
+                continue
+            if key == "safeguards" and selectable_guards(value):
+                kept = packet[key]
+                if not isinstance(kept, list) or kept != value[:len(kept)] or packet.get("omitted_required_context") != omissions(value, kept):
+                    raise ContextError("required safeguard omissions do not match local inventory")
+                continue
+            if key == "omitted_required_context" and selectable_guards(inventory.get("safeguards")):
                 continue
             if key in omitted:
                 kept = packet[key]
@@ -382,10 +405,13 @@ def prepare_packet(
     *,
     expected_binding: dict[str, str | None] | None = None,
     scope: str = "all", context_id: str | None = None,
+    target_ids: list[str] | None = None, max_depth: int | None = None,
+    max_nodes: int | None = None, max_edges: int | None = None,
     _transport_overhead: int = 0,
     _prepared: dict | None = None,
 ) -> dict[str, Any]:
     """Build a bounded RAG packet from graph, memory, and prior artifacts."""
+    bounds = path_limits(max_depth, max_nodes, max_edges)
     task = validate_task(task)
     if token_budget is None:
         token_budget = task.get('workflow', {}).get('profile', {}).get('token_budget', DEFAULT_TOKEN_BUDGET)
@@ -396,6 +422,8 @@ def prepare_packet(
         raise ContextError(f"token budget must be an integer of at least {MIN_TOKEN_BUDGET}")
     captured_binding = (expected_binding if expected_binding is not None else source_binding(root)) if "workflow" in task or task["schema_version"] == 4 else None
     graph = load_graph(root)
+    if target_ids is not None and (graph is None or role == "orchestrator"):
+        raise ContextError("Explicit targets require a graph-oriented task role and stored graph")
     graph_status, warnings = _graph_status(root, graph)
     warnings.append("heuristic calls are leads")
     from .request_revisions import active_artifacts, request_state
@@ -414,11 +442,35 @@ def prepare_packet(
     prior = _select_prior(task, role)
     role_citations, role_selection = [], {}
     ranking_inventory = None
+    path_context = {}
     selected_fingerprint = graph.fingerprint() if graph is not None and role == "orchestrator" else None
 
     if graph is not None and role != "orchestrator":
-        from .views import project
-        selected_graph = project(graph, scope, context_id=context_id)
+        from .views import project, select_context
+        from .graph_provider import validate_context_snapshot
+        from .worker_protocol import WorkerError
+        gap = None
+        has_compiler = any(c.get("analyzer_version") for c in graph.contexts)
+        try:
+            context_id = select_context(graph, scope, context_id)
+        except ValueError:
+            if context_id is not None:
+                raise
+            gap = "COMPILER_PROFILE_SELECTION_REQUIRED"
+        if context_id is not None:
+            try:
+                validate_context_snapshot(root, next(c for c in graph.contexts if c["id"] == context_id))
+            except (WorkerError, OSError, ValueError):
+                gap = "STALE_COMPILER_CAPTURE"
+                # A uniquely selected historical graph may retain its stale
+                # lexical display; rank_navigation suppresses supported
+                # caller promotion when source_current is false. If only raw
+                # compiler inputs drift, the structural graph still provides
+                # current source leads, so omit the stale compiler completely.
+                if graph_status == "current":
+                    context_id = None
+        selected_graph = project(graph, scope, context_id=context_id,
+                                 source_only=has_compiler and context_id is None)
         query = effective_request if revision else " ".join(dict.fromkeys([task["title"], effective_request]))
         ranking = rank_navigation(selected_graph, query, scope=scope, source_current=graph_status == "current")
         limit = 10 if role == "review" else 12
@@ -491,7 +543,21 @@ def prepare_packet(
         for artifact in task.get("artifacts", []):
             impact_seeds.extend(artifact.get("changed_paths", []))
             impact_seeds.extend(artifact.get("cited_paths", []))
-        impact = _impact_items(selected_graph, impact_seeds, 8)
+        impact = _impact_items(selected_graph, impact_seeds, 8, bounds)
+        validate_targets(target_ids, eligible_targets(selected_graph), bounds)
+        seeds = target_ids if target_ids is not None else [
+            item["id"] for item in accepted_path_context if "id" in item
+        ] or [n.id for n in ranked[:1]]
+        path_context = path_report(root, selected_graph, seed_ids=seeds,
+                                   context_id=context_id if graph_status == "current" else None,
+                                   source_current=graph_status == "current", bounds=bounds,
+                                   extra_gap=gap, files=graph.files, scope=scope)
+        if graph_status != "current":
+            for item in impact:
+                item["source_freshness"] = "STALE; historical graph only"
+                item["confidence"] = "historical"
+        path_context["omitted_required_context"] = omissions(path_context["safeguards"], path_context["safeguards"])
+
         if any(item.get("lead") or item.get("via") == "calls" for item in neighbors):
             warnings.append("call neighbors are name-based candidates")
 
@@ -557,6 +623,7 @@ def prepare_packet(
         "retrieval": "Use the local graph and digest-named task inventory; omitted lists are not absence proof.",
 
         "legal_next": legal_next,
+        **path_context,
     }
     if accepted_path_context:
         packet["accepted_path_context"] = accepted_path_context
@@ -722,9 +789,10 @@ def prepare_task_packet(
     task_id_value: str,
     role: str,
     token_budget: int | None = None,
+    **selection,
 ) -> dict[str, Any]:
     """Load a task and write a role-specific context packet."""
     from .workflow import load_task
 
     task = load_task(root, task_id_value)
-    return prepare_packet(root, task, role, token_budget=token_budget)
+    return prepare_packet(root, task, role, token_budget=token_budget, **selection)

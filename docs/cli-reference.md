@@ -93,7 +93,7 @@ kgmaker process export [-h] [--root ROOT] --snapshot SNAPSHOT --output OUTPUT [-
 ## feature
 
 ```text
-kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --requirement REQUIREMENT --id ID [--token-budget TOKEN_BUDGET]
+kgmaker feature prepare [-h] [--root ROOT] [--workspace WORKSPACE] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--require-complete] --requirement REQUIREMENT --id ID [--token-budget TOKEN_BUDGET] [--target TARGET] [--max-depth MAX_DEPTH] [--max-nodes MAX_NODES] [--max-edges MAX_EDGES]
 ```
 
 ```text
@@ -440,7 +440,7 @@ kgmaker task record [-h] --role {architect,implementation,test_expert,review,orc
 ```
 
 ```text
-kgmaker task context [-h] --role {architect,implementation,test_expert,review,orchestrator} [--token-budget TOKEN_BUDGET] [--root ROOT] task_id
+kgmaker task context [-h] --role {architect,implementation,test_expert,review,orchestrator} [--token-budget TOKEN_BUDGET] [--root ROOT] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--target TARGET] [--max-depth MAX_DEPTH] [--max-nodes MAX_NODES] [--max-edges MAX_EDGES] task_id
 ```
 
 ## scan

@@ -100,3 +100,29 @@ Local cooperating processes only. Windows locking NOT_RUN locally. Network
 filesystems, power-loss durability, hostile edits, old concurrent writers and
 recovery of independent feature or documentation transactions are outside
 this scope. ChangePlan coverage remains PARTIAL.
+
+## Base integration, 2026-12-27
+
+T047-S05 / T047-AC05 and T047-S08 / T047-AC08: integrated main
+`3eee721a8e9e63f3b70e045f841a51bba70b258c` into
+`8725b6dc2d92a958d668d88be18d850b687452a9`. The change-record index
+conflicted because both branches added a record at the top. Kept entries
+334 and 332 in descending order; source changes merged automatically.
+Both existing contracts and record filenames remain unchanged. For example,
+the index links to both generation recovery and bounded agent context.
+The overlapping CLI and feature changes were inspected for compatibility;
+native worker and Windows coverage remains limited as noted below.
+
+- `PYTHONPATH=src python -m pytest -q -rs tests/test_context_paths.py tests/test_atomic_generations.py tests/test_feature.py tests/test_feature_fixture.py tests/test_context_roles.py tests/test_scanner.py`:
+  FAIL initially because pytest was unavailable. Installed the CI-pinned
+  pytest 8.3.4 into `/tmp/kgmaker-merge-test-deps`.
+- `PYTHONPATH=/tmp/kgmaker-merge-test-deps:src python -m pytest -q -rs tests/test_context_paths.py tests/test_atomic_generations.py tests/test_feature.py tests/test_feature_fixture.py tests/test_context_roles.py tests/test_scanner.py`:
+  PASS 157, SKIP 2 (prepared Spring classpath unavailable).
+- `PYTHONPATH=/tmp/kgmaker-merge-test-deps:src python -m pytest -q -rs tests/test_graph_publication_concurrency.py tests/test_negative_lookup_invalidation.py tests/test_reverse_dependency_index.py tests/test_runtime_trace_producer.py tests/test_evidence_ranking.py`:
+  FAIL 23 setup errors because the selected JDK 17 cannot compile release 21;
+  567 passed and 41 skipped.
+- `JAVA_HOME=/usr/lib/jvm/temurin-21-jdk-amd64 PATH=/usr/lib/jvm/temurin-21-jdk-amd64/bin:$PATH PYTHONPATH=/tmp/kgmaker-merge-test-deps:src python -m pytest -q -rs tests/test_graph_publication_concurrency.py tests/test_negative_lookup_invalidation.py tests/test_reverse_dependency_index.py tests/test_runtime_trace_producer.py tests/test_evidence_ranking.py`:
+  PASS 567, SKIP 64 (prepared JVM workers or Maven exporter unavailable).
+- Native worker-specific checks and Windows execution: NOT_RUN locally. Hosted
+  checks on the integration head and independent current-head review: NOT_RUN.
+- `git diff --check HEAD`: PASS on the resolved integration tree.

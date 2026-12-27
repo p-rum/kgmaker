@@ -377,6 +377,38 @@ its owned outputs without undoing the independently withdrawn receipt.
 An interrupted in-process transaction likewise preserves independently changed files. This is not power-loss or
 process-crash durability, and does not guarantee atomic reads of separate files.
 
+## Bounded impact paths
+
+For a project containing `main.py`, use the exact graph ID from the selected
+snapshot. Substitute an existing task ID and requirement path.
+
+```bash
+kgmaker task context TASK_ID --role architect --target file:main.py:main.py --max-depth 2 --max-nodes 24 --max-edges 48
+kgmaker feature prepare --requirement requirements/change.md --id change --target file:main.py:main.py --token-budget 4000
+```
+
+Repeat `--target` for several IDs. The default depth, node and edge limits are
+6, 32 and 64. Each limit is positive and capped at 32, 256 and 1024 respectively.
+The limits bound traversal after indexing the graph. Use `--context` for one
+current compiler profile and `--scope` to restrict the projection. A feature
+with ambiguous profiles requires explicit selection. Subsequent preparation
+of the same analysis retains explicit targets and bounds unless replaced.
+An unavailable target or invalid limit returns exit 2 without publishing.
+
+Read `context_traversal` for targets, visited counts and a frontier sample.
+`impact_paths` gives one shortest static witness per discovered node, including
+edge direction and evidence. Membership only supports navigation. A declared
+HTTP mapping is a candidate. A compiler declaration cannot establish execution.
+`coverage_gaps` includes unsupported steps and deferred safeguard targets.
+Up to eight visited endpoints or explicit method targets receive safeguard
+checks. Treat missing evidence as unknown.
+
+The feature payload exposes selected safeguards in `risks.safeguards`.
+Retrieve each `omitted_required_context.ids` entry from local
+`packet.json` under `coverage.safeguards` before using the analysis. Review
+`omitted_impact_paths` against `coverage.impact_paths`. Even a zero omission
+count leaves static coverage partial. A historical hint cannot close a gap.
+
 ## Context budget and known limits
 
 The model payload uses `payload_version: 1` and the named
@@ -405,7 +437,8 @@ local packet excluding itself. They are integrity checks, not signatures.
 Candidate schema and historical receipt identities are unchanged.
 
 The body reserves the required request, instructions, unresolved risks,
-supported safeguards and available cited definition/caller/test roles first.
+safeguard IDs and available cited definition/caller/test roles first. It then fits
+addressable safeguard details and typed paths ahead of optional file excerpts.
 Distinct actionable limitations on exact/linked/selected paths are cited;
 disconnected repetitive dataflow and artifact diagnostics use reason/code counts
 with retrieval references to the full local entries. Repeated per-file omissions

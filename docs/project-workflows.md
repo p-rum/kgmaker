@@ -387,6 +387,13 @@ writer is active before any manual lock recovery.
 
 ### Role context freshness
 
+For graph-oriented roles, choose [bounded impact paths](feature-analysis.md#bounded-impact-paths)
+with `--target`, `--scope`, `--context` and traversal limits. When several
+compiler profiles are active, an unqualified task packet falls back to source
+leads and reports the selection gap. An orchestrator packet cannot take a graph
+target. Task safeguards appear at the top level. Use the digest-bound local
+inventory to recover entries listed under `omitted_required_context.ids`.
+
 `graph_status` checks source hashes including workbook bytes. Changed or corrupted
 workbooks can make a packet stale. Context preparation does not rewrite the graph
 or start compiler workers. Check compiler and runtime evidence separately.
