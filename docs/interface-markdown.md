@@ -15,8 +15,10 @@ from kgmaker.architecture_render import render_interface_markdown
 report = render_interface_markdown(validated_interface_document)
 ```
 
-The T019 adapter supports this format only for interfaces, using the same validated
+`kgmaker architecture interfaces --format markdown` uses the same validated
 catalog, baseline and context selection as JSON. JSON remains the default.
+[Topology Markdown](architecture-json-cli.md#architecture-topology-markdown-t022)
+is available through `kgmaker architecture topology --format markdown`.
 
 ```sh
 kgmaker architecture interfaces --root /repo --catalog http-providers --interface-capture interfaces.json --format markdown
