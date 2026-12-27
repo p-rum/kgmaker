@@ -921,6 +921,12 @@ Po přenosu na `61cd97d9` prošlo 57 cílených testů se skutečnými K1, K2
 a Javacem bez přeskočení. Po sloučení prošlo 29 testů s připnutými K1 a K2
 bez přeskočení. Další signatury, TypeScript, Windows a explicitní legacy
 reindex zůstávají nedoložené.
+
+An isolated Linux Cloud regression on `3eee721a` covered the T047-AC02
+deletion of an unrelated preceding Kotlin declaration. Pinned K1 and K2
+each retained the target's logical key and the unchanged caller binding.
+T047-AC02 remains `PARTIAL`. [Evidence](changes/346_verifyKotlinIdentityAfterDeletion.md).
+
 Podporované signatury, nejednoznačné deklarace, grafy v1–v3 a zbývající
 rozsah popisuje [záznam ověření](changes/166_addKotlinLogicalSymbolKeys.md) ·
 [Sloučení a ověření](changes/174_reconcileMergedDelivery.md#t047-s02-t047-r02-a-t047-ac02).
