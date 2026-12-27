@@ -94,3 +94,7 @@ explicit and never substitute an imported report for an executed test.
 Attach the sanitized command transcript, OS and tool versions, package hashes
 and outcomes per worker. Linux tests alone cannot close this criterion.
 Missing mandatory worker coverage leaves the pilot partial.
+
+The offline implementation and current review checks are recorded in
+[Change335](../changes/335_recordOfflinePilotReview.md). Native Windows 11
+AC05 verification remains NOT_RUN; the open implementation is PARTIAL.

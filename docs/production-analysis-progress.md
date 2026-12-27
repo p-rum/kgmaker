@@ -677,6 +677,11 @@ UI/BE–FE flow, cross-repo sources ani persistent compilation cache nejsou hoto
 
 ## T003-S11-W03 — Windows user-space VERIFIED_IN_SCOPE (2026-10-26)
 
+The separate AC05 offline extension is PR_OPEN / PARTIAL in
+[PR #300](https://github.com/p-rum/kgmaker/pull/300); native Windows 11
+verification is NOT_RUN. See [Change335](changes/335_recordOfflinePilotReview.md)
+for revision-bound portable evidence. The historical result below is unchanged.
+
 Skutečný Windows Server2025 restricted-user CI
 [run40351407076/job121672139333](https://github.com/p-rum/kgmaker/actions/runs/40351407076/job/121672139333)
 na `d311231ed4e199ee0c19d9d5037ccfcdcdce199b`: **43 PASS / 2 SKIP**, 50.23s.

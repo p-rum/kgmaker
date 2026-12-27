@@ -45,6 +45,9 @@ spaces (44 passed, 1 skipped, 1 deselected). The smoke covers core, Java, K1
 Kotlin and TypeScript. The K2 wheel test runs in the required Linux compiler
 job. Windows K2 still awaits verification, and Windows `BUILD_EXECUTE` reports
 an unsupported-platform error. [Windows prerequisites and verification evidence](docs/windows-install.md)
+A separately trusted [prepared offline wheel bundle](docs/windows-install.md#revision-2-prepared-offline-bundle-and-direct-pilot)
+supports side-by-side user-local installation; the native Windows 11 / Python
+3.14 standard-user pilot remains a distinct verification requirement.
 
 Install from the package checkout, then initialize the project you want to analyze:
 
