@@ -356,6 +356,7 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
         raise ValueError('Publication must have distinct targets and an authoritative final destination')
     originals = {path: _file_state(path) for _, path, _ in targets}
     prepared, backups, replaced = {}, {}, {}
+    pending_replacement = None
     created = []
 
     def guard(destination=None):
@@ -381,11 +382,12 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
             payload = replacement_payload(destination) if replacement_payload is not None else None
             if payload is not None:
                 original = originals[path]
-                replacement = _stage_file(path.parent, payload, original[2] if original else None)
+                pending_replacement = _stage_file(path.parent, payload, original[2] if original else None)
                 old = prepared[path]
                 if transaction is not None:
-                    transaction.replace_prepared(path, replacement)
-                prepared[path] = replacement
+                    transaction.replace_prepared(path, pending_replacement)
+                prepared[path] = pending_replacement
+                pending_replacement = None
                 old.unlink(missing_ok=True)
             guard(destination)
             # Register ownership before the commit operation, not merely the
@@ -419,7 +421,10 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
         raise
     finally:
         if transaction is None or not transaction.keep:
-            for path in [*prepared.values(), *backups.values()]:
+            staged = [*prepared.values(), *backups.values()]
+            if pending_replacement is not None:
+                staged.append(pending_replacement)
+            for path in staged:
                 try:
                     path.unlink(missing_ok=True)
                 except OSError:

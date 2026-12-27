@@ -126,3 +126,53 @@ native worker and Windows coverage remains limited as noted below.
 - Native worker-specific checks and Windows execution: NOT_RUN locally. Hosted
   checks on the integration head and independent current-head review: NOT_RUN.
 - `git diff --check HEAD`: PASS on the resolved integration tree.
+
+## Replacement stage cleanup, 2026-12-27
+
+T047-S05 / T047-AC05. If refreshing the publication journal raises an
+I/O error after the optional source-read proof is discarded, the replacement
+stage now participates in existing rollback cleanup. A failed refresh
+preserves the prior graph and views. The transaction keeps its existing
+rules for a journal that needs explicit recovery.
+
+- `test_failed_journal_refresh_cleans_replacement_stage` failed on the
+  original `61dc1a469d1175829ca4f98dcaa0325394b2429d` store at the residual
+  staging-file assertion, after verifying the prior output bytes and journal
+  removal. With the cleanup patch, the same test passed and a retry published
+  the candidate. Both runs isolated the real store and journal code and
+  injected an `OSError` during journal refresh.
+- The patched Linux product projection used the verified current-main
+  product files and all 27 official PR path changes. On CPython 3.13,
+  pytest 8.3.4 and Temurin 21, the generation, scanner and feature checks
+  had 157 passing tests and three skips. Two skips required a prepared
+  Spring Security and Bean Validation classpath. The Markdown parser test
+  skipped in that run passed separately with the pinned parser.
+
+  ```sh
+  PYTHONPATH=src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+    python -B -m pytest -q -rs -p no:cacheprovider --tb=short \
+    tests/test_context_paths.py tests/test_atomic_generations.py \
+    tests/test_feature.py tests/test_feature_fixture.py \
+    tests/test_context_roles.py tests/test_scanner.py
+  ```
+
+- Publication, concurrency, dependency and content-cache checks on the
+  same patched projection had 680 passing tests and 64 skips. Sixty
+  required a K1 worker, three required a K2 worker and one required a
+  trusted Maven exporter.
+
+  ```sh
+  PYTHONPATH=src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+    python -B -m pytest -q -rs -p no:cacheprovider --tb=short \
+    tests/test_graph_publication_concurrency.py \
+    tests/test_negative_lookup_invalidation.py \
+    tests/test_reverse_dependency_index.py tests/test_runtime_trace_producer.py \
+    tests/test_evidence_ranking.py tests/test_stage_content_cache.py
+  ```
+
+- Verification in a complete official checkout and the full standard
+  test suite are both `NOT_RUN` for this candidate. The skipped
+  dependency cases and Windows locking remain unverified. The published
+  head's `Test` and `PR Review Agent` runs
+  reported `action_required` and had zero jobs. The local candidate has
+  no hosted run.

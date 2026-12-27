@@ -559,6 +559,43 @@ def test_caught_interruption_with_foreign_index_keeps_journal_until_repaired(tmp
     assert b'Second' in index.read_bytes()
 
 
+def test_failed_journal_refresh_cleans_replacement_stage(tmp_path, monkeypatch):
+    from dataclasses import replace
+    from kgmaker.model import KnowledgeGraph, Node
+
+    prior = KnowledgeGraph(2, '.', '2026-01-01T00:00:00Z', [], [], {})
+    store.save_graph(prior, tmp_path)
+    candidate = replace(prior, nodes=[
+        Node('candidate', 'file', 'candidate.py', 'candidate.py', scope='production')])
+    outputs = [tmp_path / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    before = {path: path.read_bytes() for path in outputs}
+    marker = tmp_path / store.PUBLICATION_LOCK
+    real_replace = store.os.replace
+    refreshing = False
+
+    def discard_source_read_proof():
+        nonlocal refreshing
+        refreshing = True
+        return False
+
+    def fail_journal_refresh(source, destination):
+        if refreshing and destination == marker.resolve():
+            raise OSError('synthetic journal refresh failure')
+        return real_replace(source, destination)
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(store.os, 'replace', fail_journal_refresh)
+        with pytest.raises(OSError, match='synthetic journal refresh failure'):
+            store.save_graph(candidate, tmp_path, _read_snapshot={'version': 1, 'inputs_sha256': '0' * 64},
+                             _read_snapshot_guard=discard_source_read_proof)
+
+    assert {path: path.read_bytes() for path in outputs} == before
+    assert not marker.exists()
+    assert not list((tmp_path / store.STATE_DIR).rglob('.kgmaker-*'))
+    store.save_graph(candidate, tmp_path)
+    assert store.load_graph(tmp_path).nodes == candidate.nodes
+
+
 @pytest.mark.parametrize('reader', ['views', 'side'])
 def test_readers_reject_outputs_rolled_back_during_read(tmp_path, monkeypatch, reader):
     """The journal can appear and disappear inside a single read."""
