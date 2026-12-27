@@ -22,12 +22,13 @@ from .context import DEFAULT_TOKEN_BUDGET as DEFAULT_CONTEXT_TOKEN_BUDGET, prepa
 from .data_agent import DATA_AUDITOR_FILE, DATA_AUDITOR_CONTENT, DATA_AUDITOR_JUNIE_FILE, DATA_AUDITOR_JUNIE_CONTENT
 from .confluence import (
     CONFLUENCE_CACHE_FILE,
-    DEFAULT_REPORT_FILE,
+    ConfluenceReportPathError,
     documentation_check,
     ingest_export,
     merge_into_graph,
     report_text,
     resolve_confluence_dir,
+    resolve_report_path,
     validate_documents,
     validation_index_text,
     verify_export_publication,
@@ -55,7 +56,6 @@ from .semantic import (
 from .store import (
     GRAPH_FILE,
     PUBLICATION_LOCK,
-    PUBLICATION_GUARD,
     GraphPublicationConflict,
     _publication_lock,
     graph_revision,
@@ -388,16 +388,13 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
     report_source = None
     export_snapshot = None
     if export_root is not None:
-        report_path = Path(report or DEFAULT_REPORT_FILE)
-        if not report_path.is_absolute():
-            report_path = root / report_path
-        reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD, CONFLUENCE_CACHE_FILE)
+        try:
+            report_path = resolve_report_path(root, report)
+        except ConfluenceReportPathError as error:
+            print(str(error), file=sys.stderr)
+            return error.code
         report_target = report_path.resolve()
         resolved_root = root.resolve()
-        if any(report_target.is_relative_to(path) or path.is_relative_to(report_target)
-               for path in ((resolved_root / value).resolve() for value in reserved)):
-            print("Confluence report path overlaps KGMAKER graph state", file=sys.stderr)
-            return 2
         if report_target.is_relative_to(resolved_root):
             report_source = report_target.relative_to(resolved_root).as_posix()
         documents, attachments, cache = ingest_export(export_root, root, persist_cache=False)
@@ -582,14 +579,17 @@ def check(root: Path) -> int:
 
 def docs(root: Path, action: str | None = None, confluence_dir: str | None = None, report: str | None = None) -> int:
     """Regenerate graph views or check local Confluence documentation."""
-    if action not in {"check", "report"} and load_graph(root) is None:
+    report_action = action in {"check", "report"}
+    if not report_action and load_graph(root) is None:
         print("No readable graph found. Run `kgmaker scan` first.", file=sys.stderr)
         return 1
     try:
+        if report_action:
+            resolve_report_path(root, report)
         # Explicit documentation writers share the graph arbitration. They
         # are not a second authoritative graph publisher or recovery path.
         with _publication_lock(root):
-            if action in {"check", "report"}:
+            if report_action:
                 graph = load_graph(root) or scan_repository(root)
                 pages, contradictions, review, report_path = documentation_check(root, confluence_dir, report, graph)
                 print(f"Analyzed: {pages} HTML pages")
@@ -610,7 +610,7 @@ def docs(root: Path, action: str | None = None, confluence_dir: str | None = Non
             print(f"Generated: {MARKDOWN_FILE}")
             print(f"Generated: {MERMAID_FILE}")
             return 0
-    except GraphPublicationConflict as error:
+    except (ConfluenceReportPathError, GraphPublicationConflict) as error:
         print(str(error), file=sys.stderr)
         return error.code
 

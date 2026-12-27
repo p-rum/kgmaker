@@ -176,3 +176,18 @@ rules for a journal that needs explicit recovery.
   head's `Test` and `PR Review Agent` runs
   reported `action_required` and had zero jobs. The local candidate has
   no hosted run.
+
+## Confluence report destinations, 2026-12-27
+
+T047-S05 / T047-AC05. Scan and documentation checks share the resolved
+report-path validation for the graph, generated views, Confluence index and
+publication coordination files. The documentation CLI rejects overlaps
+before acquiring a publication marker. Direct documentation checks validate
+before writing a report or updating the index.
+
+On Linux, `tests/test_scanner.py tests/test_atomic_generations.py` had
+85 PASS / 0 SKIP on the product projection of published PR head
+`32800a570cceddd8348238edeb69b87d5103e19b` with this correction. All 17
+new checks passed, covering both documentation actions, the direct API,
+existing output bytes and rejected reports in an empty target. The scanner
+suite exercised valid report destinations.

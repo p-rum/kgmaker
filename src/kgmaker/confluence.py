@@ -34,6 +34,10 @@ PROSE_CALL = re.compile(r"\b([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\s+(calls?|invokes
 APPROVALS_FILE = "kgmaker-approved-requirements.json"
 
 
+class ConfluenceReportPathError(AnalysisError):
+    """The requested report destination overlaps managed graph state."""
+
+
 def has_report_marker(raw: bytes) -> bool:
     """Match the exact generated-report first line, including its line ending."""
     return raw.startswith(_REPORT_MARKER_LINES)
@@ -740,11 +744,23 @@ def resolve_confluence_dir(root: Path, cli_value: str | None) -> Path | None:
     return None
 
 
+def resolve_report_path(root: Path, report: str | None) -> Path:
+    """Resolve report overlap with graph publication state before any writes."""
+    from .store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD
+
+    report_path = root / (Path(report) if report else DEFAULT_REPORT_FILE)
+    report_target = report_path.resolve()
+    resolved_root = root.resolve()
+    reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD, CONFLUENCE_CACHE_FILE)
+    if any(report_target.is_relative_to(path) or path.is_relative_to(report_target)
+           for path in ((resolved_root / value).resolve() for value in reserved)):
+        raise ConfluenceReportPathError("Confluence report path overlaps KGMAKER graph state")
+    return report_path
+
+
 def documentation_check(root: Path, confluence_dir: str | None = None, report: str | None = None, graph: KnowledgeGraph | None = None) -> tuple[int, int, int, Path]:
+    report_path = resolve_report_path(root, report)
     export_root = resolve_confluence_dir(root, confluence_dir)
-    report_path = Path(report) if report else DEFAULT_REPORT_FILE
-    if not report_path.is_absolute():
-        report_path = root / report_path
     if export_root is None:
         render_report([], report_path, export_root)
         return 0, 0, 0, report_path

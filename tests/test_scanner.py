@@ -11,13 +11,13 @@ from kgmaker.cli import (
     check, docs, hook_context, impact, init, main, scan, semantic_apply, semantic_extract,
     semantic_update, semantic_validate, status,
 )
-from kgmaker.confluence import CONFLUENCE_CACHE_FILE, documentation_check, ingest_export, merge_into_graph, persist_validation_index, render_report, validate_documents
+from kgmaker.confluence import CONFLUENCE_CACHE_FILE, ConfluenceReportPathError, documentation_check, ingest_export, merge_into_graph, persist_validation_index, render_report, validate_documents
 from kgmaker.scanner import scan_repository
 from kgmaker.semantic import (
     SEMANTIC_FILE, SEMANTIC_PATCH_FILE, SEMANTIC_UPDATE_FILE, SEMANTIC_EXTRACT_MARKDOWN,
     apply_semantic_layer, build_semantic_input, concept_id,
 )
-from kgmaker.store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, load_graph, render_context, render_markdown, render_mermaid, save_graph
+from kgmaker.store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_GUARD, PUBLICATION_LOCK, load_graph, render_context, render_markdown, render_mermaid, save_graph
 
 
 @pytest.fixture
@@ -178,6 +178,39 @@ def captured_confluence_target(tmp_path):
     assert "documented_calls" in (root / MARKDOWN_FILE).read_text(encoding="utf-8")
     assert "documented_calls" in (root / MERMAID_FILE).read_text(encoding="utf-8")
     return root, export, report
+
+
+@pytest.mark.parametrize("action", ("check", "report"))
+@pytest.mark.parametrize("destination", (
+    GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, CONFLUENCE_CACHE_FILE,
+    PUBLICATION_LOCK, PUBLICATION_GUARD, GRAPH_FILE.parent, GRAPH_FILE / "report.md",
+))
+def test_docs_rejects_managed_report_overlap(captured_confluence_target, local_cli, capsys, action, destination):
+    root, export, _ = captured_confluence_target
+    (export / "routing.html").write_text("<title>Updated routing</title>", encoding="utf-8")
+
+    def snapshot():
+        return {path: (path.read_bytes(), path.stat().st_mtime_ns)
+                for path in (root / GRAPH_FILE.parent).rglob("*") if path.is_file()}
+
+    before = snapshot()
+    capsys.readouterr()
+    assert local_cli(["docs", action, "--root", str(root), "--confluence-dir", str(export),
+                      "--confluence-report", str(destination)]) == 2
+    output = capsys.readouterr()
+    assert "Confluence report path overlaps KGMAKER graph state" in output.err
+    assert "Report:" not in output.out
+    assert snapshot() == before
+
+
+def test_rejected_docs_report_does_not_create_publication_state(tmp_path, local_cli):
+    assert local_cli(["docs", "report", "--root", str(tmp_path),
+                      "--confluence-report", str(PUBLICATION_GUARD)]) == 2
+    assert not list(tmp_path.iterdir())
+
+    with pytest.raises(ConfluenceReportPathError, match="overlaps KGMAKER graph state"):
+        documentation_check(tmp_path, report=str(GRAPH_FILE))
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.parametrize("command", [status, check], ids=["status", "check"])
