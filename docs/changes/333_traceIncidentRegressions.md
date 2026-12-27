@@ -119,3 +119,19 @@ The published [PR #319](https://github.com/p-rum/kgmaker/pull/319) has head
   independent review retain the revision scope recorded in [Checks](#checks).
   The current T061 installed-wheel rerun and W07 are `NOT_RUN`. W07 remains
   `PLANNED`. Independent approval for the current exact pair is pending.
+
+## Completion inventory link, 2026-12-27
+
+The T061-S02 primary link points to its Markdown task file so the
+completion planner can load it. The acceptance links and the evidence
+links in the progress row still point to their specific sections.
+
+The [hosted completion failures](https://github.com/p-rum/kgmaker/actions/runs/52142024691/job/161232965528)
+on PR head `c34ccc3d162c645eca806ad2938f25faf33d7562` reproduced in the
+three affected cases from `tests/test_completion.py`. With the link corrected,
+`tests/test_completion.py tests/test_completion_handoff.py` had
+63 PASS / 0 SKIP in an isolated Cloud product projection.
+The read-only `completion plan` command loaded all 154 current task rows.
+T061-S02 retained `PR_OPEN` / `VERIFIED_IN_SCOPE` and dependencies
+`T046-S06` and `T061-S01`. W07 and a fresh full suite on this correction
+are `NOT_RUN`.
