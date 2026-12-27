@@ -94,3 +94,28 @@ contracts and historical evidence are unchanged.
   PASS 46, SKIP 3. Prepared Spring classpath and offline Maven exporter were
   unavailable; native acceptance and the full suite were NOT_RUN.
 - Hosted CI and current-head independent review remain NOT_RUN for this integration.
+
+## Current integration verification
+
+2026-12-27. T061-S02 / T061-AC03 and T061-AC04.
+The published [PR #319](https://github.com/p-rum/kgmaker/pull/319) has head
+`4064cec08c999ddc8d80a03944798af75e1addf9` on base
+`3eee721a8e9e63f3b70e045f841a51bba70b258c`.
+
+- All nine [hosted Test jobs](https://github.com/p-rum/kgmaker/actions/runs/51112697240)
+  succeeded. The [CPython 3.12 unit job](https://github.com/p-rum/kgmaker/actions/runs/51112697240/job/161126764925)
+  recorded this base and head and checked out synthetic merge
+  `0fa982f67c0514aa71cf2a87f7c4591b3046ab27`. It reported
+  3,758 PASS / 1,467 SKIP / 1 expected XFAIL.
+- A separate isolated Cloud run used source imports from the current product
+  projection and verified all 16 changed product, test and fixture blobs
+  against the published head. With Maven 3.9.9 in offline mode, JDK 21,
+  a prepared disposable Maven repository and the prepared exporter,
+  `tests/test_incident_followup.py` and
+  `tests/test_verification_records.py::test_actual_maven_surefire_pass_and_fail`
+  completed with 14 PASS / 0 SKIP and exit 0. The suite covered the real
+  Surefire incident failure and repair and the generic Maven verification case.
+- The earlier 106-pass installed-wheel run, three-PR integration checks and
+  independent review retain the revision scope recorded in [Checks](#checks).
+  The current T061 installed-wheel rerun and W07 are `NOT_RUN`. W07 remains
+  `PLANNED`. Independent approval for the current exact pair is pending.
