@@ -121,3 +121,18 @@ receipt to that tree. Its 109 focused bound-view, executable-authority,
 completion and handoff tests passed with zero skips and raw exit 0. The
 indexed diff check passed. The pinned real-tool and renderer observations
 retain their recorded earlier scope.
+
+## Integration after the historical review merge, 2026-12-28
+
+Main `6d6ce2dcb7feb33d114b07ca3853be13955351fc` merged #329. The only
+conflict was the changelog index. The index puts 344 immediately before 342,
+and preserves the TypeScript launcher and both delivery-ledger changes.
+The report implementation and regression test retain their published bytes.
+
+The full standard Cloud suite on the exact combined source and test tree
+`d01dec10bec149908e044cb85a8f6e0895b24da9` passed 3,830 tests with 1,470
+skips and one expected failure, raw exit 0. Only this receipt is added to
+that test tree. The final candidate passed 109 bound-view, executable
+authority, completion and handoff tests with zero skips and raw exit 0.
+The indexed diff check passed. The earlier pinned real-tool receipts remain
+scoped to their recorded environments.
