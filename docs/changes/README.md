@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [351](351_verifyLateRuntimeValueRead.md) | Verify source drift after a live runtime value proof |
 | [350](350_fingerprintOpenApiRequiredProperties.md) | Fingerprint required properties of an explicit OpenAPI request object |
 | [349](349_recordAtomicGenerationMerge.md) | Record the atomic graph generation merge |
 | [348](348_guardTypeScriptPreflightLaunch.md) | Guard TypeScript launcher observations across project preflight |

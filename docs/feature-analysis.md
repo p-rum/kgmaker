@@ -586,6 +586,10 @@ The calls stay in the capture. The live check applies the same mapping,
 freshness and physical proof requirements to the value ID.
 [Verification](changes/207_allowRuntimeValueCallCompanions.md).
 
+The live check revalidates the prepared packet before emitting its result.
+A source change still present at that point returns stale exit 3 and
+omits both the candidate and the report. [Late source check](changes/351_verifyLateRuntimeValueRead.md).
+
 Each input contains `id`, `name`, non-empty `requirement_ids`, and every metadata
 field from InputRequirement: `definition`, `data_type`, `unit`, `currency`,
 `granularity`, `keys`, `as_of`, `validity_interval`, `horizon`, `freshness`,
