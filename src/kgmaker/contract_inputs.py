@@ -4,8 +4,9 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
+import re
 
-from .analysis_model import safe_path
+from .analysis_model import digest, safe_path
 from .scanner import MAX_FILE_BYTES
 
 
@@ -36,6 +37,32 @@ def capture_file(root: Path, path: str, *, json_document=False) -> dict:
     return result
 
 
+def openapi_request_required_properties(document, pointer: str) -> dict | None:
+    """Fingerprint declared required names on one direct OpenAPI 3.0 object component."""
+    version = document.get('openapi')
+    if not isinstance(version, str) or not version.startswith('3.0.'):
+        return None
+    match = re.fullmatch(r'#/components/schemas/((?:[^~/]|~[01])+)', pointer)
+    if match is None:
+        return None
+    name = match[1].replace('~1', '/').replace('~0', '~')
+    components = document.get('components')
+    schemas = components.get('schemas') if isinstance(components, dict) else None
+    schema = schemas.get(name) if isinstance(schemas, dict) else None
+    if (not isinstance(schema, dict) or schema.get('type') != 'object'
+            or any(key in schema for key in ('$ref', 'allOf', 'anyOf', 'oneOf', 'not'))):
+        return None
+    properties = schema.get('properties')
+    required = schema.get('required', [])
+    if (not isinstance(properties, dict) or not isinstance(required, list)
+            or not all(isinstance(item, str) and item in properties for item in required)
+            or len(required) != len(set(required))):
+        return None
+    rules = 'openapi-json-request-required-properties-1'
+    return {'rules_version': rules,
+            'sha256': digest({'rules_version': rules, 'required_properties': sorted(required)})}
+
+
 def generation_origin(metadata, expected, generated_path):
     """Declaration provenance only; never an executable generator receipt."""
     if not isinstance(metadata,dict) or not isinstance(metadata.get('generated_files'),list):
@@ -45,7 +72,6 @@ def generation_origin(metadata, expected, generated_path):
             or generated_path not in files or not isinstance(origin,dict)
             or set(origin)!={'repo_id','path','sha256'}):
         return 'UNKNOWN',None,'GENERATION_METADATA_INVALID'
-    import re
     if (origin.get('repo_id')!=expected['repo_id'] or origin.get('path')!=expected['path']
             or not isinstance(origin.get('sha256'),str)
             or re.fullmatch('[0-9a-f]{64}',origin['sha256']) is None):

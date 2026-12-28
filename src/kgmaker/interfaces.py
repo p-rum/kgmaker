@@ -1234,7 +1234,7 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
     """
     from dataclasses import replace
     from pathlib import Path
-    from .contract_inputs import capture_file,generation_origin
+    from .contract_inputs import capture_file, generation_origin, openapi_request_required_properties
     from .test_analysis import normalized_path,_ref
     from .workspace import qualified
     if not isinstance(workspace,Mapping) or not isinstance(graph,KnowledgeGraph) or not isinstance(interfaces,ViewDocument):
@@ -1390,6 +1390,12 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
             generated_record['metadata'].get('raw_sha256') if generated_record and generated_record['metadata'] else None])
         evidence_id='ev:interface-contract:'+result['revision_fingerprint']
         result['evidence_ref']=evidence_id
+        if status == 'BOUND_DECLARATION' and role == 'PROVIDER_DECLARATION':
+            pointer = next((ref['pointer'] for ref in schema_refs if ref['role'] == 'REQUEST'), None)
+            if pointer is not None:
+                fingerprint = openapi_request_required_properties(document, pointer)
+                if fingerprint is not None:
+                    result['request_required_properties_fingerprint'] = fingerprint
         provenance[evidence_id]={'id':evidence_id,'evidence_kind':'SOURCE_ONLY','freshness':'CURRENT' if status=='BOUND_DECLARATION' else 'STALE' if status=='STALE' else 'UNKNOWN',
             'polarity':'UNKNOWN','source_file':source_key(contract['repo_id'],contract['path']),
             'raw_sha256':result['raw_sha256'],'role':role,'detail':'Explicit contract declaration; compatibility and execution are not proved.'}
@@ -1554,6 +1560,8 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
             state=source_state(node,attrs,service) if node.kind=='http_interface' else kafka_state(node,attrs,service)
             if state=='CURRENT':validated_sources.append((node,deepcopy(attrs),service))
             if state!='CURRENT':
+                for item in bindings:
+                    item.pop('request_required_properties_fingerprint', None)
                 bindings=[{**item,'status':'STALE' if state=='STALE' else 'UNKNOWN',
                     'reasons':sorted(set(item['reasons']+['INTERFACE_SOURCE_OR_OPERATION_UNPROVEN']))} for item in bindings]
                 diagnostics.append({'code':'INTERFACE_SOURCE_OR_OPERATION_UNPROVEN','interface_id':node.id})

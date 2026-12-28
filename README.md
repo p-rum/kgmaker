@@ -1092,8 +1092,10 @@ the selected scope and exact source evidence. [Kafka catalogue contract](docs/ka
 
 [Contract attachments](docs/interface-contracts.md) preserve interface identities
 while adding explicit content-bound provider/client declaration references.
-Generated-client origin survives stale contract hashes. Payload compatibility and
-runtime/data availability remain unknown; no generator or schema fetch runs.
+Generated-client origin survives stale contract hashes. A current OpenAPI 3.0
+JSON provider binding can fingerprint its declared required request properties.
+Payload compatibility and runtime/data availability remain unknown. No generator
+or schema fetch runs.
 
 The pure [T026 business-step API](docs/process-paths.md#reversible-business-step-projection-t026-candidate)
 reversibly groups only adjacent certified local operations in an explicit process

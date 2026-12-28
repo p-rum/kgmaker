@@ -60,7 +60,11 @@ provider require a compatible explicit contract and release.
 [First native HTTP scenario](acceptance-inventory.md). [Change note](changes/220_retainDisjointSourceOwners.md).
 
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
-and topology. Every declared repository must already have a valid original
+and topology. JSON interface attachments can report a
+`request_required_properties_fingerprint` for current OpenAPI 3.0 provider
+operations. [Supported request schema and authority](interface-contracts.md).
+
+Every declared repository must already have a valid original
 `.kgmaker/graph.json` BEFORE parser/capture work begins. Missing/corrupt originals
 return `ORIGINAL_INDEX_REQUIRED` / `ORIGINAL_INDEX_INVALID` (exit 2);
 capture never creates them. The per-input byte cap remains 32,000,000 bytes.
