@@ -527,7 +527,7 @@ kgmaker semantic apply [-h] [--root ROOT]
 ## impact
 
 ```text
-kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include-data-flow] [--format {text,json}] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--workspace WORKSPACE] [files ...]
+kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include-data-flow] [--format {text,json}] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--before-workspace BEFORE_WORKSPACE] [--workspace WORKSPACE] [files ...]
 ```
 
 With `--evidence-only --format json`, use local file paths. The optional
@@ -551,6 +551,19 @@ kgmaker impact --root ./service --evidence-only --format json src/main/provider.
 
 See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
+
+For one production OpenAPI request, use two explicit current local workspace
+manifests and one repo-qualified contract path. Each side needs the existing
+compiler captures and an exact W07 mapping and release pin. This mode requires
+`--format json` and cannot be combined with `--entity`, `--include-data-flow`,
+`--context` or `--evidence-only`. Its static `RECHECK` result or unresolved
+frontier is described in the
+[scoped impact guide](production-scope.md#compare-a-required-property-change-in-a-bound-openapi-request).
+
+```sh
+kgmaker impact --workspace after/workspace.json --before-workspace before/workspace.json \
+  --scope production --format json @server/openapi.json
+```
 
 ## query
 

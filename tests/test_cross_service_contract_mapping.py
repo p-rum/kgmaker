@@ -395,12 +395,15 @@ _POST_BODY_SENTINEL = 'kgmaker-fixture-native-post-body-canary'
 
 @pytest.fixture(scope='module')
 def native_typescript_post(tmp_path_factory):
+    return _make_native_typescript_post(tmp_path_factory.mktemp('remote-typescript-post'))
+
+
+def _make_native_typescript_post(root):
     from kgmaker import inspection
     from kgmaker.analysis_model import digest
     from kgmaker.worker_protocol import WorkerError
     from kgmaker.workspace import load_workspace, qualified, snapshot_workspace
 
-    root = tmp_path_factory.mktemp('remote-typescript-post')
     home = Path(__file__).resolve().parents[1] / 'workers'
     client, server, replica = (root / name for name in ('client', 'server', 'replica'))
     source = client / 'src/submit.ts'

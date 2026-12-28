@@ -138,6 +138,36 @@ incoming consumer edges; the history has no authority to establish current
 facts or selectively validate a feature packet. See [generation-bound local
 invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
+### Compare a required-property change in a bound OpenAPI request
+
+Prepare two local workspace manifests for the earlier and later inputs, each
+with its own current stored JVM and TypeScript inspections. Pin each explicit
+HTTP release to the SHA-256 of that side's contract and its operation pointer.
+Use one declared W07 mapping from a typed TypeScript caller to the selected
+JVM handler. Both releases in each workspace must refer to the same contract
+file, operation and declared release. Keep the two manifests' workspace and
+mapping identities, release labels and compiler source occurrences the same.
+
+```bash
+kgmaker impact --workspace after/workspace.json --before-workspace before/workspace.json \
+  --scope production --format json @server/openapi.json
+```
+
+The report compares the normalized top-level required names of one OpenAPI
+3.0 request schema. On a change, `change` includes the old and new versioned
+fingerprints and both JSON pointers. `affected` names the handler and the
+TypeScript caller, with `RECHECK`, source locations and the explicit evidence
+path. `captures` cites the independent before and after authority, including
+their raw contract hashes and evidence IDs. An unchanged fingerprint produces
+no rechecks. Stale pins, unsupported schemas, or ambiguous and incomplete
+bindings leave an `unresolved_frontier` and produce no rechecks.
+
+The comparison is read-only and stays `PARTIAL`. Rechecks are static
+capture findings. Runtime execution, payload compatibility and deployment
+remain unproven. Ordinary file impact, general dependency traversal and
+architecture diff keep their existing contracts.
+[Change 377](changes/377_reportScopedOpenApiRequiredFieldImpact.md).
+
 ## Ranking and migration
 
 [Ranking](evidence-ranking.md) separates execution from impact. Legacy calls,

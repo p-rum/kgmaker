@@ -1280,6 +1280,7 @@ def build_parser() -> argparse.ArgumentParser:
     impact_parser.add_argument("--format", choices=("text", "json"), default="text")
     impact_parser.add_argument("--scope", choices=("production", "test", "test_fixture", "development", "unknown", "all"), default="all")
     impact_parser.add_argument("--context")
+    impact_parser.add_argument("--before-workspace", type=Path, help="compare a prior local OpenAPI workspace capture")
 
     query_parser = sub.add_parser("query", help="find likely files and declarations")
     query_parser.add_argument("terms", nargs="+", help="words to search in graph names, paths and summaries")
@@ -1311,6 +1312,16 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "impact" and args.evidence_only and args.workspace is not None:
         parser.error("--evidence-only cannot be combined with --workspace")
+    if args.command == "impact" and args.before_workspace is not None:
+        from .workspace import ID_PATTERN
+        required = "--before-workspace requires --workspace --scope production --format json and one @repo/path"
+        if (args.workspace is None or args.scope != "production" or args.format != "json"
+                or args.entity is not None or args.include_data_flow or args.context is not None or len(args.files) != 1):
+            parser.error(required)
+        repo, _, path = args.files[0].partition("/")
+        if (not repo.startswith("@") or not ID_PATTERN.fullmatch(repo[1:]) or "\\" in path or ":" in path
+                or any(part in {"", ".", ".."} for part in path.split("/"))):
+            parser.error(required)
     if args.command == "query" and args.read_timings and (args.analysis or args.workspace):
         parser.error("--read-timings is supported only for local source queries")
     if args.command == "excel":

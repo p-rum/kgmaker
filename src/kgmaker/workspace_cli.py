@@ -80,6 +80,11 @@ def workspace_command(args):
     try:
         command = args.command
         root = args.root.resolve()
+        if command == 'impact' and getattr(args, 'before_workspace', None) is not None:
+            from .contract_impact import contract_impact
+            result = contract_impact(args.before_workspace, args.workspace, args.files[0])
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
+            return 0
         publishes = command in {'scan', 'build', 'update', 'docs'}
         previous = graph_revision(root) if publishes else None
         if publishes:
