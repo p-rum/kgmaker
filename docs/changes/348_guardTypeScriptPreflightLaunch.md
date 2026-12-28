@@ -48,3 +48,15 @@ python -B -m pytest -q -rs -p no:cacheprovider --tb=short \
   -k 'incomplete_node_launch or actual_typescript'
 python -B -m pytest -q -rs -p no:cacheprovider --tb=short tests/test_stage_content_cache.py
 ```
+
+## Integration after the S08 ledger merge, 2026-12-28
+
+Main `b4fdee5ab695995ff82b77ffef1fee6f1570e767` merged #322.
+The sole conflict was the changelog index. The integration keeps both
+ledger updates and the numbered records in descending order. All production,
+test and configuration bytes match the previously published PR head.
+
+On that exact predecessor tree the whole standard Cloud suite had 3757
+passes, 1470 skips, one expected failure and raw exit 0. This later
+documentation-only join passed 176 targeted checks with zero skips, raw
+exit 0 and a clean indexed diff check.
