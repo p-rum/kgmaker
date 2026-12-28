@@ -120,3 +120,12 @@ declaration in the task, registry and T004 work table. The isolated
 completion plan records T032 as a delivered direct dependency and
 preserves dispatch. Broader T039
 acceptance remains partial.
+
+## Actual merge receipt, 2026-12-28
+
+[#330](https://github.com/p-rum/kgmaker/pull/330) merged as
+`535b760ad6cfca2d9d0c978b7359cd4ce5fdc1dc` with approved head
+`3ae153fec36eceec5cb6dd65d2f0da3a117ccc47` and exact tree
+`21c57fda6fe0072434c37ce444a85e39576d543e`.
+Both explicit T032 decisions can be compared on the merged path. Broader T039 acceptance remains partial.
+[Independent T045 review](https://github.com/p-rum/kgmaker/pull/330#pullrequestreview-6525606000).

@@ -116,3 +116,12 @@ candidate product were then compared against that composition.
   3841 PASS, 1472 SKIP and 1 XFAIL, raw pytest exit 0.
 - Indexed diff check passed. The verified range remains the literal top-level
   required-property evidence described above. T047-AC09 remains PARTIAL.
+
+## Actual merge receipt, 2026-12-28
+
+[#335](https://github.com/p-rum/kgmaker/pull/335) merged as
+`79ff1b1300cc03d0c4a35704a104c5ffbfdd6e7e` with approved head
+`83ee8e1a81dd59f3d2ee633e966ffbb6b5df404c` and exact tree
+`cbcfaf230317fb02bc9e138cab8ba56fb81aa843`.
+The actual merge covers the bounded required-property fingerprint. Mutation-driven impact and view invalidation remain open.
+[Independent T045 review](https://github.com/p-rum/kgmaker/pull/335#pullrequestreview-6525699024).

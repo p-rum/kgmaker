@@ -104,3 +104,12 @@ native backends without skips, raw exit 0, with pinned K1/K2 and JDK 21.
 The documentation differences since the test run consist of the T039
 verification and dependency records and this receipt. Broader T047-AC02
 remains partial.
+
+## Actual merge receipt, 2026-12-28
+
+[#331](https://github.com/p-rum/kgmaker/pull/331) merged as
+`071d7c3ff99b44f2cbb7d487c698b495ba693f04` with approved head
+`aa1c237b56ff0618922008aa0ca73c66ca1a444d` and exact tree
+`fa4d60df0c4ee9075ff42529957e19654e1deeed`.
+The actual merge retains the pinned Kotlin deletion checks. Broader T047-AC02 remains partial.
+[Independent T045 review](https://github.com/p-rum/kgmaker/pull/331#pullrequestreview-6525648758).
