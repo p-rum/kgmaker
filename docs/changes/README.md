@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [372](372_measureKotlinMVCSourceOnlyResources.md) | Measure Kotlin MVC source-only resources |
 | [371](371_verifyAngularNoDependencyCompilerBoundary.md) | Verify the Angular compiler boundary without target dependencies |
 | [370](370_verifyPairedAngularRESTCatalogue.md) | Verify the paired Angular and REST catalogue |
 | [369](369_verifyKotlinTestDataAndOracleOrder.md) | Verify changed Kotlin test data and reordered oracle rows |

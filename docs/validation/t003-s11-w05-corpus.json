@@ -252,6 +252,443 @@
             ],
             "product_ranking_claim": false
           }
+        },
+        "source_only_resources": {
+          "receipt": "../changes/372_measureKotlinMVCSourceOnlyResources.md",
+          "scope": "SOURCE_ONLY / PARTIAL, one pinned standalone Kotlin MVC case",
+          "raw_receipt_sha256": "97a751f1f477196ea4761bb9fcc5e062eb04ed6eb3c2ab223435bf8f07de30c3",
+          "raw_receipt_retention": "SHA-256 recorded at capture; original tmpfs artifact lost on executor reset. This entry transcribes recorded observations.",
+          "kgmaker_commit": "a7b24d824fe13cbb5a588047b45c40875abf38b2",
+          "kgmaker_tree": "ead8ee4a65838e1f7fa7e06ef0b7bba36a4d6092",
+          "product_input_paths": 178,
+          "product_input_roster_sha256": "996c9b9b1deac6afd59d67cc9c460951c60d525f03294ca971d88a7d4ab06c5f",
+          "installed_wheel_sha256": "a27eef1d7cd95fcb968c5d01f434289acdd47f91b849f3b1ab7ee6dc4e177629",
+          "target_commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+          "target_tree": "9ca83ee0d10f5f4235261241d61ddafd9fc787c9",
+          "tracked_roster_sha256": "e06d62b18ac5d74140416fc06fbddd05c0520c7ca613c8ac2d5d78ee91cf18eb",
+          "tracked_regular_files": 108,
+          "tracked_executable_files": 3,
+          "host": {
+            "environment": "Cloud Environment executor",
+            "kernel": "Linux 6.18.64 x86_64",
+            "cpu": "AMD EPYC 7763",
+            "affinity_cpus": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "cgroup_cpu_max": "400000 100000",
+            "cgroup_memory_max_bytes": 17179869184,
+            "mem_total_kib": 18440076,
+            "python": "3.13.18 (Clang 23.1.3)",
+            "git": "2.56.1",
+            "target_filesystem": "tmpfs",
+            "loadavg_before": [
+              0.0048828125,
+              0.1083984375,
+              0.1494140625
+            ],
+            "loadavg_after": [
+              0.15869140625,
+              0.13818359375,
+              0.1591796875
+            ]
+          },
+          "protocol": "Independent no-index target resets in tmpfs. Each command is a separate process. Elapsed nanoseconds from perf_counter_ns before launch through exit. Peak RSS in KiB from Linux wait4. OS caches left as is.",
+          "commands": {
+            "scan": "python -B -m kgmaker scan --root \"$TARGET\"",
+            "query": "python -B -m kgmaker query --root \"$TARGET\" --scope production --limit 5 OwnerRepository.findByLastName"
+          },
+          "query_scope": "production",
+          "query_limit": 5,
+          "files_fence": {
+            "no_index_before_each_scan": true,
+            "tracked_files_match_pin_through_scan": true,
+            "indexed_regular_files_per_reset": 112,
+            "every_query_preserved_file_sha256_mode_mtime_ns_size": true
+          },
+          "query_stdout": {
+            "sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc",
+            "all_ten_equal": true,
+            "matches_change_369": true,
+            "result_rows": 5,
+            "required_positions": {
+              "O-D0": 1,
+              "O-C1": 2
+            },
+            "controller_provenance": "SYNTAX_CANDIDATE",
+            "test_path_present": false
+          },
+          "scan_stdout_identical": true,
+          "graph": {
+            "path": ".kgmaker/graph.json",
+            "bytes_per_reset": 1026538,
+            "schema_version": 2,
+            "indexed_files": 70,
+            "nodes": 421,
+            "nodes_by_scope": {
+              "production": 237,
+              "test": 130,
+              "unknown": 54
+            },
+            "edges": 430,
+            "evidence_rows": 430,
+            "contexts": [
+              "production",
+              "test",
+              "unknown"
+            ],
+            "context_analysis_mode": "SOURCE_ONLY",
+            "context_coverage": "PARTIAL",
+            "compiler_analyzer_version": null
+          },
+          "resets": [
+            {
+              "reset": 1,
+              "graph_sha256": "9a49557be011f8de01f11530e794f8604f6183a8d4433f41269547c09a73ed15",
+              "samples": [
+                {
+                  "command": "scan",
+                  "exit": 0,
+                  "elapsed_ns": 1012011005,
+                  "peak_rss_kib": 69052,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 423434104,
+                  "peak_rss_kib": 61192,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 383393185,
+                  "peak_rss_kib": 61196,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 368906103,
+                  "peak_rss_kib": 61196,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 431165655,
+                  "peak_rss_kib": 61196,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 646469113,
+                  "peak_rss_kib": 61208,
+                  "stderr_bytes": 0
+                }
+              ]
+            },
+            {
+              "reset": 2,
+              "graph_sha256": "77bc0e9c9d66a4d9736822338595ab25090742247be096f9d3ab92df89822f6b",
+              "samples": [
+                {
+                  "command": "scan",
+                  "exit": 0,
+                  "elapsed_ns": 981975226,
+                  "peak_rss_kib": 69176,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 370290027,
+                  "peak_rss_kib": 61204,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 399223738,
+                  "peak_rss_kib": 61208,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 479583522,
+                  "peak_rss_kib": 61128,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 438879997,
+                  "peak_rss_kib": 61208,
+                  "stderr_bytes": 0
+                },
+                {
+                  "command": "query",
+                  "exit": 0,
+                  "elapsed_ns": 439316472,
+                  "peak_rss_kib": 61212,
+                  "stderr_bytes": 0
+                }
+              ]
+            }
+          ],
+          "independent_rerun": {
+            "raw_receipt_sha256": "5dd94016fb0d8cf9005f09feb8c645cf9d688e1cb147680d4678707dcb0df48f",
+            "raw_receipt_bytes": 4158,
+            "captured_gzip_sha256": "710517a3f6ec7e5c3dcd96708297db55030b3ad0186d27b66378b68b441ea247",
+            "canonical_json": "UTF-8 JSON with sorted keys, compact separators and one trailing LF",
+            "evidence": {
+              "commands": [
+                "scan",
+                "query --scope production --limit 5 OwnerRepository.findByLastName"
+              ],
+              "gradle_target_executed": false,
+              "host": {
+                "affinity": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "cpu_max": "400000 100000",
+                "filesystem": "tmpfs",
+                "fresh_no_index": true,
+                "git": "git version 2.56.1",
+                "kernel": "6.18.64",
+                "load_after": [
+                  0.34130859375,
+                  0.2216796875,
+                  0.1845703125
+                ],
+                "load_before": [
+                  0.28369140625,
+                  0.20849609375,
+                  0.1796875
+                ],
+                "machine": "x86_64",
+                "maximum_rss_units": "KiB",
+                "measurement": "perf_counter_ns and wait4",
+                "memory_max": "17179869184",
+                "os_cache_drop": false,
+                "processor": "AMD EPYC 7763 64-Core Processor",
+                "python": "3.12.14"
+              },
+              "npm_target_dependencies_installed": false,
+              "product": {
+                "commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+                "tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+                "verified_package_paths": 178,
+                "wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f"
+              },
+              "runs": [
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 430,
+                    "evidence": 430,
+                    "files": 70,
+                    "index_bytes": 1026538,
+                    "index_sha256": "796e12585c2d09875721d4f6b612b881f77064cedc425d15bf17de21144a2a5d",
+                    "nodes": 421,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 237,
+                      "test": 130,
+                      "unknown": 54
+                    }
+                  },
+                  "indexed_target_files": 112,
+                  "no_index_scan": {
+                    "elapsed_ns": 1186133730,
+                    "max_rss_kib": 62916,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "c58ed76e2ecabed27f26ad73e2fe234ecda9619ae1f300753dc1f57782f2af21"
+                  },
+                  "seed": 21,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 108,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 592883821,
+                      "max_rss_kib": 55736,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 603546080,
+                      "max_rss_kib": 55732,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 590637458,
+                      "max_rss_kib": 55728,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 537680043,
+                      "max_rss_kib": 55740,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 515260180,
+                      "max_rss_kib": 55728,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    }
+                  ]
+                },
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 430,
+                    "evidence": 430,
+                    "files": 70,
+                    "index_bytes": 1026538,
+                    "index_sha256": "c10d1a6954cb73c45c233c92225ee1031e76835580930c7e40e69e4b1ebdfe6e",
+                    "nodes": 421,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 237,
+                      "test": 130,
+                      "unknown": 54
+                    }
+                  },
+                  "indexed_target_files": 112,
+                  "no_index_scan": {
+                    "elapsed_ns": 1116501077,
+                    "max_rss_kib": 63032,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "c58ed76e2ecabed27f26ad73e2fe234ecda9619ae1f300753dc1f57782f2af21"
+                  },
+                  "seed": 22,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 108,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 747836066,
+                      "max_rss_kib": 55648,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 537059098,
+                      "max_rss_kib": 55736,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 424711214,
+                      "max_rss_kib": 55732,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 554713002,
+                      "max_rss_kib": 55736,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    },
+                    {
+                      "elapsed_ns": 458200824,
+                      "max_rss_kib": 55564,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc"
+                    }
+                  ]
+                }
+              ],
+              "scope": "SOURCE_ONLY",
+              "target": {
+                "commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+                "tracked_byte_mode_manifest_sha256": "3334d4890179cb3b27a1f01fe10658cebbb89b4ecd6005be2df955efc311ca9e",
+                "tree": "9ca83ee0d10f5f4235261241d61ddafd9fc787c9"
+              },
+              "target_runtime_executed": false
+            },
+            "capture_conditions": {
+              "cli_python_flags": [
+                "-B"
+              ],
+              "locale": "C.UTF-8",
+              "path_executables": [
+                "git"
+              ],
+              "python_hash_seeds": [
+                21,
+                22
+              ],
+              "git_and_kgmaker_metadata_absent_before_scan": true,
+              "tracked_file_fence_through_scan": [
+                "sha256",
+                "mode",
+                "size"
+              ],
+              "indexed_file_fence_after_each_query": [
+                "sha256",
+                "mode",
+                "size",
+                "mtime_ns"
+              ]
+            }
+          }
         }
       }
     },
