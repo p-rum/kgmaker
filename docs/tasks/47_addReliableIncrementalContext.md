@@ -389,6 +389,12 @@ and an unresolved frontier when the binding or comparison is unproven.
 Broader cross-snapshot traversal, Kafka and other Flyway changes remain open.
 T047-AC09 remains PARTIAL. [Change 390](../changes/390_reportScopedFlywayTypeImpact.md).
 
+The scoped Flyway comparison follows the replay planner for numeric target
+identity. A real pinned K1 capture for explicit target `2.0` proves the
+version `2` operation and the same typed attribute path. A manifest-only
+spelling change leaves the compiler context unproven.
+[Change 393](../changes/393_compareFlywayTargetVersions.md).
+
 ### T047-S10 — Záznam skutečného ověření
 
 - Větev: `feat/t047-s10-verification-records`.

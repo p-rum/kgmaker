@@ -31,9 +31,10 @@ def _context_for(snapshot, repo, schema):
             or declaration.get('revision') and declaration['revision'] != observed['git_commit']
             or schema['status'] != 'COMPLETE' or schema['diagnostics']
             or schema['provenance'] != 'MIGRATION_DERIVED' or schema.get('snapshot_provenance')
-            or config['mode'] != 'versioned' or not target
-            or not schema['migrations'] or schema['migrations'][-1]['version'] != target
-            or any(item['kind'] != 'VERSIONED' or not item['sql'] for item in schema['migrations'])):
+            or config['mode'] != 'versioned' or not target or target == 'latest'
+            or not schema['migrations']
+            or any(item['kind'] != 'VERSIONED' or not item['sql'] for item in schema['migrations'])
+            or version(schema['migrations'][-1]['version']) != version(target)):
         return None
     contexts = [
         context for context in graph.contexts

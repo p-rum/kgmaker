@@ -197,6 +197,12 @@ workspace needs a complete migration-derived replay and one matching current
 production JVM build-import context for its target. Keep the module, source set,
 persistence unit and persistence schema consistent.
 
+Flyway numeric version rules bind the replay target to the selected migration.
+An after target of `2.0` selects `V2__type.sql`. Use an after compiler context
+explicitly captured for target `2.0`. The operation retains migration version
+`2` in its evidence. A context captured for target `2` needs a new capture
+before it can prove this comparison under the `2.0` manifest.
+
 In the example, the replay adds only `db/V2__type.sql` at target `2`, after the
 same earlier migrations. It contains one supported statement.
 

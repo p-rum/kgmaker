@@ -74,7 +74,8 @@ def _native_schema_worker(backend):
     return home, jars, stdlib
 
 
-def test_native_flyway_target_rechecks_only_bound_column(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize('after_target', ['2', '2.0'])
+def test_native_flyway_target_rechecks_only_bound_column(tmp_path, monkeypatch, capsys, after_target):
     import hashlib
     import json
     import subprocess
@@ -138,6 +139,7 @@ import jakarta.persistence.*;
         )
         assert result['exit_code'] == 0
         context = result['context']
+        assert context['flyway_target'] == target
         assert context['source_files'][java_path] == hashlib.sha256(java).hexdigest()
         manifest = write_manifest(checkout.parent, target)
         _, coverage, _, graph, _ = snapshot(manifest)
@@ -158,7 +160,9 @@ import jakarta.persistence.*;
         return manifest, schema, amount
 
     before, old_schema, old = capture('before', '1', 'COMPATIBLE')
-    after, new_schema, new = capture('after', '2', 'CONFLICT')
+    after, new_schema, new = capture('after', after_target, 'CONFLICT')
+    assert new_schema['config']['target'] == after_target
+    assert new_schema['migrations'][-1]['version'] == '2'
     assert old['context_id'] != new['context_id']
     assert schema_snapshot_fingerprint(old_schema) != schema_snapshot_fingerprint(new_schema)
     assert old['column_id'] == new['column_id']
@@ -175,7 +179,9 @@ import jakarta.persistence.*;
     assert [qualified('backend', item) for item in altered['targets']] == [new['column_id']]
     assert locator in new['schema_evidence']
 
-    mismatched = write_manifest(before.parent, '2', 'mismatched.json')
+    mismatched = write_manifest(before.parent, after_target, 'mismatched.json')
+    other_spelling = '2.0' if after_target == '2' else '2'
+    differently_spelled = write_manifest(after.parent, other_spelling, 'different-spelling.json')
     _, coverage, _, graph, _ = snapshot(mismatched)
     wrong_target, = coverage['schemas']['backend']
     assert schema_snapshot_fingerprint(wrong_target) == schema_snapshot_fingerprint(new_schema)
@@ -244,11 +250,12 @@ import jakarta.persistence.*;
     unchanged = compare(after, after)
     assert unchanged['change'] is None and unchanged['affected'] == [] and unchanged['unresolved_frontier'] == []
 
-    unproven = compare(before, mismatched)
-    assert unproven['change'] is None and unproven['affected'] == [] and 'captures' not in unproven
-    assert unproven['unresolved_frontier'] == [
-        {'side': 'after', 'path': path, 'reasons': ['FLYWAY_TARGET_CONTEXT_UNPROVEN']},
-    ]
+    for manifest in (mismatched, differently_spelled):
+        unproven = compare(before, manifest)
+        assert unproven['change'] is None and unproven['affected'] == [] and 'captures' not in unproven
+        assert unproven['unresolved_frontier'] == [
+            {'side': 'after', 'path': path, 'reasons': ['FLYWAY_TARGET_CONTEXT_UNPROVEN']},
+        ]
 
 
 @pytest.mark.parametrize('backend',['k1','k2'])
