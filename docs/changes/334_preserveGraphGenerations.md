@@ -191,3 +191,26 @@ On Linux, `tests/test_scanner.py tests/test_atomic_generations.py` had
 new checks passed, covering both documentation actions, the direct API,
 existing output bytes and rejected reports in an empty target. The scanner
 suite exercised valid report destinations.
+
+## Base integration, 2026-12-28
+
+T047-S05 / T047-AC05 and T061-S02 / T061-AC03–04: integrated main
+`97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5` into
+`55dd6b83fd88b1c20a7a9acf47b379b372c56774`. The change-record index
+conflicted because both branches added a record at the top. Kept entries
+334 and 333 in descending order; source changes merged automatically.
+Both contracts and published record filenames remain unchanged. For example,
+the index links to generation recovery and incident follow-up. Reviewed the
+overlapping CLI and context changes; the other guides and acceptance rows
+retain their respective behavior and historical evidence.
+
+- `python -m pytest --version`: FAIL because pytest was unavailable. Installed
+  CI-pinned pytest 8.3.4 into `/tmp/kgmaker-merge-320-deps`.
+- `JAVA_HOME=/usr/lib/jvm/temurin-21-jdk-amd64 PATH=/usr/lib/jvm/temurin-21-jdk-amd64/bin:$PATH PYTHONPATH=/tmp/kgmaker-merge-320-deps:src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B -m pytest -q -rs -p no:cacheprovider tests/test_context_paths.py tests/test_incident_followup.py tests/test_atomic_generations.py tests/test_feature.py tests/test_feature_fixture.py tests/test_context_roles.py tests/test_scanner.py`:
+  PASS 187, SKIP 3 (prepared Spring classpath and offline Surefire repository
+  and exporter unavailable).
+- `JAVA_HOME=/usr/lib/jvm/temurin-21-jdk-amd64 PATH=/usr/lib/jvm/temurin-21-jdk-amd64/bin:$PATH PYTHONPATH=/tmp/kgmaker-merge-320-deps:src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -B -m pytest -q -rs -p no:cacheprovider tests/test_verification_records.py tests/test_memory.py tests/test_delivery.py tests/test_provenance.py tests/test_release_handoff.py`:
+  PASS 156, SKIP 1 (prepared offline Maven repository and exporter unavailable).
+- `git diff --check HEAD`: PASS on the resolved integration tree.
+- Native worker-specific checks, Windows execution, hosted CI and independent
+  current-head review: NOT_RUN. The omitted integrations remain unverified.
