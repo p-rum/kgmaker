@@ -30,6 +30,20 @@ API does not contain a schema compatibility validator.
 
 A contract binding carries explicit repo/path, raw SHA, declared revision/release,
 exact operation pointer, schema references and its own revision fingerprint.
+
+A current OpenAPI 3.0 JSON provider binding can also carry
+`request_required_properties_fingerprint` with `rules_version` and `sha256`.
+It hashes the sorted set of top-level required names on the selected operation's
+`application/json` request object. The request must reference one direct,
+same-document schema component with explicit properties. For example,
+`"required": ["id", "label"]` hashes the same after reformatting or reversing the
+list. Removing `"label"` changes that operation's fingerprint. The original
+revision fingerprint, raw file SHA and explicit release still bind the capture.
+
+The optional fingerprint describes the literal `required` declaration. Property
+constraints, types and `readOnly` or `writeOnly` flags leave it unchanged. External references, composed
+or chained schema roots, malformed required lists and unresolved or stale provider
+bindings omit the field. Payload compatibility remains unknown.
 HTTP operations require the existing service realm, normalized method/route and
 original captured registration/request tuple. Ambiguous operations remain unknown;
 external or malformed schema references are not followed. Only existing bounded
