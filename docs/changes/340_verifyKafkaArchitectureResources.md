@@ -113,3 +113,12 @@ Cloud Environment verification on tree `5bf2c9c044b44d583bb34c843315f708123834dc
 This preparation did not run hosted Actions or Windows. The mixed HTTP/Kafka
 fixture, separate release mismatch, and live database, broker and external
 system remain outside this check. Aggregate T041 remains `PLANNED / NOT_RUN`.
+
+## Actual merge receipt, 2026-12-28
+
+[#325](https://github.com/p-rum/kgmaker/pull/325) merged as
+`f3de3ba621649f7a80c6e00c4a273ac3187f9ce3` with approved head
+`07afee2fe1447b2ab83f8c3bc160ff77277de7ff` and exact tree
+`540b2f924a2660d2150d289a2f922440f2e2e287`.
+The actual merge retains the scoped Kafka fixture verification. Aggregate T041 acceptance remains open.
+[Independent T045 review](https://github.com/p-rum/kgmaker/pull/325#pullrequestreview-6525473617).
