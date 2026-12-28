@@ -2017,6 +2017,12 @@ AC06 [change85](changes/85_attachInterfaceContracts.md) explains actual capture,
 payload-type UNKNOWN, stricter invalid-input helper limits and preserved failures.
 T012 dependency merged; independent finalpair review/ready/merge separate.
 
+T013-AC01 through AC06 have additional scoped [Change 392 evidence](changes/392_verifyKafkaRawReleasePin.md). A real K1 capture before and after
+a terminal LF-to-CRLF schema edit verifies the raw release rejection,
+read-only source fence, and recovery of one exact source-only Kafka edge.
+The ordinary run has one optional pinned Maven prerequisite skip for this selector. Overall
+acceptance remains PARTIAL.
+
 ## T030 — pure process-label packet (candidate)
 
 | AC | Concrete public proof | Current result |
