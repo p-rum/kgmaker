@@ -691,6 +691,101 @@ def test_public_diff_reports_only_changes_in_the_supplied_pair(tmp_path, case):
     assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
 
 
+def supplied_complete_cross_service_view():
+    """Author a closed static fixture without recasting a native boundary as resolved."""
+    from kgmaker.architecture_model import ViewDocument, ViewEdge, ViewNode
+
+    scope = 'production'
+    selection = {'checkout': ['ctx-checkout'], 'ledger': ['ctx-ledger']}
+    contexts = {
+        'checkout': ['ctx-checkout'],
+        'ledger': ['ctx-ledger'],
+        'checkout-ledger': ['ctx-checkout', 'ctx-ledger'],
+    }
+    refs = {name: 'ev:declared-' + name for name in contexts}
+    provenance = tuple(
+        {'id': refs[name], 'source_id': 'fixture:' + name, 'evidence_kind': 'SOURCE_ONLY',
+         'freshness': 'CURRENT', 'polarity': 'SUPPORTING', 'scope': scope, 'context_ids': selected}
+        for name, selected in contexts.items()
+    )
+
+    def declared(origin, owner, **attributes):
+        return {
+            'original_ids': ('fixture:' + origin,), 'evidence_refs': (refs[owner],),
+            'evidence_kinds': ('SOURCE_ONLY',), 'supporting_refs': (refs[owner],),
+            'resolution_status': 'RESOLVED', 'freshness': 'CURRENT',
+            'attributes': {'scope': scope, 'context_ids': contexts[owner], **attributes},
+        }
+
+    binding = 'binding:checkout-ledger'
+    nodes = (
+        ViewNode('handoff', 'service_boundary', 'Send to ledger', owner_id='service:checkout',
+                 **declared('handoff', 'checkout-ledger', binding_id=binding, target_service_id='ledger',
+                            target_context_id='ctx-ledger', request_response='HTTP_REQUEST_RESPONSE',
+                            runtime_execution='NOT_OBSERVED')),
+        ViewNode('checkout-exit', 'exit', 'Checkout complete', owner_id='service:checkout',
+                 **declared('checkout-exit', 'checkout')),
+        ViewNode('ledger-entry', 'trigger', 'Ledger entry', owner_id='service:ledger',
+                 **declared('ledger-entry', 'ledger', entry_symbol_id='fixture:ledger-handler')),
+        ViewNode('ledger-exit', 'exit', 'Ledger complete', owner_id='service:ledger',
+                 **declared('ledger-exit', 'ledger')),
+    )
+    edges = (
+        ViewEdge('checkout-return', 'handoff', 'checkout-exit', 'normal',
+                 **declared('checkout-return', 'checkout')),
+        ViewEdge('ledger-return', 'ledger-entry', 'ledger-exit', 'normal',
+                 **declared('ledger-return', 'ledger')),
+        ViewEdge('ledger-integration', 'handoff', 'ledger-entry', 'call',
+                 **declared('ledger-integration', 'checkout-ledger', http_transition='TARGET_ENTRY',
+                            binding_id=binding)),
+    )
+    identity = 'process:declared-checkout'
+    baseline = 'snapshot:declared-checkout'
+    complete = 'COMPLETE_WITHIN_SELECTED_SCOPE'
+    definition = {
+        'schema_version': 1, 'process_id': identity, 'revision': 1, 'baseline_fingerprint': baseline,
+        'scope': scope, 'context_selection': selection, 'context_ids': contexts['checkout-ledger'],
+        'trigger_ids': ['ledger-entry'], 'semantic_review_status': 'PROPOSED',
+    }
+    view = ViewDocument(identity, 'process', baseline, 'test-contract-1', scope, selection,
+                        nodes=nodes, edges=edges, coverage={'status': complete}, provenance=provenance)
+    return snapshot({
+        'schema_version': 1, 'process_id': identity, 'revision': 1, 'definition': definition,
+        'technical_view': view.to_dict(), 'technical_status': complete,
+        'entry_ids': ['handoff', 'ledger-entry'], 'exit_ids': ['checkout-exit', 'ledger-exit'],
+        'outcome_ids': [], 'semantic_annotations': [],
+    }).to_dict()
+
+
+@pytest.mark.parametrize('case', ['rename-only', 'remove-typed-integration'])
+def test_public_diff_distinguishes_cross_service_rename_from_integration_removal(tmp_path, case):
+    before = supplied_complete_cross_service_view()
+    after = deepcopy(before)
+    technical = after['technical_view']
+    if case == 'rename-only':
+        changed = find(technical['nodes'], 'handoff')
+        changed['label'] = 'Deliver to ledger'
+        expected = {'nodes': {'changed': [{
+            'id': 'handoff', 'fields': {'presentation': ['label']},
+            'before': find(before['technical_view']['nodes'], 'handoff'), 'after': changed,
+        }]}}
+    else:
+        integration = find(technical['edges'], 'ledger-integration')
+        technical['edges'].remove(integration)
+        expected = {'edges': {'removed': [integration]}}
+    saved = comparison_files(tmp_path, before, snapshot(after).to_dict())
+
+    result = run_public_diff(tmp_path)
+
+    assert (result.returncode, result.stderr) == (0, '')
+    report = json.loads(result.stdout)
+    assert (report['status'], report['reasons'], report['changes']) == ('COMPARABLE', [], expected)
+    for side in ('before', 'after'):
+        assert report[side]['coverage']['status'] == 'COMPLETE_WITHIN_SELECTED_SCOPE'
+        assert report[side]['context_selection'] == {'checkout': ['ctx-checkout'], 'ledger': ['ctx-ledger']}
+    assert file_snapshot(tmp_path) == saved and not (tmp_path / '.kgmaker').exists()
+
+
 @pytest.mark.parametrize(('raw', 'extra', 'diagnostic'), [
     ('{"secret": "SENTINEL", "secret": false}', (), 'INVALID_JSON'),
     ('{"schema_version": 9, "value": "SENTINEL"}', (), 'INVALID_INPUT'),
