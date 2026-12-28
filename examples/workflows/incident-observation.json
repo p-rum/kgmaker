@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "id": "duplicate-publication-001",
+  "release_digest": "0000000000000000000000000000000000000000000000000000000000000000",
+  "environment": "staging-alias",
+  "window": {
+    "start": "2026-01-01T10:00:00Z",
+    "end": "2026-01-01T10:05:00Z"
+  },
+  "symptom": "Duplicate publication after pod takeover in a synthetic fixture",
+  "source": "synthetic-observation",
+  "owner": "maintainer",
+  "cause": {
+    "classification": "HYPOTHESIS",
+    "summary": "Lease handover race"
+  },
+  "deployment_reference": null
+}
