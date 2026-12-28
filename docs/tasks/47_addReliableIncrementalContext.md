@@ -373,8 +373,14 @@ PARTIAL. [Change 386](../changes/386_verifyScopedOpenApiReleaseBoundary.md).
 Ordinary entity data-flow impact distinguishes a cycle returning to a visited
 node from an unvisited dependency beyond the depth limit. The #367-based
 fixture checks both flag values and preserves the exact visible path. This
-covers the existing entity walker. Cross-snapshot dependency traversal and
-Kafka and Flyway impact remain open. [Change 388](../changes/388_correctDataFlowCycleTruncation.md).
+covers the existing entity walker. [Change 388](../changes/388_correctDataFlowCycleTruncation.md).
+
+A scoped Flyway before/after comparison now follows one later, versioned
+column-type change to one typed JPA attribute in the same captured persistence
+realm. It preserves the operation, physical column identity, compiler proof
+and an unresolved frontier when the binding or comparison is unproven.
+Broader cross-snapshot traversal, Kafka and other Flyway changes remain open.
+T047-AC09 remains PARTIAL. [Change 390](../changes/390_reportScopedFlywayTypeImpact.md).
 
 ### T047-S10 — Záznam skutečného ověření
 

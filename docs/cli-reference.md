@@ -565,18 +565,26 @@ kgmaker impact --root ./service --evidence-only --format json src/main/provider.
 See
 [generation-bound local invalidation](stage-content-cache.md#generation-bound-local-invalidation).
 
-For one production OpenAPI request, use two explicit current local workspace
-manifests and one repo-qualified contract path. Each side needs the existing
-compiler captures and an exact W07 mapping and release pin. This mode requires
-`--format json` and cannot be combined with `--entity`, `--include-data-flow`,
-`--context` or `--evidence-only`. Its static `RECHECK` result or unresolved
-frontier is described in the
-[scoped impact guide](production-scope.md#compare-a-required-property-change-in-a-bound-openapi-request).
+Use `--before-workspace` with two explicit current local workspace manifests,
+`--scope production`, `--format json` and one repo-qualified `@repo/path`.
+This mode cannot be combined with `--entity`, `--include-data-flow`, `--context`
+or `--evidence-only`.
+
+For one OpenAPI request, each side needs the existing compiler capture and an
+exact W07 mapping and release pin. See the
+[OpenAPI impact guide](production-scope.md#compare-a-required-property-change-in-a-bound-openapi-request)
+for the static rechecks and unresolved frontier.
 
 ```sh
 kgmaker impact --workspace after/workspace.json --before-workspace before/workspace.json \
   --scope production --format json @server/openapi.json
 ```
+
+For a selected `.sql` path, an explicit HTTP mapping on either side keeps
+HTTP handling authoritative. The Flyway comparison can report one typed JPA
+attribute to recheck after one later versioned column-type change in the same
+persistence realm. See the
+[Flyway example and evidence limits](flyway-workspace-proofs.md#compare-one-later-flyway-column-type-change).
 
 ## query
 

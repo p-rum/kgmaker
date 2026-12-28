@@ -13,7 +13,7 @@ def _occurrence(record):
     return record['path'], record['sha256'], record['range']
 
 
-def _capture_side(path, contract_path):
+def _capture_side(path, contract_path, *, flyway=None):
     scope = 'production'
     workspace = load_workspace(path)
     _, coverage, _, graph, _ = snapshot_workspace(path)
@@ -30,6 +30,8 @@ def _capture_side(path, contract_path):
                 for key in ('source_release_id', 'target_release_id'))
     ]
     if not relevant:
+        if flyway is not None:
+            flyway.append((workspace, coverage, graph))
         return None, ['CONTRACT_MAPPING_MISSING']
     selected = [item for item in relevant if releases[item['source_release_id']]['scope'] == scope]
     if not selected:
@@ -112,21 +114,26 @@ def _capture_side(path, contract_path):
 
 
 def contract_impact(before_workspace, workspace, contract_path):
-    """Report just the selected static handler and caller, with both captures."""
+    """Report a scoped static dependency from both validated captures."""
     result = {
         'scope': 'production', 'status': 'PARTIAL', 'changed_files': [contract_path],
         'change': None, 'affected': [], 'unresolved_frontier': [],
         'runtime_execution': 'NOT_OBSERVED', 'payload_compatibility': 'UNKNOWN', 'deployment': 'UNKNOWN',
     }
     captures = []
+    flyway = [] if contract_path.endswith('.sql') else None
     for side, path in (('before', before_workspace), ('after', workspace)):
         try:
-            captured, reasons = _capture_side(path, contract_path)
+            captured, reasons = (_capture_side(path, contract_path, flyway=flyway) if flyway is not None
+                                 else _capture_side(path, contract_path))
         except RemoteMappingError as error:
             captured, reasons = None, [error.diagnostic['code']]
         if captured is None:
             result['unresolved_frontier'].append({'side': side, 'path': contract_path, 'reasons': reasons})
         captures.append(captured)
+    if flyway is not None and len(flyway) == 2:
+        from .flyway_impact import flyway_type_impact
+        return flyway_type_impact(*flyway, contract_path, result)
     if result['unresolved_frontier']:
         return result
 
