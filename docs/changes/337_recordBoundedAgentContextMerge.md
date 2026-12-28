@@ -32,3 +32,27 @@ describes the existing inventory format and planning command.
 - NOT_RUN for the full suite, native compiler replay and hosted checks on this
   documentation change. The planner fixture covers the corrected delivery field
   and its direct dependency effect.
+
+## 2026-12-28 main update
+
+The current base is `97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5`.
+Integration with previous PR head `4c3d5309907e590cd35f6b3dc144536bbfeb07f2`
+had one conflict in the [change record index](README.md), where both branches
+inserted a row at the top. The index retains record 337 above 333 and 332.
+The T061-S02 delivery and verification fields from [#319](https://github.com/p-rum/kgmaker/pull/319)
+are unchanged.
+
+- PASS with 63 tests and zero skips on each side using
+  `python -B -m pytest -q -p no:cacheprovider tests/test_completion.py tests/test_completion_handoff.py`
+  in Cloud. Both runs returned raw exit 0.
+- PASS with the exact planner and the full 154-row inventory copied into
+  separate targets. T047-S08 changes from `resume` to `none`. The stale S08
+  blocker disappears from T047-S09 and T047-S12. The planner dispatches S09.
+  S12 still waits on S06 and S09. All declared dependency edges and planner
+  input bytes were preserved during planning. This verifies planning
+  behavior for the recorded evidence. T013, T014 and T003-S07-W07 retain
+  their `MERGED/PARTIAL` evidence, and T037 remains conditional for stored
+  views.
+- PASS for the four-file indexed diff check on the current base.
+- NOT_RUN for the full suite, native compiler replay and hosted checks on
+  this updated pair.
