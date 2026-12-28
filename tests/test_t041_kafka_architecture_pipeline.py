@@ -63,6 +63,11 @@ def _t041_kafka_fixture_sha256(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
+def _t041_proof_digest(record):
+    canonical_record = json.dumps(record, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    return sha256(canonical_record.encode("utf-8")).hexdigest()
+
+
 def _git(repo, *args):
     return subprocess.run(
         ["git", "-C", str(repo), "-c", "core.hooksPath=/dev/null", *args],
@@ -423,9 +428,13 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         projections = {"positive": _oracle(document, expected["positive"])}
         resources = {"positive": _resource_oracle(document, captures["positive"], expected["resources"],
                                                    tmp_path, selected)}
-        consumed = [edge for edge in document.edges if edge.relation == "consumes_from_channel"]
+        transport = [edge for edge in document.edges
+                     if edge.relation in {"publishes_to_channel", "consumes_from_channel"}]
+        resource_edges = [edge for edge in document.edges if edge not in transport]
+        assert len(transport) == 4 and len(resource_edges) == 3
+        consumed = [edge for edge in transport if edge.relation == "consumes_from_channel"]
         assert len(consumed) == 2
-        for edge in consumed:
+        for edge in transport:
             report = json.loads(_public(tmp_path, capsys, "explain", *read, "--snapshot", topology_input.name,
                                        "--graph-snapshot", graph_path.name, "--element", edge.id))
             realm = edge.attributes["broker_realm"]
@@ -436,7 +445,11 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
             assert report["capture_id"] == captures["positive"]["capture_id"]
             assert report["view_fingerprint"] == document.content_fingerprint
             assert report["mapping_ids"] == [mapping_id] and set(report["release_ids"]) == {writer_id, listener_id}
-            assert (report["broker_realm"], report["topic"], report["consumer_group"]) == (realm, TOPIC, GROUP)
+            assert (report["broker_realm"], report["topic"]) == (realm, TOPIC)
+            if edge in consumed:
+                assert report["consumer_group"] == GROUP
+            else:
+                assert "consumer_group" not in report
             assert {field: report[field] for field in ABSENCE} == ABSENCE
             assert report["evidence"] and report["provenance"]
             locators = {(item["repo_id"], item["path"]): item for item in report["source_locators"]}
@@ -445,16 +458,70 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
             assert required.keys() <= locators.keys(), (required, report["source_locators"], report["unavailable_references"])
             assert all(locators[key]["source_sha256"] == digest for key, digest in required.items())
             assert all("OrdersTestListener.java" not in path for _, path in locators)
-            _write(tmp_path / f"explain-{realm}.json", report)
+            if edge in consumed:
+                _write(tmp_path / f"explain-{realm}.json", report)
+
+        data_proofs = {proof["id"]: proof for proof in captures["positive"]["data_document"]["provenance"]}
+        database = expected["resources"]["database"]
+        query_source = database["query_source"]
+        query_hash = _t041_kafka_fixture_sha256(tmp_path / database["repo_id"] / query_source)
+        unavailable = {
+            "declares_external_system": "@workspace/manifest.json",
+            "depends_on": source_key(database["repo_id"], database["migration_source"]),
+        }
+        for edge in resource_edges:
+            report = json.loads(_public(tmp_path, capsys, "explain", *read, "--snapshot", topology_input.name,
+                                       "--graph-snapshot", graph_path.name, "--element", edge.id))
+            assert (report["status"], report["graph_status"], report["current_source_status"]) == (
+                "EXPLAINED", "BOUND_PUBLIC_SNAPSHOT", "NOT_CHECKED",
+            )
+            assert report["capture_id"] == captures["positive"]["capture_id"]
+            assert report["view_fingerprint"] == document.content_fingerprint
+            assert report["scope"] == "production" and report["context_ids"] == edge.attributes["context_ids"]
+            assert report["element_id"] == edge.id and report["resolution_status"] == edge.resolution_status
+            assert report["runtime_availability"] == report["deployment"] == "UNKNOWN"
+            exact_evidence = [row for row in report["evidence"] if row["owner_id"] == edge.id]
+            assert any(row["evidence_refs"] == sorted(edge.evidence_refs)
+                       and row["evidence_kinds"] == sorted(edge.evidence_kinds)
+                       and row["supporting_refs"] == sorted(edge.supporting_refs)
+                       and row["contradicting_refs"] == sorted(edge.contradicting_refs)
+                       and row["unknown_refs"] == sorted(edge.unknown_refs) for row in exact_evidence)
+            public_proofs = {(row["reference_id"], row["original_payload_hash"], row["evidence_kind"], row["polarity"])
+                             for row in report["provenance"]}
+            assert {(ref, _t041_proof_digest(data_proofs[ref]), data_proofs[ref]["evidence_kind"],
+                     data_proofs[ref]["polarity"]) for ref in edge.evidence_refs} <= public_proofs
+            assert all(row["evidence_kind"] != "RUNTIME_OBSERVED" for row in report["provenance"])
+            if edge.relation in unavailable:
+                assert {"reference_id": unavailable[edge.relation], "reason": "SOURCE_LOCATOR_UNAVAILABLE"} in (
+                    report["unavailable_references"]
+                )
+            if edge.relation == "declares_external_system":
+                assert report["source_locators"] == []
+            else:
+                assert any((row["repo_id"], row["path"], row["source_sha256"], row["status"]) == (
+                    database["repo_id"], query_source, query_hash, "NOT_CHECKED",
+                ) for row in report["source_locators"])
+                assert all(row["path"] != database["migration_source"] for row in report["source_locators"])
 
         rejected_view = _public(tmp_path, capsys, "topology", "--capture-snapshot", "wrong-realm.json")
-        (tmp_path / "wrong-topology.json").write_bytes(rejected_view)
+        wrong_snapshot = tmp_path / "wrong-topology.json"
+        wrong_snapshot.write_bytes(rejected_view)
+        observed.update(_fingerprints([wrong_snapshot]))
         wrong_document = ViewDocument.from_dict(json.loads(rejected_view)["document"])
         projections["wrong_realm"] = _oracle(wrong_document, expected["wrong_realm"])
         resources["wrong_realm"] = _resource_oracle(wrong_document, captures["wrong-realm"], expected["resources"],
                                                    tmp_path, selected)
         assert any(row.kind == "unresolved_topology_boundary" and
                    rejected["id"] in row.attributes.get("origin_binding_ids", []) for row in wrong_document.nodes)
+        formerly_bound, = [edge for edge in consumed if edge.attributes["broker_realm"] == "cluster-a"]
+        unknown = json.loads(_public(
+            tmp_path, capsys, "explain", "--capture-snapshot", "wrong-realm.json", "--scope", "production",
+            "--snapshot", "wrong-topology.json", "--element", formerly_bound.id,
+        ))
+        assert (unknown["status"], unknown["coverage_status"], unknown["view_fingerprint"]) == (
+            "UNKNOWN_ELEMENT", "PARTIAL", wrong_document.content_fingerprint,
+        )
+        assert unknown["evidence"] == unknown["provenance"] == unknown["source_locators"] == []
 
         output = "reports/topology"
         receipt = _public(tmp_path, capsys, "export", *read, "--output", output)
