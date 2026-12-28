@@ -1065,11 +1065,12 @@ An edge seen only in the earlier incomplete capture is `not_observed_after`.
 
 `kgmaker.interfaces.project_http_consumers(workspace, graph, scope="production",
 source_coverage=coverage)` projects selected typed W06 requests into the shared
-interfaces view. Lazy definitions remain distinct from static terminal intent;
-Feign caller occurrences and same-path calls keep their original IDs. No client
-is run, and runtime/remote service binding stays unknown. See
-[HTTP consumers](docs/http-consumers.md) for the explicit snapshot example and
-proof/compatibility boundaries. No new CLI command is introduced.
+interfaces view. It also accepts a bounded, compiler-selected TypeScript DOM
+POST as a declared request. Lazy definitions remain distinct from static
+terminal intent. Feign caller occurrences and same-path calls keep their
+original IDs. Runtime remains unobserved, and W07 mapping requires explicit
+release declarations. See [HTTP consumers](docs/http-consumers.md) for the
+snapshot example and evidence boundaries.
 
 T025 revision2 adds optional `java-local-operations-1` compiler evidence for a
 bounded Java literal/local-variable subset. It keeps source CFG ordering as

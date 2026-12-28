@@ -15,12 +15,87 @@ from .analysis_model import digest, file_hash, safe_path
 from .model import Edge, KnowledgeGraph, Node
 
 VERSION = 'http-client-execution-2'
+FRONTEND_VERSION = 'typescript-dom-post-1'
+FRONTEND_CAPABILITY = 'typed-dom-post-v1'
 WEB = 'org.springframework.web.reactive.function.client.WebClient'
 REST = 'org.springframework.web.client.RestClient'
 MONO = 'reactor.core.publisher.Mono'
 FLUX = 'reactor.core.publisher.Flux'
 FEIGN = 'org.springframework.cloud.openfeign.FeignClient'
 VERBS = {'get', 'post', 'put', 'patch', 'delete', 'head', 'options'}
+
+
+def frontend_dom_hash(context):
+    """Use only the pinned DOM declaration present in the selected compiler inputs."""
+    worker = context.get('worker')
+    project = context.get('project')
+    rules = context.get('framework_rule_versions')
+    if (context.get('language') != 'typescript' or not isinstance(rules, dict)
+            or rules.get('http') != FRONTEND_VERSION or not isinstance(worker, dict)
+            or worker.get('compiler_version') != '5.7.3'
+            or not isinstance(worker.get('capabilities'), list)
+            or FRONTEND_CAPABILITY not in worker['capabilities']
+            or not isinstance(worker.get('distribution'), list) or not isinstance(project, dict)
+            or not isinstance(project.get('input_files'), list)):
+        return None
+    libraries = []
+    for item in worker['distribution']:
+        if not isinstance(item, dict) or not isinstance(item.get('path'), str):
+            continue
+        path = Path(item['path'])
+        if (path.is_absolute() and path.name == 'typescript.js' and path.parent.name == 'lib'
+                and path.parent.parent.name == 'typescript'):
+            libraries.append(str(path.with_name('lib.dom.d.ts')))
+    if len(libraries) != 1:
+        return None
+    hashes = [item.get('sha256') for item in project['input_files']
+              if isinstance(item, dict) and item.get('path') == libraries[0]]
+    if len(hashes) == 1 and isinstance(hashes[0], str) and re.fullmatch(r'[0-9a-f]{64}', hashes[0]):
+        return hashes[0]
+    return None
+
+
+def valid_frontend_http_request(site, target, caller, context, dom_hash, *, prefix=''):
+    """Validate the exact selected compiler call and the narrow versioned marker."""
+    marker = site.get('dom_http_request')
+    if (not dom_hash or not isinstance(marker, dict)
+            or set(marker) != {'rule', 'method', 'route', 'route_range'}
+            or marker['rule'] != FRONTEND_VERSION or marker['method'] != 'POST'
+            or not isinstance(marker['route'], str) or len(marker['route']) > 2048
+            or not re.fullmatch(r'(?:/[A-Za-z0-9_-]+)+', marker['route'])
+            or site.get('context_id') != context['id'] or site.get('invocation_kind') != 'CALL'
+            or site.get('evidence_kind') != 'SYMBOL_RESOLVED' or site.get('argument_mapping_status') != 'PROVEN'
+            or not isinstance(site.get('path'), str) or not isinstance(site.get('sha256'), str)
+            or context.get('source_files', {}).get(site['path']) != site['sha256']
+            or not isinstance(caller, dict) or caller.get('kind') != 'function'
+            or any(caller.get(key) != site.get(key) for key in ('path', 'sha256', 'context_id'))
+            or not isinstance(target, dict) or target.get('context_id') != context['id']
+            or target.get('origin') != 'dependency' or target.get('kind') != 'function'
+            or target.get('name') != 'fetch' or target.get('sha256') != dom_hash
+            or target.get('path') != prefix + 'dependency/typescript/lib/lib.dom.d.ts'):
+        return False
+    offsets = ('start', 'end', 'start_line', 'end_line')
+    call, route = site.get('range'), marker['route_range']
+    columns = ('start_column', 'end_column')
+    return (all(isinstance(span, dict) and all(type(span.get(key)) is int for key in offsets)
+                for span in (call, route))
+            and set(route) == set(offsets + columns)
+            and all(type(route[key]) is int and route[key] >= 1 for key in columns)
+            and 0 <= call['start'] <= route['start'] < route['end'] <= call['end']
+            and 1 <= call['start_line'] <= route['start_line'] <= route['end_line'] <= call['end_line'])
+
+
+def validate_frontend_requests(response, context):
+    sites = [site for site in response['call_sites'] if 'dom_http_request' in site]
+    if not sites:
+        return
+    from .worker_protocol import WorkerError
+
+    symbols = {symbol['id']: symbol for symbol in response['symbols']}
+    dom_hash = frontend_dom_hash(context)
+    if any(not valid_frontend_http_request(site, symbols.get(site.get('declared_target')),
+             symbols.get(site['caller']), context, dom_hash) for site in sites):
+        raise WorkerError('Invalid TypeScript DOM POST source or compiler witness', 'INVALID_PROTOCOL')
 
 
 def uri_parts(value):
@@ -172,8 +247,8 @@ def _merge(left, right):
 
 
 class _Projection:
-    def __init__(self, graph, context):
-        self.graph, self.context = graph, context
+    def __init__(self, graph, context, *, rule=VERSION):
+        self.graph, self.context, self.rule = graph, context, rule
         self.symbols = {s['id']: s for s in graph.symbols}
         self.sites = {s['id']: s for s in graph.call_sites if s.get('context_id') == context['id']}
         self.requests, self.handled, self.diagnostics = {}, set(), []
@@ -569,6 +644,9 @@ class _Projection:
                 value = self.new(site, family, symbol['name'].upper(), _Value(), site['caller'], True)
                 self.escape(value.origins, 'HTTP_TYPED_IR_UNAVAILABLE')
                 self.issue('HTTP_TYPED_IR_UNAVAILABLE', site)
+        return self.emit()
+
+    def emit(self):
         nodes, edges, evidence = list(self.graph.nodes), list(self.graph.edges), list(self.graph.evidence)
         indexed = {n.id: n for n in nodes}
         for item in self.requests.values():
@@ -587,14 +665,14 @@ class _Projection:
             metadata.update(context_id=self.context['id'], repo_id=self.context.get('repo_id'), module=self.context.get('module'),
                 source_set=self.context.get('source_set'), execution_status=status, runtime_availability='UNKNOWN',
                 runtime_execution='NOT_OBSERVED', terminal_call_site_ids=[s for s, _ in terminals],
-                chain_call_site_ids=sorted(item['chain_call_site_ids']), unknown_reasons=sorted(item['unknown_reasons']), rule_version=VERSION)
+                chain_call_site_ids=sorted(item['chain_call_site_ids']), unknown_reasons=sorted(item['unknown_reasons']), rule_version=self.rule)
             nodes.append(Node(item['id'], 'http_request_definition', str(item['method'] or 'UNKNOWN') + ' ' + (item['path'] or '(URI unknown)'),
                 site.get('path') or caller.path, line=(site.get('range') or {}).get('start_line'), scope=caller.scope,
                 role='contract', origin=caller.origin, metadata=metadata))
             for source, relation, original in [(item['caller'], 'defines_http_request', item['origin_call_site'])] + [(s, 'may_execute_http_request', s) for s, _ in terminals]:
                 call = self.sites.get(original) or site
                 proof = {'kind': 'FRAMEWORK_DERIVED', 'source': source, 'target': item['id'], 'relation': relation,
-                         'call_site': original, 'context_ids': [self.context['id']], 'rule': VERSION,
+                         'call_site': original, 'context_ids': [self.context['id']], 'rule': self.rule,
                          'source_file': call.get('path'), 'source_range': call.get('range'), 'sha256': call.get('sha256'),
                          'runtime_execution': 'NOT_OBSERVED', 'runtime_availability': 'UNKNOWN'}
                 identity = 'evidence:' + digest(proof)
@@ -606,3 +684,18 @@ class _Projection:
 
 def augment_http_graph(graph: KnowledgeGraph, bodies: list[dict], context: dict) -> KnowledgeGraph:
     return _Projection(graph, context).finish(bodies)
+
+
+
+def augment_frontend_http_graph(graph, context):
+    """Project validated DOM POST call sites through the existing HTTP evidence model."""
+    sites = [site for site in graph.call_sites if 'dom_http_request' in site]
+    if not sites:
+        return graph
+    projection = _Projection(graph, context, rule=FRONTEND_VERSION)
+    for site in sites:
+        marker = site['dom_http_request']
+        request = projection.new(site, 'DOM_FETCH', 'POST', _Value(), site['caller'], False)
+        projection.update_uri(request.origins, _Value('literal', literal=marker['route']),
+                              {**site, 'range': marker['route_range']})
+    return projection.emit()
