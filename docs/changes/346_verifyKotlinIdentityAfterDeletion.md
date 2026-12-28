@@ -30,3 +30,42 @@ configuration, schemas and migration instructions require no changes.
 The full suite, Windows and hosted checks are `NOT_RUN`. T047-AC02 stays
 `PARTIAL`. Additional signatures, TypeScript, explicit legacy reindex
 and incremental graph publication have separate verification scopes.
+
+## Current main integration, 2026-12-28
+
+The draft at `c305c1cebd8279023bef73f04746efe8577f3434` was combined in Cloud
+with main `b4fdee5ab695995ff82b77ffef1fee6f1570e767` after
+[#322](https://github.com/p-rum/kgmaker/pull/322) merged. The sole conflict
+was the [change record index](README.md). It retains 346, 337, 333 and 332
+in descending order. The merged T047-S08 inventory and acceptance rows
+are preserved.
+
+The previous integration tree `d968d88fc4e54134e366ccd5a62adcbeb10f8ed0`
+passed the isolated K1/K2 selector and all 17 symbol-identity tests with
+zero skips and raw exit 0. Its source, worker, test and fixture trees
+match this integration. The fresh Linux replay also verified the pinned
+worker artifact hashes before rerunning both native cases.
+
+- PASS with 2 cases, zero skips and raw exit 0 for
+  `tests/test_symbol_identity.py::test_native_removing_preceding_declaration_preserves_logical_key`.
+- PASS with 63 cases, zero skips and raw exit 0 for
+  `tests/test_completion.py tests/test_completion_handoff.py` using isolated targets.
+- PASS for the indexed diff check and the exact patch replay on current main.
+- NOT_RUN for the full standard suite, Windows and hosted checks on this
+  integration. T047-AC02 remains `PARTIAL`. The pull request remains a draft.
+
+## Integration after the TypeScript launcher merge, 2026-12-28
+
+Main `95936172841f67548bdc702f0c619a3cf5cfe804` includes #320, #332,
+#334 and #333. The only conflict was the changelog index. The index keeps
+records 349, 348, 347, 346 and 337 in descending order. The merged S05,
+S08 and T061-S02 ledger entries are preserved. The draft's test file
+retains its published bytes.
+
+On current source/test tree `9cf524014519092757ad8ca2e31dbd549054792a`,
+all 17 native symbol-identity tests passed in Cloud with zero skips and
+raw exit 0. Both deletion cases ran with actual pinned K1 and K2 and
+JDK 21. The final docs-inclusive candidate passed 63 completion and
+handoff cases with zero skips and raw exit 0. The indexed diff passed.
+Broader T047-AC02 remains PARTIAL. The full standard suite and hosted
+verification for this integration are unrun. The PR stays in draft.

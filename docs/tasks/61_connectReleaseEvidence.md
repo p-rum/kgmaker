@@ -107,6 +107,8 @@ incomplete failure/pass pair, tampered digest, sensitive payload and unrelated
 repository. Run `test_memory.py`, `test_delivery.py` and `test_provenance.py`
 and the [W07 scenario](T003-S11-07-fullEndToEndAcceptance.md) when available.
 
+Implementation and scoped checks for T061-AC03, T061-AC04 are recorded in [Change 333](../changes/333_traceIncidentRegressions.md).
+
 ## Compatibility and definition of done
 
 Read existing tasks and traces without migration or implicit writes. Use optional
