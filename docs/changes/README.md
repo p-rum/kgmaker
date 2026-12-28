@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [367](367_verifyPinnedRESTOwnerDeclarations.md) | Verify pinned REST owner declarations and consumer boundary |
 | [366](366_verifyPinnedKotlinCorpusResets.md) | Verify the pinned Kotlin MVC corpus resets |
 | [365](365_verifyPinnedAngularCorpusOmission.md) | Verify the pinned Angular corpus omission |
 | [364](364_consolidateT039AcceptanceEvidence.md) | Consolidate bounded T039 acceptance evidence |
