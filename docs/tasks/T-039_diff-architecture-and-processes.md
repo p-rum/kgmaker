@@ -6,7 +6,7 @@
 - Date: 2026-10-20
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
-- Depends on: [T037](T-037_invalidate-derived-views.md); [T038](T-038_publish-view-artifacts-atomically.md).
+- Depends on: [T032](T-032_persist-process-review.md); [T037](T-037_invalidate-derived-views.md); [T038](T-038_publish-view-artifacts-atomically.md).
 - Branch: `feat/t039-diff-architecture-and-processes`
 - PR title: `feat(t039): diff architecture and processes`
 - Primary modules: `view_diff.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
