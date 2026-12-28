@@ -132,3 +132,25 @@ configuration file trees match the tree that ran the full standard suite.
 - NOT_RUN for hosted checks, Windows and native compiler replay on the
   current combined tree. The paired T039 comparison in
   [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.
+
+## Standard verification after the TypeScript preflight merge, 2026-12-28
+
+The PR head `283dc14a818cf961cd4fd0c7e5ccdd13db1684d6` combined cleanly with
+main `95936172841f67548bdc702f0c619a3cf5cfe804` after
+[#333](https://github.com/p-rum/kgmaker/pull/333) merged. The tested tree was
+`4719060aad11f961afb200867a76ed2f43db6665`. It retains the process reader
+and its tests from the PR and the TypeScript source and tests from main.
+
+- PASS for the complete standard suite on CPython 3.13.18 in Cloud, with
+  3,822 passes, 1,470 skips, one expected XFAIL and raw exit 0.
+  The command was `python -B -m pytest -q -rs -p no:cacheprovider` with an
+  isolated temporary directory and JUnit output. The Markdown parser was
+  required. Optional worker and Windows cases retain their recorded skips.
+- PASS for 111 reader, planner and handoff cases and 36 selected T034 CLI
+  cases on the integration with this note. Both runs had zero skips and
+  raw exit 0. The CLI selector deselected 21 other cases.
+- PASS for the indexed diff check and exact patch replay on current main.
+  This note is the sole difference from the full-suite tree.
+- NOT_RUN for native compiler replay, Windows and hosted checks on this
+  integration. The paired T039 comparison in
+  [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.

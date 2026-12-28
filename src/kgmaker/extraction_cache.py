@@ -197,13 +197,14 @@ def retain(metadata, context_ids):
 class InspectionStages:
     """Execute live stages and retain bounded metadata without authorizing replay."""
 
-    def __init__(self, root, selected, argv, *, timeout, cancel_file):
+    def __init__(self, root, selected, argv, *, timeout, cancel_file, launch_observation=None):
         self.root, self.selected = Path(root), deepcopy(selected)
         self.argv = list(argv)
         self.cancel_file = Path(cancel_file) if cancel_file is not None else None
         self.deadline = time.monotonic() + timeout
         self.engine = engine_fingerprint()
-        self._launch_observation = _capture_launch(self.argv)
+        self._launch_observation = (_capture_launch(self.argv) if launch_observation is None
+                                    else launch_observation)
         observed, complete = self._launch_observation
         self.launch = observed if complete else None
         worker = selected.get('worker', {})
