@@ -68,3 +68,34 @@ bytes. The T032 reader matches main.
   checks finished. Per-side
   documentary or conflict inputs, cross-release pairing and aggregate
   T039 acceptance retain their separate scopes.
+
+## Standard verification after the process-return report merge, 2026-12-28
+
+The draft head `2a5a256f33e8e7df11c574d75ca9c9315bd26a91` combined cleanly with
+main `1a5827b50916a5d3b628c11d27543ecfff522da5` after
+[#327](https://github.com/p-rum/kgmaker/pull/327) merged. The tested tree was
+`6aaf8633d5e77c0f5e145c95671cbd59c0daba61`. The T039 product and test files
+match the draft. The T032 reader and T043 report and tests match main.
+
+- PASS for the complete standard suite on CPython 3.13.18 in Cloud, with
+  3,836 passes, 1,470 skips, one expected XFAIL and raw exit 0.
+  The command was `python -B -m pytest -q -rs -p no:cacheprovider` with an
+  isolated temporary directory and JUnit output. The Markdown parser was
+  required. Optional worker and Windows cases retain their recorded skips.
+
+Current main `9f921969341f909efed53e15a682110e3604c38b` also includes
+[#336](https://github.com/p-rum/kgmaker/pull/336). That merge updates five
+documentation files. Every non-documentation path matches the full-suite
+tree. The three reconciled change records are preserved in this integration.
+
+- PASS on the current combined tree with six paired cases, zero skips,
+  48 deselections and raw exit 0 using `-k effective_review` in
+  `tests/test_t039_diff_architecture_and_processes.py`.
+- PASS on that tree with 175 focused cases, zero skips and raw exit 0
+  across T032, both T039 comparison modules, completion planning and
+  handoff. This selection includes the six paired cases.
+- PASS for the indexed diff check and exact patch replay on current main.
+- NOT_RUN for Windows and hosted checks on this integration. The draft
+  targets main and awaits independent T045 review. Per-side documentary
+  and conflict inputs, cross-release pairing and aggregate T039 acceptance
+  retain their separate scopes.

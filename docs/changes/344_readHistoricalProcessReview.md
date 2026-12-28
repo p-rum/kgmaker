@@ -154,3 +154,15 @@ and its tests from the PR and the TypeScript source and tests from main.
 - NOT_RUN for native compiler replay, Windows and hosted checks on this
   integration. The paired T039 comparison in
   [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.
+
+## Verified merge, 2026-12-28
+
+[#329](https://github.com/p-rum/kgmaker/pull/329) merged as
+`6d6ce2dcb7feb33d114b07ca3853be13955351fc`. Ordered parents
+`95936172841f67548bdc702f0c619a3cf5cfe804` and
+`4d7664e91cf848ea4b474761039af7274d7d8031` produce the reviewed tree
+`b11019e9149f8069371a1cd12e9054f7ab0cb847`. Whole standard evidence was
+3,822 passes, 1,470 skips and one expected failure, raw exit 0. The final
+reader/planner and CLI selections passed 111 and 36 tests respectively
+without skips. The historical-head reader is available for the separate
+paired-review acceptance in #330. [T045 review](https://github.com/p-rum/kgmaker/pull/329#pullrequestreview-6525224308)
