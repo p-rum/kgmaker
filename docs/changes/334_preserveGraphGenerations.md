@@ -303,3 +303,18 @@ exit 0 on the same product sources after selecting the pinned built workers.
 The first invocation used an inherited worker directory and exited 1 during
 fixture setup. The Windows standard-user pilot and customer runtime validation
 were outside these local checks.
+
+## Integration after the S08 ledger merge, 2026-12-28
+
+Previous PR head `775dda650cf0a960ac6d2d3e3f069c5ce619a173`.
+Main `b4fdee5ab695995ff82b77ffef1fee6f1570e767` merged the S08 delivery
+record in #322. The only conflict was the changelog index. The index keeps
+337, 334, 333 and 332 in descending order. Both acceptance and progress
+updates are retained.
+
+The production and test bytes match the previous PR head. Its exact full
+Cloud suite passed 3,817 tests with 1,468 skips, one expected failure and
+raw exit 0. Its focused and pinned K1/K2 evidence is recorded above. The
+isolated combination with the actual new main tree passed 99 completion,
+handoff and atomic generation tests with zero skips and raw exit 0. The
+indexed diff check passed.
