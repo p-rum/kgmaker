@@ -606,6 +606,62 @@ def test_actual_same_url_versions_require_explicit_pair_and_keep_candidate_set(r
     assert declared['payload_compatibility']=='UNKNOWN' and declared['runtime_execution']=='NOT_OBSERVED'
 
 
+@pytest.mark.parametrize('real_http_pair', ['java'], indirect=True)
+def test_native_http_topology_rejects_release_only_mismatch(real_http_pair, tmp_path):
+    from kgmaker.service_topology import capture_topology_inputs
+    from test_t019_add_architecture_json_cli import file_snapshot, run_cli, write
+
+    workspace, graph, coverage, _ = real_http_pair
+    original = Path(workspace['_manifest_path'])
+    positive_manifest = original.with_name('t041-http-release-positive.json')
+    positive_manifest.write_bytes(original.read_bytes())
+    _declare_real_pair({**workspace, '_manifest_path': str(positive_manifest)}, graph, coverage, 'HTTP')
+
+    declaration = json.loads(positive_manifest.read_bytes())
+    target, = [release for release in declaration['remote_mapping']['releases']
+               if release['id'] == 'target-release']
+    assert target['release'] == 'declared-v1' and target['service_id'] == 'orders'
+    target['release'] = 'declared-v2'
+    wrong_manifest = write(original.with_name('t041-http-release-mismatch.json'), declaration)
+
+    before_sources = file_snapshot(original.parent)
+    positive = capture_topology_inputs(positive_manifest)
+    rejected = capture_topology_inputs(wrong_manifest)
+    assert positive['actual_selection'] == rejected['actual_selection']
+    for captured, label in ((positive, 'declared-v1'), (rejected, 'declared-v2')):
+        release, = [row for row in captured['release_bindings'] if row['id'] == 'target-release']
+        assert release == {**target, 'release': label}
+
+    unresolved, = [row for row in rejected['remote_document']['nodes'] if row['kind'] == 'remote_binding']
+    assert unresolved['resolution_status'] == 'UNRESOLVED'
+    assert unresolved['attributes']['candidates'] == []
+    assert unresolved['attributes']['unresolved_mapping_ids'] == ['explicit-pair']
+    assert 'REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE' in unresolved['attributes']['reasons']
+
+    positive_capture = write(tmp_path / 'positive.json', positive)
+    rejected_capture = write(tmp_path / 'release-mismatch.json', rejected)
+    before_captures = file_snapshot(tmp_path)
+    documents = []
+    for path in (positive_capture, rejected_capture):
+        status = run_cli('topology', '--root', tmp_path, '--capture-snapshot', path, '--scope', 'production')
+        assert (status.returncode, status.stderr) == (0, '')
+        documents.append(json.loads(status.stdout)['document'])
+    control, negative = documents
+    confirmed, = [edge for edge in control['edges'] if edge['relation'] == 'remote_http_request_response']
+    assert (confirmed['source'], confirmed['target']) == ('service:checkout', 'service:orders')
+    assert confirmed['attributes']['origin_mapping_ids'] == ['explicit-pair']
+    assert confirmed['attributes']['runtime_execution'] == 'NOT_OBSERVED'
+    assert confirmed['attributes']['runtime_availability'] == 'UNKNOWN'
+    assert not any(edge['relation'] == 'remote_http_request_response' for edge in negative['edges'])
+    boundary, = [node for node in negative['nodes'] if node['kind'] == 'unresolved_topology_boundary'
+                 and node['attributes'].get('origin_binding_ids') == [unresolved['id']]]
+    assert boundary['attributes']['source_resolution_status'] == 'UNRESOLVED'
+    assert boundary['attributes']['scope'] == 'production'
+    assert boundary['attributes']['runtime_availability'] == 'UNKNOWN'
+    assert file_snapshot(original.parent) == before_sources
+    assert file_snapshot(tmp_path) == before_captures
+
+
 def test_non_json_capture_keys_have_fixed_error_not_raw_digest_exception():
     specimen=trusted_protocol_specimen();specimen[3]['contract_capture']['files'][('malformed','PRIVATE_KEY_SENTINEL')]={}
     with pytest.raises(ValueError) as raised:solve(specimen)

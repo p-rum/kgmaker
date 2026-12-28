@@ -14,6 +14,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | [346](346_verifyKotlinIdentityAfterDeletion.md) | Verify Kotlin identity after deleting a preceding declaration |
 | [345](345_comparePairedProcessReviewHeads.md) | Compare paired process review heads |
 | [344](344_readHistoricalProcessReview.md) | Read a historical process review decision |
+| [343](343_verifyHttpReleaseOnlyTopologyNegative.md) | Verify HTTP release-only rejection in public topology |
 | [342](342_boundProcessReturnBindingDetails.md) | Bound process return-consumer details per call occurrence |
 | [340](340_verifyKafkaArchitectureResources.md) | Verify static data resources in the Kafka architecture fixture |
 | [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
