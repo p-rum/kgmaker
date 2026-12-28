@@ -2125,6 +2125,550 @@
         "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
         "binding": "UNAVAILABLE",
         "stdout_sha256": "cccf6bb63f0176733c97c455737a29d4a2a9d99191e375c416092fe213c3c5fd"
+      },
+      "source_only_resources": {
+        "receipt": "../changes/376_measurePairedAngularRESTResources.md",
+        "scope": "SOURCE_ONLY production",
+        "evidence": {
+          "serialization": "UTF-8 JSON with sorted keys, compact separators and one final LF",
+          "sha256": "7bd1dd6983441364874d24ab84369437a27369815188a8a0d38110a2c521dc4e",
+          "data": {
+            "commands": [
+              "scan --no-docs separately per exact repository",
+              "architecture interfaces --catalog http-providers --capture-local --format json",
+              "architecture interfaces --catalog http-consumers --capture-local --format json"
+            ],
+            "host": {
+              "affinity": [
+                0,
+                1,
+                2,
+                3,
+                4
+              ],
+              "cpu_max": "400000 100000",
+              "filesystem": "tmpfs",
+              "fresh_no_index": true,
+              "git": "git version 2.56.1",
+              "kernel": "6.18.64",
+              "load_after": [
+                0.97900390625,
+                0.51416015625,
+                0.3837890625
+              ],
+              "load_before": [
+                0.173828125,
+                0.1591796875,
+                0.2607421875
+              ],
+              "machine": "x86_64",
+              "maximum_rss_units": "KiB",
+              "measurement": "fresh lean launcher perf_counter_ns and wait4",
+              "memory_max": "17179869184",
+              "os_cache_drop": false,
+              "processor": "AMD EPYC 7763 64-Core Processor",
+              "python": "3.12.14"
+            },
+            "product": {
+              "commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+              "tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+              "verified_package_paths": 178,
+              "wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f"
+            },
+            "runs": [
+              {
+                "git_metadata_excluded_from_read_fence": true,
+                "graphs": {
+                  "angular": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 507,
+                    "evidence": 507,
+                    "files": 233,
+                    "index_bytes": 1165796,
+                    "index_sha256": "136e740d838e8fc1c01ae266abe557aa6edd4ad6140544690ee1f3eb8fbf1ecb",
+                    "nodes": 549,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 228,
+                      "test": 100,
+                      "unknown": 221
+                    }
+                  },
+                  "rest": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 1343,
+                    "evidence": 1343,
+                    "files": 133,
+                    "index_bytes": 3017504,
+                    "index_sha256": "e972f82ee371f955aee0933be278ae10a14f6d71de143ed90802338691efaaaf",
+                    "nodes": 1018,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 633,
+                      "test": 348,
+                      "unknown": 37
+                    }
+                  }
+                },
+                "indexed_workspace_files": 498,
+                "no_index_scans": {
+                  "angular": {
+                    "elapsed_ns": 2370845711,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 38744,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "217aa1b4d3f6798ca848e17b3b2e8fc96efc062a768831d5f4eb3e42f254d958"
+                  },
+                  "rest": {
+                    "elapsed_ns": 2504797878,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 88148,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "edd39cf19b41d2d1d97b57df877273dc1c2803b273459074ae20b24d700761a6"
+                  }
+                },
+                "ordered_reads": [
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6530652599,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82836,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 1,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6747433825,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82760,
+                    "raw_exit": 0,
+                    "round": 1,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6652449877,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 81680,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 2,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6290174358,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82760,
+                    "raw_exit": 0,
+                    "round": 2,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 5818748212,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9384,
+                    "max_rss_kib": 82712,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 3,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 5972785655,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82744,
+                    "raw_exit": 0,
+                    "round": 3,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6137706768,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82696,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 4,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 5962682544,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 81576,
+                    "raw_exit": 0,
+                    "round": 4,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6517744232,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9384,
+                    "max_rss_kib": 82780,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 5,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6762198489,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 81716,
+                    "raw_exit": 0,
+                    "round": 5,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  }
+                ],
+                "seed": 21,
+                "tracked_files": 493,
+                "tracked_index_workspace_unchanged": true
+              },
+              {
+                "git_metadata_excluded_from_read_fence": true,
+                "graphs": {
+                  "angular": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 507,
+                    "evidence": 507,
+                    "files": 233,
+                    "index_bytes": 1165796,
+                    "index_sha256": "4c1b8a1f5eb72ac46b0b5ac136579e43c6d8e534f15d6574748331e49c73ba37",
+                    "nodes": 549,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 228,
+                      "test": 100,
+                      "unknown": 221
+                    }
+                  },
+                  "rest": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 1343,
+                    "evidence": 1343,
+                    "files": 133,
+                    "index_bytes": 3017504,
+                    "index_sha256": "c5bca43e82fabbb594fc2d618d675cbc755135caebe22a9deb002a4ddbbcd5cb",
+                    "nodes": 1018,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 633,
+                      "test": 348,
+                      "unknown": 37
+                    }
+                  }
+                },
+                "indexed_workspace_files": 498,
+                "no_index_scans": {
+                  "angular": {
+                    "elapsed_ns": 2833060611,
+                    "launcher_rss_before_spawn_kib": 9392,
+                    "max_rss_kib": 38708,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "217aa1b4d3f6798ca848e17b3b2e8fc96efc062a768831d5f4eb3e42f254d958"
+                  },
+                  "rest": {
+                    "elapsed_ns": 2941901356,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 89292,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "edd39cf19b41d2d1d97b57df877273dc1c2803b273459074ae20b24d700761a6"
+                  }
+                },
+                "ordered_reads": [
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6094390616,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82628,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 1,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6882996350,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 83680,
+                    "raw_exit": 0,
+                    "round": 1,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6851680303,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9384,
+                    "max_rss_kib": 83564,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 2,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6339370653,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82696,
+                    "raw_exit": 0,
+                    "round": 2,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6436374427,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9384,
+                    "max_rss_kib": 83692,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 3,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6178013048,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82724,
+                    "raw_exit": 0,
+                    "round": 3,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6547873888,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 83728,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 4,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 7001391201,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 83764,
+                    "raw_exit": 0,
+                    "round": 4,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  },
+                  {
+                    "catalog": "http-providers",
+                    "elapsed_ns": 6931784023,
+                    "interfaces": 38,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 83568,
+                    "raw_exit": 0,
+                    "required_owner_operations": 10,
+                    "round": 5,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "6bdd7fcd73f876c884b6459f28958334f26d75d0083783d5e39de35f094d8357"
+                  },
+                  {
+                    "catalog": "http-consumers",
+                    "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                    "elapsed_ns": 6244110357,
+                    "interfaces": 0,
+                    "launcher_rss_before_spawn_kib": 9388,
+                    "max_rss_kib": 82628,
+                    "raw_exit": 0,
+                    "round": 5,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "36bd3050ea0a6693d5751aa8f86d8128e1ef8642c788d9cfa58919e4c5807d5f"
+                  }
+                ],
+                "seed": 22,
+                "tracked_files": 493,
+                "tracked_index_workspace_unchanged": true
+              }
+            ],
+            "scope": "SOURCE_ONLY",
+            "target_build_executed": false,
+            "target_dependencies_installed": false,
+            "target_runtime_executed": false,
+            "targets": {
+              "angular": {
+                "commit": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+                "tree": "a7d5d5688a782b44f233f13c6c77ae9feafba6be"
+              },
+              "rest": {
+                "commit": "476026ae8bc519b197bc70d55f936b3c6449972d",
+                "tree": "de888513debfd09deb97914e418758af63078ea4"
+              }
+            },
+            "workspace_manifest": {
+              "repositories": [
+                {
+                  "id": "angular",
+                  "path": "angular",
+                  "revision": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+                  "role": "frontend"
+                },
+                {
+                  "id": "rest",
+                  "path": "rest",
+                  "revision": "476026ae8bc519b197bc70d55f936b3c6449972d",
+                  "role": "backend"
+                }
+              ],
+              "schema_version": 1,
+              "service_ownership": {
+                "schema_version": 1,
+                "services": [
+                  {
+                    "external_systems": [],
+                    "id": "petclinic",
+                    "modules": [],
+                    "roots": [
+                      {
+                        "path": "src/main/java",
+                        "repo_id": "rest"
+                      },
+                      {
+                        "path": "src/app",
+                        "repo_id": "angular"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "services": [
+                {
+                  "backend_repo": "rest",
+                  "contract": {
+                    "path": "src/main/resources/openapi.yml",
+                    "repo_id": "rest"
+                  },
+                  "frontend_repos": [
+                    "angular"
+                  ],
+                  "id": "petclinic",
+                  "provider_path_prefix": "/api",
+                  "transport": "http"
+                }
+              ],
+              "workspace_id": "paired-petclinic-resource"
+            },
+            "workspace_manifest_sha256": "ccb81f1ee5fe34fa0c69d5a01b290da8ec2a961ef9489736a509c4c5c678a2a4"
+          }
+        }
       }
     }
   },
@@ -2134,7 +2678,6 @@
     "Static counts do not measure runtime coverage."
   ],
   "open_controls": [
-    "complete compiler and unsupported-case matrix",
-    "paired Angular/REST workspace cold/warm timing, memory, index size and coverage measurements"
+    "complete compiler and unsupported-case matrix"
   ]
 }
