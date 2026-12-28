@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [355](355_preserveLegacyCompilerContexts.md) | Preserve legacy compiler handoffs and TypeScript selection coverage |
 | [354](354_replayPerSideProcessReviewEvidence.md) | Replay explicit per-side evidence for effective process review |
 | [353](353_verifyCapturedTopologyEdgeExplanations.md) | Verify captured topology edge explanations |
 | [352](352_captureTypedTypeScriptPost.md) | Capture a bounded TypeScript DOM POST as an explicit HTTP contract consumer |

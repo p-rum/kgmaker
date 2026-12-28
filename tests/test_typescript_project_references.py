@@ -261,6 +261,7 @@ def test_new_alias_dependency_after_preflight_cannot_replace_last_graph(tmp_path
 def test_legacy_typescript_selection_is_replaced_without_duplicate_contexts(tmp_path, monkeypatch, legacy_format):
     from kgmaker import inspection as inspection_module
     from kgmaker.analysis_model import digest
+    from kgmaker.http_execution import FRONTEND_VERSION
 
     (tmp_path / 'src').mkdir()
     (tmp_path / 'src/app.ts').write_text(
@@ -282,6 +283,8 @@ def test_legacy_typescript_selection_is_replaced_without_duplicate_contexts(tmp_
 
     def legacy_context(*args, **kwargs):
         selected = real_context(*args, **kwargs)
+        # Historical TypeScript captures did not contain the additive DOM POST rule.
+        selected['framework_rule_versions'].pop('http', None)
         payload = {key: selected.get(key) for key in legacy_fields}
         if legacy_format == 'interim-kotlin-fields':
             payload.update(kotlin_backend=None, kotlin_version=None)
@@ -296,10 +299,13 @@ def test_legacy_typescript_selection_is_replaced_without_duplicate_contexts(tmp_
         legacy = inspect(tmp_path)
     old_contexts = [c for c in legacy['graph']['contexts'] if c.get('analyzer_version')]
     assert len(old_contexts) == 1
+    assert 'http' not in old_contexts[0]['framework_rule_versions']
     current = inspect(tmp_path)
     contexts = [c for c in current['graph']['contexts'] if c.get('analyzer_version')]
     assert len(contexts) == 1, contexts
     assert contexts[0]['id'] == current['context']['id']
+    assert contexts[0]['id'] != old_contexts[0]['id']
     assert contexts[0]['freshness'] == 'CONTENT_VERIFIED'
+    assert contexts[0]['framework_rule_versions']['http'] == FRONTEND_VERSION
     assert len(current['graph']['call_sites']) == 1
     assert all(site['context_id'] == contexts[0]['id'] for site in current['graph']['call_sites'])
