@@ -56,6 +56,18 @@ nonempty status strings remain opaque upstream status, produce an explicit URI
 UNKNOWN reason and never become a resolved route or observed network call. The
 projector does not add another URI interpreter or extend upstream client support.
 
+For TypeScript 5.7.3, the same catalogue also accepts a compiler-bound DOM
+`fetch('/relative-path', {method: 'POST', body: 'literal'})` from a selected
+function. The route has one or more simple ASCII path segments. Both options
+must be exact literal properties. Shadowing, call diagnostics, host names,
+dynamic routes, spread or computed options, and missing DOM compiler inputs
+supply no typed request. The evidence records the selected caller/context, call range
+and path literal range. The body is omitted. The collector retains up to 1,000 canonical
+witnesses per compiler result and reports `TS_HTTP_POST_LIMIT` when it omits
+a further witness. The projected state is `DEFINITION_ONLY` with unknown
+runtime availability. A W07 connection still requires exact explicit source
+and provider release declarations.
+
 The separate source-only workspace static HTTP contract projection is documented
 in [historical mapped contract requests](stage-content-cache.md#explicit-mapped-workspace-contract-requests).
 It binds a literal request to an explicit unique service/prefix mapping and

@@ -588,6 +588,10 @@ def validate_context_snapshot(root: Path, context: dict) -> tuple[dict, ...]:
         if not valid_realm:
             raise WorkerError('STALE_INDEX: persistence selection changed; inspect again', 'STALE')
 
+    if context.get("language") == "typescript" and isinstance(rules, dict) and "http" in rules:
+        from .http_execution import frontend_dom_hash
+        if frontend_dom_hash(context) is None:
+            raise WorkerError("STALE_INDEX: DOM HTTP rule or compiler evidence changed; inspect frontend again", "STALE")
     if context.get("language") == "jvm" and isinstance(rules, dict) and "http" in rules:
         from .http_execution import VERSION as HTTP_VERSION
         from .analysis_model import digest

@@ -328,6 +328,12 @@ covers normalized required-property membership for one
 explicit OpenAPI request object. Mutation-driven impact and view invalidation
 remain pending. [Change 350](../changes/350_fingerprintOpenApiRequiredProperties.md).
 
+A bounded TypeScript DOM POST now supplies a typed caller to the existing
+HTTP catalogue and explicit W07 release mapping. This prerequisite captures
+one static dependency witness. The required-field mutation still needs
+before/after impact propagation and an unresolved frontier.
+[Change 352](../changes/352_captureTypedTypeScriptPost.md).
+
 ### T047-S10 — Záznam skutečného ověření
 
 - Větev: `feat/t047-s10-verification-records`.

@@ -2,9 +2,13 @@
 // Bounded, compiler-bound value occurrences. No evaluation or application I/O.
 const path=require('node:path');
 const VERSION=1;
+const POST_RULE='typescript-dom-post-1';
+const POST_LIMIT=1000;
 function collect(api) {
   const {ts,functions,checkerFor,location,binding,siteFor,symbols,facts,context,adapters,diagnostics,resolvedSite}=api;
   const values=new Map(),states=new Map(),setters=new Map(),writes=new Map(),mutated=new Set(),escapes=new Set(),poisoned=new Set();
+  const postCandidates=new Map();
+  let postLimitReported=false;
   const libDom=path.resolve(path.dirname(require.resolve('typescript')),'lib.dom.d.ts');
   const key=n=>binding(n)?.id;
   const symbolAt=n=>{const c=checkerFor(n);let s=c.getSymbolAtLocation(n);return s?.flags&ts.SymbolFlags.Alias?c.getAliasedSymbol(s):s;};
@@ -74,6 +78,10 @@ function collect(api) {
     if((ts.isPostfixUnaryExpression(n)||ts.isPrefixUnaryExpression(n))&&[ts.SyntaxKind.PlusPlusToken,ts.SyntaxKind.MinusMinusToken].includes(n.operator))mutated.add(key(root(n.operand)));
     if(ts.isDeleteExpression(n))mutated.add(key(root(n.expression)));
     if(ts.isCallExpression(n)||ts.isNewExpression(n)) {
+      if(context.framework_rule_versions?.http===POST_RULE&&ts.isCallExpression(n)
+         &&n.arguments.length===2&&ts.isIdentifier(n.expression)&&n.expression.text==='fetch'&&!n.questionDotToken) {
+        rememberPost(n);
+      }
       for(const arg of n.arguments||[])escape(arg);
       const callee=unwrap(n.expression);
       if(ts.isPropertyAccessExpression(callee)||ts.isElementAccessExpression(callee)) {
@@ -97,6 +105,29 @@ function collect(api) {
   for(const id of aliases.keys())if(unsafe.has(representative(id)))mutated.add(id);
   function official(n,name,owner) {
     const s=symbolAt(n);return !poisoned.has(s)&&!!s?.declarations?.length&&s.declarations.every(d=>path.resolve(d.getSourceFile().fileName)===libDom&&d.name?.getText()===name&&(!owner||d.parent.name?.text===owner));
+  }
+  function rememberPost(candidate) {
+    const site=api.httpRequestSite(candidate);
+    if(!site||postCandidates.has(site.id)||!official(candidate.expression,'fetch'))return;
+    const [url,options]=candidate.arguments;
+    if(!ts.isStringLiteral(url)||url.text.length>2048
+        ||!/^(?:\/[A-Za-z0-9_-]+)+$(?![\s\S])/.test(url.text)||!ts.isObjectLiteralExpression(options)
+        ||options.properties.length!==2
+        ||!options.properties.every(p=>ts.isPropertyAssignment(p)&&ts.isIdentifier(p.name)))return;
+    const method=options.properties.find(p=>p.name.text==='method')?.initializer;
+    const body=options.properties.find(p=>p.name.text==='body')?.initializer;
+    if(!method||!body||!ts.isStringLiteral(method)||method.text!=='POST'||!ts.isStringLiteral(body))return;
+    if(postCandidates.size===POST_LIMIT) {
+      if(!postLimitReported)diagnostics.push({code:'TS_HTTP_POST_LIMIT',call_site:site.id,...location(candidate),limit:POST_LIMIT});
+      postLimitReported=true;
+      return;
+    }
+    const marker={rule:POST_RULE,method:'POST',route:url.text,route_range:location(url).range};
+    postCandidates.set(site.id,{site,callee:candidate.expression,marker});
+  }
+  // The full audit may discover a later write. Never expose payload text.
+  for(const {site,callee,marker} of postCandidates.values()) {
+    if(official(callee,'fetch'))site.dom_http_request=marker;
   }
   function occurrence(n,role,extra={}) {
     const loc=location(n),suffix=Object.hasOwn(extra,'projection_key')?':projection:'+encodeURIComponent(String(extra.projection_key)):'';
