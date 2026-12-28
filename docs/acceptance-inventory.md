@@ -2113,6 +2113,9 @@ T032-AC03–AC05 scoped verification on the local candidate covered exact histor
 selection, revalidation, invalid and missing heads, and a damaged later journal entry.
 The three regressions passed within a 141-case run with zero skips. See the
 [implementation and test evidence](changes/344_readHistoricalProcessReview.md).
+The T032-AC04 follow-up covers refusal before opening an ordinary directory
+at the journal path in both read modes. The format-v1 validation, write and
+paired-comparison scopes are tracked in the same record.
 
 ## T033 — read-only process catalog (final review candidate)
 
