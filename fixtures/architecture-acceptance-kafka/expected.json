@@ -32,6 +32,21 @@
       ["consumes_from_channel", "replica", "cluster-b", "orders.created", "orders-index"]
     ]
   },
+  "resources": {
+    "database": {
+      "database_id": "orders-db",
+      "schema_stream_id": "orders-schema",
+      "repo_id": "monorepo",
+      "migration_source": "orders/src/main/resources/db/migration/V1__orders.sql",
+      "query_source": "orders/src/main/java/demo/orders/OrdersRepository.java"
+    },
+    "external_node_id": "external-system:ledger",
+    "edges": [
+      ["declares_external_system", "service:orders", "external-system:ledger"],
+      ["depends_on", "service:orders", "orders-db"],
+      ["reads", "service:orders", "orders-db"]
+    ]
+  },
   "bad_scope_export": {
     "requested_scope": "test",
     "stored_scope": "production",

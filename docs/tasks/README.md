@@ -83,7 +83,7 @@ Check the precise supported variants of upstream dependencies before starting wo
 | T036 | [Render business process report](T-036_render-business-process-report.md) | T033, T035 | See specification |
 | T037 | [Invalidate derived views](T-037_invalidate-derived-views.md) | T018, T032, T033 | See specification |
 | T038 | [Publish view artifacts atomically](T-038_publish-view-artifacts-atomically.md) | T022, T036, T037 | See specification |
-| T039 | [Diff architecture and processes](T-039_diff-architecture-and-processes.md) | T037, T038 | See specification |
+| T039 | [Diff architecture and processes](T-039_diff-architecture-and-processes.md) | T032, T037, T038 | [Revision 2 review comparison](T-039_diff-architecture-and-processes.md#revision-2--compare-effective-process-review-labels) |
 | T040 | [Add agent process instructions](T-040_add-agent-process-instructions.md) | T034, T036 | See specification |
 | T041 | [Verify architecture acceptance](T-041_verify-architecture-acceptance.md) | T020, T021, T022, T038 | See specification |
 | T042 | [Verify process acceptance](T-042_verify-process-acceptance.md) | T035, T036, T038, T040 | See specification |

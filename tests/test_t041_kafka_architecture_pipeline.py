@@ -1,4 +1,4 @@
-"""Native T041 Kafka replay over two disposable Git checkouts."""
+"""Native T041 Kafka and data-resource replay over two disposable Git checkouts."""
 
 from copy import deepcopy
 from hashlib import sha256
@@ -21,10 +21,11 @@ from kgmaker.inspection import (
     worker_home as _locate_t041_kafka_worker,
 )
 from kgmaker.model import KnowledgeGraph
-from kgmaker.store import GRAPH_FILE
+from kgmaker.store import GRAPH_FILE, PUBLICATION_GUARD, PUBLICATION_LOCK
 from kgmaker.worker_protocol import WorkerError
 from kgmaker.workspace import qualified, snapshot_workspace, source_key
 from test_kafka_code_bindings import extra_api_jars
+from test_t015_project_data_resources import jpa_api_jars
 from test_t024_discover_process_triggers import ROOT, api_jars
 from test_t038_publish_view_artifacts_atomically import artifacts
 
@@ -93,6 +94,7 @@ def _tools():
     try:
         _check_t041_kafka_worker_command("jvm", home, kotlin_backend="k1")
         jars = api_jars() + extra_api_jars()
+        persistence_jars = jpa_api_jars()
         stdlib = home / "jvm/target/lib/kotlin-stdlib.jar"
         if not stdlib.is_file():
             raise WorkerError("Pinned K1 Kotlin stdlib unavailable", "TOOLCHAIN_UNAVAILABLE")
@@ -100,10 +102,11 @@ def _tools():
         if error.status != "TOOLCHAIN_UNAVAILABLE":
             raise
         _require_or_skip(str(error))
-    return home, jars + [str(stdlib)], node, rendering, harness
+    return home, jars + [str(stdlib)], persistence_jars, node, rendering, harness
 
 
-def _inspect(root, matrix, home, jars):
+def _inspect(root, matrix, home, jars, persistence_jars):
+    resource = matrix["data_resource"]
     heads = {}
     pins = {"production": {}, "test": {}}
     facts = {}
@@ -121,10 +124,15 @@ def _inspect(root, matrix, home, jars):
             scope, module, source_set = (row["scope"], row["module"], row["id"])
             sources = [path for path in java if source_set_contains(row, path)]
             assert sources
+            build_context = {"spring_profiles": PROFILES}
+            classpath = jars
+            if (repo_id, module, scope) == (resource["repo"], resource["service"], "production"):
+                build_context.update(database_id=resource["database_id"], schema_stream_id=resource["stream_id"])
+                classpath = [*jars, *persistence_jars]
             result = inspect_jvm(
-                repo, home=home, classpath=jars, java_release=21, kotlin_backend="k1",
+                repo, home=home, classpath=classpath, java_release=21, kotlin_backend="k1",
                 module=module, source_set=source_set, scope=scope, sources=sources,
-                project_model={"source_sets": project_rows}, build_context={"spring_profiles": PROFILES},
+                project_model={"source_sets": project_rows}, build_context=build_context,
             )
             assert result["exit_code"] == 0, result["diagnostics"]
             assert not any(".err." in diagnostic.get("code", "") for diagnostic in result["diagnostics"])
@@ -171,14 +179,23 @@ def _t041_kafka_fixture_workspace(matrix, facts):
             "config_files": [{"path": row["config"], "profile": None}], "binders": BINDERS,
             "contract": {**CONTRACT, "release": RELEASE}, "payload": "Order", "code_ref": proof,
         })
+    resource = matrix["data_resource"]
+    repositories = [{"id": name, "role": "backend", "path": name} for name in matrix["source_sets"]]
+    database_repo, = [repo for repo in repositories if repo["id"] == resource["repo"]]
+    database_repo["flyway"] = [{
+        "stream_id": resource["stream_id"], "database_id": resource["database_id"],
+        "locations": [resource["migration_location"]],
+    }]
     return {
         "schema_version": 1, "workspace_id": "t041-kafka-architecture",
-        "repositories": [{"id": name, "role": "backend", "path": name} for name in matrix["source_sets"]],
+        "repositories": repositories,
         "services": [{"id": service, "backend_repo": repo, "frontend_repos": [], "test_repos": [],
                       "transport": "kafka", "contract": CONTRACT} for service, repo, _ in services],
         "service_ownership": {"schema_version": 1, "services": [
             {"id": service, "roots": [{"repo_id": repo, "path": path}],
-             "modules": [{"repo_id": repo, "id": service}], "external_systems": []}
+             "modules": [{"repo_id": repo, "id": service}],
+             "external_systems": [{"id": resource["external_system_id"]}]
+             if (repo, service) == (resource["repo"], resource["service"]) else []}
             for service, repo, path in services]},
         "kafka_bindings": {"schema_version": 2, "clusters": [{"id": name} for name in BINDERS.values()],
                            "bindings": bindings},
@@ -254,7 +271,8 @@ def _oracle(document, expected):
     actual = []
     for edge in document.edges:
         relation, attributes = edge.relation, edge.attributes
-        assert relation in {"publishes_to_channel", "consumes_from_channel"}
+        if relation not in {"publishes_to_channel", "consumes_from_channel"}:
+            continue
         publisher = relation == "publishes_to_channel"
         channel, owner = (edge.target, edge.source) if publisher else (edge.source, edge.target)
         assert owner.startswith("service:")
@@ -265,12 +283,60 @@ def _oracle(document, expected):
     return actual
 
 
+def _resource_oracle(document, capture, expected, root, pins):
+    nodes = [node for node in document.nodes
+             if node.kind in {"database_resource", "unresolved_data_resource", "external_system"}]
+    database, = [node for node in nodes if node.kind == "database_resource"]
+    external, = [node for node in nodes if node.kind == "external_system"]
+    assert len(nodes) == 2 and external.id == expected["external_node_id"]
+    database_expected = expected["database"]
+    fields = ("database_id", "schema_stream_id", "repo_id")
+    assert {key: database.attributes[key] for key in fields} == {key: database_expected[key] for key in fields}
+    expected_contexts = [pins["orders", database_expected["repo_id"], "orders"]]
+    assert database.attributes["context_ids"] == expected_contexts
+    assert database.attributes["derivation"] == ["MIGRATION_DERIVED"]
+    original = capture["data_document"]
+    original_database, = [node for node in original["nodes"] if node["id"] == database.id]
+    assert original_database["attributes"]["data_availability"] == "UNKNOWN"
+    edges = [edge for edge in document.edges if edge.relation not in {"publishes_to_channel", "consumes_from_channel"}]
+    actual = [[edge.relation, edge.source, database_expected["database_id"] if edge.target == database.id
+               else edge.target] for edge in edges]
+    assert sorted(actual) == sorted(expected["edges"])
+    provenance = {proof["id"]: proof for proof in original["provenance"]}
+    for edge in edges:
+        assert edge.evidence_refs and "RUNTIME_OBSERVED" not in edge.evidence_kinds
+        assert edge.attributes["scope"] == "production"
+        assert edge.attributes["runtime_availability"] == edge.attributes["deployment"] == "UNKNOWN"
+    declaration, = [edge for edge in edges if edge.relation == "declares_external_system"]
+    assert declaration.evidence_kinds == ("SOURCE_ONLY",) and declaration.unknown_refs
+    dependency, = [edge for edge in edges if edge.relation == "depends_on"]
+    read, = [edge for edge in edges if edge.relation == "reads"]
+    assert read.evidence_kinds == ("FRAMEWORK_DERIVED",)
+    assert read.attributes["context_ids"] == expected_contexts
+
+    repo = database_expected["repo_id"]
+    migration = database_expected["migration_source"]
+    query = database_expected["query_source"]
+    migration_hash = _t041_kafka_fixture_sha256(root / repo / migration)
+    query_hash = _t041_kafka_fixture_sha256(root / repo / query)
+    assert any(provenance[ref].get("source_id") == source_key(repo, migration)
+               and provenance[ref].get("content_hash") == migration_hash for ref in dependency.evidence_refs)
+    read_proofs = (provenance[ref] for ref in read.evidence_refs)
+    query_proof, = [proof for proof in read_proofs
+                    if proof.get("original_edge", {}).get("relation") == "query_reads"]
+    assert query_proof["context_ids"] == expected_contexts
+    assert query_proof["original_edge"]["context_ids"] == expected_contexts
+    assert query_proof["source_file"] == source_key(repo, query)
+    assert query_proof["content_hash"] == query_hash
+    return actual
+
+
 def _fingerprints(paths):
     return {path: (path.stat().st_mtime_ns, _t041_kafka_fixture_sha256(path)) for path in paths}
 
 
 def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
-    home, jars, node, rendering, harness = _tools()
+    home, jars, persistence_jars, node, rendering, harness = _tools()
     try:
         from markdown_it import MarkdownIt
     except ImportError:
@@ -278,7 +344,7 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
 
     monkeypatch.setenv("GIT_OPTIONAL_LOCKS", "0")
     matrix, expected = (_read(FIXTURE / name) for name in ("matrix.json", "expected.json"))
-    heads, pins, facts = _inspect(tmp_path, matrix, home, jars)
+    heads, pins, facts = _inspect(tmp_path, matrix, home, jars, persistence_jars)
     workspace = _t041_kafka_fixture_workspace(matrix, facts)
     original = _write(tmp_path / "workspace.json", workspace)
     _, _, _, preliminary_graph, _ = snapshot_workspace(original, persist_cache=False)
@@ -355,6 +421,8 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         assert releases["orders-test"]["context_id"] not in raw.decode()
         assert b"OrdersTestListener.java" not in raw
         projections = {"positive": _oracle(document, expected["positive"])}
+        resources = {"positive": _resource_oracle(document, captures["positive"], expected["resources"],
+                                                   tmp_path, selected)}
         consumed = [edge for edge in document.edges if edge.relation == "consumes_from_channel"]
         assert len(consumed) == 2
         for edge in consumed:
@@ -383,6 +451,8 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
         (tmp_path / "wrong-topology.json").write_bytes(rejected_view)
         wrong_document = ViewDocument.from_dict(json.loads(rejected_view)["document"])
         projections["wrong_realm"] = _oracle(wrong_document, expected["wrong_realm"])
+        resources["wrong_realm"] = _resource_oracle(wrong_document, captures["wrong-realm"], expected["resources"],
+                                                   tmp_path, selected)
         assert any(row.kind == "unresolved_topology_boundary" and
                    rejected["id"] in row.attributes.get("origin_binding_ids", []) for row in wrong_document.nodes)
 
@@ -451,11 +521,15 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
     assert render_receipt == {"status": "PASS", "vertices": len(document.nodes), "edges": len(document.edges)}
     assert observed == _fingerprints(observed)
     assert {repo: _git(tmp_path / repo, "rev-parse", "HEAD") for repo in heads} == heads
-    assert all(not _git(tmp_path / repo, "status", "--porcelain") for repo in heads)
+    for repo in heads:
+        checkout = tmp_path / repo
+        assert (checkout / PUBLICATION_GUARD).is_file()
+        assert not (checkout / PUBLICATION_LOCK).exists()
+        assert not _git(checkout, "status", "--porcelain")
     _write(tmp_path / "fixture-receipt.json", {
         "capture_ids": {key: value["capture_id"] for key, value in captures.items()},
         "immutable_inputs_sha256": {path.relative_to(tmp_path).as_posix(): digest for path, (_, digest) in observed.items()},
-        "checkout_heads": heads, "projected_edges": projections, "bad_scope": error,
+        "checkout_heads": heads, "projected_edges": projections, "resource_edges": resources, "bad_scope": error,
         "missing_checkout": {"local_capture": missing, "replayed_view_fingerprint": checked["view_fingerprint"],
                              "current_source_status": checked["current_source_status"],
                              "source_locators": [(row["repo_id"], row["path"], row["status"]) for row in locators]},

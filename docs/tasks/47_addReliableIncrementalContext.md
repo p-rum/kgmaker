@@ -323,7 +323,8 @@ Implementation and scoped checks for T047-AC08 are recorded in [Change 332](../c
 - **T047-R09 / T047-AC09:** Required-field mutace vrátí správný BE+TS dopad a konkrétní cestu; nesouvisející modul není vybrán bez důvodu. Cyklus se nezacyklí. Neznámé FE–BE mapování zůstane unresolved.
 - Ověření: `tests/test_impact_boundaries.py`, ruční golden affected set, recall/precision, negative lookup na nového providera, profil/contract release změna, stale cache a stejné názvy v různých repo.
 
-The first T047-AC09 slice covers normalized required-property membership for one
+The first T047-AC09 slice in [PR #335](https://github.com/p-rum/kgmaker/pull/335)
+covers normalized required-property membership for one
 explicit OpenAPI request object. Mutation-driven impact and view invalidation
 remain pending. [Change 350](../changes/350_fingerprintOpenApiRequiredProperties.md).
 

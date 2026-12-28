@@ -76,3 +76,43 @@ selectors above and included `tests/test_t032_persist_process_review.py`.
 The pinned Javac HTTP fixture passed 1 test with zero skips, raw exit 0.
 The mandatory whole Cloud suite ran from `2026-12-28T02:19:17Z` to `2026-12-28T02:31:17Z`.
 It passed with 3827 PASS, 1470 SKIP and 1 XFAIL, raw pytest exit 0.
+
+## Integration after #327 and #336
+
+Main `9f921969341f909efed53e15a682110e3604c38b` contains [#327](https://github.com/p-rum/kgmaker/pull/327)
+and [#336](https://github.com/p-rum/kgmaker/pull/336). The combined tree `83549f608b945d5cedada7cc82f83c53b7422aec`
+retains the three S09 product and test blobs from the draft, the merged T043
+source and tests, and the published Change 342, 344 and 348 receipts.
+
+- The T013/T014, capture privacy and exact release selectors above, extended with
+  `tests/test_t032_persist_process_review.py` and `tests/test_t043_bound_view_performance.py`,
+  passed 162 tests with zero skips, raw pytest exit 0.
+- The pinned Javac selector above passed 1 test with zero skips, raw pytest exit 0.
+  The K1 worker was rebuilt from the combined source with the existing offline
+  `workers/jvm/build.py --backend k1` and locked dependencies, using Temurin 21.0.6+7.
+  The build returned exit 0 and worker SHA `bf00273fa3f9ab617fae6885f43eef87a90e3fce2d59b45647f3e3128ac93a23`.
+- Whole standard Cloud pytest ran from `2026-12-28T02:57:02Z` to `2026-12-28T03:05:53Z`.
+  3835 PASS, 1470 SKIP and 1 XFAIL, raw pytest exit 0.
+- Indexed diff check passed. The S09 product, test, worker and configuration bytes
+  are the ones from the tested tree. AC09 remains PARTIAL.
+
+## Integration after #325, #330 and #331
+
+Main `071d7c3ff99b44f2cbb7d487c698b495ba693f04` contains [#325](https://github.com/p-rum/kgmaker/pull/325),
+[#330](https://github.com/p-rum/kgmaker/pull/330) and
+[#331](https://github.com/p-rum/kgmaker/pull/331). The exact current S09
+integration `449ae32e37b0e42a2fa87839b128b1ae848c4106` and tested tree `c37784a88686b6a89da4882f04e252199a34d9f4` have
+byte-identical content outside `docs/`, including the root README and every
+source, test, fixture, worker and configuration file. The tests started on the anticipated
+ordered composition before the precursor merges. The actual merged base and
+candidate product were then compared against that composition.
+
+- The prior integration selectors plus `tests/test_t039_diff_architecture_and_processes.py`
+  passed 216 tests with zero skips, raw pytest exit 0.
+- The pinned Javac HTTP selector above passed 1 test with zero skips,
+  raw pytest exit 0. The worker source and locks match the previously rebuilt
+  K1 artifact.
+- Whole standard Cloud pytest ran from `2026-12-28T03:08:56Z` to `2026-12-28T03:17:42Z`.
+  3841 PASS, 1472 SKIP and 1 XFAIL, raw pytest exit 0.
+- Indexed diff check passed. The verified range remains the literal top-level
+  required-property evidence described above. T047-AC09 remains PARTIAL.
