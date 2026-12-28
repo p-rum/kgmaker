@@ -157,9 +157,33 @@ with reasons and no changes. Both valid reports return exit 0. Malformed or
 unavailable inputs and exceeded input or output bounds return exit 2 with
 a bounded JSON diagnostic on stderr and empty stdout. The existing read
 guard uses exit 3 when a snapshot changes while it is being read. The
-command reads only the two supplied snapshots and writes the result to stdout.
+default command reads only the two supplied snapshots and writes the result to stdout.
 [Comparison rules and Python API](process-paths.md#compare-supplied-process-views-t039) ·
 [CLI implementation evidence](changes/247_compareExplicitProcessViewsCli.md).
+
+### Compare effective T032 process review labels
+
+Use two `ProcessView` files and the two `head` tokens from their T032 review
+receipts. Set `BEFORE_REVIEW_HEAD` and `AFTER_REVIEW_HEAD` to those exact
+64-character lowercase hexadecimal tokens. Both receipts must refer to the
+matching process and scope in the local journal under `--root`.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json \
+  --before-review-head "$BEFORE_REVIEW_HEAD" --after-review-head "$AFTER_REVIEW_HEAD" --format json
+```
+
+The usual process, scope, rules and context checks run before a journal read.
+For a comparable pair, `effective_review` reports each head, local identity
+assurance and resolved review status. Its presentation changes are grouped
+by target ID separately from the top-level `changes`.
+If either decision needs its original documentary or conflict capture, or its
+baseline differs from the supplied view, `effective_review` returns
+`NEEDS_REVALIDATION` with empty review changes. The technical report still
+describes the comparable views. On a comparable pair, an unknown head returns
+`REVIEW_HEAD_NOT_FOUND` and exit 2. A missing or malformed paired flag gives
+`INVALID_ARGUMENTS` and exit 2. Both errors leave stdout empty.
+See [verification and scope](changes/345_comparePairedProcessReviewHeads.md).
 
 ## Compare supplied HTTP provider catalogues (T039)
 

@@ -2276,6 +2276,15 @@ bajty výstupů a zachování vstupů i předchozího artefaktu.
 T039 zůstává `PARTIAL`. Stav celé sady a review je v change note.
 [Topologické kontroly a otisky](changes/259_compareServiceTopologyCaptures.md).
 
+### Compare effective T032 process review decisions
+
+Scoped T039-AC02–AC05 on the dependent candidate. Six tests cover paired
+heads, effective label changes, rejection, partial coverage and documentary
+drift. The 150-case run and public CLI witness also preserve snapshot and
+journal inputs. Per-side documentary inputs and cross-release pairing remain
+open. The aggregate T039 status remains `PARTIAL`.
+[Candidate verification](changes/345_comparePairedProcessReviewHeads.md).
+
 ## T040 — instrukce pro výslovně dodaný pohled procesu
 
 | Kritérium | Ověření souborového výřezu | Důkaz |

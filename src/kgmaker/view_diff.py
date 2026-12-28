@@ -159,6 +159,8 @@ def _record_fields(collection, row):
 def _category(collection, field):
     if collection == 'supplied_annotations':
         return 'supplied_annotation'
+    if collection == 'effective_labels':
+        return 'presentation'
     if field == 'label' and collection == 'nodes':
         return 'presentation'
     if field == 'freshness':
@@ -195,6 +197,34 @@ def _boundaries(document):
             for key in _BOUNDARY_FIELDS}
 
 
+def _matching_complete_projections(before, after):
+    return (_complete_projection(before) and _complete_projection(after)
+            and canonical(_projection_limits(before)) == canonical(_projection_limits(after)))
+
+
+def _diff_reviewed_process_views(root, before, after, *, before_head, after_head):
+    from .process_store import read_process_reviews
+
+    result = diff_process_views(before, after)
+    if result['status'] != 'COMPARABLE':
+        return result
+
+    effective_review = {}
+    labels = []
+    for side, view, head in (('before', before, before_head), ('after', after, after_head)):
+        decision = read_process_reviews(root, view, at_head=head)
+        effective_review[side] = {field: decision[field] for field in ('head', 'effective_status', 'identity_assurance')}
+        by_target = {row['target_id']: row['label'] for row in decision['active_annotations'] if 'label' in row}
+        labels.append([{'id': target_id, 'label': label} for target_id, label in by_target.items()])
+    stale = any(binding['effective_status'] == 'NEEDS_REVALIDATION' for binding in effective_review.values())
+    effective_review['status'] = 'NEEDS_REVALIDATION' if stale else 'COMPARABLE'
+    effective_review['changes'] = {} if stale else _record_delta(
+        'effective_labels', *labels, _matching_complete_projections(result['before'], result['after']),
+    )
+    result['effective_review'] = effective_review
+    return result
+
+
 def diff_process_views(before: ProcessView, after: ProcessView) -> dict:
     """Report recorded deltas with the scope, coverage and witnesses of each input.
 
@@ -211,8 +241,7 @@ def diff_process_views(before: ProcessView, after: ProcessView) -> dict:
     if reasons:
         return result
 
-    complete = (_complete_projection(old) and _complete_projection(new)
-                and canonical(_projection_limits(old)) == canonical(_projection_limits(new)))
+    complete = _matching_complete_projections(old, new)
     for collection in ('nodes', 'edges', 'provenance', 'supplied_annotations'):
         if collection == 'supplied_annotations':
             a, b = left['semantic_annotations'], right['semantic_annotations']
