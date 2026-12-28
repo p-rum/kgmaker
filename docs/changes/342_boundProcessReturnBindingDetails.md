@@ -106,3 +106,18 @@ using the bound-view tests, executable-authority case, completion and
 handoff suites. The indexed diff check passed. The earlier real-tool
 and renderer observations remain scoped to their recorded tree. This
 work remains limited to the per-call annex.
+
+## Integration after the TypeScript launcher merge, 2026-12-28
+
+Main `95936172841f67548bdc702f0c619a3cf5cfe804` merged #333. The report
+cap joined cleanly. The updated index and inventories keep the TypeScript
+launcher record and both accepted ledger transitions. The original report
+implementation and regression test bytes are preserved.
+
+The full standard Cloud suite on the exact combined source and test tree
+`497b34eabd8d83baf1025dd9d88d29c93bc5a5ee` passed 3,825 tests with 1,470
+skips and one expected failure, raw exit 0. The final candidate adds this
+receipt to that tree. Its 109 focused bound-view, executable-authority,
+completion and handoff tests passed with zero skips and raw exit 0. The
+indexed diff check passed. The pinned real-tool and renderer observations
+retain their recorded earlier scope.

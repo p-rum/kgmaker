@@ -38,6 +38,12 @@ libraries and loader environment. A change during inspection can return STALE
 (exit 3). See [launcher checks](changes/252_bindJvmLaunchConfiguration.md) and
 [verification library](changes/257_bindLinuxJdkVerifyLibrary.md).
 
+TypeScript inspection captures its launcher inputs before the worker handshake
+and project preflight. If a later observation differs, the command returns
+`STALE` (exit 3). The Linux fixture changes `LD_LIBRARY_PATH` after the project
+response and confirms that analysis never starts and the previous graph and
+views are preserved. [Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
+
 <a id="lokální-zápis-grafu"></a>
 
 ### Local graph publication
