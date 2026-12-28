@@ -2661,6 +2661,13 @@ a zdrojové doklady. Mermaid zpracoval připnutý parser i renderer SVG.
 | T042-AC03 | Technické JSON, Markdown a Mermaid mají společný podklad. Nový výřez ověřuje doklady obou nativních skupin v Markdownu a skutečný Mermaid parser a SVG. #231 ověřil i samostatné Mermaid zobrazení se schváleným popiskem. Vysvětlení kroku a přechodu ve stejném exportu zachovává baseline, otisk a zachycené doklady. Zkrácení vybraného výskytu vrací v režimu `--strict` kód 4. [Dílčí ověření](changes/290_explainSuppliedProcessView.md). Vysvětlení retry má shodnou baseline se společným exportem z HTTP vstupu. Běžný a přísný režim vydají stejný JSON s kódy 0 a 4. [Doklad společného scénáře](changes/292_verifyHttpKafkaRetryFlow.md). | Úplný společný scénář S01 a vysvětlení všech jeho hranic mají stav `NOT_RUN`. |
 | T042-AC06 | Izolovaná nativní sada a přesné počáteční selhání jsou doložené. | Úplná sada, publikace a přejímka mají vlastní doklady přesné revize. |
 
+The combined fixture also follows the accepted branch through a repository call
+before Kafka publication. The separate T015 projection records a framework-derived
+read with the repository and Flyway source locators and unknown data availability.
+The process export and explanation retain the call as an unresolved boundary in
+the same baseline. This is partial evidence for T042-AC01, AC03 and AC05.
+[Static persistence evidence](changes/336_verifyStaticPersistenceEvidence.md).
+
 ## T043 — limity velikosti a výkonu pohledů
 
 | Kritérium | Ověření | Důkaz a rozsah |

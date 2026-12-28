@@ -24,6 +24,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | [340](340_verifyKafkaArchitectureResources.md) | Verify static data resources in the Kafka architecture fixture |
 | [338](338_verifyProcessNodeBudgetBoundary.md) | Verify the exact nested process node budget |
 | [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
+| [336](336_verifyStaticPersistenceEvidence.md) | Verify static persistence evidence in the retry fixture |
 | [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
 | [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
 | [332](332_boundAgentContext.md) | Bound typed task and feature paths and account for omitted safeguards |

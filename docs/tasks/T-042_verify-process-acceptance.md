@@ -35,6 +35,11 @@ in one workspace. The first group's exceptional exit reaches a declared retry
 and DLT. Check each subscription separately, static node and edge status and
 identical explanation JSON for exit codes 0 and 4. Full S01 coverage remains separate.
 
+[Static persistence evidence](../changes/336_verifyStaticPersistenceEvidence.md) extends that fixture with one
+repository call before publication on the accepted branch. T015 establishes the
+static read, while the process export retains an unresolved boundary. The mapped
+unavailable HTTP boundary and full lifecycle still need their own evidence.
+
 ## Inputs, outputs and invariants
 
 Use content-bound graph, provider and workspace snapshots or the explicit documents specified above. Preserve scope, context, logical IDs and provenance. Apply T004 schema and status definitions for COMPLETE, UNKNOWN and RUNTIME_OBSERVED. Pure projections and renderers may read explicit inputs only. They start no processes. Writes require an explicit apply, review, export or cache contract and atomic publication.
