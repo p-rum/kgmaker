@@ -77,3 +77,7 @@ or an equivalent precise boundary until a supported consumer is actually found.
 For supported bindings add a changed required-field case under T047-S09.
 Use T041/T042 for existing service and process checks. Do not create a second
 benchmark runner or infer runtime coverage from static counts.
+
+The [scoped corpus acceptance record](../changes/378_verifyPinnedAngularCompilerCaller.md)
+links the supported Angular caller, the recorded unsupported boundaries,
+and the executable reset and mutation controls.
