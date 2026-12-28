@@ -297,6 +297,13 @@ control, and matches an independent clean capture. Both Kotlin backends passed
 this scoped fixture in the #366 preparation run.
 [Target-deletion verification](../changes/389_verifyKotlinTargetDeletionParity.md).
 
+The K1/K2 comment fixture adds one LF comment before the package declaration.
+The persisted offline update retires the old compiler context. Explicit refresh
+shifts the declaration's source range while preserving its logical key and
+both resolved calls. A clean capture at the same path yields the same
+canonical public graph. T047-AC06 remains PARTIAL.
+[Comment-range verification](../changes/391_verifyKotlinCommentRangeParity.md).
+
 ### T047-S07 — Model a omezená extrakce serverových ochran
 
 - Větev: `feat/t047-s07-safeguard-evidence`.
