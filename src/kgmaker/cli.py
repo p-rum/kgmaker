@@ -1280,7 +1280,7 @@ def build_parser() -> argparse.ArgumentParser:
     impact_parser.add_argument("--format", choices=("text", "json"), default="text")
     impact_parser.add_argument("--scope", choices=("production", "test", "test_fixture", "development", "unknown", "all"), default="all")
     impact_parser.add_argument("--context")
-    impact_parser.add_argument("--before-workspace", type=Path, help="compare a prior local OpenAPI workspace capture")
+    impact_parser.add_argument("--before-workspace", type=Path, help="compare a prior workspace capture for a bound OpenAPI request or a supported Flyway type change")
 
     query_parser = sub.add_parser("query", help="find likely files and declarations")
     query_parser.add_argument("terms", nargs="+", help="words to search in graph names, paths and summaries")

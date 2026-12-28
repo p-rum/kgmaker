@@ -53,26 +53,214 @@ def test_source_only_legacy_mapping_is_unknown_never_available(tmp_path):
     assert (graph.to_dict(),schema)==before
 
 
+def _native_schema_worker(backend):
+    from pathlib import Path
+    import os
+    from kgmaker.inspection import command
+    from kgmaker.worker_protocol import WorkerError
+    from test_t015_project_data_resources import jpa_api_jars
+
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    try:
+        command('jvm', home, kotlin_backend=backend)
+        jars = jpa_api_jars()
+        stdlib = home / 'jvm' / ('target-k2' if backend == 'k2' else 'target') / 'lib/kotlin-stdlib.jar'
+        if not stdlib.is_file():
+            raise WorkerError('pinned stdlib unavailable', 'TOOLCHAIN_UNAVAILABLE')
+    except WorkerError as error:
+        if os.environ.get('KGMAKER_REQUIRE_WORKERS') == '1':
+            pytest.fail(str(error))
+        pytest.skip(str(error))
+    return home, jars, stdlib
+
+
+def test_native_flyway_target_rechecks_only_bound_column(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import json
+    import subprocess
+    import sys
+    from unittest.mock import patch
+
+    from kgmaker import workspace
+    from kgmaker.analysis_model import write_json
+    from kgmaker.cli import main
+    from kgmaker.inspection import inspect_jvm
+    from kgmaker.schema_replay import schema_compatibility, schema_snapshot_fingerprint
+    from kgmaker.workspace import qualified, source_key, split_id
+    from test_t019_add_architecture_json_cli import file_snapshot
+
+    home, jars, stdlib = _native_schema_worker('k1')
+    java_path = 'src/main/java/demo/Money.java'
+    migration_path = 'db/V2__type.sql'
+    migration = b'ALTER TABLE money ALTER COLUMN amount TYPE text;\n'
+    java = b'''package demo;
+import jakarta.persistence.*;
+@Entity @Table(name="money", schema="public") class Money {
+    @Id @Column(name="id", nullable=false) java.lang.Long id;
+    @Column(name="amount", nullable=false, precision=12, scale=2) java.math.BigDecimal amount;
+    @Column(name="label") java.lang.String label;
+    @Column(name="future") java.lang.Long future;
+}
+'''
+
+    def write_manifest(parent, target, name='workspace.json'):
+        manifest = parent / name
+        config = dict(database_id='money', stream_id='main', schemas=['public'],
+                      default_schema='public', locations=['db'], target=target)
+        write_json(manifest, dict(schema_version=1, workspace_id='money', services=[], repositories=[
+            dict(id='backend', role='backend', path='backend', flyway=[config]),
+        ]))
+        return manifest
+
+    def snapshot(manifest):
+        with patch.object(workspace, '_REPO_CACHE', {}):
+            return workspace.snapshot_workspace(manifest)
+
+    def capture(side, target, type_status):
+        checkout = tmp_path / side / 'backend'
+        checkout.mkdir(parents=True)
+        subprocess.run(['git', 'init', '-q', str(checkout)], check=True)
+        files = {
+            java_path: java,
+            'src/main/kotlin/demo/Anchor.kt': b'package demo\nclass Anchor\n',
+            'db/V1__base.sql': (b'CREATE TABLE money (id bigint PRIMARY KEY, amount numeric(12,2) NOT NULL, '
+                               b'label varchar(32), future money_domain);\n'),
+            migration_path: migration,
+        }
+        for path, content in files.items():
+            source = checkout / path
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes(content)
+        result = inspect_jvm(
+            checkout, home=home, kotlin_backend='k1', classpath=[*jars, str(stdlib)], publish=True,
+            build_context=dict(database_id='money', schema_stream_id='main',
+                               persistence_schema='public', flyway_target=target),
+        )
+        assert result['exit_code'] == 0
+        context = result['context']
+        assert context['source_files'][java_path] == hashlib.sha256(java).hexdigest()
+        manifest = write_manifest(checkout.parent, target)
+        _, coverage, _, graph, _ = snapshot(manifest)
+        schema, = coverage['schemas']['backend']
+        assert schema['status'] == 'COMPLETE' and schema['diagnostics'] == []
+        context_id = qualified('backend', context['id'])
+        report = schema_compatibility(schema, graph, context_id=context_id)
+        assert report['deployment_verified'] is False and report['data_availability'] == 'UNASSESSED'
+        items = {row['attribute_name']: row for row in report['items']}
+        assert items['label']['dimensions']['type']['status'] == 'COMPATIBLE'
+        assert items['future']['dimensions']['type']['status'] == 'UNKNOWN'
+        amount = items['amount']
+        assert amount['dimensions']['type'] == {
+            'status': type_status, 'reason': 'CANONICAL_COMPILER_DESCRIPTOR_VS_SQL_TYPE',
+        }
+        assert amount['context_id'] == context_id and amount['evidence_refs']
+        assert split_id(amount['compiler_symbol_id'])[1].endswith(':field:demo.Money.amount:Ljava/math/BigDecimal;')
+        return manifest, schema, amount
+
+    before, old_schema, old = capture('before', '1', 'COMPATIBLE')
+    after, new_schema, new = capture('after', '2', 'CONFLICT')
+    assert old['context_id'] != new['context_id']
+    assert schema_snapshot_fingerprint(old_schema) != schema_snapshot_fingerprint(new_schema)
+    assert old['column_id'] == new['column_id']
+    key = Replay.key('column', ('public', 'money', 'amount'))
+    old_column, new_column = old_schema['objects'][key], new_schema['objects'][key]
+    assert old_column['creation_identity'] == new_column['creation_identity']
+    assert (old_column['data_type'].replace(' ', ''), new_column['data_type']) == ('numeric(12,2)', 'text')
+    altered, = [
+        operation for operation in new_schema['operations'] if operation['evidence']['path'] == migration_path
+    ]
+    locator = {'path': migration_path, 'line': 1, 'statement': 1, 'version': '2',
+               'sha256': hashlib.sha256(migration).hexdigest()}
+    assert altered['kind'] == 'ALTER' and altered['evidence'] == locator
+    assert [qualified('backend', item) for item in altered['targets']] == [new['column_id']]
+    assert locator in new['schema_evidence']
+
+    mismatched = write_manifest(before.parent, '2', 'mismatched.json')
+    _, coverage, _, graph, _ = snapshot(mismatched)
+    wrong_target, = coverage['schemas']['backend']
+    assert schema_snapshot_fingerprint(wrong_target) == schema_snapshot_fingerprint(new_schema)
+    report = schema_compatibility(wrong_target, graph, context_id=old['context_id'])
+    amount, = [item for item in report['items'] if item['attribute_name'] == 'amount']
+    assert amount['dimensions']['type'] == {'status': 'UNKNOWN', 'reason': 'MAPPING_UNPROVEN'}
+
+    path = source_key('backend', migration_path)
+    real_popen = subprocess.Popen
+    allowed_git = {
+        ('git', '-C', str(manifest.parent / 'backend'), 'rev-parse', 'HEAD')
+        for manifest in (before, after)
+    }
+
+    def read_only_git(argv, *args, **kwargs):
+        assert tuple(argv) in allowed_git, argv
+        return real_popen(argv, *args, **kwargs)
+
+    def compare(prior, current):
+        monkeypatch.setattr(sys, 'argv', [
+            'kgmaker', 'impact', '--root', str(tmp_path), '--workspace', str(current),
+            '--before-workspace', str(prior), '--scope', 'production', '--format', 'json', path,
+        ])
+        capsys.readouterr()
+        previous_files = file_snapshot(tmp_path)
+        with patch.object(workspace, '_REPO_CACHE', {}), \
+                patch('subprocess.Popen', side_effect=read_only_git), \
+                patch('socket.create_connection', side_effect=AssertionError('no network')), \
+                pytest.raises(SystemExit) as exit_info:
+            main()
+        output = capsys.readouterr()
+        assert file_snapshot(tmp_path) == previous_files
+        assert (exit_info.value.code, output.err) == (0, ''), output.out
+        return json.loads(output.out)
+
+    measured = compare(before, after)
+    assert measured['scope'] == 'production' and measured['status'] == 'PARTIAL'
+    assert measured['unresolved_frontier'] == []
+    assert measured['runtime_execution'] == 'NOT_OBSERVED'
+    assert measured['deployment'] == measured['payload_compatibility'] == 'UNKNOWN'
+    assert measured['change'] == {
+        'kind': 'FLYWAY_COLUMN_TYPE_CHANGED', 'path': path,
+        'old_fingerprint': schema_snapshot_fingerprint(old_schema),
+        'new_fingerprint': schema_snapshot_fingerprint(new_schema),
+    }
+    assert measured['captures'] == {
+        side: {'context_id': row['context_id'], 'target': row['compiler_symbol_id'],
+               'evidence_refs': row['evidence_refs']}
+        for side, row in (('before', old), ('after', new))
+    }
+    dependent, = measured['affected']
+    assert (dependent['target'], dependent['context_id'], dependent['path']) == (
+        new['compiler_symbol_id'], new['context_id'], source_key('backend', java_path),
+    )
+    assert (dependent['disposition'], dependent['uncertainty']) == ('RECHECK', 'STATIC_CAPTURE_ONLY')
+    assert dependent['reason'] == 'DECLARED_FLYWAY_COLUMN_TYPE_CHANGED'
+    assert dependent['evidence_path'] == [
+        {**locator, 'kind': 'FLYWAY_OPERATION', 'path': path,
+         'operation_id': qualified('backend', altered['id'])},
+        {'kind': 'SCHEMA_COLUMN', 'target': new['column_id'], 'name': ['public', 'money', 'amount'],
+         'old_type': old_column['data_type'], 'new_type': new_column['data_type']},
+        {'kind': 'PERSISTENT_ATTRIBUTE', 'target': new['attribute_id'],
+         'evidence_refs': new['evidence_refs']},
+    ]
+
+    unchanged = compare(after, after)
+    assert unchanged['change'] is None and unchanged['affected'] == [] and unchanged['unresolved_frontier'] == []
+
+    unproven = compare(before, mismatched)
+    assert unproven['change'] is None and unproven['affected'] == [] and 'captures' not in unproven
+    assert unproven['unresolved_frontier'] == [
+        {'side': 'after', 'path': path, 'reasons': ['FLYWAY_TARGET_CONTEXT_UNPROVEN']},
+    ]
+
+
 @pytest.mark.parametrize('backend',['k1','k2'])
 def test_actual_compiler_type_null_decimal_keys_and_later_target_conflict(tmp_path,backend,capsys):
     from kgmaker.schema_replay import schema_compatibility, reconstruct, schema_snapshot_fingerprint
-    from kgmaker.inspection import inspect_jvm, command
+    from kgmaker.inspection import inspect_jvm
     from kgmaker.feature import attach_schema, current_graph as live_graph
     from kgmaker.framework import augment_framework_graph
     from kgmaker.store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, load_graph
-    from kgmaker.worker_protocol import WorkerError
-    from test_t015_project_data_resources import jpa_api_jars
     from pathlib import Path
-    import os,subprocess
-    home=Path(__file__).resolve().parents[1]/'workers'
-    try:
-        command('jvm',home,kotlin_backend=backend)
-        jars=jpa_api_jars()
-        stdlib=home/'jvm'/('target-k2' if backend=='k2' else 'target')/'lib/kotlin-stdlib.jar'
-        if not stdlib.is_file(): raise WorkerError('pinned stdlib unavailable','TOOLCHAIN_UNAVAILABLE')
-    except WorkerError as error:
-        if os.environ.get('KGMAKER_REQUIRE_WORKERS')=='1':pytest.fail(str(error))
-        pytest.skip(str(error))
+    import subprocess
+    home, jars, stdlib = _native_schema_worker(backend)
     subprocess.run(['git','init','-q',str(tmp_path)],check=True)
     source=tmp_path/'src/main/java/demo/Money.java';source.parent.mkdir(parents=True)
     source.write_text('''package demo;

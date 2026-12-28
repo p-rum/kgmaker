@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [390](390_reportScopedFlywayTypeImpact.md) | Report scoped Flyway column-type impact |
 | [389](389_verifyKotlinTargetDeletionParity.md) | Verify Kotlin target-deletion publication parity |
 | [388](388_correctDataFlowCycleTruncation.md) | Correct entity data-flow cycle truncation |
 | [387](387_preserveCurrentGraphReadProof.md) | Preserve current graph read proof during migration |

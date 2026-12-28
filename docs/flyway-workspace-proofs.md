@@ -186,6 +186,45 @@ annotation layouts or implicit naming conventions remain unproven. Test INSERT
 fixtures are checked against an unambiguous selected backend schema. Diagnostics
 reference the test source, schema target and migration scope; no automatic fix occurs.
 
+### Compare one later Flyway column-type change
+
+Use two current local workspace manifests with the same workspace and repository
+identity and the same explicit Flyway configuration except for its target.
+For this example, both manifests select database `money`, stream `main`, schema
+`public` and migration location `db` for repository `backend`. The before
+manifest selects target `1` and the after manifest selects target `2`. Each
+workspace needs a complete migration-derived replay and one matching current
+production JVM build-import context for its target. Keep the module, source set,
+persistence unit and persistence schema consistent.
+
+In the example, the replay adds only `db/V2__type.sql` at target `2`, after the
+same earlier migrations. It contains one supported statement.
+
+```sql
+ALTER TABLE money ALTER COLUMN amount TYPE text;
+```
+
+```sh
+kgmaker impact --workspace after/workspace.json --before-workspace before/workspace.json \
+  --scope production --format json @backend/db/V2__type.sql
+```
+
+The report compares the schema fingerprints. When the same active physical
+column and unchanged typed JPA attribute are bound on both sides, a compatible
+old type and conflicting new type yield one `RECHECK`. In this example,
+`public.money.amount` changes from `numeric(12,2)` to `text` against the Java
+`BigDecimal` attribute `Money.amount`. Its evidence path links the precise
+migration operation, the column identity and the persistent attribute. A
+missing or mismatched context, ambiguous realm or unsupported change yields
+an unresolved frontier. An identical supported capture has no change or affected
+entries. An explicit HTTP mapping on the requested path takes precedence.
+
+This comparison is read-only and `PARTIAL`. It uses captured compiler and
+migration evidence. Runtime execution stays `NOT_OBSERVED`. Deployment and
+payload compatibility stay `UNKNOWN`, and data availability is unassessed.
+Multi-operation migrations and broader dependency traversal remain outside this
+scope. [Change 390](changes/390_reportScopedFlywayTypeImpact.md).
+
 ## Workspace manifest
 
 ```json
