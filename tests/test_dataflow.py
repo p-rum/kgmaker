@@ -82,6 +82,21 @@ fun call(input: Input): Double = unknown(input.x)
         self.assertEqual([], impact_paths(graph, 'ui')['paths'])
         self.assertTrue(impact_paths(graph, 'input', max_depth=1)['truncated'])
 
+    def test_fa35_cycle_depth_limit_requires_an_unvisited_target(self):
+        nodes = [Node(name, 'data_field', name, 'a.kt') for name in ('a', 'b', 'c')]
+        cycle = [Edge('a', 'b', 'maps_to'), Edge('b', 'a', 'maps_to')]
+        cases = ((cycle, False), ([*cycle, Edge('b', 'c', 'maps_to')], True))
+        for edges, expected in cases:
+            with self.subTest(truncated=expected):
+                graph = KnowledgeGraph(1, '.', '', nodes, edges, {})
+                before = graph.to_dict()
+                result = impact_paths(graph, 'a', max_depth=1)
+                self.assertEqual([['a', 'b']], [path['entity_ids'] for path in result['paths']])
+                self.assertEqual(expected, result['truncated'])
+                self.assertEqual(before, graph.to_dict())
+                graph.edges = list(reversed(edges))
+                self.assertEqual(result, impact_paths(graph, 'a', max_depth=1))
+
     def test_comment_only_edit_preserves_field_ids(self):
         before = extract_dataflow({'a.kt': 'data class Input(val x: Double)\n'})
         after = extract_dataflow({'a.kt': '// comment\ndata class Input(val x: Double)\n'})

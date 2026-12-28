@@ -537,6 +537,12 @@ kgmaker semantic apply [-h] [--root ROOT]
 kgmaker impact [-h] [--root ROOT] [--entity ENTITY] [--evidence-only] [--include-data-flow] [--format {text,json}] [--scope {production,test,test_fixture,development,unknown,all}] [--context CONTEXT] [--before-workspace BEFORE_WORKSPACE] [--workspace WORKSPACE] [files ...]
 ```
 
+Entity data-flow impact (`--entity --include-data-flow`) follows supported
+static edges in the selected graph to a depth of 20. In JSON, `truncated`
+is true when an eligible edge at the depth limit leads to an existing,
+unvisited node. A cycle edge returning to a visited node does not set the
+flag. External systems retain their own boundary.
+
 With `--evidence-only --format json`, use local file paths. The optional
 `last_publication` field describes the saved historical invalidation record,
 separate from current path-scoped `affected` results. If a requested path was

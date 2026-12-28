@@ -310,7 +310,8 @@ def impact_paths(graph: KnowledgeGraph, entity: str, max_depth: int = 20) -> dic
     while queue:
         current, steps, chain = queue.popleft()
         if len(steps) >= max_depth:
-            truncated = truncated or bool(adjacency[current])
+            truncated = truncated or any(target in nodes and target not in seen
+                                         for target, _ in adjacency[current])
             continue
         for target, edge in sorted(adjacency[current], key=lambda x: (x[0], x[1].kind)):
             if target in seen or target not in nodes:
