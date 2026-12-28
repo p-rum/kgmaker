@@ -76,7 +76,7 @@ Check the precise supported variants of upstream dependencies before starting wo
 | T029 | [Project process failures](T-029_project-process-failures.md) | T025, T028; T003-S07-W05 | See specification |
 | T030 | [Prepare process label packet](T-030_prepare-process-label-packet.md) | T024, T026 | See specification |
 | T031 | [Validate process annotations](T-031_validate-process-annotations.md) | T023, T030 | See specification |
-| T032 | [Persist process review](T-032_persist-process-review.md) | T031 | See specification |
+| T032 | [Persist process review](T-032_persist-process-review.md) | T031 | [Revision 3 read amendment](T-032_persist-process-review.md#revision-3--read-a-recorded-decision-head) |
 | T033 | [Catalog business processes](T-033_catalog-business-processes.md) | T024, T032 | See specification |
 | T034 | [Add process CLI](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033. Read-only subset T019, T023–T025 | See specification |
 | T035 | [Render business process Mermaid](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | See specification |
