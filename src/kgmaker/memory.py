@@ -409,3 +409,8 @@ def build_capture_episode(
     }
     record["id"] = episode_id(record)
     return validate_episode(record)
+
+def incident_lessons(root, task, journal):
+    """Recall sanitized local incident lineage by task scope, not text similarity."""
+    from .incident_followup import lessons
+    return lessons(root, task, journal)

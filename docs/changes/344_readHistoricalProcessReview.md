@@ -58,3 +58,31 @@ paired-comparison change with an explicit prerequisite on #329.
   The selector deselected 21 other cases in the same module.
 - NOT_RUN for the full suite, Windows, native compiler replay and hosted checks
   on the correction. The scope is the existing local journal reader.
+
+## 2026-12-28 current-main integration
+
+The corrected PR head `720978115ea1576b1cd3713dfeaf706d6ddedb08`
+was integrated in Cloud with main `97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5`.
+The only three-way conflict was the new row in the [change record index](README.md).
+The index retains 344, 333 and 332 in descending order. The process-store
+implementation and its test file match the corrected PR head.
+
+- PASS in the isolated current-base tree with
+  `python -B -m pytest -q -p no:cacheprovider` over the T030, T031, T032,
+  T033 and two T039 modules listed below, plus
+  `tests/test_completion.py` and `tests/test_completion_handoff.py`.
+  This recorded 266 product cases, 16 planner cases and 47 handoff cases,
+  for 329 passes with zero skips and raw exit 0.
+  The product selectors were `tests/test_t030_prepare_process_label_packet.py`,
+  `tests/test_t031_validate_process_annotations.py`,
+  `tests/test_t032_persist_process_review.py`,
+  `tests/test_t033_catalog_business_processes.py`,
+  `tests/test_t039_diff_architecture_and_processes.py` and
+  `tests/test_t039_diff_service_topology.py`.
+- PASS with the same pytest options on `tests/test_t034_add_process_cli.py`
+  and `-k 'explicit_process_review or explicit_process_apply'`. This recorded
+  36 passes with zero skips, 21 deselections and raw exit 0.
+- PASS for the indexed diff check against the current main tree.
+- NOT_RUN for hosted checks, the full standard suite, Windows and native
+  compiler replay on this integration. The paired T039 comparison in
+  [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.

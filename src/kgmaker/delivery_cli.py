@@ -48,6 +48,21 @@ def register(sub):
         child.add_argument('--decisions')
         child.add_argument('--format',choices=('json','markdown'),default='json')
         if action=='export': child.add_argument('--output',required=True)
+    p=sub.add_parser('incident', help='match sanitized local incidents and exact regression evidence')
+    commands=p.add_subparsers(dest='delivery_action', required=True)
+    for action in ('preview', 'import', 'deployment-confirm', 'followup-preview', 'link', 'show', 'cases'):
+        child=commands.add_parser(action); child.add_argument('--root',type=Path,default=Path.cwd())
+        if action in {'preview', 'import', 'deployment-confirm', 'followup-preview', 'link'}:
+            child.add_argument('--input', required=True)
+        if action in {'preview', 'import', 'deployment-confirm'}:
+            child.add_argument('--release', help='exact confined local JSON/Markdown release export')
+        if action in {'import', 'deployment-confirm', 'link'}:
+            child.add_argument('--expected-revision', required=True, type=int)
+        if action == 'show':
+            selector=child.add_mutually_exclusive_group(required=True)
+            selector.add_argument('--incident'); selector.add_argument('--test')
+        if action == 'cases':
+            child.add_argument('--run', required=True, help='exact captured verification reference')
     p=sub.add_parser('trace',help='local identities, optional approval gates and delivery lineage')
     commands=p.add_subparsers(dest='delivery_action',required=True)
     for action in ('identity','policy','register','link','decide','sync-task','sync-analysis','sync-testgen','capture-change','show','check'):
@@ -117,6 +132,24 @@ def run(args):
                                   'readiness':result['readiness'],'output':args.output,
                                   'written':written},ensure_ascii=False,sort_keys=True))
             return 0 if result['readiness']=='READY' else 4
+        elif args.command=='incident':
+            from . import incident_followup as incident
+            if action == 'show':
+                result = incident.lookup(root, incident=args.incident, test=args.test)
+            elif action == 'cases':
+                from .incident_cases import observe
+                result = {'schema_version': 1, 'reference': args.run,
+                          'cases': observe(root, provenance.load(root), args.run)}
+            else:
+                value = incident.read_input(root, args.input)
+                if action == 'deployment-confirm':
+                    result = incident.deployment(root, value, args.release, expected_revision=args.expected_revision)
+                elif action in {'preview', 'import'}:
+                    result = incident.observation(root, value, args.release, write=action=='import',
+                                                  expected_revision=getattr(args,'expected_revision',None))
+                else:
+                    result = incident.followup(root, value, write=action=='link',
+                                               expected_revision=getattr(args,'expected_revision',None))
         elif args.command=='testgen':
             if action=='prepare':
                 result=testgen.prepare(root,args.id,args.target,scope=args.scope,context=args.context,
