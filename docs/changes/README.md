@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [380](380_recordPinnedCorpusMerge.md) | Record the pinned W05 corpus merge |
 | [379](379_recordJavaExecutorHandoffs.md) | Record explicit Java executor handoffs |
 | [378](378_verifyPinnedAngularCompilerCaller.md) | Verify the pinned Angular compiler caller and corpus matrix |
 | [377](377_reportScopedOpenApiRequiredFieldImpact.md) | Report required-field impact for a bound OpenAPI request |
