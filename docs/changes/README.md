@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [386](386_verifyScopedOpenApiReleaseBoundary.md) | Verify the scoped OpenAPI release comparison |
 | [385](385_verifyKotlinBodyPublicationParity.md) | Verify Kotlin body-only publication parity |
 | [383](383_reuseSelectedViewPaths.md) | Reuse selected view paths |
 | [380](380_recordPinnedCorpusMerge.md) | Record the pinned W05 corpus merge |
