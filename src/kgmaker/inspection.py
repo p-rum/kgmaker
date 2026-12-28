@@ -671,7 +671,10 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
                      timeout=120, cancel_file=None, publish=True, strict=False, _from_manifest=False) -> dict:
     root = root.resolve()
     flyway_inputs = _capture_local_flyway_inputs(root, 'frontend') if publish and not _from_manifest else None
+    from .extraction_cache import InspectionStages, _capture_launch, graph_payload
     argv = command("typescript", home)
+    # Project preflight already runs the worker, so bind the launch before either request.
+    launch_observation = _capture_launch(argv)
     meta = handshake(argv, cwd=root)
     meta["distribution"] = distribution("typescript", home)
     before = scan_repository(root)
@@ -703,8 +706,8 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     selected = context(root, before, "typescript", meta, repo_id=repo_id, module=module, source_set=source_set, scope=scope,
                        build_context={"project": preflight["project"], "tsconfig": tsconfig, "ui_framework": ui_framework,
                                       "framework_rule_versions": {"react": UI_RULE_VERSION} if ui_framework == "react" else {}})
-    from .extraction_cache import InspectionStages, graph_payload
-    stages = InspectionStages(root, selected, argv, timeout=timeout, cancel_file=cancel_file)
+    stages = InspectionStages(root, selected, argv, timeout=timeout, cancel_file=cancel_file,
+                              launch_observation=launch_observation)
     response = stages.run('worker-analysis', lambda: sanitize(request_worker(argv,
         {"operation": "analyze", "root": str(root), "tsconfig": tsconfig,
          "ui_framework": ui_framework, "context": selected}, cwd=root, timeout=timeout,
