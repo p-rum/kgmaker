@@ -542,8 +542,9 @@ coverage alongside a local `attributes.truncated = true` marker. Local
 markers appear in `truncated_node_ids` or `truncated_edge_ids` and qualify
 membership changes for that pair. Changes to these lists appear under
 `changes.coverage`.
-Architecture contract and release comparison and effective T032 review
-remain open. [Python implementation and evidence](changes/215_compareCapturedProcessViews.md) ·
+Use [paired T032 review decisions](architecture-json-cli.md#compare-effective-t032-process-review-labels)
+for effective labels from the local review journal. Cross-release pairing remains open.
+[Python implementation and evidence](changes/215_compareCapturedProcessViews.md) ·
 [CLI implementation and evidence](changes/247_compareExplicitProcessViewsCli.md).
 
 ## Input and evidence boundaries

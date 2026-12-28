@@ -260,7 +260,7 @@ with Node 24.22.3 and TypeScript 5.7.3 on Linux. An empty directory added to
 `LD_LIBRARY_PATH` after preflight returns exit 3 and preserves the graph and views.
 A steady launch still publishes resolved evidence with `BYPASS`.
 W01-AC01 remains `PARTIAL` pending verified persistent replay.
-[Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
+[#333](https://github.com/p-rum/kgmaker/pull/333) merged as `95936172`. [Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
 
 ## T003-S10-W02 — reverse dependency indexy
 
@@ -2121,6 +2121,17 @@ na `17e9e736`, původní ověření na `fad4fc6` a přenos na `c2885a6`.
 | T032-AC05 | VERIFIED_IN_SCOPE | `test_review_store_rejects_modified_normalized_context_bindings` odmítá změny i po přepočtu řetězce hashů. `test_forged_hash_binding_is_not_a_raw_context_capture` zachovává vstupní kontrakt T030. |
 | T032-AC06 | VERIFIED_IN_SCOPE | Sloučený POSIX rozsah. 3698 PASS / 2 SKIP / 0 FAIL / 0 ERROR v úplné cloudové sadě, z toho 43 T032 PASS. Reálný uložený Javac 21.0.6/K1 kontext prošel. T045 APPROVE je doložené pro přesný pár. GitHub Actions NEOVĚŘENO. Windows zápis a T034 zůstávají mimo tento rozsah. |
 
+### Read a recorded T032 review head
+
+T032-AC03–AC05 scoped verification on the local candidate covered exact history
+selection, revalidation, invalid and missing heads, and a damaged later journal entry.
+The three regressions passed within a 141-case run with zero skips. See the
+[implementation and test evidence](changes/344_readHistoricalProcessReview.md).
+[#329](https://github.com/p-rum/kgmaker/pull/329) merged as `6d6ce2dc` with the scoped regular-file read correction.
+The T032-AC04 follow-up covers refusal before opening an ordinary directory
+at the journal path in both read modes. The format-v1 validation, write and
+paired-comparison scopes are tracked in the same record.
+
 ## T033 — read-only process catalog (final review candidate)
 
 | AC | Concrete public evidence | Result |
@@ -2271,6 +2282,15 @@ bajty výstupů a zachování vstupů i předchozího artefaktu.
 T039 zůstává `PARTIAL`. Stav celé sady a review je v change note.
 [Topologické kontroly a otisky](changes/259_compareServiceTopologyCaptures.md).
 
+### Compare effective T032 process review decisions
+
+Scoped T039-AC02–AC05 on the dependent candidate. Six tests cover paired
+heads, effective label changes, rejection, partial coverage and documentary
+drift. The 150-case run and public CLI witness also preserve snapshot and
+journal inputs. Per-side documentary inputs and cross-release pairing remain
+open. The aggregate T039 status remains `PARTIAL`.
+[Candidate verification](changes/345_comparePairedProcessReviewHeads.md).
+
 ## T040 — instrukce pro výslovně dodaný pohled procesu
 
 | Kritérium | Ověření souborového výřezu | Důkaz |
@@ -2321,6 +2341,18 @@ konzumenta a `CONTENT_MATCH` pro původní dostupné zdroje monorepa.
 Verze grafů, artefakty, vstupy i stav Git zůstávají doložené.
 Celá T041 a skutečné doručení přes broker mají stav `NOT_RUN`.
 [Příkazy a výsledky](changes/286_verifyMissingKafkaCheckout.md).
+
+## T041 — Static Kafka topology resource evidence
+
+| Criterion | Scoped evidence |
+|---|---|
+| T041-AC02 | The native topology matches the declared database dependency, JPA read and external system edges. Flyway and JPA evidence carry their source locators and exact content hashes. The wrong Kafka realm retains the resource edges and reports the missing Kafka link. |
+| T041-AC04 | A mismatched scope returns code 2 and preserves the inputs and previously published JSON, Markdown and Mermaid artifacts. |
+| T041-AC05 | The JPA read is framework-derived in the selected production context, and the external declaration is source-only. Runtime execution and data availability retain their unobserved and unknown states. |
+
+One native case and ten focused offline cases passed without skips on the
+scoped replay. Aggregate T041 verification remains `NOT_RUN`.
+[Fixture, commands and results](changes/340_verifyKafkaArchitectureResources.md).
 
 ## T014 — current-parent descendant-result transfer
 
@@ -2600,9 +2632,9 @@ a zdrojové doklady. Mermaid zpracoval připnutý parser i renderer SVG.
 
 | Kritérium | Ověření | Důkaz a rozsah |
 |---|---|---|
-| T043-AC01, T043-AC02 | PARTIAL | Regrese ověřují nejdelší přípustný prefix CFG, sdílené hranice a počet návštěv hran při dvojnásobném větvení. Topologie 100 služeb a 10 000 vazeb má doložený uzlový a skokový limit. Proces zachovává přesnou hranici hloubky. CFG a proces ponechávají prvních 256 zdrojových diagnostik na seznam a zveřejňují počty vynechaných řádků. `integrations` a `data-flow` ponechávají nejvýše 256 HTTP řádků v kanonickém pořadí a hlásí počet a otisk vynechaných ID. `data-flow` má samostatný limit 256 vazeb návratové hodnoty s počtem a otiskem vynechaných ID. Souhrnný bajtový rozpočet, širší strukturální mezery a per-call vazby reportu `process` mají vlastní rozsah. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). |
+| T043-AC01, T043-AC02 | PARTIAL | Regrese ověřují nejdelší přípustný prefix CFG, sdílené hranice a počet návštěv hran při dvojnásobném větvení. Topologie 100 služeb a 10 000 vazeb má doložený uzlový a skokový limit. Proces zachovává přesnou hranici hloubky. CFG a proces ponechávají prvních 256 zdrojových diagnostik na seznam a zveřejňují počty vynechaných řádků. `integrations` a `data-flow` ponechávají nejvýše 256 HTTP řádků v kanonickém pořadí a hlásí počet a otisk vynechaných ID. `data-flow` má samostatný limit 256 vazeb návratové hodnoty s počtem a otiskem vynechaných ID. For T043-AC01, [#327](https://github.com/p-rum/kgmaker/pull/327) merged as `1a5827b50916a5d3b628c11d27543ecfff522da5` with a 256-row return-consumer detail cap per process call occurrence, an omission count and a digest. Aggregate bytes and broader structural gaps retain their own scope. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). [Process return-consumer evidence](changes/342_boundProcessReturnBindingDetails.md) |
 | T043-AC03 | VERIFIED_IN_SCOPE | Stejný syntetický vstup a shodné výstupy na stejném Cloud runneru. Cold, warm a maximum alokací Pythonu prošly relativní hranicí 25 %. [Měření a postup](changes/189_reduceBoundedCfgTraversal.md). |
-| T043-AC04, T043-AC05 | PARTIAL | Regrese ověřují neměnnost vstupu, shodu výstupu, původní ID, rozlišení kontextu a zobrazené výstupní hranice. Nadlimitní diagnostika zachovává důvody `UNKNOWN`, strukturální mezery a předchozí soubor při chybě. Ve zkoumaných reportech zůstává `NOT_OBSERVED`. Regrese HTTP a návratové přílohy ověřují zachování původních řádků, scope i stavu pokrytí. Neplatný vynechaný řádek neovlivní vstup ani poslední platný soubor. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). |
+| T043-AC04, T043-AC05 | PARTIAL | Regrese ověřují neměnnost vstupu, shodu výstupu, původní ID, rozlišení kontextu a zobrazené výstupní hranice. Nadlimitní diagnostika zachovává důvody `UNKNOWN`, strukturální mezery a předchozí soubor při chybě. Ve zkoumaných reportech zůstává `NOT_OBSERVED`. Regrese HTTP a návratové přílohy ověřují zachování původních řádků, scope i stavu pokrytí. Neplatný vynechaný řádek neovlivní vstup ani poslední platný soubor. [Doklad HTTP přílohy](changes/219_boundFlowHttpAnnex.md) · [Doklad přílohy vazeb](changes/289_boundDataFlowReturnBindings.md). Process call overflow preserves retained proof and context, and malformed omitted rows preserve the last valid export. [Process return-consumer evidence](changes/342_boundProcessReturnBindingDetails.md) |
 | T043-AC06 | PARTIAL | [PR #173](https://github.com/p-rum/kgmaker/pull/173) je sloučené na `8290606eace7d7c94497cca143fa8e70c0042d38`. Nezávislá kontrola schváleného headu má 26 PASS / 0 SKIP, cílená sada na sloučeném stromu 33 PASS / 0 SKIP. [Implementace](changes/189_reduceBoundedCfgTraversal.md) · [Přesné doklady sloučení](changes/192_recordLocalProcessContextMerge.md#t043--sloučené-omezení-toku-a-diagnostiky). [#203](https://github.com/p-rum/kgmaker/pull/203) je sloučeno jako `ec7e9a9c6ad8d8a0405fb54b73a5eeb44ec7a8cb`. Nativní sada na schváleném headu `fc14eb1` má 141 PASS / 0 SKIP a obě skutečná SVG, raw exit 0. Přímé ověření merge: 141 PASS / 0 SKIP a dvě skutečná SVG s bajty shodnými se schváleným headem, raw exit 0. [Doklad sloučení #203](changes/223_recordMergedEvidence.md). [Výsledky a zbývající ověření](changes/219_boundFlowHttpAnnex.md). |
 
 ## T028 — Potential asynchronous process paths

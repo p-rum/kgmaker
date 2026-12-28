@@ -1038,6 +1038,7 @@ The command uses the same comparison as
 technical changes, presentation changes and evidence within a matching
 process and context. [Comparison rules and Python example](docs/process-paths.md#compare-supplied-process-views-t039) ·
 [Implementation evidence](docs/changes/247_compareExplicitProcessViewsCli.md).
+Supply two recorded review heads to compare [effective T032 labels](docs/architecture-json-cli.md#compare-effective-t032-process-review-labels).
 
 Compare two saved schema-1 HTTP provider catalogues emitted by
 `architecture interfaces --catalog http-providers --format json` using the
@@ -1240,7 +1241,8 @@ packet. An invalid initial predecessor fails before creating coordination state.
 See [API, limits and recovery](docs/process-review-store.md) and the
 [verified merge of the normalized-context repair](docs/changes/152_recordNormalizedProcessReviewMerge.md).
 The [explicit-file review command](docs/process-paths.md#review-supplied-process-files-t034) reuses the T032 store.
-Reviewer identity is locally declared. [Explicit-file apply](docs/process-paths.md#apply-supplied-process-files-t034) stores unapproved proposals. Review lookup by stored revision remains planned.
+Reviewer identity is locally declared. [Explicit-file apply](docs/process-paths.md#apply-supplied-process-files-t034) stores unapproved proposals.
+The Python API can [read a recorded decision head](docs/process-review-store.md#read-a-recorded-decision-head).
 
 ### Explicit process catalog (T033; merged PR79)
 

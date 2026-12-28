@@ -69,3 +69,38 @@ JDK 21. The final docs-inclusive candidate passed 63 completion and
 handoff cases with zero skips and raw exit 0. The indexed diff passed.
 Broader T047-AC02 remains PARTIAL. The full standard suite and hosted
 verification for this integration are unrun. The PR stays in draft.
+
+## Verification after the nested report and receipt merges, 2026-12-28
+
+The integration on main `1a5827b50916a5d3b628c11d27543ecfff522da5` after
+[#327](https://github.com/p-rum/kgmaker/pull/327) retained the published
+symbol-identity test file. The sole conflict was the changelog index.
+It keeps change 346 before 344 and 342.
+
+The full standard suite on tested tree
+`8954f3a9e2899d0866cc5a351e3b7a91cc8f629d` passed 3,830 cases with
+1,472 skips, one expected XFAIL and raw exit 0. In a separate Cloud run
+on those same source and test bytes, all 17 native symbol-identity tests
+passed without skips, raw exit 0. The native run verified the pinned
+K1 and K2 artifacts against their recorded hashes and used JDK 21.
+
+Current main `9f921969341f909efed53e15a682110e3604c38b` adds five
+documentation files through [#336](https://github.com/p-rum/kgmaker/pull/336).
+All source, test, fixture, worker and configuration bytes are identical
+to the tested tree. The broader T047-AC02 criterion remains partial.
+
+## Verification after the paired-review merge, 2026-12-28
+
+Main `535b760ad6cfca2d9d0c978b7359cd4ce5fdc1dc` includes the actual
+[#330](https://github.com/p-rum/kgmaker/pull/330) and
+[#325](https://github.com/p-rum/kgmaker/pull/325) merges. Its product and
+test files match the combined Cloud test tree
+`15e0704da6d5e1afd00133929c88d2925cf7c705` with the Kotlin regression
+applied. The final T039 dependency and verification records are present.
+
+The full standard suite passed 3,836 tests with 1,472 skips, one expected
+XFAIL and raw exit 0. The isolated Kotlin deletion selector passed both
+native backends without skips, raw exit 0, with pinned K1/K2 and JDK 21.
+The documentation differences since the test run consist of the T039
+verification and dependency records and this receipt. Broader T047-AC02
+remains partial.
