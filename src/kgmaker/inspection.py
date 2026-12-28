@@ -615,7 +615,7 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
     graph = augment_field_flow(graph, sanitize(response["bodies"]), selected_context)
     from .criteria_queries import capture_query_facts
     graph = capture_query_facts(graph, sanitize(response["bodies"]), selected_context)
-    if selected_context["language"] == "typescript":
+    if selected_context.get("language") == "typescript":
         from .http_execution import augment_frontend_http_graph
         graph = augment_frontend_http_graph(graph, selected_context)
     KnowledgeGraph.from_dict(graph.to_dict())
