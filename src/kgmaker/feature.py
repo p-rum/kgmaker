@@ -369,6 +369,15 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         _navigation_details(graph, _ranking_query, scope, _details, full_files=full_files)
         return baseline, coverage, sources, graph.nodes
     schema = None
+    from .confluence import CONFLUENCE_CACHE_FILE
+    from .store import capture_publication_side
+    documentation_snapshot = None
+    documentation_error = None
+    if (root / CONFLUENCE_CACHE_FILE).is_file():
+        try:
+            documentation_snapshot = capture_publication_side(root, CONFLUENCE_CACHE_FILE)
+        except (OSError, AnalysisError, ValueError) as error:
+            documentation_error = str(error)
 
     def project_flyway(graph):
         nonlocal schema
@@ -376,6 +385,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         return graph
 
     graph, _, semantic_error = current_graph(root, _flyway_projection=project_flyway)
+    validation_graph = graph
     # Failed artifacts have no parsed nodes, so node-based graph projections
     # correctly omit them. Preserve their scoped coverage gaps separately.
     artifact_diagnostics = [dict(item) for item in graph.diagnostics
@@ -418,11 +428,17 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
                 "dataflow_diagnostics": flow.diagnostics,
                 "limitations": limitations,
                 "unsupported_sources": sorted(p for p, x in sources.items() if not x["supported"])}
-    confluence_index = root / ".kgmaker/confluence-index.json"
-    if confluence_index.is_file():
+    if documentation_error is not None:
+        coverage["limitations"].append("Confluence validation index is unavailable: " + documentation_error)
+    elif documentation_snapshot is not None and documentation_snapshot[1] is not None:
         try:
+            from .analysis_model import decode_json
             from .confluence import current_documentation_assertions
-            assertions = current_documentation_assertions(read_json(confluence_index))
+            assertions = current_documentation_assertions(
+                decode_json(documentation_snapshot[1], CONFLUENCE_CACHE_FILE.name), graph=validation_graph,
+            )
+            if capture_publication_side(root, CONFLUENCE_CACHE_FILE) != documentation_snapshot:
+                raise AnalysisError("Confluence publication changed during snapshot", 3)
             coverage["documentation_conflicts"] = [
                 {key: item.get(key) for key in (
                     "id", "status", "category", "document_file", "section", "authority",
@@ -840,7 +856,7 @@ def _assess_freshness(root: Path, packet: dict) -> tuple[list[str], UnknownCompi
             changes.append("artifact diagnostic source unavailable: " + str(diagnostic.get("path")))
     # External export contents are outside the source manifest. Revalidate the
     # documentation evidence retained in an already prepared packet as well.
-    if current_coverage.get("documentation_conflicts", []) != packet.get("coverage", {}).get("documentation_conflicts", []):
+    if current_coverage.get("documentation_conflicts") != packet.get("coverage", {}).get("documentation_conflicts"):
         changes.append("coverage.documentation_conflicts changed or became stale")
     if packet["baseline"].get("graph_fingerprint_version") != GRAPH_FINGERPRINT_VERSION:
         changes.append("baseline.graph_fingerprint_version changed; prepare a new analysis packet")

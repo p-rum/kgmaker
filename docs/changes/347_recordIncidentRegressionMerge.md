@@ -50,3 +50,11 @@ matches the isolated comparison above. The only conflict was the changelog
 index. Records 347, 337, 333 and 332 remain in descending order. The
 completion and handoff suite passed 63 tests with zero skips and raw exit 0
 on the combination. T047-S09 stays eligible and the planner retires T061-S02.
+
+## Integration after the atomic generation merge, 2026-12-28
+
+Main `fe1193b5d85b5310eaa25a89ed01ebd925d2b4e7` merged #320. The
+changelog and inventories joined cleanly. The candidate changes four ledger
+and change-record files relative to this main, preserving its graph
+publication sources and tests. The isolated completion and handoff suite
+passed 63 tests with zero skips and raw exit 0. The indexed diff check passed.
