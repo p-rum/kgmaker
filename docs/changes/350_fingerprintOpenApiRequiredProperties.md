@@ -74,5 +74,5 @@ The current combined tree passed 124 focused tests with zero skips, raw
 pytest exit 0. This repeated the T013/T014, capture privacy and exact release
 selectors above and included `tests/test_t032_persist_process_review.py`.
 The pinned Javac HTTP fixture passed 1 test with zero skips, raw exit 0.
-The mandatory whole Cloud suite started at `2026-12-28T02:19:17Z` and was
-still running at `2026-12-28T02:20:13Z`. Its current-base result is pending.
+The mandatory whole Cloud suite ran from `2026-12-28T02:19:17Z` to `2026-12-28T02:31:17Z`.
+It passed with 3827 PASS, 1470 SKIP and 1 XFAIL, raw pytest exit 0.
