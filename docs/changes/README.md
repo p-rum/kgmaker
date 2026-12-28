@@ -18,6 +18,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | [343](343_verifyHttpReleaseOnlyTopologyNegative.md) | Verify HTTP release-only rejection in public topology |
 | [342](342_boundProcessReturnBindingDetails.md) | Bound process return-consumer details per call occurrence |
 | [340](340_verifyKafkaArchitectureResources.md) | Verify static data resources in the Kafka architecture fixture |
+| [338](338_verifyProcessNodeBudgetBoundary.md) | Verify the exact nested process node budget |
 | [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
 | [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
 | [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
