@@ -11,6 +11,7 @@ import pytest
 
 from kgmaker import contract_impact
 from kgmaker.analysis_model import digest
+from kgmaker.remote_mapping import resolve_remote_mappings
 from kgmaker.views import ServiceInventoryError, project_service_inventory
 from kgmaker.workspace import load_workspace
 from test_cross_service_contract_mapping import _make_native_typescript_post
@@ -46,7 +47,7 @@ def test_contract_impact_rejects_incompatible_cli_arguments(tmp_path, args):
 def test_native_required_field_rechecks_only_bound_handler_and_caller(tmp_path, monkeypatch):
     before_config, before_capture, before_source, before_call = _make_native_typescript_post(tmp_path / 'before')
     after_config, after_capture, after_source, after_call = _make_native_typescript_post(tmp_path / 'after')
-    before_capture(before_config)
+    before_inputs = before_capture(before_config)
     after_capture(after_config)
     before_root, after_root = before_source.parents[2], after_source.parents[2]
     contract = after_root / 'server/openapi.json'
@@ -114,6 +115,36 @@ def test_native_required_field_rechecks_only_bound_handler_and_caller(tmp_path, 
     assert measured['captures']['before']['raw_contract_sha256'] != measured['captures']['after']['raw_contract_sha256']
     assert all(capture['evidence_refs'] for capture in measured['captures'].values())
     assert measured == run(*compare)
+
+    # The new pair remains exact within the after capture while changing its
+    # release identity relative to the before capture.
+    relabelled = copy.deepcopy(after_config)
+    pair = {'consumer', 'orders'}
+    for release in relabelled['remote_mapping']['releases']:
+        if release['id'] in pair:
+            release['release'] = 'v2'
+    after_inputs = after_capture(relabelled)
+    for (workspace, graph, captured), label in ((before_inputs, 'v1'), (after_inputs, 'v2')):
+        assert {release['id']: release['release'] for release in captured['remote_declarations']['releases']
+                if release['id'] in pair} == dict.fromkeys(pair, label)
+        bindings = resolve_remote_mappings(
+            workspace, graph, captured['canonical_interfaces'], captured=captured, scope='production',
+        )
+        binding, = bindings['bindings']
+        assert binding['resolution_status'] == 'RESOLVED' and binding['mapping_ids'] == ['orders']
+        candidate, = binding['candidates']
+        assert candidate['compatibility'] == 'EXACT_DECLARATION'
+        assert candidate['source_contract'] == candidate['target_contract']
+        assert candidate['source_interface_freshness'] == candidate['target_interface_freshness'] == 'CURRENT'
+
+    assert run(*compare) == {
+        'scope': 'production', 'status': 'PARTIAL', 'changed_files': [contract_path],
+        'change': None, 'affected': [], 'unresolved_frontier': [
+            {'side': 'comparison', 'path': contract_path, 'reasons': ['CONTRACT_BOUNDARY_COMPARISON_UNPROVEN']},
+        ],
+        'runtime_execution': 'NOT_OBSERVED', 'payload_compatibility': 'UNKNOWN', 'deployment': 'UNKNOWN',
+    }
+    after_capture(after_config)
 
     before_manifest, after_manifest = before_root / 'workspace.json', after_root / 'workspace.json'
     snapshot = contract_impact.snapshot_workspace

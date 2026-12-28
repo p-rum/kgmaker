@@ -355,6 +355,13 @@ revalidation for one static route. Dependency traversal, impact propagation
 and other stored views retain separate scope. T047-AC09 remains PARTIAL.
 [Change 356](../changes/356_replayRequiredPropertyTopologyCache.md).
 
+One #366-based native comparison now covers a before pair and an after
+pair with distinct release labels. Each pair resolves against its own
+exact local capture. The public comparison retains a single unresolved
+frontier with an empty affected set when those release identities differ.
+This slice is test coverage of the scoped comparison. T047-AC09 remains
+PARTIAL. [Change 386](../changes/386_verifyScopedOpenApiReleaseBoundary.md).
+
 ### T047-S10 — Záznam skutečného ověření
 
 - Větev: `feat/t047-s10-verification-records`.
