@@ -84,3 +84,32 @@ This Cloud preparation did not run hosted Actions or test Windows. A live
 database, broker and external system, a single mixed HTTP/Kafka fixture, and
 the separate release mismatch in [#328](https://github.com/p-rum/kgmaker/pull/328)
 were outside these checks. Aggregate T041 remains `PLANNED / NOT_RUN`.
+
+## Rejoin after the T043 merge, 2026-12-28
+
+T041-S01 through S05, scoped AC02, AC04 and AC05. [PR #325](https://github.com/p-rum/kgmaker/pull/325)
+head `5362c98df35f541a65d37b04969b83a2dac2809d` was reconciled with `main`
+`1a5827b50916a5d3b628c11d27543ecfff522da5` (tree `d7741436bd47a548ac77fee126368f5c1d9204ca`).
+The change record index retains both 340 and the accepted T043 record 342 in
+numerical order. Existing status and acceptance entries are preserved.
+The two fixture ignores and the guard, active-lock and clean-checkout assertions
+are unchanged from the previous head. Product code, worker sources and test
+expectations outside the original T041 fixture are unchanged relative to main.
+
+The final base `9f921969341f909efed53e15a682110e3604c38b` (tree `9eb77f3dcfa6b68af76896cb68cb33818aae938b`) adds only documentation. The product and test inputs are byte-identical to the tested tree.
+
+Cloud Environment verification on tree `5bf2c9c044b44d583bb34c843315f708123834dc`:
+
+- The native selector above used a freshly built pinned K1 worker, Javac 21.0.6
+  and the locked Mermaid renderer. It passed 1 case with zero skips, raw exit 0.
+  The renderer verified seven vertices and seven edges. The invalid scope did
+  not alter the saved export, and the missing-checkout read kept the surviving
+  source proofs and the captured view.
+- The three offline selectors above passed 10 cases with zero skips, raw exit 0.
+- `python -m pytest -q`: 3830 PASS, 1470 SKIP,
+  1 expected XFAIL, raw pytest exit 0 in standard mode.
+- `git diff --check` and product/test byte parity after the documentation update passed.
+
+This preparation did not run hosted Actions or Windows. The mixed HTTP/Kafka
+fixture, separate release mismatch, and live database, broker and external
+system remain outside this check. Aggregate T041 remains `PLANNED / NOT_RUN`.
