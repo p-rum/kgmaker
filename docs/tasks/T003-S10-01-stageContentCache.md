@@ -58,6 +58,15 @@ tests change locale after analysis and after Mermaid replacement. Both return
 STALE and preserve JSON, Markdown and Mermaid. W01-AC01 remains PARTIAL.
 [Checks](../changes/261_guardIncompleteLaunchInputs.md) · [#116](https://github.com/p-rum/kgmaker/issues/116)
 
+## TypeScript project preflight
+
+Capture the launcher before the TypeScript handshake and reuse the witness
+through project preflight, analysis and publication. On Linux, a changed
+`LD_LIBRARY_PATH` after preflight returns `STALE` and preserves the previous
+generation. The pinned fixture verifies this path and steady successful
+inspection. W01-AC01 remains `PARTIAL` while verified persistent replay is open.
+[Change 348](../changes/348_guardTypeScriptPreflightLaunch.md).
+
 ## Cost of incomplete input coverage
 
 During this bypass retain canonical UTF-8 JSON validation and freshness checks

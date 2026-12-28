@@ -76,6 +76,69 @@ def test_ac01_explicit_operation_versions_preserve_logical_interface(fixture):
     assert new.attributes['contract_bindings'][0]['revision_fingerprint']!=binding['revision_fingerprint']
 
 
+def test_request_required_properties_fingerprint_is_operation_scoped(fixture):
+    contract = fixture[1]
+    document = json.loads(contract.read_text())
+    schemas = document['components']['schemas']
+    schemas['Order']['properties']['label'] = {'type': 'string'}
+    schemas['Order']['required'] = ['label', 'id']
+    schemas['Invoice'] = {'type': 'object', 'properties': {'number': {'type': 'integer'}},
+                          'required': ['number']}
+    invoice = copy.deepcopy(document['paths']['/orders']['post'])
+    invoice['operationId'] = 'invoice'
+    invoice['requestBody']['content']['application/json']['schema']['$ref'] = '#/components/schemas/Invoice'
+    document['paths']['/invoices'] = {'post': invoice}
+
+    def observe(*, formatted=False):
+        contract.write_text(json.dumps(document, sort_keys=formatted, indent=2 if formatted else None))
+        workspace, graph, catalogue = inputs(fixture)
+        projections = attach(workspace, graph, catalogue, capture(workspace, graph))
+        return {node.attributes['normalized_route']: (node, node.attributes['contract_bindings'][0])
+                for node in projections.nodes if node.kind == 'http_interface'}
+
+    initial = observe()
+    schemas['Order']['required'].reverse()
+    formatted = observe(formatted=True)
+    schemas['Order']['required'].remove('label')
+    changed = observe(formatted=True)
+    assert set(initial) == set(formatted) == set(changed) == {'/orders', '/invoices'}
+    field = 'request_required_properties_fingerprint'
+    for route in initial:
+        first_node, first = initial[route]
+        middle_node, middle = formatted[route]
+        last_node, last = changed[route]
+        assert first_node.attributes['logical_id'] == middle_node.attributes['logical_id'] == last_node.attributes['logical_id']
+        assert first['operation_pointer'] == middle['operation_pointer'] == last['operation_pointer']
+        assert first['revision'] == middle['revision'] == last['revision'] == 'v1'
+        assert len({first['raw_sha256'], middle['raw_sha256'], last['raw_sha256']}) == 3
+        assert len({first['revision_fingerprint'], middle['revision_fingerprint'], last['revision_fingerprint']}) == 3
+        assert first[field] == middle[field]
+        assert first[field]['rules_version'] == 'openapi-json-request-required-properties-1'
+        assert len(first[field]['sha256']) == 64
+        assert (first[field] != last[field]) is (route == '/orders')
+        assert {binding['status'] for binding in (first, middle, last)} == {'BOUND_DECLARATION'}
+        assert {binding['payload_compatibility'] for binding in (first, middle, last)} == {'UNKNOWN'}
+
+
+@pytest.mark.parametrize('schema_changes', [
+    {'required': ['id', 'id']},
+    {'required': ['not-declared']},
+    {'allOf': [{'required': ['id']}]},
+    {'$ref': '#/components/schemas/Order'},
+])
+def test_request_required_properties_fingerprint_omits_unsupported_objects(fixture, schema_changes):
+    document = json.loads(fixture[1].read_text())
+    document['components']['schemas']['Order'].update(schema_changes)
+    fixture[1].write_text(json.dumps(document))
+    workspace, graph, catalogue = inputs(fixture)
+    result = attach(workspace, graph, catalogue, capture(workspace, graph))
+    provider = next(node for node in result.nodes if node.kind == 'http_interface')
+    binding, = provider.attributes['contract_bindings']
+    assert binding['status'] == 'BOUND_DECLARATION'
+    assert binding['payload_compatibility'] == 'UNKNOWN'
+    assert 'request_required_properties_fingerprint' not in binding
+
+
 def test_ac02_roles_and_equal_dto_names_do_not_prove_compatibility(fixture):
     workspace,graph,catalog=inputs(fixture);result=attach(workspace,graph,catalog,capture(workspace,graph))
     provider=next(n for n in result.nodes if n.kind=='http_interface')
@@ -163,6 +226,7 @@ def test_external_schema_reference_is_not_fetched_or_bound(fixture):
     assert binding['status']=='BOUND_DECLARATION' # exact explicit file/operation only
     assert 'SCHEMA_REFERENCE_UNSUPPORTED' in binding['reasons']
     assert all(r['role']!='REQUEST' for r in binding['schema_references'])
+    assert 'request_required_properties_fingerprint' not in binding
     assert binding['payload_compatibility']=='UNKNOWN'
 
 
@@ -180,6 +244,7 @@ def test_ambiguous_normalized_operation_remains_unknown(fixture):
     providers=[n for n in result.nodes if n.kind=='http_interface']
     assert providers and all(n.attributes['contract_bindings'][0]['status']!='BOUND_DECLARATION' for n in providers)
     assert all('CONTRACT_OPERATION_AMBIGUOUS_OR_MISSING' in n.attributes['contract_bindings'][0]['reasons'] for n in providers)
+    assert all('request_required_properties_fingerprint' not in n.attributes['contract_bindings'][0] for n in providers)
 
 
 @pytest.mark.parametrize('field',['normalized_route','source_path','context_ids','scope'])
@@ -199,6 +264,8 @@ def test_foreign_or_changed_catalogue_tuple_cannot_attach_current_operation(fixt
     before=damaged.to_dict()
     result=attach(workspace,graph,damaged,captured)
     assert all(b['status']!='BOUND_DECLARATION' for n in result.nodes if n.kind=='http_interface' for b in n.attributes.get('contract_bindings',[]))
+    assert all('request_required_properties_fingerprint' not in b for n in result.nodes
+               if n.kind == 'http_interface' for b in n.attributes.get('contract_bindings', ()))
     assert damaged.to_dict()==before
 
 

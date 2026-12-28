@@ -260,6 +260,7 @@ def _token_estimate(payload: dict[str, Any]) -> int:
 
 
 _OPTIONAL_CONTEXT = (
+    "incident_lessons",  # Historical hints yield to current graph navigation.
     "neighbors", "episodes", "semantic_hits", "impact", "test_suggestions",
     "ranking_ambiguities", "nodes", "prior_artifacts", "query_terms", "impact_paths",
 )
@@ -576,14 +577,20 @@ def prepare_packet(
     from .verification import summary as summarize_verification
     from .analysis_model import AnalysisError
     lineage = []
+    incident_context = []
     verification_summary = None
     approval_policy = {'before_implement': False, 'before_done': False}
     try:
         journal = load_lineage(root)
+        from .memory import incident_lessons
+        try:
+            incident_context = incident_lessons(root, task, journal)
+        except (ValueError, OSError):
+            unique_warnings.append('Incident lessons unavailable for the current local scope')
         approval_policy = {key: journal['policy'][key] for key in approval_policy}
         verification_required = journal['policy'].get(VERIFICATION_POLICY, False)
         try:
-            report = trace(root, task['id'], data=journal)
+            report = trace(root, task['id'], data=journal, include_incidents=False)
             lineage = [{k:r[k] for k in ('key','kind','id','revision','approved','stale','requested_by')}
                        for r in report['references'][:12]]
             if verification_required:
@@ -658,6 +665,8 @@ def prepare_packet(
                       answers=revision['answers'], unresolved_decisions=revision['unresolved_decisions'])
     if lineage:
         packet['lineage'] = lineage
+    if incident_context:
+        packet['incident_lessons'] = incident_context
     if any(approval_policy.values()):
         packet['approval_policy'] = approval_policy
     if verification_summary is not None:

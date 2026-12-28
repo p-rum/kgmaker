@@ -19,3 +19,16 @@ anchors and the named regression definitions behind the cited evidence. Indexed
 verification retains the revision and scope in each record. Product tests,
 the published-example smoke matrix and aggregate T044 acceptance are
 `NOT_RUN` for this change.
+
+## Current coverage after the scoped contract merge, 2026-12-28
+
+The crosswalk on actual main `cc5ef4c2c6bb08a6519f65a75840bfdc03c03c94`
+records the scoped merges of Kafka resources in #325, effective review
+comparison in #330 and OpenAPI required-property membership in #335.
+The remaining-coverage column preserves the wider acceptance gaps.
+
+Cloud standard tests on product-identical tree
+`7e068d7f6964e8b9f2163833b4bb21c736a9a928` finished with 3,841 passes,
+1,472 skips, one expected XFAIL and raw exit 0. The later crosswalk and
+receipt edits affect documentation. The full published-example smoke
+matrix and aggregate T044 acceptance remain open.

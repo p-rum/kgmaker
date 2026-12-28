@@ -6,7 +6,19 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [350](350_fingerprintOpenApiRequiredProperties.md) | Fingerprint required properties of an explicit OpenAPI request object |
+| [349](349_recordAtomicGenerationMerge.md) | Record the atomic graph generation merge |
+| [348](348_guardTypeScriptPreflightLaunch.md) | Guard TypeScript launcher observations across project preflight |
+| [347](347_recordIncidentRegressionMerge.md) | Record the actual incident regression merge |
+| [346](346_verifyKotlinIdentityAfterDeletion.md) | Verify Kotlin identity after deleting a preceding declaration |
+| [345](345_comparePairedProcessReviewHeads.md) | Compare paired process review heads |
+| [344](344_readHistoricalProcessReview.md) | Read a historical process review decision |
+| [342](342_boundProcessReturnBindingDetails.md) | Bound process return-consumer details per call occurrence |
 | [341](341_traceHighLevelAcceptance.md) | Trace high-level view acceptance to current evidence |
+| [340](340_verifyKafkaArchitectureResources.md) | Verify static data resources in the Kafka architecture fixture |
+| [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
+| [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
+| [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
 | [332](332_boundAgentContext.md) | Bound typed task and feature paths and account for omitted safeguards |
 | [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
 | [330](330_implementSelectiveFeatureRevision.md) | Implement bounded selective feature revision and exact decision lineage |

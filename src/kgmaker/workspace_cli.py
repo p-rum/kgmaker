@@ -99,7 +99,8 @@ def workspace_command(args):
                 graph = replace(graph, dependency_publication=workspace_dependency_publication(saved, graph))
             save_graph(graph, root, generate_docs=not getattr(args, 'no_docs', False),
                        before_replace=check_flyway_publication, before_final_replace=check_final_publication,
-                       expected_revision=previous)
+                       expected_revision=previous, _publication_inputs={'workspace_cache_keys': {
+                           identity: value.get('cache_key') for identity, value in baseline.get('repositories', {}).items()}})
             result = {'baseline': baseline, 'coverage': coverage, 'output_root': str(args.root.resolve())}
         elif command == 'status':
             old = load_graph(args.root.resolve())

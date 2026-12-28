@@ -209,12 +209,12 @@ def test_final_guard_rolls_back_after_late_source_membership_or_byte_drift(tmp_p
     original = cli._local_graph_for_publication
 
     def late_guard(root, revision, publisher):
-        candidate, ordinary, final = original(root, revision, publisher)
+        candidate, ordinary, final, producer_hashes = original(root, revision, publisher)
         def final_then_change(excluded=None):
             final(excluded)
             target = caller.with_name("late.py") if late_change == "new" else caller
             target.write_text('def late():\n    return 1\n')
-        return candidate, ordinary, final_then_change
+        return candidate, ordinary, final_then_change, producer_hashes
 
     monkeypatch.setattr(cli, "_local_graph_for_publication", late_guard)
     assert scan(tmp_path) == 3

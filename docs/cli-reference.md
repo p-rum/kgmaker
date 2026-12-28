@@ -463,8 +463,14 @@ kgmaker update [-h] [--root ROOT] [--no-docs] [--confluence-dir CONFLUENCE_DIR] 
 
 Local `update` runs the full structural scanner. It retains eligible unchanged
 compiler evidence, marks stale evidence for explicit reinspection, and rolls
-back its own outputs on catchable publication interruption. See
-[filesystem mutation equivalence](stage-content-cache.md#filesystem-mutation-equivalence).
+back its own outputs on catchable publication interruption. An explicit next
+`scan`/`update` may recover an interrupted graph transaction before applying
+its own content-bound generation check. Use the same Confluence export/report
+options when they were part of the interrupted transaction; conflicting or
+unrecognized recovery state is refused rather than guessed. `query` and `check`
+return exit 3 while the publication marker remains; read commands do not
+recover or write. See [process recovery](stage-content-cache.md#process-interruption-and-explicit-recovery)
+and [filesystem mutation equivalence](stage-content-cache.md#filesystem-mutation-equivalence).
 
 ## status
 
@@ -478,10 +484,22 @@ kgmaker status [-h] [--root ROOT] [--workspace WORKSPACE]
 kgmaker check [-h] [--root ROOT]
 ```
 
+`check` exits 2 for a stable stale Markdown or Mermaid view. It exits 3 if a
+publication interrupts verification or either view changes during the read.
+
 ## docs
 
 ```text
 kgmaker docs [-h] [--root ROOT] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE] [{check,report}]
+```
+
+`docs check` and `docs report` validate the export against the saved code graph.
+An unscanned repository uses a fresh in-memory code graph. If code changed,
+refresh the graph before validating the export again.
+
+```bash
+kgmaker scan --root .
+kgmaker docs check --root . --confluence-dir /path/to/offline-export
 ```
 
 ## semantic
@@ -578,3 +596,21 @@ kgmaker release export --task TASK_ID --expected-revision SHA256 --target ALIAS 
 
 Read-only local revision-bound application handoff or explicit immutable
 local export. Exit 0 ready, 4 blocked, 3 conflict, 2 invalid input or usage. See [contract](delivery-workflow.md#application-release-handoff).
+
+## incident
+
+```text
+kgmaker incident preview --input PATH [--release PATH] [--root ROOT]
+kgmaker incident import --input PATH [--release PATH] --expected-revision N [--root ROOT]
+kgmaker incident deployment-confirm --input PATH [--release PATH] --expected-revision N [--root ROOT]
+kgmaker incident cases --run RECEIPT_REF [--root ROOT]
+kgmaker incident followup-preview --input PATH [--root ROOT]
+kgmaker incident link --input PATH --expected-revision N [--root ROOT]
+kgmaker incident show (--incident INCIDENT_ID_OR_REF | --test REGRESSION_REF_OR_CASE_ID) [--root ROOT]
+```
+
+The versioned [incident contract](delivery-workflow.md#incident-follow-up) is
+local and read-only unless explicitly importing, confirming a local reference,
+or linking with an expected journal revision. Exit 0 successful projection,
+4 blocked current regression evidence, 3 conflict, 2 invalid or unsupported
+input. No implicit execution or deployment; historical links stay immutable.
