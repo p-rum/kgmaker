@@ -33,7 +33,7 @@ The [Kotlin 2.5/2.1 boundary](373_verifyPinnedKotlinK2CompilerBoundary.md)
 covers the distinct Kotlin MVC pin.
 
 ```sh
-npm ci --ignore-scripts --no-audit --no-fund
+(cd "$TARGET" && npm ci --ignore-scripts --no-audit --no-fund)
 kgmaker scan --root "$TARGET" --no-docs
 kgmaker impact --root "$TARGET" --scope production --format json src/app/owners/owner.service.ts
 kgmaker inspect frontend --root "$TARGET" --worker-home "$WORKERS" --tsconfig src/tsconfig.app.json --ui-framework angular
@@ -73,13 +73,18 @@ cases in [Change 377](377_reportScopedOpenApiRequiredFieldImpact.md).
 
 Create a new disposable target for each reset from the selected local checkout
 and exact pin listed in the [corpus manifest](../validation/t003-s11-w05-corpus.json).
-The commands below assume the verified checkout is available as `CHECKOUT`.
+Use the verified checkout as `CHECKOUT`, and take `PIN` and `EXPECTED_TREE`
+from the same manifest entry.
 
-```sh
-test "$(git -C "$CHECKOUT" rev-parse "$PIN^{commit}")" = "$PIN"
-mkdir "$TARGET"
-git -C "$CHECKOUT" -c tar.umask=0022 archive "$PIN" |
-  tar --same-permissions -xf - -C "$TARGET"
+```bash
+(
+  set -euo pipefail
+  test "$(git -C "$CHECKOUT" rev-parse "$PIN^{commit}")" = "$PIN"
+  test "$(git -C "$CHECKOUT" rev-parse "$PIN^{tree}")" = "$EXPECTED_TREE"
+  mkdir "$TARGET"
+  git -C "$CHECKOUT" -c tar.umask=0022 archive "$PIN" |
+    tar --same-permissions -xf - -C "$TARGET"
+)
 ```
 
 Compare every tracked path, blob and mode against the pinned tree before
@@ -88,15 +93,24 @@ copy, scan and record the pristine result before moving the required component
 to a fresh directory outside the target. Then run the update and impact
 commands from [Change 365](365_verifyPinnedAngularCorpusOmission.md).
 
-```sh
-owner_add="$TARGET/src/app/owners/owner-add/owner-add.component.ts"
-test "$(git hash-object "$owner_add")" = 6d09b5838e6228065a6624bf08cdf9f524df51c8
-test -d "$HOLDOUT"
-case "$(realpath "$HOLDOUT")/" in
-  "$(realpath "$TARGET")/"*) exit 2 ;;
-esac
-test ! -e "$HOLDOUT/owner-add.component.ts"
-mv "$owner_add" "$HOLDOUT/owner-add.component.ts"
+```bash
+(
+  set -eu
+  owner_add="$TARGET/src/app/owners/owner-add/owner-add.component.ts"
+  test ! -L "$owner_add"
+  test "$(git hash-object "$owner_add")" = 6d09b5838e6228065a6624bf08cdf9f524df51c8
+  test -d "$HOLDOUT"
+  target_real=$(realpath "$TARGET")
+  holdout_real=$(realpath "$HOLDOUT")
+  case "$holdout_real/" in
+    "$target_real/"*) exit 2 ;;
+  esac
+  held="$HOLDOUT/owner-add.component.ts"
+  test ! -e "$held"
+  test ! -L "$held"
+  mv -n -- "$owner_add" "$held"
+  test ! -e "$owner_add"
+)
 ```
 
 Use a separate verified Kotlin MVC target for the one-byte test-data control.
@@ -131,7 +145,6 @@ manifest for comparison and receive no required-label credit.
   · [Paired resource receipts](376_measurePairedAngularRESTResources.md).
 - **AC02.** The accepted source and worker inputs match #361. The real scan,
   inspection, impact and caller reads exercise the existing graph and store.
-  The documentation for this record do not change a public format.
 - **AC03.** The deliberate missing importer, mismatch pins, Kotlin version gate
   and Angular dependency alternatives preserve separate confidence and scope.
 - **AC04.** The manifest and linked receipts record setup, tool versions,
@@ -145,7 +158,10 @@ specified under [W06](../tasks/T003-S11-06-regressionBudgets.md).
 The documented Angular omission recipe was replayed on an independent
 pristine extract. The required sets changed from eight to seven direct importers
 and 14 to 13 affected paths. The Kotlin recipe produced the exact one-byte
-variant from the pinned test source. Both recipe checks exited 0.
+variant from the pinned test source. Both recipe checks exited 0. The guarded
+reset refused the wrong tree, and the omission recipe refused a mismatched
+source, an occupied holdout and a holdout inside the target. Each negative
+case preserved its existing inputs.
 
 The standard suite on the shipped #361 source recorded 3,856 passes,
 1,493 skips and one expected XFAIL, raw exit 0. This record matches every
