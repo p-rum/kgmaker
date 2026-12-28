@@ -254,7 +254,8 @@ def _approved(plan, reference, *, journal=None):
         raise _error('Exact npm execution plan lacks current human consent')
 
 
-def _validate(plan):
+def _validate_structure(plan):
+    """Check detached shape without comparing historical inputs to current ones."""
     _require_platform()
     try:
         if (plan['schema_version'] != 1 or plan['version'] != VERSION or plan['build_system'] != 'npm'
@@ -270,11 +271,23 @@ def _validate(plan):
         if (str(root) != plan['root'] or str(run) != plan['run_root'] or str(run/'snapshot') != plan['cwd']
                 or plan['argv'] != _argv(npm, run) or plan['version_probes'] != _version_probes(npm)
                 or plan['executable'] != npm['npm']
-                or plan['environment'] != {'PATH': digest(os.environ.get('PATH'))}):
+                or not isinstance(plan['environment'], dict) or set(plan['environment']) != {'PATH'}):
             raise _error('STALE_PLAN: npm command, paths or environment changed')
-        if _source_binding(root) != plan['snapshot'] or _describe(
-                root, npm['script'], npm['selection'], Path(npm['npm']['path']), Path(npm['node']['path']),
-                npm['versions']['node']) != npm:
+        return root, run
+    except AnalysisError:
+        raise
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError) as error:
+        raise _error('Invalid or stale npm BuildPlan inputs') from error
+
+
+def _validate(plan):
+    root, run = _validate_structure(plan)
+    try:
+        npm = plan['npm']
+        if (plan['environment'] != {'PATH': digest(os.environ.get('PATH'))}
+                or _source_binding(root) != plan['snapshot'] or _describe(
+                    root, npm['script'], npm['selection'], Path(npm['npm']['path']),
+                    Path(npm['node']['path']), npm['versions']['node']) != npm):
             raise _error('STALE_PLAN: npm source, lifecycle, dependencies or tools changed')
         return root, run
     except AnalysisError:

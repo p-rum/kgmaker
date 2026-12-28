@@ -9,6 +9,14 @@
       {"module": "replica", "id": "main", "scope": "production", "roots": ["src/main"]}
     ]
   },
+  "data_resource": {
+    "repo": "monorepo",
+    "service": "orders",
+    "database_id": "orders-db",
+    "stream_id": "orders-schema",
+    "migration_location": "orders/src/main/resources/db/migration",
+    "external_system_id": "ledger"
+  },
   "bindings": [
     {"id": "writer-alpha", "repo": "monorepo", "module": "writer", "source_set": "main", "scope": "production", "direction": "producer", "realm": "cluster-a", "binding": "alpha-out-0", "source": "writer/src/main/java/demo/writer/Writer.java", "method": "publishAlpha", "config": "writer/src/main/resources/application.properties"},
     {"id": "writer-beta", "repo": "monorepo", "module": "writer", "source_set": "main", "scope": "production", "direction": "producer", "realm": "cluster-b", "binding": "beta-out-0", "source": "writer/src/main/java/demo/writer/Writer.java", "method": "publishBeta", "config": "writer/src/main/resources/application.properties"},

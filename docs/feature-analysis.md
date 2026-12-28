@@ -48,8 +48,19 @@ schema version 1 and a `requirements` array. Each entry supplies `id`,
 (`APPROVED` or `UNAPPROVED`). The exact statement must match an extracted assertion
 and the page hash. This preserves supplied decision provenance; it does not
 authenticate the approver. A conflicting approved assertion is reported as
-`IMPLEMENTATION_VS_APPROVED_REQUIREMENT`. Feature coverage references the saved
-documentation conflict index only while page, attachment and approval-sidecar hashes remain current. Legacy indexes without the sidecar hash remain readable but require `kgmaker docs check` before their conflicts can be reused. Stale indexes produce an explicit limitation and do not transfer approval. Duplicate decisions for the same assertion are rejected before cache publication. Already prepared packets also revalidate their documentation conflict coverage, including exports outside the repository, before validation/apply. No graph/store schema or worker protocol change is required.
+`IMPLEMENTATION_VS_APPROVED_REQUIREMENT`. Feature coverage uses saved Confluence assertions only while
+the validated code graph and the page, attachment and approval-sidecar hashes
+still match. Scan and documentation checks bind assertions to the code graph
+without the captured export overlay. An older index without this binding, or an
+index bound to a different graph, yields a coverage limitation. If code changed,
+run `kgmaker scan` before rebuilding the index with `kgmaker docs check`.
+A prepared packet becomes stale if previously verified documentation coverage
+becomes unavailable, including for an external export. Feature readers bracket
+the index with the saved graph generation and omit Confluence conflicts during
+interrupted publication or when that observation changes. They leave the index in
+place and report that recovery requires the explicit publisher. Duplicate
+decisions for the same assertion are rejected before cache publication. The
+graph/store schema and worker protocol are unchanged.
 
 ```bash
 kgmaker feature prepare --root . --requirement requirements/new-hedge.md --id additional-hedge --token-budget 8000 --scope production --context <context-id>
@@ -574,6 +585,10 @@ value evidence ID that `runtime import` returns in `value_evidence_ids`.
 The calls stay in the capture. The live check applies the same mapping,
 freshness and physical proof requirements to the value ID.
 [Verification](changes/207_allowRuntimeValueCallCompanions.md).
+
+The live check revalidates the prepared packet before emitting its result.
+A source change still present at that point returns stale exit 3 and
+omits both the candidate and the report. [Late source check](changes/351_verifyLateRuntimeValueRead.md).
 
 Each input contains `id`, `name`, non-empty `requirement_ids`, and every metadata
 field from InputRequirement: `definition`, `data_type`, `unit`, `currency`,

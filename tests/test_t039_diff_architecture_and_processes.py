@@ -417,6 +417,159 @@ def comparison_files(root, before, after):
     return file_snapshot(root)
 
 
+def persist_diff_review(root, view, label, action, previous, ordinal, *, documents=(),
+                        target='card', proposal_ids=('proposal:ověřit 1',)):
+    from kgmaker.process_semantics import prepare_process_label_packet
+    from kgmaker.process_store import prepare_process_review, persist_process_review
+    from test_t031_validate_process_annotations import proposed
+
+    packet = prepare_process_label_packet(view, documents=documents)['packet']
+    candidate = proposed(packet, label=label, target_id=target, source_refs=[f'origin:{target}', f'ev:{target}'])
+    candidate['annotations'] = [{**candidate['annotations'][0], 'id': identity} for identity in proposal_ids]
+    prepared = prepare_process_review(view, packet, candidate, documents=documents)
+    receipt = persist_process_review(
+        root, view, packet, candidate, documents=documents, action=action, reviewer='local:reviewer',
+        operation_id=f'operation:diff:{ordinal}', expected_head=previous,
+        expected_payload_hash=prepared['payload_hash'], expected_baseline_hash=prepared['baseline_hash'],
+    )
+    assert receipt['status'] == 'COMMITTED'
+    return receipt['head']
+
+
+def test_public_effective_review_diff_uses_pinned_approvals_and_not_rejected_labels(tmp_path):
+    document = checkout()
+    document['semantic_annotations'] = [{'id': 'supplied:card', 'target_id': 'card',
+        'label': 'Supplied label', 'source_refs': ['card'], 'semantic_review_status': 'APPROVED'}]
+    view = snapshot(document)
+    original = persist_diff_review(tmp_path, view, 'Check card', 'APPROVE', None, 1)
+    rejected = persist_diff_review(tmp_path, view, 'Rejected label', 'REJECT', original, 2)
+    latest = persist_diff_review(tmp_path, view, 'Verify card details', 'APPROVE', rejected, 3)
+    saved = comparison_files(tmp_path, view.to_dict(), view.to_dict())
+
+    def review_diff(left, right):
+        result = run_public_diff(tmp_path, '--before-review-head', left, '--after-review-head', right)
+        assert result.returncode == 0 and not result.stderr
+        assert 'Rejected label' not in result.stdout and 'Supplied label' not in result.stdout
+        assert 'operation:diff' not in result.stdout and 'local:reviewer' not in result.stdout
+        report = json.loads(result.stdout)
+        assert report['status'] == 'COMPARABLE' and report['changes'] == {}
+        return report['effective_review']
+
+    report = review_diff(original, latest)
+    for side, head in [('before', original), ('after', latest)]:
+        assert report[side] == {'head': head, 'effective_status': 'APPROVED',
+                                'identity_assurance': 'LOCAL_DECLARATION_NOT_AUTHENTICATED'}
+    assert report['status'] == 'COMPARABLE'
+    change, = report['changes']['changed']
+    assert change['id'] == 'card' and change['fields'] == {'presentation': ['label']}
+    assert change['before'] == {'id': 'card', 'label': 'Check card'}
+    assert change['after'] == {'id': 'card', 'label': 'Verify card details'}
+    assert review_diff(original, original)['changes'] == {}
+    retained = review_diff(original, rejected)
+    assert retained['changes'] == {} and retained['after']['effective_status'] == 'APPROVED'
+    assert retained['after']['head'] == rejected
+
+    unknown = run_public_diff(tmp_path, '--before-review-head', 'f' * 64, '--after-review-head', latest)
+    assert unknown.returncode == 2 and not unknown.stdout
+    assert json.loads(unknown.stderr) == {'code': 'REVIEW_HEAD_NOT_FOUND', 'exit_code': 2}
+    assert file_snapshot(tmp_path) == saved
+
+
+@pytest.mark.parametrize('case', ['same-display', 'complete-retarget', 'partial-retarget'])
+def test_public_effective_review_projects_labels_by_target(tmp_path, case):
+    document = checkout()
+    if case == 'partial-retarget':
+        document['technical_status'] = document['technical_view']['coverage']['status'] = 'PARTIAL'
+    view = snapshot(document)
+    original = persist_diff_review(tmp_path, view, 'Check payment', 'APPROVE', None, 1)
+    if case == 'same-display':
+        edited = persist_diff_review(tmp_path, view, 'Check payment', 'APPROVE', original, 2,
+                                     proposal_ids=('proposal:replacement', 'proposal:duplicate-label'))
+    else:
+        edited = persist_diff_review(tmp_path, view, 'Check payment', 'APPROVE', original, 2, target='cash')
+    saved = comparison_files(tmp_path, view.to_dict(), view.to_dict())
+
+    result = run_public_diff(tmp_path, '--before-review-head', original, '--after-review-head', edited)
+
+    assert result.returncode == 0 and not result.stderr
+    report = json.loads(result.stdout)
+    assert report['status'] == 'COMPARABLE' and report['changes'] == {}
+    review = report['effective_review']
+    assert review['status'] == 'COMPARABLE'
+    assert review['before']['head'] == original and review['after']['head'] == edited and original != edited
+    if case == 'same-display':
+        assert review['changes'] == {}
+    else:
+        added, removed = ('added', 'removed') if case == 'complete-retarget' else (
+            'not_observed_before', 'not_observed_after',
+        )
+        assert review['changes'] == {
+            added: [{'id': 'cash', 'label': 'Check payment'}],
+            removed: [{'id': 'card', 'label': 'Check payment'}],
+        }
+    assert file_snapshot(tmp_path) == saved
+
+
+def test_public_effective_review_diff_keeps_incomplete_review_separate_from_technical_changes(tmp_path):
+    from test_t030_prepare_process_label_packet import document
+
+    before = snapshot(checkout())
+    after_data = before.to_dict()
+    find(after_data['technical_view']['nodes'], 'card')['label'] = 'Changed technical label'
+    after = snapshot(after_data)
+    first = persist_diff_review(tmp_path, before, 'Original review label', 'APPROVE', None, 1)
+    docs = [document(text='Original guide for verifying the card step.')]
+    second = persist_diff_review(tmp_path, after, 'Document-bound label', 'APPROVE', first, 2, documents=docs)
+    saved = comparison_files(tmp_path, before.to_dict(), after.to_dict())
+
+    result = run_public_diff(tmp_path, '--before-review-head', first, '--after-review-head', second)
+
+    assert result.returncode == 0 and not result.stderr
+    report = json.loads(result.stdout)
+    assert report['status'] == 'COMPARABLE' and set(report['changes']) == {'nodes'}
+    technical, = report['changes']['nodes']['changed']
+    assert technical['id'] == 'card' and technical['fields'] == {'presentation': ['label']}
+    review = report['effective_review']
+    assert review['status'] == 'NEEDS_REVALIDATION' and review['changes'] == {}
+    assert review['before']['effective_status'] == 'APPROVED'
+    assert review['after']['effective_status'] == 'NEEDS_REVALIDATION'
+    assert 'Document-bound label' not in result.stdout and 'Original review label' not in result.stdout
+    assert file_snapshot(tmp_path) == saved
+
+
+def test_effective_review_head_validation_and_incompatible_inputs_stay_offline(tmp_path, capsys):
+    from kgmaker.architecture_cli import run
+    from test_t039_diff_service_topology import selected_topology_capture
+
+    head = 'a' * 64
+    heads = ('--before-review-head', head, '--after-review-head', head)
+    same = checkout()
+    other_scope = snapshot(retag(same, {'production': 'test', 'ctx-prod': 'ctx-test'})).to_dict()
+    topology = selected_topology_capture()
+    unexpected = AssertionError('unexpected review read, process or network operation')
+    with patch('kgmaker.process_store.read_process_reviews', side_effect=unexpected), \
+            patch('subprocess.Popen', side_effect=unexpected), patch('socket.socket', side_effect=unexpected):
+        for before, after, flags, expected in (
+            (same, same, (), 'COMPARABLE'),
+            (same, other_scope, heads, 'INCOMPARABLE'),
+            (topology, topology, heads, 'INVALID_INPUT'),
+            (same, same, heads[:2], 'INVALID_ARGUMENTS'),
+            (same, same, ('--before-review-head', 'INVALID_SENTINEL', *heads[2:]), 'INVALID_ARGUMENTS'),
+        ):
+            saved = comparison_files(tmp_path, before, after)
+            code = run(['diff', '--root', str(tmp_path), '--before', 'before.json', '--after', 'after.json', *flags])
+            streams = capsys.readouterr()
+            assert file_snapshot(tmp_path) == saved and 'INVALID_SENTINEL' not in streams.err
+            if expected in ('COMPARABLE', 'INCOMPARABLE'):
+                assert code == 0 and not streams.err
+                report = json.loads(streams.out)
+                assert report['status'] == expected and report['changes'] == {}
+                assert 'effective_review' not in report
+            else:
+                assert code == 2 and not streams.out and json.loads(streams.err)['code'] == expected
+    assert not (tmp_path / '.kgmaker').exists()
+
+
 @pytest.mark.parametrize('case', ['reordered', 'label-and-edge', 'other-scope', 'partial'])
 def test_public_diff_reports_only_changes_in_the_supplied_pair(tmp_path, case):
     before = partial_view().to_dict() if case == 'partial' else checkout()

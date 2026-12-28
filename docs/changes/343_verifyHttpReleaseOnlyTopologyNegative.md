@@ -10,8 +10,9 @@ operation and OpenAPI content hash, and changes only its declared release
 from `declared-v1` to `declared-v2`.
 
 The unchanged declaration produces the expected checkout-to-orders HTTP edge.
-The changed declaration reports `REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE`
-and an unresolved public topology boundary with no affirmed HTTP edge. The
+The captured mapping records `REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE`.
+The public topology shows an unresolved boundary with the captured origin
+and a generic upstream rollup. No HTTP edge is affirmed. The
 test preserves the production context selection and checks that sources,
 indexes, manifests and explicit capture files keep their bytes and
 modification times. Runtime execution
@@ -36,3 +37,36 @@ KGMAKER_REQUIRE_WORKERS=1 PYTHONPATH=src python -m pytest -q -rs \
 
 Aggregate T041, mixed HTTP/Kafka, full suite, Windows and hosted checks are
 `NOT_RUN` for this change.
+
+## Current-base verification, 2026-12-28
+
+Main `6d6ce2dcb7feb33d114b07ca3853be13955351fc` includes the graph,
+launcher and historical-review merges. The only conflict was the changelog
+index. Record 343 follows 344 and precedes 337. The original fixture test
+retains its published bytes. The clarification above identifies which
+observation belongs to the capture and which appears in the public view.
+
+The first invocation had two passes and three setup errors because the
+fixture explicitly uses the checkout's worker directory. After placing
+the pinned K1 worker there, the five documented selectors passed with
+zero skips and raw exit 0 on exact source/test tree
+`467cd786846781dab8ffef65763b7d6fee5742a1`. The indexed diff check passed.
+The whole standard suite, broader T041 acceptance and hosted verification
+for this integration remain unrun.
+
+## Verification after the runtime read regression merge, 2026-12-28
+
+The integration on main `e7dbaa060383f348d5344e81ac67cdd218784d14`
+preserves the published HTTP fixture test and the merged Kafka and runtime
+value evidence. The captured binding contains
+`REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE`. Public topology shows the
+unresolved boundary and its original binding provenance.
+
+The full Cloud standard suite passed 3,841 tests with 1,473 skips, one
+expected XFAIL and raw exit 0 on tree
+`ddffac04ac5c67fb37f1c373804656a0c4cf0435`. The five documented
+selectors passed in Cloud with zero skips and raw exit 0 on the preceding
+current-base integration tree `8d7502abed6b9a8b981d653315e9b67bc4a7664a`,
+using the pinned JVM worker and Javac. The #338 join preserves the HTTP
+test and every product, worker and fixture file for that run. The indexed
+diff check passed. Aggregate T041 acceptance remains open.
