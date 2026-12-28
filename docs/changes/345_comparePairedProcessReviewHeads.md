@@ -99,3 +99,21 @@ tree. The three reconciled change records are preserved in this integration.
   targets main and awaits independent T045 review. Per-side documentary
   and conflict inputs, cross-release pairing and aggregate T039 acceptance
   retain their separate scopes.
+
+## Verification after the Kafka fixture merge, 2026-12-28
+
+Main `f3de3ba621649f7a80c6e00c4a273ac3187f9ce3` includes the actual
+[#325](https://github.com/p-rum/kgmaker/pull/325) merge. The clean join
+preserves the published paired-review implementation and tests, along
+with the Kafka fixture and its regression. The indexed diff is limited
+to the existing 12 T039 paths.
+
+The full Cloud standard suite on tested tree
+`d7244afe2c8b525771428ab4bf1a4f5ab22776ac` passed 3,836 tests with
+1,470 skips, one expected XFAIL and raw exit 0. The independent
+175-case selection covering T032, both T039 comparison modules,
+completion and handoff passed without skips, raw exit 0. The standard
+suite ran as `python -B -m pytest -q -rs -p no:cacheprovider` with
+isolated temporary storage, a required Markdown parser and JUnit output.
+Only this receipt changes after those runs. Broader T039 acceptance
+remains partial.

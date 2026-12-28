@@ -100,6 +100,12 @@ still returns the same topology. An explicit source check reports `SOURCE_MISSIN
 for the missing consumer and `CONTENT_MATCH` for the reachable original sources.
 [Missing-checkout verification](changes/286_verifyMissingKafkaCheckout.md).
 
+The verified Kafka fixture also projects a declared ledger external system and
+a Flyway database resource with a JPA read in the selected production context.
+The wrong-realm capture retains those resource edges and reports the missing
+Kafka link. Runtime and data availability remain unknown.
+[Resource verification](changes/340_verifyKafkaArchitectureResources.md).
+
 Successful default stdout is one JSON document. [Interfaces](interface-markdown.md) accept `--format markdown`
 over the same validated catalog. Topology accepts `--format mermaid` and
 `--format markdown` over the same validated T017 envelope. Each format preserves
