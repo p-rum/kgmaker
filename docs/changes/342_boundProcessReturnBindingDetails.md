@@ -136,3 +136,12 @@ that test tree. The final candidate passed 109 bound-view, executable
 authority, completion and handoff tests with zero skips and raw exit 0.
 The indexed diff check passed. The earlier pinned real-tool receipts remain
 scoped to their recorded environments.
+
+## Merge receipt, 2026-12-28
+
+[#327](https://github.com/p-rum/kgmaker/pull/327) merged as `1a5827b50916a5d3b628c11d27543ecfff522da5` with approved head
+`00ac146c023e4ca630d5352445d5c8557732f96c` and tree
+`d7741436bd47a548ac77fee126368f5c1d9204ca`. The final approved tree
+and the merged tree are identical. The full standard and focused
+results above apply to their recorded tree and scope. Broader T043
+acceptance remains PARTIAL. [Independent T045 review](https://github.com/p-rum/kgmaker/pull/327#pullrequestreview-6525343526).
