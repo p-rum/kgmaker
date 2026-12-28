@@ -2265,6 +2265,12 @@ workerem a více repozitáři zůstává `NOT_RUN`.
 | T039-AC05 | VERIFIED_IN_SCOPE | Procesní snímky zachovávají nevyřešené hranice, freshness, původní důkazy a ID místně zkrácených uzlů a hran. Neúplné, zkrácené nebo odlišné pokrytí kvalifikuje absenci v příslušném snímku. Obsah plně zachycených srovnatelných výřezů má potvrzený rozdíl záznamů. V katalogu zůstávají víceznačné vybrané varianty, výskyty bez doloženého kontextu, coverage a omezení. Změna deklarace zachovává původní doklad `SOURCE_ONLY`. Topologie zachovává `UNKNOWN`, nevyřešené kontexty, zkrácení a detaily dokladů. |
 | T039-AC06 | PARTIAL | Po opravách prošlo na vývojové dvojici 88 testů bez SKIP, raw exit 0, z toho 19 T039 a 69 T023. Obě nezávislé reprodukce mají dohromady pět úspěšných případů, obě raw exit 0. Doložené testy a příkazy jsou v [Change215](changes/215_compareCapturedProcessViews.md). Dílčí [#199](https://github.com/p-rum/kgmaker/pull/199) je sloučeno jako `e7391ea58bb4d6e519a1886c309710752d8472e4`. Na této revizi prošlo v Cloud Environment 102 cílených testů bez přeskočení, kód 0. Zahrnují procesní porovnání, procesní model a plánovač. Přesné ověření po sloučení uvádí popis PR. |
 
+[Consolidated current acceptance evidence](changes/364_consolidateT039AcceptanceEvidence.md)
+maps T039-S01–S05 and AC01–AC06 to the tracked comparisons and published
+Cloud receipts. The existing criterion grades and aggregate status remain
+in place for independent disposition. Compatible unequal-release pairing
+remains outside the verified contract.
+
 Dílčí kontrola veřejného CLI na přípravném zdrojovém stromu `4577195` nad
 `575b2c7` (#229) dokládá prázdný rozdíl po změně pořadí, popisek oddělený
 od změny hrany, nesrovnatelný scope a zachování neúplných dokladů. Vadný
