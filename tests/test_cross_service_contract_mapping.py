@@ -1062,6 +1062,39 @@ def test_native_http_topology_rejects_release_only_mismatch(real_http_pair, tmp_
     assert file_snapshot(original.parent) == before_sources
     assert file_snapshot(tmp_path) == before_captures
 
+    pins = {
+        (service, row['repo_id'], row['module']): row['context_id']
+        for service, selection in positive['actual_selection']['services'].items()
+        for row in selection['contexts'] if row['context_id'] is not None
+    }
+    assert {('checkout', 'client', 'client'), ('orders', 'server', 'server')} <= pins.keys()
+    pinned_positive = capture_topology_inputs(positive_manifest, selected_contexts=pins)
+    pinned_rejected = capture_topology_inputs(wrong_manifest, selected_contexts=pins)
+    for capture, expected_status in ((pinned_positive, 'RESOLVED'), (pinned_rejected, 'UNRESOLVED')):
+        binding, = [node for node in capture['remote_document']['nodes'] if node['kind'] == 'remote_binding']
+        assert binding['resolution_status'] == expected_status
+    left = write(tmp_path / 'positive-pinned.json', pinned_positive)
+    right = write(tmp_path / 'release-mismatch-pinned.json', pinned_rejected)
+    write(tmp_path / 'existing-report.json', {'previous': True})
+    pinned_artifacts = file_snapshot(tmp_path)
+
+    for path, capture, expected in (
+        (left, pinned_positive, ('COMPARABLE', [], {})),
+        (right, pinned_rejected, ('INCOMPARABLE', ['RELEASE_BINDINGS_MISMATCH'], {})),
+    ):
+        result = run_cli('diff', '--root', tmp_path, '--before', left, '--after', path)
+        assert (result.returncode, result.stderr) == (0, '')
+        report = json.loads(result.stdout)
+        assert (report['status'], report['reasons'], report['changes']) == expected
+        for side, supplied in (('before', pinned_positive), ('after', capture)):
+            assert report[side]['capture_id'] == supplied['capture_id']
+            assert report[side]['actual_selection'] == pinned_positive['actual_selection']
+            assert {release['id']: release for release in report[side]['release_bindings']} == {
+                release['id']: release for release in supplied['release_bindings']
+            }
+        assert file_snapshot(tmp_path) == pinned_artifacts
+    assert file_snapshot(original.parent) == before_sources
+
 
 def test_non_json_capture_keys_have_fixed_error_not_raw_digest_exception():
     specimen=trusted_protocol_specimen();specimen[3]['contract_capture']['files'][('malformed','PRIVATE_KEY_SENTINEL')]={}
