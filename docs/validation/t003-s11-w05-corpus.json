@@ -42,7 +42,72 @@
         "mutation_direct_importers": 7,
         "mutation_impacted_paths": 13,
         "mutation_outcome": "Frozen oracle rejected exactly the removed required importer.",
-        "compiler": "Separate TS 5.7.3 caller result in Change 297; NOT_RUN in Change 365."
+        "compiler": "Separate TS 5.7.3 caller result in Change 297; NOT_RUN in Change 365.",
+        "compiler_without_target_dependencies": {
+          "receipt": "../changes/371_verifyAngularNoDependencyCompilerBoundary.md",
+          "product": "a7b24d824fe13cbb5a588047b45c40875abf38b2",
+          "product_tree": "ead8ee4a65838e1f7fa7e06ef0b7bba36a4d6092",
+          "wheel_sha256": "a0c75890ce2e32b11e33c084c5c4dadeda4b9dc9b3ab22084c5b4a9d37ad5e42",
+          "matched_tracked_paths": 340,
+          "tracked_manifest_sha256": "ab88a5a2ac97c2fd55439ac0bbacaf08325307e8d940a2a1527cb6f295b79e21",
+          "target_node_modules": "absent",
+          "target_typescript_declared": "6.0.3",
+          "target_ignore_deprecations": "6.0",
+          "worker_typescript": "5.7.3",
+          "worker_script_sha256": "6a2193f59b406129c17fc0fa84768a78d916bcc2b00e0dd49de4cd3b0beed88e",
+          "compiler_js_sha256": "0fba5508ecbe50cd00a45f132a76582fb22a4ec55769fd3d794fd0e026f9fb67",
+          "node": "24.22.3",
+          "node_sha256": "acbe4b8d9153b841ed0697cbfc4f93e767386620edb745ab9358306c0a6f31aa",
+          "raw_exit_codes": {
+            "scan": 0,
+            "source_impact": 0,
+            "frontend_inspect": 0,
+            "post_inspection_impact": 0,
+            "verification_wrapper": 0
+          },
+          "scope": "production",
+          "status": "PARTIAL",
+          "context": {
+            "id": "63743c8dd6d8c3d21fea3a385181389ccd36b91e1e1c304c9a9786e7071bfbf6",
+            "mode": "BUILD_IMPORT",
+            "freshness": "CONTENT_VERIFIED"
+          },
+          "diagnostics": {
+            "total": 1426,
+            "TS2307": 143,
+            "TS5103": 1,
+            "UNSUPPORTED_UI_FRAMEWORK": 1
+          },
+          "import_oracle": {
+            "direct_importers": [
+              8,
+              8
+            ],
+            "impacted_paths": [
+              14,
+              14
+            ],
+            "test_paths": [
+              0,
+              0
+            ],
+            "source_gap": "COMPILER_CONTEXT_UNAVAILABLE"
+          },
+          "caller": {
+            "path": "src/app/owners/owner-list/owner-list.component.ts",
+            "line": 48,
+            "evidence_kind": "UNRESOLVED",
+            "resolution_reason": "DYNAMIC_ANY",
+            "declared_target": null,
+            "validated_supports": 0,
+            "cli": "NOT_RUN"
+          },
+          "report_sha256": {
+            "source_impact": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+            "frontend_inspect": "3396038638992e131a4c7f8b0822cf44955df641e239071eb425104e005cf878",
+            "post_inspection_impact": "4c48e4aeae4674683ce0e1eeada22c60352a2cba784608895a3fb224d6c5c44e"
+          }
+        }
       }
     },
     {
