@@ -667,7 +667,7 @@ function analyze(request) {
     const site=resolvedValueSites.get(siteByNode.get(n));
     return site?.argument_mapping_status==='PROVEN'&&symbols.get(site.caller)?.kind==='function'?site:null;
   };
-  require('./frontend_values.cjs').collect({ts,functions:functionNodes.filter(n=>!dynamicScopeFiles.has(path.resolve(n.getSourceFile().fileName))),checkerFor:n=>declarationContext(n).checker,location,binding:valueBinding,siteFor:n=>siteByNode.get(n),symbols,facts,context,register,adapters:uiAdapters.byFile,diagnostics,resolvedSite:n=>resolvedValueSites.has(siteByNode.get(n)),httpRequestSite,limit:limits.symbols});
+  require('./frontend_values.cjs').collect({ts,projectFiles,functions:functionNodes.filter(n=>!dynamicScopeFiles.has(path.resolve(n.getSourceFile().fileName))),checkerFor:n=>declarationContext(n).checker,location,binding:valueBinding,siteFor:n=>siteByNode.get(n),symbols,facts,context,register,adapters:uiAdapters.byFile,diagnostics,resolvedSite:n=>resolvedValueSites.has(siteByNode.get(n)),httpRequestSite,limit:limits.symbols});
   for (const {program} of programs) for (const source of program.getSourceFiles()) fileInfo(source);
   discovery.validate();
   for (const before of transportInputs.values()) if(hash(fs.readFileSync(before.path))!==before.sha256) throw Error('MIXED_CONFIG_SNAPSHOT');

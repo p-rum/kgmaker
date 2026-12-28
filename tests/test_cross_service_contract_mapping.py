@@ -588,6 +588,105 @@ def test_native_typescript_post_requires_exact_w07_evidence(native_typescript_po
             assert 'REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE' in row['reasons']
 
 
+@pytest.mark.parametrize(('write', 'expected'), [
+    pytest.param('', 1, id='clean'),
+    pytest.param('globalThis.fetch = replacement;', 0, id='direct-write'),
+    pytest.param("globalThis['fetch'] = replacement;", 0, id='literal-index'),
+    pytest.param("const name = 'fetch'; globalThis[name] = replacement;", 0, id='constant-index'),
+    pytest.param(
+        "export function overwrite(name: 'fetch' | 'onload') { globalThis[name] = replacement as never; }",
+        0, id='possible-fetch-index',
+    ),
+    pytest.param("const name = 'onload'; globalThis[name] = null;", 1, id='unrelated-global-index'),
+    pytest.param(
+        "const local = {fetch: replacement}; local['fetch'] = replacement;",
+        1, id='unrelated-local-index',
+    ),
+])
+def test_native_typescript_post_respects_indexed_fetch_writes(tmp_path, write, expected):
+    from kgmaker.inspection import inspect_frontend
+    from kgmaker.worker_protocol import WorkerError
+
+    source = tmp_path / 'src/submit.ts'
+    source.parent.mkdir()
+    source.write_text(
+        "const replacement: typeof fetch = async () => new Response();\n"
+        "export function submit() { return fetch('/orders', {method: 'POST', body: 'fixture-only-post'}); }\n"
+        + write + "\n",
+        encoding='utf-8',
+    )
+    (tmp_path / 'tsconfig.json').write_text(json.dumps({
+        'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020', 'DOM']},
+        'include': ['src/**/*.ts'],
+    }))
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    try:
+        frontend = inspect_frontend(tmp_path, home=home, repo_id='local', publish=False)
+    except WorkerError as error:
+        _http_toolchain_error(error)
+
+    assert frontend['context']['framework_rule_versions']['http'] == 'typescript-dom-post-1'
+    assert not any(
+        row.get('code', '').startswith('TS') and row['code'][2:].isdigit()
+        for row in frontend['diagnostics']
+    ), frontend['diagnostics']
+    graph = frontend['graph']
+    markers = [site['dom_http_request'] for site in graph['call_sites'] if 'dom_http_request' in site]
+    requests = [node for node in graph['nodes'] if node['kind'] == 'http_request_definition']
+    assert len(markers) == len(requests) == expected
+    if expected:
+        assert markers[0]['route'] == '/orders'
+        assert requests[0]['metadata']['execution_status'] == 'DEFINITION_ONLY'
+
+
+@pytest.mark.parametrize(('write', 'included', 'expected'), [
+    pytest.param(None, False, 1, id='no-setup'),
+    pytest.param("globalThis['onload'] = null;", True, 1, id='unrelated-setup'),
+    pytest.param("globalThis['fetch'] = replacement;", True, 0, id='indexed-setup'),
+    pytest.param("globalThis.fetch = replacement;", True, 0, id='direct-setup'),
+    pytest.param("globalThis['fetch'] = replacement;", False, 1, id='excluded-setup'),
+])
+def test_native_typescript_post_audits_assignment_only_project_files(tmp_path, write, included, expected):
+    from kgmaker.inspection import inspect_frontend
+    from kgmaker.worker_protocol import WorkerError
+
+    src = tmp_path / 'src'
+    src.mkdir()
+    (src / 'submit.ts').write_text(
+        "export const replacement: typeof fetch = async () => new Response();\n"
+        "export function submit() { return fetch('/orders', {method: 'POST', body: 'fixture-only-post'}); }\n"
+        "export async function read() { const response = await fetch('/orders'); return true; }\n",
+        encoding='utf-8',
+    )
+    if write is not None:
+        (src / 'setup.ts').write_text(
+            "import {replacement} from './submit';\n" + write + "\n",
+            encoding='utf-8',
+        )
+    (tmp_path / 'tsconfig.json').write_text(json.dumps({
+        'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020', 'DOM']},
+        'include': ['src/**/*.ts'] if included else ['src/submit.ts'],
+    }))
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    try:
+        frontend = inspect_frontend(tmp_path, home=home, repo_id='local', publish=False)
+    except WorkerError as error:
+        _http_toolchain_error(error)
+
+    graph = frontend['graph']
+    context, = [row for row in graph['contexts'] if row['id'] == frontend['context']['id']]
+    assert context['framework_rule_versions']['http'] == 'typescript-dom-post-1'
+    assert ('src/setup.ts' in {row['path'] for row in context['project']['program_files']}) is included
+    assert not any(
+        row.get('code', '').startswith('TS') and row['code'][2:].isdigit()
+        for row in frontend['diagnostics']
+    ), frontend['diagnostics']
+    markers = [site['dom_http_request'] for site in graph['call_sites'] if 'dom_http_request' in site]
+    requests = [node for node in graph['nodes'] if node['kind'] == 'http_request_definition']
+    assert len(markers) == len(requests) == expected
+    assert sum(symbol.get('value_role') == 'HTTP_RESPONSE' for symbol in graph['symbols']) == 1
+
+
 @pytest.mark.parametrize('field,value',[('http_method','GET'),('route_expression','/other')])
 def test_explicit_release_does_not_override_known_http_request_operation(field,value):
     workspace,graph,docs,captured=specimen=trusted_protocol_specimen()

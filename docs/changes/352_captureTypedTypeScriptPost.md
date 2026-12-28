@@ -17,7 +17,12 @@ carry the witness. The projected caller has `DEFINITION_ONLY` status. Exact
 explicit workspace operation, scope, context, contract hash and release
 requirements still apply. Stale source, incompatible release, ambiguous
 providers, shadowed `fetch`, dynamic methods and spread options do not yield a
-unique authorized W07 connection. Runtime execution stays `NOT_OBSERVED`.
+unique authorized W07 connection. The TypeChecker audit also rules out a
+request if an explicit assignment in the analyzed project can replace the
+selected DOM `fetch` declaration. This includes direct or indexed assignments
+in files without callable bodies. Unrelated assignments and files outside the
+analyzed program retain the request witness. Runtime execution
+stays `NOT_OBSERVED`.
 Runtime availability and payload compatibility stay `UNKNOWN`.
 
 Changed paths cover the TypeScript worker, compiler witness validation and
@@ -44,4 +49,14 @@ main `0ba24435588825a1db4c8075b5af85ca6444d516`, all eight selected
 native tests passed with zero skips and raw exit 0. The selection includes
 the four TypeScript POST cases, the existing JVM mapping controls, the
 release-only topology test and the pinned TypeScript GET/React proof.
-The complete standard suite is in progress.
+The subsequent indexed-write regression uses separate native TypeScript
+programs for clean, direct write, literal index, constant index, possibly
+matching index, unrelated global index and unrelated local index. On the
+initial worker, the three relevant indexed writes incorrectly produced
+a witness. A separate native fixture verifies the same boundary when the
+assignment is the only executable content of another included module.
+Direct and indexed writes each suppressed the POST witness, and clean,
+unrelated and excluded-file controls retained it. The existing GET value
+occurrence remained available in all five isolated worker probes. The
+integrated native selectors and standard suite are required on the final
+candidate.
