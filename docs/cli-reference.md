@@ -490,6 +490,15 @@ kgmaker check [-h] [--root ROOT]
 kgmaker docs [-h] [--root ROOT] [--confluence-dir CONFLUENCE_DIR] [--confluence-report CONFLUENCE_REPORT] [--workspace WORKSPACE] [{check,report}]
 ```
 
+`docs check` and `docs report` validate the export against the saved code graph.
+An unscanned repository uses a fresh in-memory code graph. If code changed,
+refresh the graph before validating the export again.
+
+```bash
+kgmaker scan --root .
+kgmaker docs check --root . --confluence-dir /path/to/offline-export
+```
+
 ## semantic
 
 ```text

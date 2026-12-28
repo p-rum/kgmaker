@@ -30,6 +30,98 @@ def local_cli(monkeypatch):
     return run
 
 
+def test_feature_confluence_validation_tracks_the_graph_it_checked(tmp_path, local_cli):
+    from kgmaker.feature import snapshot
+
+    root, export, report = (tmp_path / name for name in ("target", "export", "report.md"))
+    root.mkdir()
+    export.mkdir()
+    (root / "gateway.py").write_text("class Gateway: pass\nclass LegacyGateway: pass\n", encoding="utf-8")
+    payment = root / "payment.py"
+
+    def route(gateway):
+        payment.write_text(f"from gateway import {gateway}\nclass PaymentService:\n"
+                           f"    def process(self): return {gateway}()\n", encoding="utf-8")
+
+    route("Gateway")
+    options = ["--root", str(root), "--confluence-dir", str(export), "--confluence-report", str(report)]
+    (export / "routing.html").write_text("<p>PaymentService calls Gateway.</p>", encoding="utf-8")
+    assert local_cli(["scan", *options]) == 0
+    index_path = root / CONFLUENCE_CACHE_FILE
+    index_before = index_path.read_bytes()
+    index_mtime = index_path.stat().st_mtime_ns
+    graph_path = root / GRAPH_FILE
+    graph_before = graph_path.read_bytes()
+    assert [row["status"] for row in json.loads(index_before)["assertions"]] == ["VERIFIED_BY_CODE"]
+    assert snapshot(root)[1]["documentation_conflicts"] == []
+
+    route("LegacyGateway")
+    assert local_cli(["scan", "--root", str(root), "--no-docs"]) == 0
+    updated_graph = graph_path.read_bytes()
+    assert updated_graph != graph_before
+    assert (index_path.read_bytes(), index_path.stat().st_mtime_ns) == (index_before, index_mtime)
+    documents, _, _ = ingest_export(export, root, persist_cache=False)
+    assert [row.status for row in validate_documents(documents, load_graph(root))] == ["CONTRADICTED_BY_CODE"]
+    coverage = snapshot(root)[1]
+    assert "documentation_conflicts" not in coverage
+    assert any("Confluence code validation graph is stale" in message for message in coverage["limitations"])
+    assert (index_path.read_bytes(), index_path.stat().st_mtime_ns) == (index_before, index_mtime)
+
+    assert local_cli(["docs", "check", *options]) == 0
+    assert graph_path.read_bytes() == updated_graph
+    assert [row["status"] for row in snapshot(root)[1]["documentation_conflicts"]] == ["CONTRADICTED_BY_CODE"]
+
+
+@pytest.mark.parametrize("change", ["missing", "invalid-json", "unbound"])
+def test_feature_marks_lost_confluence_validation_stale(tmp_path, local_cli, change):
+    from kgmaker.feature import freshness, prepare
+
+    root, export, report = (tmp_path / name for name in ("target", "export", "report.md"))
+    root.mkdir()
+    export.mkdir()
+    (root / "payment.py").write_text("class PaymentService: pass\n", encoding="utf-8")
+    (root / "requirement.md").write_text("Review the payment service.", encoding="utf-8")
+    (export / "routing.html").write_text("<p>Payment service.</p>", encoding="utf-8")
+    assert local_cli(["scan", "--root", str(root), "--confluence-dir", str(export),
+                      "--confluence-report", str(report)]) == 0
+    packet = prepare(root, "requirement.md", "payment-review")
+    assert packet["coverage"]["documentation_conflicts"] == []
+    index = root / CONFLUENCE_CACHE_FILE
+    if change == "missing":
+        index.unlink()
+    elif change == "invalid-json":
+        index.write_bytes(b"{")
+    else:
+        cache = json.loads(index.read_bytes())
+        cache.pop("validation_graph_fingerprint")
+        index.write_text(json.dumps(cache), encoding="utf-8")
+    changed_bytes = index.read_bytes() if index.exists() else None
+
+    assert "coverage.documentation_conflicts changed or became stale" in freshness(root, packet)
+    assert (index.read_bytes() if index.exists() else None) == changed_bytes
+
+
+def test_docs_check_uses_code_instead_of_captured_page_titles(tmp_path, local_cli):
+    root, export, report = (tmp_path / name for name in ("target", "export", "report.md"))
+    root.mkdir()
+    export.mkdir()
+    (root / "gateway.py").write_text("class Gateway: pass\n", encoding="utf-8")
+    (export / "routing.html").write_text(
+        "<title>DocumentationOnly</title><p>DocumentationOnly calls Gateway.</p>", encoding="utf-8",
+    )
+    options = ["--root", str(root), "--confluence-dir", str(export), "--confluence-report", str(report)]
+    assert local_cli(["scan", *options]) == 0
+    graph_path = root / GRAPH_FILE
+    graph_before = graph_path.read_bytes()
+    assert any(node.name == "DocumentationOnly" for node in load_graph(root).nodes)
+    index = root / CONFLUENCE_CACHE_FILE
+    assert [row["status"] for row in json.loads(index.read_bytes())["assertions"]] == ["DOCUMENTED_ENTITY_NOT_FOUND"]
+
+    assert local_cli(["docs", "check", *options]) == 0
+    assert graph_path.read_bytes() == graph_before
+    assert [row["status"] for row in json.loads(index.read_bytes())["assertions"]] == ["DOCUMENTED_ENTITY_NOT_FOUND"]
+
+
 @pytest.mark.parametrize("report_path", [None, "review/routing.rst", "review/routing.xlsx", "review/routing.txt"])
 def test_confluence_in_root_report_is_not_source_evidence(tmp_path, report_path, local_cli):
     from kgmaker.confluence import DEFAULT_REPORT_FILE
@@ -410,7 +502,11 @@ class ScannerTests(unittest.TestCase):
                 "from fraud import FraudService\nclass PaymentService:\n def run(self): return FraudService()\n")
             (root / "fraud.py").write_text("class FraudService: pass\n")
             documents, _, _ = ingest_export(export, root)
-            assertions = validate_documents(documents, scan_repository(root))
+            from kgmaker.feature import current_graph, prepare
+
+            (root / "requirement.md").write_text("Change payment routing.")
+            graph, _, _ = current_graph(root)
+            assertions = validate_documents(documents, graph)
             conflict = next(item for item in assertions if item.subject == "PaymentService")
             self.assertEqual("IMPLEMENTATION_VS_APPROVED_REQUIREMENT", conflict.status)
             self.assertEqual(("APPROVED_REQUIREMENT", "ARCH-42", 3),
@@ -420,9 +516,7 @@ class ScannerTests(unittest.TestCase):
             report = report_path.read_text()
             self.assertIn("do not rewrite either source automatically", report)
             self.assertIn("ARCH-42", report)
-            persist_validation_index(root, assertions)
-            (root / "requirement.md").write_text("Change payment routing.")
-            from kgmaker.feature import prepare
+            persist_validation_index(root, assertions, graph=graph)
             packet = prepare(root, "requirement.md", "approved-methodology")
             reference = packet["coverage"]["documentation_conflicts"][0]
             self.assertEqual("IMPLEMENTATION_VS_APPROVED_REQUIREMENT", reference["status"])

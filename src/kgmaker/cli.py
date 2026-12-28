@@ -399,6 +399,7 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
             report_source = report_target.relative_to(resolved_root).as_posix()
         documents, attachments, cache = ingest_export(export_root, root, persist_cache=False)
         assertions = validate_documents(documents, graph)
+        index_text = validation_index_text(assertions, cache, graph=graph)
         graph = merge_into_graph(graph, documents, attachments, assertions)
         try:
             export_snapshot = verify_export_publication(export_root, documents, attachments, cache)
@@ -407,7 +408,7 @@ def scan(root: Path, generate_docs: bool = True, confluence_dir: str | None = No
             return error.code
 
         side_outputs = ((report_path.absolute(), report_text(assertions, export_root)),
-                        (CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache)))
+                        (CONFLUENCE_CACHE_FILE, index_text))
 
     try:
         read_snapshot = (prepare_source_read_snapshot(graph, read_capture)
@@ -590,7 +591,9 @@ def docs(root: Path, action: str | None = None, confluence_dir: str | None = Non
         # are not a second authoritative graph publisher or recovery path.
         with _publication_lock(root):
             if report_action:
-                graph = load_graph(root) or scan_repository(root)
+                from .feature import current_graph
+
+                graph = load_graph(root) or current_graph(root)[0]
                 pages, contradictions, review, report_path = documentation_check(root, confluence_dir, report, graph)
                 print(f"Analyzed: {pages} HTML pages")
                 print(f"Contradictions: {contradictions}")

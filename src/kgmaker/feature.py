@@ -385,6 +385,7 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         return graph
 
     graph, _, semantic_error = current_graph(root, _flyway_projection=project_flyway)
+    validation_graph = graph
     # Failed artifacts have no parsed nodes, so node-based graph projections
     # correctly omit them. Preserve their scoped coverage gaps separately.
     artifact_diagnostics = [dict(item) for item in graph.diagnostics
@@ -433,7 +434,9 @@ def snapshot(root: Path, *, workspace: Path | None = None, scope: str = "all",
         try:
             from .analysis_model import decode_json
             from .confluence import current_documentation_assertions
-            assertions = current_documentation_assertions(decode_json(documentation_snapshot[1], CONFLUENCE_CACHE_FILE.name))
+            assertions = current_documentation_assertions(
+                decode_json(documentation_snapshot[1], CONFLUENCE_CACHE_FILE.name), graph=validation_graph,
+            )
             if capture_publication_side(root, CONFLUENCE_CACHE_FILE) != documentation_snapshot:
                 raise AnalysisError("Confluence publication changed during snapshot", 3)
             coverage["documentation_conflicts"] = [
@@ -853,7 +856,7 @@ def _assess_freshness(root: Path, packet: dict) -> tuple[list[str], UnknownCompi
             changes.append("artifact diagnostic source unavailable: " + str(diagnostic.get("path")))
     # External export contents are outside the source manifest. Revalidate the
     # documentation evidence retained in an already prepared packet as well.
-    if current_coverage.get("documentation_conflicts", []) != packet.get("coverage", {}).get("documentation_conflicts", []):
+    if current_coverage.get("documentation_conflicts") != packet.get("coverage", {}).get("documentation_conflicts"):
         changes.append("coverage.documentation_conflicts changed or became stale")
     if packet["baseline"].get("graph_fingerprint_version") != GRAPH_FINGERPRINT_VERSION:
         changes.append("baseline.graph_fingerprint_version changed; prepare a new analysis packet")

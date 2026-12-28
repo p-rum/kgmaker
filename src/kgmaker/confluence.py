@@ -16,7 +16,7 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from .analysis_model import AnalysisError, atomic_write, decode_json, read_regular_bytes, read_regular_prefix, safe_path
+from .analysis_model import AnalysisError, atomic_write, decode_json, digest, read_regular_bytes, read_regular_prefix, safe_path
 from .model import Edge, KnowledgeGraph, Node
 
 CONFLUENCE_CACHE_FILE = Path(".kgmaker/confluence-index.json")
@@ -424,8 +424,17 @@ def verify_export_publication(export_root, documents, attachments, cache):
         raise GraphPublicationConflict('Confluence export inputs unavailable before graph publication') from error
 
 
-def current_documentation_assertions(cache: dict[str, Any]) -> list[dict[str, Any]]:
-    """Read-only content check; legacy index remains readable but needs refresh."""
+def _validation_graph_fingerprint(graph: KnowledgeGraph) -> str:
+    """Identify the ordered code graph used to validate an export."""
+    data = without_captured_export(graph).to_dict()
+    data.pop("generated_at")
+    return digest({"confluence_validation_graph_version": 1, "graph": data})
+
+
+def current_documentation_assertions(
+    cache: dict[str, Any], *, graph: KnowledgeGraph | None = None,
+) -> list[dict[str, Any]]:
+    """Read-only content check, with code origin required when a graph is supplied."""
     export_root = Path(cache["directory"])
     if "approvals_sha256" not in cache:
         raise AnalysisError("Confluence validation index is stale; rerun `kgmaker docs check`.")
@@ -441,6 +450,8 @@ def current_documentation_assertions(cache: dict[str, Any]) -> list[dict[str, An
         path = export_root / attachment["file"]
         if not path.is_file() or _sha(path) != attachment.get("sha256"):
             raise AnalysisError("Confluence attachment index is stale; rerun `kgmaker docs check`.")
+    if graph is not None and cache.get("validation_graph_fingerprint") != _validation_graph_fingerprint(graph):
+        raise AnalysisError("Confluence code validation graph is stale; run scan if code changed, then rerun docs check.")
     return cache.get("assertions", [])
 
 
@@ -513,6 +524,7 @@ def _missing_category(assertion: DocumentationAssertion) -> str:
 
 
 def validate_documents(documents: list[ConfluenceDocument], graph: KnowledgeGraph) -> list[DocumentationAssertion]:
+    graph = without_captured_export(graph)
     nodes = _code_nodes(graph)
     edges = [edge for edge in graph.edges if edge.kind in CALL_KINDS or edge.kind in {"produces", "consumes", "maps_to_table", "calls_endpoint"}]
     by_source: dict[str, list[Edge]] = {}
@@ -533,10 +545,10 @@ def validate_documents(documents: list[ConfluenceDocument], graph: KnowledgeGrap
             assertion.confidence = "LOW"
             continue
         source = source_matches[0]
-        source_ids = {source.id}
+        source_ids = [source.id]
         source_file = next((node for node in graph.nodes if node.kind == "file" and node.path == source.path), None)
-        if source_file:
-            source_ids.add(source_file.id)
+        if source_file is not None and source_file.id != source.id:
+            source_ids.append(source_file.id)
         outgoing = [edge for source_id in source_ids for edge in by_source.get(source_id, [])]
         exact = [edge for edge in outgoing if edge.target in {node.id for node in target_matches}]
         if exact:
@@ -693,9 +705,12 @@ def render_report(assertions: list[DocumentationAssertion], report_path: Path, e
     return report_path.as_posix()
 
 
-def validation_index_text(assertions: list[DocumentationAssertion], cache: dict[str, Any]) -> str:
+def validation_index_text(
+    assertions: list[DocumentationAssertion], cache: dict[str, Any], *, graph: KnowledgeGraph | None = None,
+) -> str:
     return _cache_text({
         **cache,
+        "validation_graph_fingerprint": _validation_graph_fingerprint(graph) if graph is not None else None,
         "assertions": [asdict(item) for item in assertions],
         "reverse_index": {
             entity_id: [item.id for item in assertions if entity_id in item.matched_code_entities]
@@ -704,10 +719,13 @@ def validation_index_text(assertions: list[DocumentationAssertion], cache: dict[
     })
 
 
-def persist_validation_index(root: Path, assertions: list[DocumentationAssertion], *, cache: dict[str, Any] | None = None) -> None:
+def persist_validation_index(
+    root: Path, assertions: list[DocumentationAssertion], *,
+    cache: dict[str, Any] | None = None, graph: KnowledgeGraph | None = None,
+) -> None:
     """Persist assertion evidence and the reverse code-entity index for revalidation."""
     cache = _load_cache(root) if cache is None else cache
-    atomic_write(root / CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache))
+    atomic_write(root / CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache, graph=graph))
 
 
 def resolve_confluence_dir(root: Path, cli_value: str | None) -> Path | None:
@@ -764,11 +782,10 @@ def documentation_check(root: Path, confluence_dir: str | None = None, report: s
     if export_root is None:
         render_report([], report_path, export_root)
         return 0, 0, 0, report_path
-    if graph is None:
-        graph = KnowledgeGraph(1, str(root), "", [], [], {})
-    documents, attachments, _ = ingest_export(export_root, root)
-    assertions = validate_documents(documents, graph)
-    persist_validation_index(root, assertions)
+    documents, _, cache = ingest_export(export_root, root, persist_cache=False)
+    validation_graph = graph if graph is not None else KnowledgeGraph(1, str(root), "", [], [], {})
+    assertions = validate_documents(documents, validation_graph)
+    persist_validation_index(root, assertions, cache=cache, graph=graph)
     render_report(assertions, report_path, export_root)
     contradictions = sum(item.status in {"CONTRADICTED_BY_CODE", "DIAGRAM_CONTRADICTS_CODE"} for item in assertions)
     review = sum(item.status not in {"VERIFIED_BY_CODE", "CONTRADICTED_BY_CODE", "DIAGRAM_CONTRADICTS_CODE"} for item in assertions)

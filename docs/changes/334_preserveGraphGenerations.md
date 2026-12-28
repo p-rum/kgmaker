@@ -214,3 +214,45 @@ retain their respective behavior and historical evidence.
 - `git diff --check HEAD`: PASS on the resolved integration tree.
 - Native worker-specific checks, Windows execution, hosted CI and independent
   current-head review: NOT_RUN. The omitted integrations remain unverified.
+
+## Confluence validation origin, 2026-12-28
+
+T047-S05 / T047-AC05. Main base `97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5`,
+previous PR head `c88785a8c441cee97041a84ec40edcf2619ba4ae`.
+A graph-only publication could leave older Confluence assertions eligible even
+when the new code contradicted a previously verified assertion.
+
+`scan` and `docs check` record a fingerprint of the ordered code graph used
+for validation, excluding the export overlay and the capture timestamp.
+Validation considers declaration edges before falling back to edges from the
+containing file. A local feature reader reuses assertions while the code graph
+and export inputs match. An unbound or stale index yields a coverage limitation.
+A prepared packet becomes stale if previously verified coverage becomes
+unavailable, even when it had no conflicts. `docs check` writes one validated
+index. The binding is optional metadata in the existing Confluence index format.
+The existing publication side-byte and generation checks remain in place.
+Workspace coverage, configuration switches, the graph schema and the worker
+protocol keep their existing contracts.
+
+```bash
+kgmaker scan --root .
+kgmaker docs check --root . --confluence-dir /path/to/offline-export
+```
+
+Cloud regression `tests/test_scanner.py::test_feature_confluence_validation_tracks_the_graph_it_checked`
+on the exact previous head tree `8118a735d7b02a461e3464be00e49dd37ef806e4`
+with only the regression staged (tree `c28850f4a5841905f8ccb889b18d6cea6d7f1c6f`)
+failed at the stale-coverage assertion with raw pytest exit 1. The first
+corrected selection (scanner and methodology conflict modules) passed
+74 tests with zero skips and raw exit 0.
+
+On the corrected source and test tree
+`ce75a7e02d6fb4800e8fa6eb42b3c2dd479ea35e`, the scanner, methodology
+conflict, feature, feature fixture, atomic generation, graph publication
+concurrency and stage content cache suites passed 406 tests with zero
+skips and raw pytest exit 0. The offline pinned JVM worker build returned
+exit 0 with JDK 21.0.6+7. Two separate disposable target fixtures exercised
+real Javac and Kotlin evidence through scan, docs check and scoped feature
+snapshot, one each for K1 and K2. Both passed with zero skips and raw
+pytest exit 0. The Windows standard-user pilot and customer runtime
+validation were outside these checks.
