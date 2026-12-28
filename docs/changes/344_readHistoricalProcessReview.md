@@ -86,3 +86,15 @@ implementation and its test file match the corrected PR head.
 - NOT_RUN for hosted checks, the full standard suite, Windows and native
   compiler replay on this integration. The paired T039 comparison in
   [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.
+
+## Integration after the S08 ledger merge, 2026-12-28
+
+Main `b4fdee5ab695995ff82b77ffef1fee6f1570e767` merged #322.
+The sole conflict was the changelog index. The integration keeps both
+ledger updates and the numbered records in descending order. All production,
+test and configuration bytes match the previously published PR head.
+
+On that exact predecessor tree the whole standard Cloud suite had 3762
+passes, 1468 skips, one expected failure and raw exit 0. This later
+documentation-only join passed 111 targeted checks with zero skips, raw
+exit 0 and a clean indexed diff check.
