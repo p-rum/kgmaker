@@ -172,6 +172,10 @@ exit 3 with a refresh instruction and no ranked output.
 The result describes the verified consistency point, not a filesystem lock
 held indefinitely; edits after that point need another read.
 
+On schema v2 or v3, `kgmaker graph migrate` preserves an existing read
+witness along with the graph. The command checks the publication generation
+before returning. See [graph migration](cli-reference.md#graph).
+
 ```bash
 kgmaker scan --root ./service --no-docs
 kgmaker query --root ./service KafkaTemplate --limit 6 --read-timings
