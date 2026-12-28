@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [356](356_replayRequiredPropertyTopologyCache.md) | Verify topology cache replay after an OpenAPI required-name edit |
 | [355](355_preserveLegacyCompilerContexts.md) | Preserve legacy compiler handoffs and TypeScript selection coverage |
 | [354](354_replayPerSideProcessReviewEvidence.md) | Replay explicit per-side evidence for effective process review |
 | [353](353_verifyCapturedTopologyEdgeExplanations.md) | Verify captured topology edge explanations |

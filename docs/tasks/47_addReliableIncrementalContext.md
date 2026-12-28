@@ -334,6 +334,16 @@ one static dependency witness. The required-field mutation still needs
 before/after impact propagation and an unresolved frontier.
 [Change 352](../changes/352_captureTypedTypeScriptPost.md).
 
+A native regression changes `Order.required` on that captured request and
+checks one explicitly cached topology. With the earlier release pins the
+uncached view shows the unresolved HTTP boundary. The earlier expected
+fingerprint rejects cache publication with exit 3 and preserves the prior
+cache. Re-pinning the changed raw contract hash restores the scoped mapping
+and makes cached and uncached views agree. This checks whole-view cache
+revalidation for one static route. Dependency traversal, impact propagation
+and other stored views retain separate scope. T047-AC09 remains PARTIAL.
+[Change 356](../changes/356_replayRequiredPropertyTopologyCache.md).
+
 ### T047-S10 — Záznam skutečného ověření
 
 - Větev: `feat/t047-s10-verification-records`.
