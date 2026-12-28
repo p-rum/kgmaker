@@ -362,6 +362,12 @@ frontier with an empty affected set when those release identities differ.
 This slice is test coverage of the scoped comparison. T047-AC09 remains
 PARTIAL. [Change 386](../changes/386_verifyScopedOpenApiReleaseBoundary.md).
 
+Ordinary entity data-flow impact distinguishes a cycle returning to a visited
+node from an unvisited dependency beyond the depth limit. The #367-based
+fixture checks both flag values and preserves the exact visible path. This
+covers the existing entity walker. Cross-snapshot dependency traversal and
+Kafka and Flyway impact remain open. [Change 388](../changes/388_correctDataFlowCycleTruncation.md).
+
 ### T047-S10 — Záznam skutečného ověření
 
 - Větev: `feat/t047-s10-verification-records`.
