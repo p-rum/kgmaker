@@ -87,7 +87,7 @@
         "unresolved_owner_declarations": 10,
         "consumer_facts": 0,
         "consumer_diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
-        "binding": "NOT_RUN: standalone REST catalogue; combined Angular/REST capture and binding unverified."
+        "binding": "NOT_RUN in the standalone receipt; paired_workspace records the verified paired SOURCE_ONLY unavailable-consumer boundary."
       }
     },
     {
@@ -237,13 +237,72 @@
       }
     }
   ],
+  "paired_workspace": {
+    "inputs": [
+      "petclinic-angular",
+      "petclinic-rest"
+    ],
+    "receipt": "../changes/370_verifyPairedAngularRESTCatalogue.md",
+    "expected": {
+      "scope": "SOURCE_ONLY production",
+      "owner_operation_oracle": "../changes/367_verifyPinnedRESTOwnerDeclarations.md#exact-inputs-and-source-oracle",
+      "exact_owner_declarations": 10,
+      "source_contract": "rest:src/main/resources/openapi.yml",
+      "provider_evidence": "REST YAML declarations with no proven handlers or runtime",
+      "consumer_evidence": "No selected typed HTTP consumer occurrence or supported binding"
+    },
+    "observed": {
+      "scope": "SOURCE_ONLY production",
+      "kgmaker_commit": "3f82f54d32fcea261e46ea71daf03738a156ba94",
+      "kgmaker_tree": "d52a1e41d945f2a4f4994b9637f1fd7cc9c757e6",
+      "installed_wheel_sha256": "7ff14d2e7121ec994ffeec449412a94079b143193177b5921da83ef22ce7cbfb",
+      "workspace_sha256": "50a4cc1bb21240b42f0be0e28efc16f1883526894e6956b84e60c5524b6b9c29",
+      "source_oracle_sha256": "7fe6f9baccff4db5eb6adb623656b1c24d17ae667938de11984267a28e805767",
+      "pristine_paired_resets": 2,
+      "tracked_paths": {
+        "angular": 340,
+        "rest": 153
+      },
+      "source_rosters_sha256": {
+        "angular": "1443c47f4483588a2885a361841a8cc0dd96e66faa62815d8c853afc209af4d9",
+        "rest": "fdf5edcbe148dda7a9c0fba1e90dc6850d49122dc12aa8da625463ffeb50b7b2"
+      },
+      "outcomes": {
+        "commands": 8,
+        "commands_raw_exit_zero": 8,
+        "stdout_identical_across_resets": true,
+        "input_limit_encountered": false,
+        "inputs_omitted": 0,
+        "tracked_sources_and_saved_indexes_unchanged_by_reads": true
+      },
+      "index_bytes": {
+        "angular": 1165796,
+        "rest": 3017504
+      },
+      "providers": {
+        "http_interfaces": 38,
+        "matched_owner_declarations": 10,
+        "coverage": "PARTIAL",
+        "registration_kind": "CONTRACT_DECLARATION",
+        "implementation_status": "CONTRACT_ONLY",
+        "typed_attachment": "UNKNOWN",
+        "stdout_sha256": "ac10df452e54b8d0703d9ea682bbee1bc50a930a5212cc87d970addebe93a8e4"
+      },
+      "consumers": {
+        "http_interfaces": 0,
+        "coverage": "UNKNOWN",
+        "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+        "binding": "UNAVAILABLE",
+        "stdout_sha256": "cccf6bb63f0176733c97c455737a29d4a2a9d99191e375c416092fe213c3c5fd"
+      }
+    }
+  },
   "boundaries": [
     "Kotlin MVC is separate from the Angular/REST pair.",
     "Record absent dependencies and keep Kotlin 2.5.0 versus worker 2.1.10, TypeScript 6.0.3 versus worker 5.7.3, TS5103 and unsupported Angular UI in the compatibility scope.",
     "Static counts do not measure runtime coverage."
   ],
   "open_controls": [
-    "combined Angular/REST capture and consumer binding",
     "complete compiler and unsupported-case matrix",
     "cold/warm timing, memory, index size and coverage measurements"
   ]
