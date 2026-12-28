@@ -319,6 +319,52 @@ def test_native_named_callables_preserve_logical_keys_across_range_change(tmp_pa
 
 
 @pytest.mark.parametrize("backend", ["k1", "k2"])
+def test_native_removing_preceding_declaration_preserves_logical_key(tmp_path, backend):
+    home = require_worker(backend)
+    preceding = "fun unrelated(value: Boolean): Boolean = !value"
+    target = kotlin_file(tmp_path, "Scoring", preceding + "\nfun score(value: Int): Int = value + 1")
+    caller = kotlin_file(tmp_path, "Caller", "fun call(): Int = score(1)")
+    model = {"source_sets": [{"module": "api", "id": "main", "scope": "production",
+                              "files": [target, caller]}]}
+
+    def capture(expected_declarations):
+        source_bytes = {path: (tmp_path / path).read_bytes() for path in (target, caller)}
+        result = inspect_jvm(tmp_path, repo_id="backend", module="api", source_set="main",
+                             sources=[target, caller], project_model=model, home=home,
+                             kotlin_backend=backend, publish=False)
+        assert result["exit_code"] == 0
+        graph = KnowledgeGraph.from_dict(result["graph"])
+        declarations = [s for s in graph.symbols if s.get("path") == target
+                        and s.get("name") in {"score", "unrelated"}]
+        assert sorted(s["name"] for s in declarations) == expected_declarations
+        score, = [s for s in declarations if s["name"] == "score"]
+        assert (score["owner"], score["descriptor"]) == ("fixture.ScoringKt", "(I)I")
+        assert score["sha256"] == hashlib.sha256(source_bytes[target]).hexdigest()
+        assert result["context"]["source_files"] == {
+            path: hashlib.sha256(content).hexdigest() for path, content in source_bytes.items()
+        }
+        site, = [site for site in graph.call_sites
+                 if site["path"] == caller and site["declared_target"] == score["id"]]
+        assert site["context_id"] == score["context_id"]
+        assert {path: (tmp_path / path).read_bytes() for path in (target, caller)} == source_bytes
+        assert not (tmp_path / ".kgmaker").exists()
+        return score
+
+    caller_bytes = (tmp_path / caller).read_bytes()
+    before = capture(["score", "unrelated"])
+    target_path = tmp_path / target
+    target_path.write_text(target_path.read_text(encoding="utf-8").replace(preceding + "\n", "", 1),
+                           encoding="utf-8")
+    after = capture(["score"])
+    assert after["range"]["start_line"] == before["range"]["start_line"] - 1
+    assert after["logical_key"] == before["logical_key"] == expected_key(
+        "backend", "api", "main", "production", "kotlin.Int")
+    assert after["id"] != before["id"] and after["context_id"] != before["context_id"]
+    assert (tmp_path / caller).read_bytes() == caller_bytes
+
+
+
+@pytest.mark.parametrize("backend", ["k1", "k2"])
 def test_native_logical_keys_isolate_realms_and_unsupported_declarations(tmp_path, backend):
     home = require_worker(backend)
     FIXTURE["make_workspace"](tmp_path)
