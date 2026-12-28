@@ -87,6 +87,8 @@ def _configure(parser):
     diff.add_argument('--root', type=Path, default=Path.cwd(), help='coordinator and relative input path root')
     diff.add_argument('--before', required=True, type=Path, help='earlier snapshot JSON')
     diff.add_argument('--after', required=True, type=Path, help='later snapshot JSON')
+    diff.add_argument('--before-review-head', help='exact earlier T032 decision head for a ProcessView')
+    diff.add_argument('--after-review-head', help='exact later T032 decision head for a ProcessView')
     diff.add_argument('--format', choices=('json',), default='json')
     return parser
 
@@ -371,12 +373,29 @@ def _diff(args):
     from .architecture_render_common import _bounded as bound_snapshot
     from .process_model import ProcessView
     from .service_topology import CAPTURE_VERSION as topology_capture_rules
-    from .view_diff import diff_http_provider_catalogues, diff_process_views, diff_topology_captures
+    from .view_diff import (
+        _diff_reviewed_process_views, diff_http_provider_catalogues, diff_process_views, diff_topology_captures,
+    )
+
+    heads = (args.before_review_head, args.after_review_head)
+    compare_reviews = heads != (None, None)
+    if compare_reviews and not all(head is not None and re.fullmatch('[0-9a-f]{64}', head) for head in heads):
+        _fail('INVALID_ARGUMENTS')
 
     before = _read(args, args.before)
     bound_snapshot(before)
     after = _read(args, args.after)
     bound_snapshot(after)
+    if compare_reviews:
+        from .process_store import ProcessReviewError
+
+        left, right = ProcessView.from_dict(before), ProcessView.from_dict(after)
+        try:
+            return _diff_reviewed_process_views(args.root, left, right, before_head=heads[0], after_head=heads[1])
+        except ProcessReviewError as error:
+            if error.diagnostic['code'] == 'REVIEW_HEAD_NOT_FOUND':
+                _fail('REVIEW_HEAD_NOT_FOUND')
+            raise
     if (isinstance(before, dict) and isinstance(after, dict) and 'kind' in before and 'kind' in after
             and before['kind'] == after['kind'] == 'interfaces'):
         return diff_http_provider_catalogues(ViewDocument.from_dict(before), ViewDocument.from_dict(after))

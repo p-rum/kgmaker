@@ -265,6 +265,8 @@ proof. Parent T003-AC10 is still PARTIAL.
 - **T047-R05 / T047-AC05:** Výpadek mezi zápisy, dvě souběžná apply a změna zdroje během výpočtu nedají smíšenou generaci; při chybě zůstane původní graph/index/manifest čitelný a obsahově stejný.
 - Ověření: fault injection před a po publish, stale expected-generation, corrupt cache fallback, čtenář souběžně se zápisem a restart recovery; žádné timestamp-only CAS.
 
+Implementation and scoped checks for T047-AC05 are recorded in [Change 334](../changes/334_preserveGraphGenerations.md).
+
 ### T047-S06 — Ekvivalence úplného a inkrementálního přepočtu
 
 - Větev: `test/t047-s06-full-incremental-parity`.
@@ -320,6 +322,17 @@ Implementation and scoped checks for T047-AC08 are recorded in [Change 332](../c
 - Zpracuj cykly podle §5.5; limit průchodu je PARTIAL s frontier, ne COMPLETE. Kromě known boundary zobraz unresolved frontier.
 - **T047-R09 / T047-AC09:** Required-field mutace vrátí správný BE+TS dopad a konkrétní cestu; nesouvisející modul není vybrán bez důvodu. Cyklus se nezacyklí. Neznámé FE–BE mapování zůstane unresolved.
 - Ověření: `tests/test_impact_boundaries.py`, ruční golden affected set, recall/precision, negative lookup na nového providera, profil/contract release změna, stale cache a stejné názvy v různých repo.
+
+The first T047-AC09 slice in [PR #335](https://github.com/p-rum/kgmaker/pull/335)
+covers normalized required-property membership for one
+explicit OpenAPI request object. Mutation-driven impact and view invalidation
+remain pending. [Change 350](../changes/350_fingerprintOpenApiRequiredProperties.md).
+
+A bounded TypeScript DOM POST now supplies a typed caller to the existing
+HTTP catalogue and explicit W07 release mapping. This prerequisite captures
+one static dependency witness. The required-field mutation still needs
+before/after impact propagation and an unresolved frontier.
+[Change 352](../changes/352_captureTypedTypeScriptPost.md).
 
 ### T047-S10 — Záznam skutečného ověření
 

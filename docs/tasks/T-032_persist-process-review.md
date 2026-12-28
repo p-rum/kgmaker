@@ -2,7 +2,7 @@
 
 - Task ID: `T032`
 - Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
-- Revision: 2
+- Revision: 3
 - Date: 2026-11-05
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
@@ -112,3 +112,22 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 4. Record evidence and blockers in the task, note and PR under AGENTS.md. Do not create a graph or semantic patch in this checkout.
 5. Commit and push this branch. Open one PR for T032 against current main or the declared dependency base using the stated title. Include the problem, solution, specification and change note links, acceptance-to-test results, dependencies and limits.
 6. Check the remote diff and required checks under AGENTS.md. Meet every scoped acceptance criterion and submit a reviewable PR with evidence and no unrelated edits. Do not merge without explicit instruction. Return the PR URL.
+
+## Revision 3 — read a recorded decision head
+
+2026-12-27. Base `3eee721a8e9e63f3b70e045f841a51bba70b258c`.
+T032-S01, S04 and S05, scoped T032-AC03–AC06.
+
+`read_process_reviews(root, process, *, documents=(), conflicts=(), at_head=None)`
+accepts the head from a decision receipt. The reader validates the full journal
+before returning the history prefix ending at that decision. It revalidates the
+approval against the explicit process, documents and conflicts. Drift yields
+`NEEDS_REVALIDATION`. A malformed token yields `INVALID_HASH_TOKEN` and a
+well-formed absent head yields `REVIEW_HEAD_NOT_FOUND`. Omitting `at_head`
+reads the latest head. Existing format-v1 journals support both forms.
+Both forms reject nonregular journal files within the existing byte limit and
+error contract. The directory regression covers the shared reader.
+
+Cloud verification of the candidate covered three historical-head regressions
+and a 141-case focused run with zero skips. See the [API example](../process-review-store.md#read-a-recorded-decision-head)
+and [test evidence and limitations](../changes/344_readHistoricalProcessReview.md).

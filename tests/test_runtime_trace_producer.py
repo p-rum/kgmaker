@@ -873,7 +873,9 @@ def test_runtime_import_validates_payload_once_and_rechecks_inputs_per_publicati
 
     def replace_output(source, destination):
         actual_replace(source, destination)
-        replaced.append(destination.relative_to(project))
+        # Journal preparation is separate from view and graph publication.
+        if destination != project / store.PUBLICATION_LOCK:
+            replaced.append(destination.relative_to(project))
 
     monkeypatch.setattr(runtime_evidence, "file_hash", hash_tracked_input)
     monkeypatch.setattr(graph_provider, "validate_context_snapshot", check_context_snapshot)
@@ -913,6 +915,8 @@ def assert_runtime_import_rolls_back_before_graph(root, changed_input, diagnosti
 
     def replace_output(source, destination):
         actual_replace(source, destination)
+        if destination == root / store.PUBLICATION_LOCK:
+            return
         replaced.append(destination.relative_to(root))
         if replaced == views:
             changed_input.write_bytes(edited)

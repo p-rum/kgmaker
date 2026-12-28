@@ -2,9 +2,14 @@
 // Bounded, compiler-bound value occurrences. No evaluation or application I/O.
 const path=require('node:path');
 const VERSION=1;
+const POST_RULE='typescript-dom-post-1';
+const POST_LIMIT=1000;
 function collect(api) {
   const {ts,functions,checkerFor,location,binding,siteFor,symbols,facts,context,adapters,diagnostics,resolvedSite}=api;
   const values=new Map(),states=new Map(),setters=new Map(),writes=new Map(),mutated=new Set(),escapes=new Set(),poisoned=new Set();
+  const postCandidates=new Map();
+  const postWrites=new Set();
+  let postLimitReported=false;
   const libDom=path.resolve(path.dirname(require.resolve('typescript')),'lib.dom.d.ts');
   const key=n=>binding(n)?.id;
   const symbolAt=n=>{const c=checkerFor(n);let s=c.getSymbolAtLocation(n);return s?.flags&ts.SymbolFlags.Alias?c.getAliasedSymbol(s):s;};
@@ -59,6 +64,32 @@ function collect(api) {
       if(d&&(reference(d)||aliases.has(key(d))))mutated.add(key(d));
     }
   }
+  function mayIndexFetch(type) {
+    if(type.isUnion())return type.types.some(mayIndexFetch);
+    if(type.isStringLiteral())return type.value==='fetch';
+    return !(type.flags&(ts.TypeFlags.NumberLike|ts.TypeFlags.ESSymbolLike));
+  }
+  function indexedDomFetch(target) {
+    if(!ts.isElementAccessExpression(target))return null;
+    const checker=checkerFor(target);
+    const receiver=unwrap(target.expression);
+    const fetch=checker.getPropertyOfType(checker.getTypeAtLocation(receiver),'fetch');
+    return domSymbol(fetch,'fetch')&&mayIndexFetch(checker.getTypeAtLocation(unwrap(target.argumentExpression)))?fetch:null;
+  }
+  function auditExtraPostWrites(n) {
+    if(assignment(n)) {
+      const target=unwrap(n.left);
+      const name=ts.isPropertyAccessExpression(target)?target.name:target;
+      if(ts.isIdentifier(name)&&name.text==='fetch') {
+        const fetch=symbolAt(name);
+        if(domSymbol(fetch,'fetch'))postWrites.add(fetch);
+      } else {
+        const fetch=indexedDomFetch(target);
+        if(fetch)postWrites.add(fetch);
+      }
+    }
+    ts.forEachChild(n,auditExtraPostWrites);
+  }
   function audit(n) {
     if(ts.isVariableDeclaration(n)&&n.initializer) {
       const init=unwrap(n.initializer);
@@ -69,11 +100,17 @@ function collect(api) {
     if(assignment(n)) {
       mutated.add(key(root(n.left)));
       poisoned.add(symbolAt(ts.isPropertyAccessExpression(n.left)?n.left.name:n.left));
+      const fetch=indexedDomFetch(unwrap(n.left));
+      if(fetch)poisoned.add(fetch);
       if(!ts.isIdentifier(unwrap(n.left))||ts.isConditionalExpression(unwrap(n.right))||ts.isBinaryExpression(unwrap(n.right)))escape(n.right);
     }
     if((ts.isPostfixUnaryExpression(n)||ts.isPrefixUnaryExpression(n))&&[ts.SyntaxKind.PlusPlusToken,ts.SyntaxKind.MinusMinusToken].includes(n.operator))mutated.add(key(root(n.operand)));
     if(ts.isDeleteExpression(n))mutated.add(key(root(n.expression)));
     if(ts.isCallExpression(n)||ts.isNewExpression(n)) {
+      if(context.framework_rule_versions?.http===POST_RULE&&ts.isCallExpression(n)
+         &&n.arguments.length===2&&ts.isIdentifier(n.expression)&&n.expression.text==='fetch'&&!n.questionDotToken) {
+        rememberPost(n);
+      }
       for(const arg of n.arguments||[])escape(arg);
       const callee=unwrap(n.expression);
       if(ts.isPropertyAccessExpression(callee)||ts.isElementAccessExpression(callee)) {
@@ -91,12 +128,47 @@ function collect(api) {
     if(ts.isReturnStatement(n)||ts.isThrowStatement(n))escape(n.expression);
     ts.forEachChild(n,audit);
   }
-  const sources=[...new Set(functions.map(f=>f.getSourceFile()))];
+  const sources=new Set(functions.map(f=>f.getSourceFile()));
+  // Assignment-only files may change the DOM binding without contributing a value-flow function.
+  if(context.framework_rule_versions?.http===POST_RULE) {
+    for(const source of api.projectFiles)if(!sources.has(source))auditExtraPostWrites(source);
+  }
   sources.forEach(collectAliases);sources.forEach(audit);
   const unsafe=new Set([...mutated].filter(Boolean).map(representative));
   for(const id of aliases.keys())if(unsafe.has(representative(id)))mutated.add(id);
+  function domSymbol(symbol,name,owner) {
+    return !!symbol?.declarations?.length&&symbol.declarations.every(d=>path.resolve(d.getSourceFile().fileName)===libDom&&d.name?.getText()===name&&(!owner||d.parent.name?.text===owner));
+  }
   function official(n,name,owner) {
-    const s=symbolAt(n);return !poisoned.has(s)&&!!s?.declarations?.length&&s.declarations.every(d=>path.resolve(d.getSourceFile().fileName)===libDom&&d.name?.getText()===name&&(!owner||d.parent.name?.text===owner));
+    const symbol=symbolAt(n);
+    return !poisoned.has(symbol)&&domSymbol(symbol,name,owner);
+  }
+  function unmodifiedPostFetch(n) {
+    const symbol=symbolAt(n);
+    return !postWrites.has(symbol)&&!poisoned.has(symbol)&&domSymbol(symbol,'fetch');
+  }
+  function rememberPost(candidate) {
+    const site=api.httpRequestSite(candidate);
+    if(!site||postCandidates.has(site.id)||!unmodifiedPostFetch(candidate.expression))return;
+    const [url,options]=candidate.arguments;
+    if(!ts.isStringLiteral(url)||url.text.length>2048
+        ||!/^(?:\/[A-Za-z0-9_-]+)+$(?![\s\S])/.test(url.text)||!ts.isObjectLiteralExpression(options)
+        ||options.properties.length!==2
+        ||!options.properties.every(p=>ts.isPropertyAssignment(p)&&ts.isIdentifier(p.name)))return;
+    const method=options.properties.find(p=>p.name.text==='method')?.initializer;
+    const body=options.properties.find(p=>p.name.text==='body')?.initializer;
+    if(!method||!body||!ts.isStringLiteral(method)||method.text!=='POST'||!ts.isStringLiteral(body))return;
+    if(postCandidates.size===POST_LIMIT) {
+      if(!postLimitReported)diagnostics.push({code:'TS_HTTP_POST_LIMIT',call_site:site.id,...location(candidate),limit:POST_LIMIT});
+      postLimitReported=true;
+      return;
+    }
+    const marker={rule:POST_RULE,method:'POST',route:url.text,route_range:location(url).range};
+    postCandidates.set(site.id,{site,callee:candidate.expression,marker});
+  }
+  // The full audit may discover a later write. Never expose payload text.
+  for(const {site,callee,marker} of postCandidates.values()) {
+    if(unmodifiedPostFetch(callee))site.dom_http_request=marker;
   }
   function occurrence(n,role,extra={}) {
     const loc=location(n),suffix=Object.hasOwn(extra,'projection_key')?':projection:'+encodeURIComponent(String(extra.projection_key)):'';

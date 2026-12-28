@@ -27,7 +27,7 @@ workspace-index byte limit. The current [flow guide](../unified-flow-views.md)
 covers the process node budget. This test and documentation change leaves
 the CLI arguments, production code and schemas unchanged.
 
-In the isolated Linux product projection, this command had
+On the initial published product, the isolated Linux projection had
 140 PASS / 0 SKIP and exit 0. The suite includes separate
 actual Javac, TypeScript and pinned Mermaid cases alongside the model-only
 exact-fit regression.
@@ -37,7 +37,11 @@ KGMAKER_REQUIRE_WORKERS=1 PYTHONPATH=src python -m pytest -q -rs \
   tests/test_unified_flow_views.py tests/test_t043_bound_view_performance.py
 ```
 
-T043 remains PARTIAL. The aggregate output-byte budget, broader structural
-gaps and per-call report bindings retain their existing scope. Full standard
-suite, new reference-host measurements, Windows and hosted checks are
-`NOT_RUN` for this candidate.
+The process return-consumer detail cap shipped separately in
+[PR #327](https://github.com/p-rum/kgmaker/pull/327). Its 256-row bound,
+omission count and digest are recorded in [Change342](342_boundProcessReturnBindingDetails.md).
+T043 remains PARTIAL for aggregate output bytes, broader structural gaps,
+reference-host measurements and Windows coverage.
+
+The current reintegration targets `010402e5c350bbf7e5c54c65b5221f9632ce2f5a`. Final verification of this
+revision is pending.

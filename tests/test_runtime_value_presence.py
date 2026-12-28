@@ -111,6 +111,40 @@ def check_projected_hook_authority(root, packet, candidate, item):
         assert VALUE not in str(exc.value)
 
 
+def check_source_change_after_value_proof(root, parsed, capsys, live):
+    java_source = root / 'src/main/java/ValuePresenceApplication.java'
+    original = java_source.read_bytes()
+    edited = original + b'\n// changed after runtime availability evaluation\n'
+    before = outputs(root)
+    observed_evidence = []
+    expected, = live['candidate']['input_requirements']
+
+    def evaluate_then_change_source(root, packet, candidate, item, graph=None):
+        checked = evaluate_proof(root, packet, candidate, item, graph)
+        if graph is not None and not observed_evidence:
+            assert (checked['availability'], checked['usability']) == ('PARTIAL', 'UNASSESSED')
+            assert item['availability_proof']['kind'] == PROOF
+            observed_evidence.append(item['availability_proof']['runtime_evidence_id'])
+            java_source.write_bytes(edited)
+        return checked
+
+    try:
+        with patch('kgmaker.availability.evaluate_proof', side_effect=evaluate_then_change_source):
+            raw = run_feature(parsed)
+            rejected = json.loads(capsys.readouterr().out)
+        assert observed_evidence == [expected['availability_proof']['runtime_evidence_id']]
+        assert java_source.read_bytes() == edited
+        assert raw == rejected['exit_code'] == 3 and not rejected['valid']
+        assert 'source changed/added/removed: src/main/java/ValuePresenceApplication.java' in rejected['stale']
+        assert 'candidate' not in rejected and 'report' not in rejected
+        assert outputs(root) == before
+    finally:
+        java_source.write_bytes(original)
+
+    assert run_feature(parsed) == 0
+    assert json.loads(capsys.readouterr().out) == live
+
+
 @pytest.mark.parametrize(('application', 'line_delta'), [('same-line', 0), ('adjacent-line', 1)],
                          indirect=['application'], ids=['same-line', 'adjacent-line'])
 def test_actual_java_value_presence_affects_only_matching_live_data_check(application, line_delta, monkeypatch, capsys):
@@ -243,6 +277,7 @@ def test_actual_java_value_presence_affects_only_matching_live_data_check(applic
             result = data_check(root, 'w03', rejected)
             assert result['valid'] and result['candidate']['input_requirements'][0]['availability'] == 'UNKNOWN'
             assert VALUE not in json.dumps(result)
+        check_source_change_after_value_proof(root, parsed, capsys, live)
     assert {file: file.read_bytes() for file in (root / '.kgmaker/analyses/w03').rglob('*.json')} == tracked
     assert outputs(root) == before
     forbidden = (VALUE.encode(), sha256(VALUE.encode()).hexdigest().encode())

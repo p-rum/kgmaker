@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 import json
+import os
 import pytest
 from kgmaker.analysis_model import digest
 from kgmaker.process_model import ProcessDefinition
@@ -216,6 +217,118 @@ def test_historical_idempotent_retry_never_rewinds_head(tmp_path):
     assert report['active_annotations'][0]['label']=='Ověřit objednávku'
     assert report['active_annotations'][0]['source_refs']==['ev:card','origin:card']
     assert next((tmp_path/'.kgmaker/process-reviews').glob('*.json')).read_bytes()==before
+
+
+def test_historical_review_head_replays_only_the_selected_prefix(tmp_path):
+    from test_t030_prepare_process_label_packet import document
+
+    review_store = api()
+    process = sample_process()
+    original_process = deepcopy(process)
+    original_docs = [document(text='Original guide for checking the card.')]
+    revised_docs = [document(text='Revised guide for verifying the card details.')]
+
+    def decide(label, documents, action, previous, ordinal):
+        packet = prepare_process_label_packet(process, documents=documents)['packet']
+        candidate = proposed(packet, label=label, source_refs=['doc:guide'])
+        prepared = review_store.prepare_process_review(process, packet, candidate, documents=documents)
+        return review_store.persist_process_review(
+            tmp_path, process, packet, candidate, documents=documents, action=action,
+            reviewer='local:reviewer', operation_id=f'operation:{ordinal}', expected_head=previous,
+            expected_payload_hash=prepared['payload_hash'], expected_baseline_hash=prepared['baseline_hash'],
+        )['head']
+
+    first = decide('Check card', original_docs, 'APPROVE', None, 1)
+    rejected = decide('Rejected label', original_docs, 'REJECT', first, 2)
+    latest = decide('Verify card details', revised_docs, 'APPROVE', rejected, 3)
+    journal, = (tmp_path / '.kgmaker/process-reviews').glob('*.json')
+    before = (journal.read_bytes(), journal.stat().st_mtime_ns)
+
+    previous = review_store.read_process_reviews(tmp_path, process, documents=original_docs, at_head=first)
+    after_reject = review_store.read_process_reviews(tmp_path, process, documents=original_docs, at_head=rejected)
+    current = review_store.read_process_reviews(tmp_path, process, documents=revised_docs)
+    assert current == review_store.read_process_reviews(tmp_path, process, documents=revised_docs, at_head=latest)
+    for result, head, actions, label in (
+        (previous, first, ['APPROVE'], 'Check card'),
+        (after_reject, rejected, ['APPROVE', 'REJECT'], 'Check card'),
+        (current, latest, ['APPROVE', 'REJECT', 'APPROVE'], 'Verify card details'),
+    ):
+        assert result['head'] == head and result['history'][-1]['head'] == head
+        assert [row['action'] for row in result['history']] == actions
+        assert result['effective_status'] == 'APPROVED'
+        assert [row['label'] for row in result['active_annotations']] == [label]
+        assert result['active_annotations'][0]['semantic_review_status'] == 'PROPOSED'
+        assert result['identity_assurance'] == 'LOCAL_DECLARATION_NOT_AUTHENTICATED'
+
+    for documents in ((), revised_docs):
+        stale = review_store.read_process_reviews(tmp_path, process, documents=documents, at_head=first)
+        assert stale['effective_status'] == 'NEEDS_REVALIDATION' and stale['active_annotations'] == []
+        assert stale['head'] == first and stale['history'] == previous['history']
+    assert review_store.read_process_reviews(tmp_path, process, documents=original_docs)['effective_status'] == 'NEEDS_REVALIDATION'
+    assert process == original_process
+    assert (journal.read_bytes(), journal.stat().st_mtime_ns) == before
+
+
+def test_explicit_review_head_requires_valid_token_and_existing_decision(tmp_path):
+    process, packet, candidate = inputs()
+    review_store = api()
+    assert review_store.read_process_reviews(tmp_path, process)['effective_status'] == 'EMPTY'
+    absent = '5' * 64
+    with pytest.raises(review_store.ProcessReviewError, match='REVIEW_HEAD_NOT_FOUND'):
+        review_store.read_process_reviews(tmp_path, process, at_head=absent)
+    for invalid in ('', 'a' * 63, 'F' * 64, True):
+        with pytest.raises(review_store.ProcessReviewError, match='INVALID_HASH_TOKEN'):
+            review_store.read_process_reviews(tmp_path, process, at_head=invalid)
+    assert not list(tmp_path.iterdir())
+
+    recorded = write(tmp_path, process, packet, candidate)['head']
+    assert recorded != absent
+    journal, = (tmp_path / '.kgmaker/process-reviews').glob('*.json')
+    before = (journal.read_bytes(), journal.stat().st_mtime_ns)
+    with pytest.raises(review_store.ProcessReviewError, match='REVIEW_HEAD_NOT_FOUND'):
+        review_store.read_process_reviews(tmp_path, process, at_head=absent)
+    assert (journal.read_bytes(), journal.stat().st_mtime_ns) == before
+
+
+def test_historical_review_head_still_validates_later_entries(tmp_path):
+    process, packet, candidate = inputs()
+    first = write(tmp_path, process, packet, candidate)['head']
+    write(tmp_path, process, packet, candidate, expected_head=first, operation_id='operation:later', action='REJECT')
+    journal, = (tmp_path / '.kgmaker/process-reviews').glob('*.json')
+    damaged = json.loads(journal.read_bytes())
+    damaged['history'][-1]['identity_assurance'] = 'UNSUPPORTED_ASSURANCE'
+    journal.write_text(json.dumps(damaged), encoding='utf-8')
+    before = (journal.read_bytes(), journal.stat().st_mtime_ns)
+
+    with pytest.raises(api().ProcessReviewError, match='INVALID_STORE'):
+        api().read_process_reviews(tmp_path, process, at_head=first)
+    assert (journal.read_bytes(), journal.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize('historical', [False, True], ids=['latest', 'historical'])
+def test_public_review_rejects_journal_directory_before_open(tmp_path, monkeypatch, historical):
+    process, packet, candidate = inputs()
+    recorded = write(tmp_path, process, packet, candidate)['head']
+    journal, = (tmp_path / '.kgmaker/process-reviews').glob('*.json')
+    journal.unlink()
+    journal.mkdir()
+    original_path_open, original_os_open = Path.open, os.open
+
+    def path_open(path, *args, **kwargs):
+        assert path != journal, 'opened a directory as the review journal'
+        return original_path_open(path, *args, **kwargs)
+
+    def os_open(path, *args, **kwargs):
+        assert path not in (journal, str(journal)), 'opened a directory as the review journal'
+        return original_os_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', path_open)
+    monkeypatch.setattr(os, 'open', os_open)
+    review_store = api()
+    options = {'at_head': recorded} if historical else {}
+    with pytest.raises(review_store.ProcessReviewError, match='^INVALID_STORE$'):
+        review_store.read_process_reviews(tmp_path, process, **options)
+    assert journal.is_dir() and not list(journal.iterdir())
 
 
 def test_operation_id_reuse_with_different_action_is_conflict(tmp_path):

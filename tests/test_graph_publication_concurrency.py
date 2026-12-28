@@ -57,6 +57,7 @@ def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks
     root = Path(".")
     store.save_graph(previous, root, generate_docs=False)
     graph_path = root / store.GRAPH_FILE
+    previous_bytes = graph_path.read_bytes()
     calls = []
 
     def repeated_prepublication_guard():
@@ -80,8 +81,18 @@ def test_store_final_guard_checks_relative_graph_target_after_existing_callbacks
                          before_final_replace=overridden_guard if override_final_guard else None)
     expected_order = ["existing", "final", "override" if override_final_guard else "existing"]
     assert calls == expected_order
-    assert graph_path.read_bytes() == b"External graph update during the final callback\n"
-    assert not (root / store.PUBLICATION_LOCK).exists() and not list(root.rglob(".kgmaker-*"))
+    foreign_bytes = b"External graph update during the final callback\n"
+    assert graph_path.read_bytes() == foreign_bytes
+    marker = root / store.PUBLICATION_LOCK
+    journal = marker.read_bytes()
+    with pytest.raises(store.GraphPublicationConflict, match="Authoritative graph changed outside interrupted publication"):
+        store.save_graph(newer, root, generate_docs=False)
+    assert graph_path.read_bytes() == foreign_bytes and marker.read_bytes() == journal
+
+    graph_path.write_bytes(previous_bytes)
+    store.save_graph(newer, root, generate_docs=False)
+    assert store.load_graph(root).files == newer.files
+    assert not marker.exists() and not list(root.rglob(".kgmaker-*"))
 
 
 def test_scan_does_not_replace_a_generation_published_during_capture(tmp_path, monkeypatch, capsys):
@@ -297,7 +308,8 @@ def test_confluence_scan_stages_related_outputs_on_destination_filesystem(tmp_pa
 
     monkeypatch.setattr(store.os, "replace", no_cross_directory_replace)
     assert scan(root, generate_docs=False, confluence_dir="export", report=str(report_arg)) == 0
-    assert replaced == [report, index, graph]
+    marker = root / store.PUBLICATION_LOCK
+    assert replaced == [marker, marker, report, index, graph]
     assert "Gateway" in report.read_text()
     assert "Routing.html" in index.read_text()
     assert any(node.id == "confluence:Routing.html" for node in store.load_graph(root).nodes)
