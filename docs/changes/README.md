@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [374](374_measureRemainingPinnedCorpusResources.md) | Measure the remaining pinned corpus resources |
 | [373](373_verifyPinnedKotlinK2CompilerBoundary.md) | Verify the pinned Kotlin K2 compiler boundary |
 | [372](372_measureKotlinMVCSourceOnlyResources.md) | Measure Kotlin MVC source-only resources |
 | [371](371_verifyAngularNoDependencyCompilerBoundary.md) | Verify the Angular compiler boundary without target dependencies |
