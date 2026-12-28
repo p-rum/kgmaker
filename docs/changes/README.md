@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [366](366_verifyPinnedKotlinCorpusResets.md) | Verify the pinned Kotlin MVC corpus resets |
 | [365](365_verifyPinnedAngularCorpusOmission.md) | Verify the pinned Angular corpus omission |
 | [364](364_consolidateT039AcceptanceEvidence.md) | Consolidate bounded T039 acceptance evidence |
 | [363](363_recheckLiveRuntimePresenceExpiry.md) | Recheck runtime presence expiry before returning live data |
