@@ -47,6 +47,40 @@ python -m pytest -q \
   tests/test_t038_publish_architecture_export.py::test_rejected_or_interrupted_export_preserves_previous_generation
 ```
 
-The mixed HTTP/Kafka extension, separate wrong-release cases, live database,
-broker and external system checks, full suite and aggregate T041 acceptance
-remain `NOT_RUN` for this change.
+In this original scoped source replay, the mixed HTTP/Kafka extension, separate
+wrong-release cases, live database, broker and external system checks, full
+suite and aggregate T041 acceptance were `NOT_RUN`.
+
+## Integration with current main, 2026-12-28
+
+T041-S01 through S05, scoped AC02, AC04 and AC05. The base was
+`6d6ce2dcb7feb33d114b07ca3853be13955351fc` (tree
+`b11019e9149f8069371a1cd12e9054f7ab0cb847`) and the [#325](https://github.com/p-rum/kgmaker/pull/325)
+head was `e67079f6de379c1bea5dbae2ced332261699a113`. The sole conflict was in the
+change record index. Record 340 retains its published number and all
+existing change records and other task statuses are preserved.
+
+After #320, graph publication leaves `.kgmaker/workflow/graph-publication.guard`
+in both disposable checkouts. Each fixture ignores that exact path. The test
+checks that the guard remains, that the active `graph-publication.lock`
+is absent and that `git status --porcelain` is empty. The original source,
+captured evidence and previous export retain their immutability checks.
+Production code, workers, CLI arguments and formats are unchanged. The README
+and CLI examples are unaffected by the guard correction. No migration is needed.
+
+Cloud Environment verification on tree `5621ac286980d95cb66c822a3644ba68c9f2ee14`:
+
+- Native selector above: 1 PASS, 0 SKIP, raw exit 0. The suite used a freshly
+  built pinned K1 worker, Javac 21.0.6 and the locked Mermaid renderer. The
+  renderer checked seven vertices and seven edges. The fixture retained static
+  JPA, Flyway and external relationships and preserved the export after scope
+  rejection and on a saved capture read without the original checkout.
+- The three offline selectors above: 10 PASS, 0 SKIP, raw exit 0.
+- `python -m pytest -q`: 3822 PASS, 1470 SKIP,
+  1 expected XFAIL, raw exit 0 with the standard configuration.
+- `git diff --check` and product/test blob parity after recording these results: PASS.
+
+This Cloud preparation did not run hosted Actions or test Windows. A live
+database, broker and external system, a single mixed HTTP/Kafka fixture, and
+the separate release mismatch in [#328](https://github.com/p-rum/kgmaker/pull/328)
+were outside these checks. Aggregate T041 remains `PLANNED / NOT_RUN`.

@@ -21,7 +21,7 @@ from kgmaker.inspection import (
     worker_home as _locate_t041_kafka_worker,
 )
 from kgmaker.model import KnowledgeGraph
-from kgmaker.store import GRAPH_FILE
+from kgmaker.store import GRAPH_FILE, PUBLICATION_GUARD, PUBLICATION_LOCK
 from kgmaker.worker_protocol import WorkerError
 from kgmaker.workspace import qualified, snapshot_workspace, source_key
 from test_kafka_code_bindings import extra_api_jars
@@ -521,7 +521,11 @@ def test_pinned_kafka_architecture_pipeline(tmp_path, capsys, monkeypatch):
     assert render_receipt == {"status": "PASS", "vertices": len(document.nodes), "edges": len(document.edges)}
     assert observed == _fingerprints(observed)
     assert {repo: _git(tmp_path / repo, "rev-parse", "HEAD") for repo in heads} == heads
-    assert all(not _git(tmp_path / repo, "status", "--porcelain") for repo in heads)
+    for repo in heads:
+        checkout = tmp_path / repo
+        assert (checkout / PUBLICATION_GUARD).is_file()
+        assert not (checkout / PUBLICATION_LOCK).exists()
+        assert not _git(checkout, "status", "--porcelain")
     _write(tmp_path / "fixture-receipt.json", {
         "capture_ids": {key: value["capture_id"] for key, value in captures.items()},
         "immutable_inputs_sha256": {path.relative_to(tmp_path).as_posix(): digest for path, (_, digest) in observed.items()},

@@ -265,6 +265,8 @@ proof. Parent T003-AC10 is still PARTIAL.
 - **T047-R05 / T047-AC05:** Výpadek mezi zápisy, dvě souběžná apply a změna zdroje během výpočtu nedají smíšenou generaci; při chybě zůstane původní graph/index/manifest čitelný a obsahově stejný.
 - Ověření: fault injection před a po publish, stale expected-generation, corrupt cache fallback, čtenář souběžně se zápisem a restart recovery; žádné timestamp-only CAS.
 
+Implementation and scoped checks for T047-AC05 are recorded in [Change 334](../changes/334_preserveGraphGenerations.md).
+
 ### T047-S06 — Ekvivalence úplného a inkrementálního přepočtu
 
 - Větev: `test/t047-s06-full-incremental-parity`.
