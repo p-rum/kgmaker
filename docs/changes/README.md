@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [370](370_verifyPairedAngularRESTCatalogue.md) | Verify the paired Angular and REST catalogue |
 | [369](369_verifyKotlinTestDataAndOracleOrder.md) | Verify changed Kotlin test data and reordered oracle rows |
 | [368](368_verifyPinnedSpringKafkaCorpus.md) | Verify the pinned Spring Kafka corpus |
 | [367](367_verifyPinnedRESTOwnerDeclarations.md) | Verify pinned REST owner declarations and consumer boundary |
