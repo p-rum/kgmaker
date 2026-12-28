@@ -202,7 +202,7 @@ def _matching_complete_projections(before, after):
             and canonical(_projection_limits(before)) == canonical(_projection_limits(after)))
 
 
-def _diff_reviewed_process_views(root, before, after, *, before_head, after_head):
+def _diff_reviewed_process_views(root, before, after, *, before_head, after_head, load_review_inputs):
     from .process_store import read_process_reviews
 
     result = diff_process_views(before, after)
@@ -212,7 +212,7 @@ def _diff_reviewed_process_views(root, before, after, *, before_head, after_head
     effective_review = {}
     labels = []
     for side, view, head in (('before', before, before_head), ('after', after, after_head)):
-        decision = read_process_reviews(root, view, at_head=head)
+        decision = read_process_reviews(root, view, at_head=head, **load_review_inputs(side))
         effective_review[side] = {field: decision[field] for field in ('head', 'effective_status', 'identity_assurance')}
         by_target = {row['target_id']: row['label'] for row in decision['active_annotations'] if 'label' in row}
         labels.append([{'id': target_id, 'label': label} for target_id, label in by_target.items()])

@@ -1038,7 +1038,8 @@ The command uses the same comparison as
 technical changes, presentation changes and evidence within a matching
 process and context. [Comparison rules and Python example](docs/process-paths.md#compare-supplied-process-views-t039) ·
 [Implementation evidence](docs/changes/247_compareExplicitProcessViewsCli.md).
-Supply two recorded review heads to compare [effective T032 labels](docs/architecture-json-cli.md#compare-effective-t032-process-review-labels).
+Supply two recorded review heads and any original per-side document or conflict captures
+to compare [effective T032 labels](docs/architecture-json-cli.md#compare-effective-t032-process-review-labels).
 
 Compare two saved schema-1 HTTP provider catalogues emitted by
 `architecture interfaces --catalog http-providers --format json` using the

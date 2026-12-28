@@ -543,7 +543,9 @@ markers appear in `truncated_node_ids` or `truncated_edge_ids` and qualify
 membership changes for that pair. Changes to these lists appear under
 `changes.coverage`.
 Use [paired T032 review decisions](architecture-json-cli.md#compare-effective-t032-process-review-labels)
-for effective labels from the local review journal. Cross-release pairing remains open.
+for effective labels from the local review journal. Supply each side's original
+T030 document or conflict arrays if its recorded decision binds them. Cross-release
+pairing remains open.
 [Python implementation and evidence](changes/215_compareCapturedProcessViews.md) ·
 [CLI implementation and evidence](changes/247_compareExplicitProcessViewsCli.md).
 

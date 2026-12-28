@@ -2,7 +2,7 @@
 
 - Task ID: `T039`
 - Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
-- Revision: 2
+- Revision: 3
 - Date: 2026-10-20
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
@@ -92,3 +92,20 @@ cross-release pairing and aggregate T039 acceptance remain separate.
 
 [CLI example](../architecture-json-cli.md#compare-effective-t032-process-review-labels) ·
 [Candidate evidence](../changes/345_comparePairedProcessReviewHeads.md).
+
+## Revision 3 — replay per-side review evidence
+
+2026-12-28. Scoped T039-S02–S05 and T039-AC02–AC06. Main baseline
+`e7dbaa060383f348d5344e81ac67cdd218784d14` includes the recorded T032 head
+reader and the original paired comparison. Each side can supply explicit JSON
+arrays of its existing T030 document and conflict records. Both recorded heads
+remain required. The scope and context compatibility check precedes all
+supplemental file and journal reads. Current read-only T032 revalidation remains
+responsible for binding the supplied data to the selected decision. Different
+valid or omitted previously bound data returns `NEEDS_REVALIDATION` with no
+review changes. The technical diff remains available.
+
+The existing T032, T037 and T038 dependencies and storage contracts are unchanged.
+Cross-release pairing and aggregate T039 acceptance remain separate.
+[Public CLI example](../architecture-json-cli.md#compare-effective-t032-process-review-labels) ·
+[Scoped local verification](../changes/354_replayPerSideProcessReviewEvidence.md).
