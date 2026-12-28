@@ -57,6 +57,30 @@ a witness. A separate native fixture verifies the same boundary when the
 assignment is the only executable content of another included module.
 Direct and indexed writes each suppressed the POST witness, and clean,
 unrelated and excluded-file controls retained it. The existing GET value
-occurrence remained available in all five isolated worker probes. The
-integrated native selectors and standard suite are required on the final
-candidate.
+occurrence remained available in all five isolated worker probes.
+
+On the exact source and test tree `ad3e0f8c333ed15fc28e27da562e961e025bc950`, the
+standard Cloud suite passed 3,841 tests with 1,489 skips and one expected
+XFAIL, raw pytest exit 0. The suite ran from `2026-12-28T04:51:28Z` to
+`2026-12-28T05:00:34Z` on CPython 3.13.18 and pytest 8.3.4 with the Markdown
+parser required. The native selection passed 20 tests with zero skips,
+raw pytest exit 0. It used Temurin 21.0.6+7, Node 24.22.3, TypeScript 5.7.3,
+React 18.3.1 and @types/react 18.3.18 from their checked lockfiles. The fresh
+pinned K1 worker was built offline and has SHA-256 `bf00273fa3f9ab617fae6885f43eef87a90e3fce2d59b45647f3e3128ac93a23`.
+The completion and handoff regression passed 63 tests with zero skips,
+raw pytest exit 0.
+
+```sh
+KGMAKER_WORKERS_HOME="$PWD/workers" KGMAKER_REQUIRE_MARKDOWN_PARSER=1 PYTHONPATH=src \
+  env -u KGMAKER_REQUIRE_WORKERS -u KGMAKER_REQUIRE_K2 -u KGMAKER_T041_RENDERING_DIR \
+  -u KGMAKER_TEST_MAVEN_REPOSITORY python -B -m pytest -q -rs -p no:cacheprovider
+PATH="$JAVA_HOME/bin:$NODE_BIN:$PATH" KGMAKER_WORKERS_HOME="$PWD/workers" PYTHONPATH=src \
+  KGMAKER_REQUIRE_WORKERS=1 KGMAKER_TEST_MAVEN_REPOSITORY=/workspace/kgmaker-tools/maven-repository \
+  python -B -m pytest -q -rs -p no:cacheprovider \
+  tests/test_cross_service_contract_mapping.py tests/test_backend_frontend_value_flow.py \
+  -k 'native_typescript_post_requires_exact_w07_evidence or test_native_typescript_post_respects_indexed_fetch_writes or native_typescript_post_audits_assignment_only_project_files or actual_explicit_http_request_mapping_preserves_unsubscribed_boundary or test_ac01_actual_backend_field_has_exact_ui_and_test_paths or native_http_topology_rejects_release_only_mismatch'
+KGMAKER_REQUIRE_MARKDOWN_PARSER=1 PYTHONPATH=src python -B -m pytest -q -rs -p no:cacheprovider \
+  tests/test_completion.py tests/test_completion_handoff.py
+```
+
+`JAVA_HOME` and `NODE_BIN` point to the pinned JDK and Node installation above.
