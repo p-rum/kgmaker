@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [347](347_recordIncidentRegressionMerge.md) | Record the actual incident regression merge |
 | [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
 | [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
 | [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
