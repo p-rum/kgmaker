@@ -43,5 +43,27 @@ omission count and digest are recorded in [Change342](342_boundProcessReturnBind
 T043 remains PARTIAL for aggregate output bytes, broader structural gaps,
 reference-host measurements and Windows coverage.
 
-The current reintegration targets `010402e5c350bbf7e5c54c65b5221f9632ce2f5a`. Final verification of this
-revision is pending.
+## Current reintegration verification
+
+The current base is `010402e5c350bbf7e5c54c65b5221f9632ce2f5a`. The isolated
+tested candidate was `a4928876dd719c37e289cd912de4e876b3ed9a6a` with tree
+`573975194148e958c683986dc6957656f6cd60e5`.
+
+- The standard Cloud suite on CPython 3.13.18 and pytest 8.3.4 passed
+  3,842 tests, skipped 1,489 and recorded one expected XFAIL. Raw pytest
+  exit was 0. JUnit SHA-256 `4e797fe7d940b2cbc99e85d869e6a9bd1b01cbe6bc17f00cf3eb30f85dd1d5d2`.
+- The two focused modules passed 148 tests with zero skips and raw pytest
+  exit 0. They exercised actual Javac and the pinned K1 worker, TypeScript
+  5.7.3 on Node 24.22.3, the React fixture and Mermaid 11.4.1.
+  JUnit SHA-256 `902c9bd29aefd0b17716013eeabe5cc2439d6f848865001148bd04481b24ab91`.
+
+The exact-fit node budget uses the existing model fixture. The same focused
+run also exercises the native public-format and frontend paths.
+
+```sh
+KGMAKER_REQUIRE_MARKDOWN_PARSER=1 PYTHONPATH=src \
+  python -B -m pytest -q -rs -p no:cacheprovider
+KGMAKER_REQUIRE_WORKERS=1 PYTHONPATH=src \
+  python -B -m pytest -q -rs -p no:cacheprovider \
+  tests/test_unified_flow_views.py tests/test_t043_bound_view_performance.py
+```
