@@ -87,3 +87,22 @@ PYTHONPATH=src KGMAKER_REQUIRE_WORKERS=1 python -B -m pytest -q -rs -p no:cachep
 The full standard suite, Windows, hosted CI on this integration, aggregate
 byte and structural-gap limits and new benchmark measurements remain
 `NOT_RUN`. This record supports scoped review of the per-call annex.
+
+## Integration after atomic publication and the ledger updates, 2026-12-28
+
+Main `cbc81210ab12634d80c812c30bc8b19d50ae4c83` includes the #320
+publication code and the #332 and #334 ledger receipts. The only conflict
+was the changelog index. The index preserves records 349, 347, 342, 337,
+334, 333 and 332 in descending order. Both merged ledger transitions remain
+in the acceptance and progress inventories.
+
+The exact combined source and test tree
+`9b8574086045909ec9ea1655b59069602514639d` passed the whole standard Cloud
+suite with 3,825 passes, 1,468 skips, one expected failure and raw exit 0.
+It includes the merged #320 source. Joining the subsequent ledger
+commits and adding this receipt changes only documentation. The current
+exact candidate passed 109 focused cases with zero skips and raw exit 0,
+using the bound-view tests, executable-authority case, completion and
+handoff suites. The indexed diff check passed. The earlier real-tool
+and renderer observations remain scoped to their recorded tree. This
+work remains limited to the per-call annex.
