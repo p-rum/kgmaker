@@ -254,6 +254,13 @@ vybraný `JAVAC_ATTRIBUTED_SYMBOL` a `BYPASS`. W01-AC01 zůstává `PARTIAL`.
 
 [Merge #224](https://github.com/p-rum/kgmaker/pull/224) `d2f2109beca048c7cb5465c69db55e030d6420d0`. Na zveřejněném headu i přímo na merge skončilo šest kontrol kódem 0. Starý veřejný přepínač `--java-release` skončil očekávaným kódem 2. Veřejný výchozí příkaz doložil release 21, volby `--manifest` a `--build-id` release 17. U všech tří variant zůstaly stupně cache ve stavu `BYPASS / UNVERIFIED_REPLAY`. Úplná sada schváleného headu měla 2 979 PASS, 1 411 SKIP a jeden očekávaný XFAIL s raw kódem 0. Ověření W01-AC04 platí pro doložené příklady. W01 zůstává `PARTIAL` a persistentní warm HIT sleduje otevřené [#116](https://github.com/p-rum/kgmaker/issues/116). [Posudek T045](https://github.com/p-rum/kgmaker/pull/224#issuecomment-7434323889). Obě hostované matice #224 skončily s 9 úspěšnými úlohami, v každém běhu kompilátorů bylo 1 457 PASS a 1 SKIP. PR Review Agent také prošel. První pokus PR matice skončil při vypršení časového limitu stahování K2. Opakované spuštění neúspěšné úlohy na stejném headu prošlo. [PR](https://github.com/p-rum/kgmaker/actions/runs/47494225307) · [Push](https://github.com/p-rum/kgmaker/actions/runs/47494201704).
 
+The T003-S10-W01 follow-up verified the TypeScript preflight launch observation
+with Node 24.22.3 and TypeScript 5.7.3 on Linux. An empty directory added to
+`LD_LIBRARY_PATH` after preflight returns exit 3 and preserves the graph and views.
+A steady launch still publishes resolved evidence with `BYPASS`.
+W01-AC01 remains `PARTIAL` pending verified persistent replay.
+[Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
+
 ## T003-S10-W02 — reverse dependency indexy
 
 Čtecí report z [#130](https://github.com/p-rum/kgmaker/pull/130) je MERGED

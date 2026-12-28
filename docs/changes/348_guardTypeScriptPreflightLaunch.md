@@ -1,0 +1,50 @@
+# Guard TypeScript launcher observations across project preflight
+
+2026-12-28. [T003-S10-W01](../tasks/T003-S10-01-stageContentCache.md), steps
+1 and 3–5, scoped AC01–AC04. Base `97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5`
+with tree `865a6bfbbbf02b75ec59cfd407a84e7258e823d6`.
+
+The TypeScript worker completed project preflight before inspection captured
+its launcher inputs. An input change after preflight could become the baseline
+for analysis and publication. `inspection.inspect_frontend` now captures the
+existing launcher witness before handshake and passes it to
+`extraction_cache.InspectionStages`. The stage's existing freshness guard
+checks observed inputs before analysis and through publication. It retains
+observations for incomplete closures. Command arguments, graph and cache
+formats, and the JVM inspection path remain compatible. Persistent replay
+remains disabled under [#116](https://github.com/p-rum/kgmaker/issues/116).
+
+The existing command still runs explicit TypeScript analysis. A detected
+launcher change returns `STALE` with exit 3.
+
+```bash
+kgmaker inspect frontend --root ./ui --tsconfig tsconfig.json
+```
+
+Cloud ran the Linux fixture against the pinned Node 24.22.3 and TypeScript
+5.7.3 distribution. The fixture changes `LD_LIBRARY_PATH` to an empty temporary
+directory after the real project response. It checks the CLI result, graph
+revision, JSON/Markdown/Mermaid bytes and mtimes, and cleanup. The steady case
+publishes a resolved call with `BYPASS`.
+
+- RED, raw exit 1, 1 FAIL / 1 PASS / 0 SKIP on test-only tree
+  `9ea9242a9acd7dc8577594f367c5292f194630d0`. The drift case ran project
+  and analysis and returned exit 0. The steady control passed.
+- GREEN, raw exit 0, 6 PASS / 0 SKIP on product and test tree
+  `6d8b3dd4309ca949183dd05332bf944c552d43ed`. The drift case stopped after
+  preflight with exit 3 and preserved the published generation.
+- The full stage-cache unit module on the corrected source passed 113 tests
+  with zero skips, raw exit 0. The targeted result overlaps two of these tests.
+- Indexed diff check passed. The full standard suite, native JVM tests,
+  Windows, customer targets and hosted CI were not run for this correction.
+
+```bash
+export PYTHONPATH=src PYTHONDONTWRITEBYTECODE=1 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1
+export KGMAKER_REQUIRE_WORKERS=1
+python -B -m pytest -q -rs -p no:cacheprovider --tb=short \
+  tests/test_stage_content_cache_actual.py -k actual_typescript_binds_launcher_across_preflight
+python -B -m pytest -q -rs -p no:cacheprovider --tb=short \
+  tests/test_stage_content_cache.py tests/test_stage_content_cache_actual.py \
+  -k 'incomplete_node_launch or actual_typescript'
+python -B -m pytest -q -rs -p no:cacheprovider --tb=short tests/test_stage_content_cache.py
+```

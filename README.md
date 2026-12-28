@@ -1421,7 +1421,9 @@ unchanged explicit service declaration to changed OpenAPI 3 JSON contract
 bytes. This is a declared contract candidate, not runtime availability.
 Workspace history is graph metadata, not local evidence-only impact.
 
-See [inspection cache and publication](docs/stage-content-cache.md),
+On Linux, `kgmaker inspect frontend` exits 3 if it detects launcher input
+drift between TypeScript project preflight and analysis. The last published
+graph and views stay available. See [inspection cache and publication](docs/stage-content-cache.md),
 [workspace and Flyway proofs](docs/flyway-workspace-proofs.md) and
 [verification records](docs/delivery-workflow.md#verification-and-optional-policy).
 
