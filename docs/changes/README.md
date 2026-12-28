@@ -7,6 +7,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | Record | Topic |
 |---|---|
 | [376](376_measurePairedAngularRESTResources.md) | Measure paired Angular and REST resources |
+| [375](375_verifyTopologyDiffDisplayLimit.md) | Verify topology diff at the local display limit |
 | [374](374_measureRemainingPinnedCorpusResources.md) | Measure the remaining pinned corpus resources |
 | [373](373_verifyPinnedKotlinK2CompilerBoundary.md) | Verify the pinned Kotlin K2 compiler boundary |
 | [372](372_measureKotlinMVCSourceOnlyResources.md) | Measure Kotlin MVC source-only resources |

@@ -8,7 +8,7 @@ import pytest
 
 from kgmaker.analysis_model import digest
 from kgmaker.architecture_cli import run
-from kgmaker.architecture_model import ViewDocument
+from kgmaker.architecture_model import ViewDocument, ViewNode
 from kgmaker.data_resources import VERSION as DATA_RULES
 from kgmaker.service_topology import aggregate_service_topology
 from kgmaker.topology_filter import filter_topology
@@ -103,6 +103,55 @@ def test_topology_public_retains_upstream_truncation_and_unresolved_edges(tmp_pa
         assert edge['id'] in report['after']['unresolved_edge_ids']
         assert 'resolution_status' in edge['fields']['resolution']
         assert edge['after']['resolution_status'] == 'UNRESOLVED'
+
+
+@pytest.mark.parametrize(('limited_side', 'edge_bucket'), [
+    ('after', 'not_observed_after'),
+    ('before', 'not_observed_before'),
+])
+def test_topology_public_reports_edge_hidden_by_local_node_limit(tmp_path, capsys, limited_side, edge_bucket):
+    visible = selected_topology_capture()
+    resources = [
+        ViewNode(
+            f'resource:budget-control-{index:03d}', 'external_system', 'Independent resource',
+            attributes={'scope': 'production', 'context_ids': ['client-context']},
+            resolution_status='RESOLVED',
+        ).to_dict()
+        for index in range(198)
+    ]
+    visible['data_document']['nodes'].extend(resources[:-1])
+    seal_topology_capture(visible)
+    limited = deepcopy(visible)
+    limited['data_document']['nodes'].append(resources[-1])
+    seal_topology_capture(limited)
+
+    # The new resource takes one display slot. The unfiltered Kafka handoff
+    # still has both of its original edges.
+    full, wider = (aggregate_service_topology(capture) for capture in (visible, limited))
+    assert (len(full.nodes), len(wider.nodes)) == (200, 201)
+    assert full.edges == wider.edges and len(full.edges) == 2
+    orders_edge, = [
+        edge for edge in full.edges
+        if edge.relation == 'consumes_from_channel' and edge.target == 'service:orders'
+    ]
+
+    pair = (visible, limited) if limited_side == 'after' else (limited, visible)
+    code, streams = topology_call(tmp_path, capsys, *pair)
+    assert code == 0 and not streams.err
+    report = json.loads(streams.out)
+    assert (report['status'], report['reasons']) == ('COMPARABLE', [])
+    normal_side = 'before' if limited_side == 'after' else 'after'
+    assert report[normal_side]['filtering']['truncated'] is False
+    filtering = report[limited_side]['filtering']
+    assert filtering['criteria']['max_nodes'] == 200
+    assert filtering['truncated'] is True and filtering['upstream_truncated'] is False
+    assert filtering['omission_inventory_complete'] is True
+    assert filtering['omitted_node_ids'] == ['service:orders']
+    assert filtering['omitted_edge_ids'] == [orders_edge.id]
+    frontier, = filtering['frontier']
+    assert (frontier['reason'], frontier['omitted_edge_ids']) == ('NODE_LIMIT', [orders_edge.id])
+    assert report['changes']['edges'] == {edge_bucket: [orders_edge.to_dict()]}
+    assert orders_edge.attributes['runtime_execution'] == 'NOT_OBSERVED'
 
 
 def test_topology_reordering_keeps_records_and_no_implicit_io():
