@@ -2313,7 +2313,7 @@ open. The aggregate T039 status remains `PARTIAL`.
 
 ## T041 — první HTTP scénář architektonické přejímky
 
-Úplná přejímka T041 má stav **NOT_RUN**. Externí přípravná dvourepozitářová
+Aggregate T041 was outside this original HTTP check. Externí přípravná dvourepozitářová
 fixture na zdrojovém stromu `d167a28fefa1921d42f646d323bdac11fef5a47f`
 ověřila následující část matice. [Doklad změny](changes/220_retainDisjointSourceOwners.md).
 
@@ -2323,7 +2323,7 @@ ověřila následující část matice. [Doklad změny](changes/220_retainDisjoi
 | T041-AC03 | Jediný přípravný nativní výřez má 1 PASS / 0 SKIP s Markdown parserem, Mermaid 11.4.1 a jsdom 26. Pytest, runner a samostatná kontrola otisků mají raw exit 0. Nadřazený Cloud tool vrátil 1. Na přesném headu `59f92e0` i na merge `a09ff98` prošel tentýž nativní HTTP scénář, 1 PASS / 0 SKIP, raw exit 0 na obou revizích. [Přímé ověření merge](changes/223_recordMergedEvidence.md). |
 | T041-AC04, AC05 | Oddělené produkční a testové handlery, chybné tvrzení o scope zachová předchozí generaci a kontrolované vstupy. Výstup T016/T017 zachová `NOT_OBSERVED` a `UNKNOWN`. Celková coverage topologie je `UNKNOWN`. Všechny tři exporty mají doložený otisk. |
 
-T041-AC06 nadále čeká na úplnou přejímku a její vlastní dodávku.
+The original HTTP check did not run the combined T041-AC06 acceptance.
 
 ## T041 — Public HTTP release-only rejection
 
@@ -2331,8 +2331,8 @@ The scoped native check preserves the provider, operation and contract hash
 while changing its declared release. Public topology keeps the expected
 edge for the compatible declaration and an unresolved boundary for the
 incompatible declaration. Inputs retain their bytes and modification times.
-This supplies bounded T041-AC02, T041-AC04 and T041-AC05 evidence. Aggregate
-T041 remains `NOT_RUN`. [Fixture and results](changes/343_verifyHttpReleaseOnlyTopologyNegative.md).
+This supplied bounded T041-AC02, T041-AC04 and T041-AC05 evidence. The earlier
+release-only check did not run the combined T041 matrix. [Fixture and results](changes/343_verifyHttpReleaseOnlyTopologyNegative.md).
 
 ## T041 — statický Kafka scénář architektonické přejímky
 
@@ -2355,20 +2355,33 @@ před spuštěním zachycení a zápisem cache. Čtení výslovného snapshotu m
 stejné bajty. Výslovná kontrola zdrojů hlásí `SOURCE_MISSING` pouze pro
 konzumenta a `CONTENT_MATCH` pro původní dostupné zdroje monorepa.
 Verze grafů, artefakty, vstupy i stav Git zůstávají doložené.
-Celá T041 a skutečné doručení přes broker mají stav `NOT_RUN`.
+Combined T041 and live broker delivery were outside this checkout-loss verification.
 [Příkazy a výsledky](changes/286_verifyMissingKafkaCheckout.md).
 
 ## T041 — Static Kafka topology resource evidence
 
 | Criterion | Scoped evidence |
 |---|---|
-| T041-AC02 | The native topology matches the declared database dependency, JPA read and external system edges. Flyway and JPA evidence carry their source locators and exact content hashes. The wrong Kafka realm retains the resource edges and reports the missing Kafka link. |
+| T041-AC02 | The native topology matches the declared database dependency, JPA read and external system edges. Flyway and JPA evidence carry captured source identifiers and exact content hashes. The wrong Kafka realm retains the resource edges and reports the missing Kafka link. |
 | T041-AC04 | A mismatched scope returns code 2 and preserves the inputs and previously published JSON, Markdown and Mermaid artifacts. |
 | T041-AC05 | The JPA read is framework-derived in the selected production context, and the external declaration is source-only. Runtime execution and data availability retain their unobserved and unknown states. |
 
 One native case and ten focused offline cases passed without skips on the
-scoped replay. Aggregate T041 verification remains `NOT_RUN`.
+scoped replay. The resource-only run did not perform combined T041 verification.
 [Fixture, commands and results](changes/340_verifyKafkaArchitectureResources.md).
+
+## T041 — Scoped static architecture acceptance
+
+Current candidate verification on actual main `93381eaebd51f2eb6bb37cb10855b19e8c1403c9`. The native fixture and
+original HTTP acceptance passed with zero skips, alongside the exact whole standard suite.
+The AC01–06 mapping and test identity are in [Change353](changes/353_verifyCapturedTopologyEdgeExplanations.md).
+
+The scoped native T041 fixture now checks public explanation for all four transport edges and the three database
+and external declaration edges. The JPA read exposes the canonical Java path and SHA-256. The captured SQL
+migration and ledger manifest keep their source proofs and report `SOURCE_LOCATOR_UNAVAILABLE` for canonical
+physical locators. The wrong-realm capture retains
+an `UNKNOWN_ELEMENT` result with empty proof for the absent consumer edge. The exact combined acceptance matrix
+and release evidence are recorded in [Change353](changes/353_verifyCapturedTopologyEdgeExplanations.md).
 
 ## T014 — current-parent descendant-result transfer
 
