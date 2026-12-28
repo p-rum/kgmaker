@@ -278,6 +278,17 @@ Implementation and scoped checks for T047-AC05 are recorded in [Change 334](../c
 - **T047-R06 / T047-AC06:** Celá matice §7 bez duplicit, dangling edges či ztráty platného calleru; idempotence a shoda s ručním oracle. Full i incremental mohou sdílet chybu, proto jejich vzájemná shoda sama nestačí.
 - Ověření: metamorfní test přidání nerelevantních testů/enumů, dva různé checkout roots, cache off/on, permutace pořadí souborů. Nekoriguj oracle jen aby test prošel.
 
+Scoped body-only evidence under [T003-S10-W04](T003-S10-04-filesystemMutationEquivalence.md):
+the [native K1/K2 fixture](../../tests/test_incremental_equivalence.py)
+changes the outgoing call while retaining the unchanged caller and the
+target's logical key and source range. Offline update marks the prior
+context STALE without launching a worker. Explicit refresh restores
+current compiler evidence and matches an independent clean capture.
+Both backends pass on the #365 candidate, including the preceding-declaration-deletion
+control. The ordinary full suite passes, with the two new compiler cases covered by
+the separate native run. T047-AC06 remains PARTIAL.
+[Body-only verification](../changes/385_verifyKotlinBodyPublicationParity.md).
+
 ### T047-S07 — Model a omezená extrakce serverových ochran
 
 - Větev: `feat/t047-s07-safeguard-evidence`.

@@ -1440,3 +1440,97 @@ def test_s06_native_kotlin_update_refresh_matches_independent_clean_oracle(tmp_p
     finally:
         active.rename(independent)
         parked.rename(active)
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_s06_native_kotlin_body_change_matches_independent_clean_oracle(tmp_path, backend):
+    from kgmaker import store
+    from kgmaker.views import project, select_context
+    from test_symbol_identity import expected_key, kotlin_file, require_worker
+
+    home = require_worker(backend)
+    active, independent, parked = (tmp_path / name for name in ('active', 'independent', 'parked'))
+    helpers = 'fun prior(value: Int): Int = value + 1\nfun later(value: Int): Int = value + 2\n'
+    score = 'fun score(value: Int): Int = '
+    caller_text = 'fun call(): Int = score(1)'
+    target = kotlin_file(active, 'Scoring', helpers + score + 'prior(value)')
+    caller = kotlin_file(active, 'Caller', caller_text)
+    assert kotlin_file(independent, 'Scoring', helpers + score + 'later(value)') == target
+    assert kotlin_file(independent, 'Caller', caller_text) == caller
+    caller_bytes = (active / caller).read_bytes()
+    model = {'source_sets': [{'module': 'api', 'id': 'main', 'scope': 'production',
+                              'files': [target, caller]}]}
+    logical_key = expected_key('backend', 'api', 'main', 'production', 'kotlin.Int')
+
+    def capture(helper):
+        result = inspect_jvm(active, repo_id='backend', module='api', sources=[target, caller],
+                             project_model=model, home=home, kotlin_backend=backend)
+        assert result['exit_code'] == 0
+        identity = result['context']['id']
+        graph = store.load_graph(active)
+        selected, = [c for c in graph.contexts if c.get('id') == identity]
+        assert selected['freshness'] == 'CONTENT_VERIFIED'
+        assert select_context(graph, 'production') == identity
+        view = project(graph, 'production', context_id=identity)
+        symbols = {s['id']: s for s in view.symbols if s['context_id'] == identity}
+        declaration, = [s for s in symbols.values() if s['name'] == 'score' and s['path'] == target]
+        target_bytes = (active / target).read_bytes()
+        assert declaration['logical_key'] == logical_key
+        assert (declaration['owner'], declaration['descriptor'], declaration['sha256']) == (
+            'fixture.ScoringKt', '(I)I', file_hash(active / target),
+        )
+        assert (active / caller).read_bytes() == caller_bytes
+
+        incoming, = [s for s in view.call_sites if s['path'] == caller]
+        assert incoming['declared_target'] == declaration['id']
+        outgoing, = [s for s in view.call_sites if s['caller'] == declaration['id']]
+        bound = symbols[outgoing['declared_target']]
+        assert (bound['name'], bound['owner'], bound['descriptor'], bound['path']) == (
+            helper, 'fixture.ScoringKt', '(I)I', target,
+        )
+        for site, data, expression in ((incoming, caller_bytes, b'score(1)'),
+                                       (outgoing, target_bytes, helper.encode('ascii') + b'(value)')):
+            assert site['context_id'] == identity and site['evidence_kind'] == 'SYMBOL_RESOLVED'
+            assert data[site['range']['start']:site['range']['end']] == expression
+        return graph, identity, declaration, outgoing
+
+    _, original_context, original, original_call = capture('prior')
+    original_bytes = (active / target).read_bytes()
+    final_bytes = (independent / target).read_bytes()
+    assert original_bytes.count(b'prior(value)') == 1
+    assert len(final_bytes) == len(original_bytes) and final_bytes == original_bytes.replace(
+        b'prior(value)', b'later(value)', 1,
+    )
+    (active / target).write_bytes(final_bytes)
+    _w04_cli(active, 'update')
+    stale = store.load_graph(active)
+    retired, = [c for c in stale.contexts if c.get('id') == original_context]
+    assert retired['freshness'] == retired['status'] == 'STALE'
+    assert any(d['code'] == 'STALE_COMPILER_CONTEXT' for d in retired['diagnostics'])
+    with pytest.raises(ValueError, match='^STALE_INDEX:'):
+        select_context(stale, 'production', original_context)
+    assert select_context(stale, 'production') is None
+    assert (active / caller).read_bytes() == caller_bytes
+
+    refreshed, fresh_id, current, current_call = capture('later')
+    assert fresh_id != original_context
+    assert current['sha256'] != original['sha256']
+    assert (current['range']['start'], current['range']['end']) == (
+        original['range']['start'], original['range']['end'],
+    )
+    assert current_call['declared_target'] != original_call['declared_target']
+
+    assert snapshot(active / 'src') == snapshot(independent / 'src')
+    assert not (independent / '.kgmaker').exists()
+    active.rename(parked)
+    independent.rename(active)
+    try:
+        _w04_cli(active, 'scan')
+        clean = store.load_graph(active)
+        assert not clean.symbols and not clean.call_sites
+        cold, cold_id, _, _ = capture('later')
+        assert cold_id == fresh_id
+        assert _w04_public(refreshed) == _w04_public(cold)
+    finally:
+        active.rename(independent)
+        parked.rename(active)
