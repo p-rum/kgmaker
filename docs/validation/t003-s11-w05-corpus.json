@@ -1,10 +1,11 @@
 {
   "schema_version": 1,
   "criterion": "T003-S11-W05-AC05",
-  "grade": "PARTIAL",
+  "grade": "VERIFIED_IN_SCOPE",
   "specification": "../tasks/T003-S11-05-benchmarkCorpus.md#revision-2--independent-fixtures-and-ground-truth",
   "setup": "../tasks/48_completeImplementationHandoff.md#real-project-audit-handoff",
   "reset_contract": "Prepare each official revision explicitly in a separate disposable target; verify every tracked source byte and Git mode before using the existing SOURCE_ONLY CLI. A missing required label fails its scoped check.",
+  "reproduce_controls": "../changes/378_verifyPinnedAngularCompilerCaller.md#reproduce-the-reset-and-mutation-controls",
   "cases": [
     {
       "id": "petclinic-angular",
@@ -43,6 +44,47 @@
         "mutation_impacted_paths": 13,
         "mutation_outcome": "Frozen oracle rejected exactly the removed required importer.",
         "compiler": "Separate TS 5.7.3 caller result in Change 297; NOT_RUN in Change 365.",
+        "compiler_with_target_dependencies": {
+          "receipt": "../changes/378_verifyPinnedAngularCompilerCaller.md",
+          "product": "e39c3944dfb75f1f7737c0e941b4e8b50bf2b04a",
+          "product_tree": "f45268823c9b710d8172f75f107c8d9f6e201446",
+          "node": "24.22.3",
+          "npm": "11.19.1",
+          "target_typescript_declared": "6.0.3",
+          "worker_typescript": "5.7.3",
+          "installed_lock_entries": 419,
+          "installed_direct_dependencies": 30,
+          "npm_raw_exit": 0,
+          "npm_wrapper_exit": 1,
+          "observed_cli_exits": [
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "offline_wrapper_exit": 0,
+          "tracked_source_files": 340,
+          "inspection_status": "PARTIAL",
+          "mode": "BUILD_IMPORT",
+          "context_freshness": "CONTENT_VERIFIED",
+          "diagnostics": {
+            "total": 631,
+            "TS2307": 0,
+            "TS5103": 1,
+            "UNSUPPORTED_UI_FRAMEWORK": 1
+          },
+          "direct_importers": 8,
+          "impacted_paths": 14,
+          "caller": {
+            "path": "src/app/owners/owner-list/owner-list.component.ts",
+            "line": 48,
+            "target": "OwnerService.searchOwners",
+            "evidence_kind": "SYMBOL_RESOLVED",
+            "matching_evidence_refs": 2
+          },
+          "receipt_sha256": "e1eb1812606d31e0c21a915f2f92e37d090ec563ed8a6531be31de8f025bbc7e"
+        },
         "compiler_without_target_dependencies": {
           "receipt": "../changes/371_verifyAngularNoDependencyCompilerBoundary.md",
           "product": "a7b24d824fe13cbb5a588047b45c40875abf38b2",
@@ -2677,7 +2719,6 @@
     "Record absent dependencies and keep Kotlin 2.5.0 versus worker 2.1.10, TypeScript 6.0.3 versus worker 5.7.3, TS5103 and unsupported Angular UI in the compatibility scope.",
     "Static counts do not measure runtime coverage."
   ],
-  "open_controls": [
-    "complete compiler and unsupported-case matrix"
-  ]
+  "compiler_matrix": "../changes/378_verifyPinnedAngularCompilerCaller.md#corpus-matrix",
+  "open_controls": []
 }

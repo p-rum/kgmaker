@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [378](378_verifyPinnedAngularCompilerCaller.md) | Verify the pinned Angular compiler caller and corpus matrix |
 | [377](377_reportScopedOpenApiRequiredFieldImpact.md) | Report required-field impact for a bound OpenAPI request |
 | [376](376_measurePairedAngularRESTResources.md) | Measure paired Angular and REST resources |
 | [375](375_verifyTopologyDiffDisplayLimit.md) | Verify topology diff at the local display limit |
