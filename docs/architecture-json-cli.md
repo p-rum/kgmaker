@@ -60,7 +60,11 @@ provider require a compatible explicit contract and release.
 [First native HTTP scenario](acceptance-inventory.md). [Change note](changes/220_retainDisjointSourceOwners.md).
 
 Explicit `--capture-local --workspace workspace.json` is available for interfaces
-and topology. Every declared repository must already have a valid original
+and topology. JSON interface attachments can report a
+`request_required_properties_fingerprint` for current OpenAPI 3.0 provider
+operations. [Supported request schema and authority](interface-contracts.md).
+
+Every declared repository must already have a valid original
 `.kgmaker/graph.json` BEFORE parser/capture work begins. Missing/corrupt originals
 return `ORIGINAL_INDEX_REQUIRED` / `ORIGINAL_INDEX_INVALID` (exit 2);
 capture never creates them. The per-input byte cap remains 32,000,000 bytes.
@@ -99,6 +103,12 @@ return exit 2 with `ORIGINAL_INDEX_REQUIRED`. Replaying an explicit capture
 still returns the same topology. An explicit source check reports `SOURCE_MISSING`
 for the missing consumer and `CONTENT_MATCH` for the reachable original sources.
 [Missing-checkout verification](changes/286_verifyMissingKafkaCheckout.md).
+
+The verified Kafka fixture also projects a declared ledger external system and
+a Flyway database resource with a JPA read in the selected production context.
+The wrong-realm capture retains those resource edges and reports the missing
+Kafka link. Runtime and data availability remain unknown.
+[Resource verification](changes/340_verifyKafkaArchitectureResources.md).
 
 Successful default stdout is one JSON document. [Interfaces](interface-markdown.md) accept `--format markdown`
 over the same validated catalog. Topology accepts `--format mermaid` and
@@ -151,9 +161,53 @@ with reasons and no changes. Both valid reports return exit 0. Malformed or
 unavailable inputs and exceeded input or output bounds return exit 2 with
 a bounded JSON diagnostic on stderr and empty stdout. The existing read
 guard uses exit 3 when a snapshot changes while it is being read. The
-command reads only the two supplied snapshots and writes the result to stdout.
+default command reads only the two supplied snapshots and writes the result to stdout.
 [Comparison rules and Python API](process-paths.md#compare-supplied-process-views-t039) ·
 [CLI implementation evidence](changes/247_compareExplicitProcessViewsCli.md).
+
+### Compare effective T032 process review labels
+
+Use two `ProcessView` files and the two `head` tokens from their T032 review
+receipts. Set `BEFORE_REVIEW_HEAD` and `AFTER_REVIEW_HEAD` to those exact
+64-character lowercase hexadecimal tokens. Both receipts must refer to the
+matching process and scope in the local journal under `--root`.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json \
+  --before-review-head "$BEFORE_REVIEW_HEAD" --after-review-head "$AFTER_REVIEW_HEAD" --format json
+```
+
+For a document-bound decision, record its [T030 captures](tasks/T-030_prepare-process-label-packet.md)
+with the [T032 API](tasks/T-032_persist-process-review.md). Supply those same
+captures independently for each review side. Each file contains a JSON array
+of existing T030 document or captured conflict records. Omit a flag for an
+empty array. A conflict record's document and technical references must qualify in
+that same side's capture. Both exact review heads are required when supplying
+any of these four flags.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json \
+  --before-review-head "$BEFORE_REVIEW_HEAD" --after-review-head "$AFTER_REVIEW_HEAD" \
+  --before-review-documents before-documents.json --before-review-conflicts before-conflicts.json \
+  --after-review-documents after-documents.json --after-review-conflicts after-conflicts.json
+```
+
+The process, scope, rules and context checks run before any supplemental file
+or journal read. For a comparable pair, `effective_review` reports each head,
+local identity assurance and review status. Its presentation changes are grouped
+by target ID separately from the top-level `changes`. The command reads the
+explicit captures and local journal without writing artifacts or fetching
+referenced material.
+
+If a side omits capture data bound to its head, supplies a different valid
+capture or presents a different review baseline, `effective_review` returns
+`NEEDS_REVALIDATION` with empty review changes. The technical comparison still
+returns. With valid captures, a comparable pair with an unknown head returns
+`REVIEW_HEAD_NOT_FOUND`.
+Missing or malformed head flags return `INVALID_ARGUMENTS`. An unavailable or
+invalid supplemental input returns an input error. These input errors exit 2
+with empty stdout. Cross-release pairing remains outside this scope.
+[Paired-head verification](changes/345_comparePairedProcessReviewHeads.md).
 
 ## Compare supplied HTTP provider catalogues (T039)
 

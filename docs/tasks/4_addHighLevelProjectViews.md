@@ -204,7 +204,7 @@ Každý řádek je samostatný soubor a samostatný PR. ID je globální z exist
 | T036 | [Markdown business report](T-036_render-business-process-report.md) | T033, T035 | SPECIFICATION |
 | T037 | [Invalidace odvozených pohledů](T-037_invalidate-derived-views.md) | T018, T032, T033 | SPECIFICATION |
 | T038 | [Atomická publikace exportů](T-038_publish-view-artifacts-atomically.md) | T022, T036, T037 | SPECIFICATION |
-| T039 | [Sémantický diff dvou snapshotů](T-039_diff-architecture-and-processes.md) | T037, T038 | SPECIFICATION |
+| T039 | [Sémantický diff dvou snapshotů](T-039_diff-architecture-and-processes.md) | T032, T037, T038 | SPECIFICATION rev. 3 |
 | T040 | [Instrukce host agenta pro pohledy](T-040_add-agent-process-instructions.md) | T034, T036 | SPECIFICATION |
 | T041 | [End-to-end acceptance architektury](T-041_verify-architecture-acceptance.md) | T020, T021, T022, T038 | SPECIFICATION |
 | T042 | [End-to-end acceptance business procesů](T-042_verify-process-acceptance.md) | T035, T036, T038, T040 | SPECIFICATION |

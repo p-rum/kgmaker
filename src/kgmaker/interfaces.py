@@ -580,7 +580,7 @@ def project_http_consumers(workspace, graph, *, scope='production', selected_con
     A terminal proves static invocation intent, never observed network traffic.
     Feign declarations and individual consuming call sites retain separate IDs.
     """
-    from .http_execution import VERSION, redact_uri_text
+    from .http_execution import FRONTEND_VERSION, VERSION, frontend_dom_hash, redact_uri_text, valid_frontend_http_request
     from .workspace import qualified
     from .views import ServiceInventoryError, ContextSelectionError, _summarize_view_evidence, _canonical_polarity
 
@@ -606,7 +606,7 @@ def project_http_consumers(workspace, graph, *, scope='production', selected_con
     provenance = {p['id']: deepcopy(p) for p in inventory.provenance}
     diagnostics = [dict(d) for d in inventory.diagnostics]
     edges, found = [], 0
-    request_edges = {}
+    request_edges, dom_hashes = {}, {}
     for edge in graph.edges:
         if edge.kind in {'defines_http_request','may_execute_http_request'}:
             request_edges.setdefault((edge.target,edge.kind,edge.source),[]).append(edge)
@@ -680,7 +680,7 @@ def project_http_consumers(workspace, graph, *, scope='production', selected_con
             if (not isinstance(proof, Mapping) or proof.get('kind') != 'FRAMEWORK_DERIVED'
                     or proof.get('source') != source or proof.get('target') != request.id
                     or proof.get('relation') != relation or proof.get('call_site') != call_id
-                    or proof.get('context_ids') != [context['id']] or proof.get('rule') != VERSION
+                    or proof.get('context_ids') != [context['id']] or proof.get('rule') != context['framework_rule_versions']['http']
                     or proof.get('source_file') != path or proof.get('source_range') != span
                     or proof.get('sha256') != sha or proof.get('runtime_execution') != 'NOT_OBSERVED'
                     or proof.get('runtime_availability') != 'UNKNOWN'):
@@ -700,16 +700,19 @@ def project_http_consumers(workspace, graph, *, scope='production', selected_con
             diagnostics.append({'code':'HTTP_CONSUMER_CONTEXT_NOT_SELECTED','source_id':request.id,'context_id':cid})
             continue
         context = contexts.get(cid)
-        if not context or context.get('scope') != scope or context.get('language') != 'jvm':
-            fail('Request context is not the selected JVM scope')
+        if not context or context.get('scope') != scope or context.get('language') not in {'jvm', 'typescript'}:
+            fail('Request context is not a selected supported compiler scope')
+        frontend = context['language'] == 'typescript'
+        rule = FRONTEND_VERSION if frontend else VERSION
         rules = context.get('framework_rule_versions')
         if not isinstance(rules, Mapping):
             fail('Malformed framework rule snapshot')
-        if md.get('rule_version') != VERSION or rules.get('http') != VERSION:
+        if md.get('rule_version') != rule or rules.get('http') != rule:
             diagnostics.append({'code':'HTTP_CONSUMER_RULE_UNKNOWN','source_id':request.id})
             continue
         family, state = md.get('family'), md.get('execution_status')
-        if (not isinstance(family, str) or family not in {'WEBCLIENT','RESTCLIENT','FEIGN'}
+        families = {'DOM_FETCH'} if frontend else {'WEBCLIENT', 'RESTCLIENT', 'FEIGN'}
+        if (not isinstance(family, str) or family not in families
                 or not isinstance(state, str) or state not in _CLIENT_STATES
                 or type(md.get('publisher')) is not bool or type(md.get('conditional')) is not bool
                 or not strings(md.get('chain_call_site_ids')) or not strings(md.get('terminal_call_site_ids'))
@@ -759,6 +762,19 @@ def project_http_consumers(workspace, graph, *, scope='production', selected_con
         if family != 'FEIGN' and state in {'DECLARATION_ONLY','FEIGN_INVOCATION_INTENT'}:
             fail('Non-Feign request cannot claim Feign invocation')
         route = md.get('path')
+        if frontend:
+            if cid not in dom_hashes:
+                dom_hashes[cid] = frontend_dom_hash(context)
+            if not valid_frontend_http_request(locator, symbols.get(locator.get('declared_target')),
+                    symbols[caller.id], context, dom_hashes[cid], prefix=source_key(repo, '')):
+                fail('TypeScript DOM POST has no original compiler witness')
+            marker = locator['dom_http_request']
+            provenance_record = {'source_file': locator['path'], 'sha256': locator['sha256'],
+                                 'source_range': marker['route_range'], 'kind': 'COMPILER_LITERAL'}
+            if (md.get('method') != 'POST' or route != marker['route'] or state != 'DEFINITION_ONLY'
+                    or md['publisher'] or md['conditional'] or md['chain_call_site_ids'] != [origin]
+                    or md.get('uri_provenance') != [provenance_record]):
+                fail('TypeScript DOM POST differs from its original compiler witness')
         if route is not None and (not text(route) or not route.startswith('/') or redact_uri_text(route) != route
                                   or any(x in route for x in ['?', '#', '\0', '\r', '\n']) or route.startswith('//')):
             fail('Route must be a safe captured path or unknown')
@@ -1234,7 +1250,7 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
     """
     from dataclasses import replace
     from pathlib import Path
-    from .contract_inputs import capture_file,generation_origin
+    from .contract_inputs import capture_file, generation_origin, openapi_request_required_properties
     from .test_analysis import normalized_path,_ref
     from .workspace import qualified
     if not isinstance(workspace,Mapping) or not isinstance(graph,KnowledgeGraph) or not isinstance(interfaces,ViewDocument):
@@ -1390,6 +1406,12 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
             generated_record['metadata'].get('raw_sha256') if generated_record and generated_record['metadata'] else None])
         evidence_id='ev:interface-contract:'+result['revision_fingerprint']
         result['evidence_ref']=evidence_id
+        if status == 'BOUND_DECLARATION' and role == 'PROVIDER_DECLARATION':
+            pointer = next((ref['pointer'] for ref in schema_refs if ref['role'] == 'REQUEST'), None)
+            if pointer is not None:
+                fingerprint = openapi_request_required_properties(document, pointer)
+                if fingerprint is not None:
+                    result['request_required_properties_fingerprint'] = fingerprint
         provenance[evidence_id]={'id':evidence_id,'evidence_kind':'SOURCE_ONLY','freshness':'CURRENT' if status=='BOUND_DECLARATION' else 'STALE' if status=='STALE' else 'UNKNOWN',
             'polarity':'UNKNOWN','source_file':source_key(contract['repo_id'],contract['path']),
             'raw_sha256':result['raw_sha256'],'role':role,'detail':'Explicit contract declaration; compatibility and execution are not proved.'}
@@ -1554,6 +1576,8 @@ def attach_interface_contracts(workspace, graph, interfaces, *, captured):
             state=source_state(node,attrs,service) if node.kind=='http_interface' else kafka_state(node,attrs,service)
             if state=='CURRENT':validated_sources.append((node,deepcopy(attrs),service))
             if state!='CURRENT':
+                for item in bindings:
+                    item.pop('request_required_properties_fingerprint', None)
                 bindings=[{**item,'status':'STALE' if state=='STALE' else 'UNKNOWN',
                     'reasons':sorted(set(item['reasons']+['INTERFACE_SOURCE_OR_OPERATION_UNPROVEN']))} for item in bindings]
                 diagnostics.append({'code':'INTERFACE_SOURCE_OR_OPERATION_UNPROVEN','interface_id':node.id})

@@ -58,8 +58,8 @@ Preserve graph v1/v2/v3 reads, original IDs, `graph view` and `flow render` beha
 `test_pinned_kafka_architecture_pipeline` exercises S03 and S04 after native
 capture and export. Distinguish rejected recapture without the original,
 unchanged snapshot reads and missing source detected by explicit availability
-checks. This covers parts of AC02, AC04 and AC05. Full acceptance remains NOT_RUN.
-[Verification](../changes/286_verifyMissingKafkaCheckout.md).
+checks. This covers parts of AC02, AC04 and AC05. This missing-checkout run did not perform the full acceptance matrix.
+[Verification](../changes/286_verifyMissingKafkaCheckout.md). See the [public edge explanation and acceptance matrix](../changes/353_verifyCapturedTopologyEdgeExplanations.md) for the later scoped work.
 
 ## Branch, separate PR and definition of done
 

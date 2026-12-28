@@ -2,11 +2,11 @@
 
 - Task ID: `T039`
 - Parent: [T004 — High-level project views](4_addHighLevelProjectViews.md)
-- Revision: 1
+- Revision: 3
 - Date: 2026-10-20
 - Status: SPECIFICATION. This describes the target behavior and makes no delivery claim.
 - Design baseline: `c39f8adf2e3004d201960a18575bc7659808ae94` on `main`. Check current HEAD and related open PRs before implementation.
-- Depends on: [T037](T-037_invalidate-derived-views.md); [T038](T-038_publish-view-artifacts-atomically.md).
+- Depends on: [T032](T-032_persist-process-review.md); [T037](T-037_invalidate-derived-views.md); [T038](T-038_publish-view-artifacts-atomically.md).
 - Branch: `feat/t039-diff-architecture-and-processes`
 - PR title: `feat(t039): diff architecture and processes`
 - Primary modules: `view_diff.py`. Module names are suggestions. Extend existing equivalents and explain placement in the PR.
@@ -69,3 +69,43 @@ supplied T016 snapshots with matching selection and declared releases. The cloud
 environment passed 214 targeted tests and seven public CLI checks on isolated
 fixtures. See [change 259](../changes/259_compareServiceTopologyCaptures.md) for
 AC01–AC06, limitations and review. T039 remains PARTIAL.
+
+## Revision 2 — compare effective process review labels
+
+2026-12-27. Main baseline `3eee721a8e9e63f3b70e045f841a51bba70b258c`. Dependent candidate base
+[#329](https://github.com/p-rum/kgmaker/pull/329) at `edbce803216c22a3a4723b7bde31d686fb7cc4ce`. This amendment
+requires [T032 Revision 3](T-032_persist-process-review.md#revision-3--read-a-recorded-decision-head)
+for historical journal reads. Retarget to main after that prerequisite is integrated.
+
+2026-12-28. The T032 prerequisite merged as
+`6d6ce2dcb7feb33d114b07ca3853be13955351fc`. The first main integration
+targeted that revision. The scoped evidence below records subsequent
+integrations.
+
+T039-S02–S05, scoped T039-AC02–AC06. Accept two explicit `ProcessView` inputs
+and both decision heads. Compare effective presentation labels by target in
+a separate `effective_review` record after the ordinary scope and context
+checks. Revalidate each stored decision against its supplied view. Reporting
+`NEEDS_REVALIDATION` preserves the technical comparison on documentary drift.
+The revision covers the paired-head flags. Per-side documents and conflicts,
+cross-release pairing and aggregate T039 acceptance remain separate.
+
+[CLI example](../architecture-json-cli.md#compare-effective-t032-process-review-labels) ·
+[Candidate evidence](../changes/345_comparePairedProcessReviewHeads.md).
+
+## Revision 3 — replay per-side review evidence
+
+2026-12-28. Scoped T039-S02–S05 and T039-AC02–AC06. Main baseline
+`e7dbaa060383f348d5344e81ac67cdd218784d14` includes the recorded T032 head
+reader and the original paired comparison. Each side can supply explicit JSON
+arrays of its existing T030 document and conflict records. Both recorded heads
+remain required. The scope and context compatibility check precedes all
+supplemental file and journal reads. Current read-only T032 revalidation remains
+responsible for binding the supplied data to the selected decision. Different
+valid or omitted previously bound data returns `NEEDS_REVALIDATION` with no
+review changes. The technical diff remains available.
+
+The existing T032, T037 and T038 dependencies and storage contracts are unchanged.
+Cross-release pairing and aggregate T039 acceptance remain separate.
+[Public CLI example](../architecture-json-cli.md#compare-effective-t032-process-review-labels) ·
+[Scoped local verification](../changes/354_replayPerSideProcessReviewEvidence.md).

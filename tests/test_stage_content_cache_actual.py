@@ -528,6 +528,69 @@ def test_actual_typescript_preflight_and_analysis_run_on_every_explicit_inspecti
     assert len([c for c in load_graph(root).contexts if c.get('analyzer_version')]) == 1
 
 
+@pytest.mark.skipif(sys.platform != 'linux', reason='Linux Node loader environment')
+@pytest.mark.parametrize('drift', [False, True], ids=['steady', 'after-preflight'])
+def test_actual_typescript_binds_launcher_across_preflight(tmp_path, monkeypatch, capsys, drift):
+    from kgmaker.cli import build_parser
+    from kgmaker.inspection_cli import run
+
+    ready('typescript')
+    monkeypatch.delenv('LD_LIBRARY_PATH', raising=False)
+    root = tmp_path / 'frontend'
+    root.mkdir()
+    source = root / 'main.ts'
+    source.write_text('export const initial: number = 1;\n', encoding='utf-8')
+    (root / 'tsconfig.json').write_text('{"files":["main.ts"]}', encoding='utf-8')
+    empty_loader_dir = tmp_path / 'empty-loader-directory'
+    empty_loader_dir.mkdir()
+    args = build_parser().parse_args([
+        'inspect', 'frontend', '--root', str(root), '--worker-home', str(ROOT / 'workers'),
+    ])
+
+    def inspect():
+        code = run(args)
+        result = capsys.readouterr()
+        assert not result.err
+        return code, json.loads(result.out)
+
+    code, initial = inspect()
+    assert code == 0
+    revision = store.graph_revision(root)
+    outputs = [root / path for path in (store.GRAPH_FILE, store.MARKDOWN_FILE, store.MERMAID_FILE)]
+    before = [(path.read_bytes(), path.stat().st_mtime_ns) for path in outputs]
+    source.write_text(
+        'function twice(value: number) { return value * 2; }\nexport const updated = twice(3);\n',
+        encoding='utf-8',
+    )
+    request = inspection.request_worker
+    calls = []
+
+    def observe_request(argv, payload, **kwargs):
+        operation = payload['operation']
+        result = request(argv, payload, **kwargs)
+        calls.append(operation)
+        if drift and operation == 'project':
+            monkeypatch.setenv('LD_LIBRARY_PATH', str(empty_loader_dir))
+        return result
+
+    monkeypatch.setattr(inspection, 'request_worker', observe_request)
+    code, result = inspect()
+    if drift:
+        assert code == 3, (result['status'], calls)
+        assert result == {'status': 'STALE', 'diagnostics': ['Extraction engine/launcher changed during inspection']}
+        assert calls == ['project']
+        assert store.graph_revision(root) == revision
+        assert [(path.read_bytes(), path.stat().st_mtime_ns) for path in outputs] == before
+    else:
+        assert code == 0 and result['context']['id'] != initial['context']['id']
+        assert result['coverage']['calls_resolved'] == 1
+        assert calls == ['project', 'analyze']
+        assert store.graph_revision(root) != revision
+        assert {stage['status'] for stage in result['cache']['stages']} == {'BYPASS'}
+    assert not (root / store.PUBLICATION_LOCK).exists()
+    assert not list(root.rglob('.kgmaker-*'))
+
+
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX Node launcher symlink and relative PATH')
 def test_actual_typescript_anchors_relative_node_path_before_worker_cwd(tmp_path):
     ready('typescript')

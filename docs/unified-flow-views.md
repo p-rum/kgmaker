@@ -39,6 +39,15 @@ same summary. Retained rows keep their original compiler proof and static
 availability. Invalid omitted rows fail before file publication. This is a
 count limit for the annex. The node/depth flag `truncated` keeps its own meaning.
 
+For `process`, each call occurrence retains up to 256 return-consumer details in
+the same producer order. An omitted tail adds `FLOW_PROCESS_RETURN_ANNEX_LIMIT`
+to `coverage.gaps` with the affected node ID, count, limit and the same ordered
+ID digest. JSON, Mermaid and Markdown show this gap without changing the CFG
+node/depth flag. Invalid omitted binding rows fail before file publication.
+This bounds detail per occurrence. Aggregate report bytes and other structural
+gaps have separate acceptance work.
+[Process return-consumer verification](changes/342_boundProcessReturnBindingDetails.md).
+
 ```sh
 kgmaker flow render --root project --entry METHOD_ID --context CONTEXT_ID --view data-flow --max-nodes 1 --format json
 ```
@@ -85,6 +94,12 @@ node. [Scoped performance evidence](changes/189_reduceBoundedCfgTraversal.md)
 
 `--max-depth` bounds process expansion. Neither limit rewires branches to invented
 steps. Missing compiler/CFG support remains a gap rather than a guessed sequence.
+
+A statically admissible call expands when its complete callee CFG fits in
+the remaining visible-node budget, including an exact fit. An over-budget
+callee leaves the original caller occurrence and its local continuation
+with a `node limit` boundary.
+[Exact-fit regression](changes/338_verifyProcessNodeBudgetBoundary.md).
 
 Control-flow and process retain the first 256 source diagnostic rows in each
 of `diagnostics` and `cfg.diagnostics` when the list is present. Coverage reflects

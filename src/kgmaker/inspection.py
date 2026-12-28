@@ -23,7 +23,7 @@ from .model import Edge, KnowledgeGraph, Node, edge_order_key
 from .scanner import IMPORT_RESOLUTION_VERSION, scan_repository
 from .store import graph_revision, save_graph
 from .worker_protocol import WorkerError, handshake, request_worker
-from .http_execution import redact_uri_text
+from .http_execution import FRONTEND_CAPABILITY, FRONTEND_VERSION, redact_uri_text
 
 VERSION = "inspection-1"
 UI_RULE_VERSION = "react-jsx-events-4"
@@ -302,6 +302,11 @@ def context(root: Path, base: KnowledgeGraph, language: str, metadata: dict, *, 
     if (language == "typescript" and value.get("ui_framework") == "react"
             and "ui_adapters" in value.get("project", {})):
         value["framework_rule_versions"] = {"react": UI_RULE_VERSION}
+    if language == "typescript" and FRONTEND_CAPABILITY in (metadata.get("capabilities") or ()):
+        from .http_execution import frontend_dom_hash
+        value["framework_rule_versions"]["http"] = FRONTEND_VERSION
+        if frontend_dom_hash(value) is None:
+            del value["framework_rule_versions"]["http"]
     from .return_flow import VERSION as RETURN_VERSION
     value["return_flow_rule_version"] = RETURN_VERSION
     if language == "jvm":
@@ -401,6 +406,8 @@ def validate_response(response: dict, selected_context: dict):
 
     from .frontend_flow import validate_frontend_values
     validate_frontend_values(response, selected_context)
+    from .http_execution import validate_frontend_requests
+    validate_frontend_requests(response, selected_context)
     from .return_flow import validate_return_ir
     from .local_operations import validate_operations
     from .criteria_queries import validate_query_ir
@@ -608,6 +615,9 @@ def graph_from_response(root: Path, base: KnowledgeGraph, response: dict, select
     graph = augment_field_flow(graph, sanitize(response["bodies"]), selected_context)
     from .criteria_queries import capture_query_facts
     graph = capture_query_facts(graph, sanitize(response["bodies"]), selected_context)
+    if selected_context.get("language") == "typescript":
+        from .http_execution import augment_frontend_http_graph
+        graph = augment_frontend_http_graph(graph, selected_context)
     KnowledgeGraph.from_dict(graph.to_dict())
     return graph
 
@@ -671,7 +681,10 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
                      timeout=120, cancel_file=None, publish=True, strict=False, _from_manifest=False) -> dict:
     root = root.resolve()
     flyway_inputs = _capture_local_flyway_inputs(root, 'frontend') if publish and not _from_manifest else None
+    from .extraction_cache import InspectionStages, _capture_launch, graph_payload
     argv = command("typescript", home)
+    # Project preflight already runs the worker, so bind the launch before either request.
+    launch_observation = _capture_launch(argv)
     meta = handshake(argv, cwd=root)
     meta["distribution"] = distribution("typescript", home)
     before = scan_repository(root)
@@ -703,8 +716,8 @@ def inspect_frontend(root: Path, *, tsconfig="tsconfig.json", scope="production"
     selected = context(root, before, "typescript", meta, repo_id=repo_id, module=module, source_set=source_set, scope=scope,
                        build_context={"project": preflight["project"], "tsconfig": tsconfig, "ui_framework": ui_framework,
                                       "framework_rule_versions": {"react": UI_RULE_VERSION} if ui_framework == "react" else {}})
-    from .extraction_cache import InspectionStages, graph_payload
-    stages = InspectionStages(root, selected, argv, timeout=timeout, cancel_file=cancel_file)
+    stages = InspectionStages(root, selected, argv, timeout=timeout, cancel_file=cancel_file,
+                              launch_observation=launch_observation)
     response = stages.run('worker-analysis', lambda: sanitize(request_worker(argv,
         {"operation": "analyze", "root": str(root), "tsconfig": tsconfig,
          "ui_framework": ui_framework, "context": selected}, cwd=root, timeout=timeout,

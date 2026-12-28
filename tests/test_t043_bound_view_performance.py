@@ -366,6 +366,90 @@ def test_t043_return_annex_cannot_hide_invalid_omitted_rows(tmp_path, format_nam
     assert json.dumps(report, sort_keys=True) == before
 
 
+def process_return_graph(binding_count):
+    graph = nested_process_graph()
+    source_file = graph.call_sites[0]['path']
+    for site, indexes in (('site', range(binding_count)), ('nested-site', [300])):
+        for index in indexes:
+            proof = {**return_binding(index), 'call_site': site, 'return_mapping_version': 1,
+                     'relation': 'returns_to', 'transformation': 'DIRECT', 'context_ids': ['ctx'],
+                     'source_file': source_file, 'sha256': graph.files[source_file]}
+            graph.nodes.extend(Node(proof[key], 'value', proof[key], source_file,
+                                    scope='production', role='contract') for key in ('source', 'target'))
+            graph.evidence.append(proof)
+            graph.edges.append(Edge(proof['source'], proof['target'], 'returns_to',
+                                    evidence_kind='SYMBOL_RESOLVED', context_ids=('ctx',),
+                                    evidence_ids=(proof['id'],)))
+    return KnowledgeGraph.from_dict(graph.to_dict())
+
+
+def test_t043_bounds_return_details_per_process_call_in_all_formats():
+    exact = flow.build_report(process_return_graph(256), 'method', view='process')
+    graph = process_return_graph(258)
+    before = digest(graph.to_dict())
+    bounded = flow.build_report(graph, 'method', view='process')
+    at_limit, = [b for b in exact['cfg']['blocks'] if b.get('call_site_ids') == ['site']]
+    call, = [b for b in bounded['cfg']['blocks'] if b.get('call_site_ids') == ['site']]
+    nested, = [b for b in bounded['cfg']['blocks'] if b.get('call_site_ids') == ['nested-site']]
+    assert len(at_limit['return_consumer_bindings']) == 256
+    assert len(call['return_consumer_bindings']) == 256
+    assert call == at_limit
+    assert bounded['cfg'] == exact['cfg'] and not bounded['truncated']
+    assert [row['id'] for row in nested['return_consumer_bindings']] == ['binding:0699']
+    assert bounded['scope'] == 'production' and bounded['status'] == 'PARTIAL'
+    assert bounded['execution'] == 'NOT_OBSERVED' and bounded['availability'] == 'UNKNOWN'
+    code = 'FLOW_PROCESS_RETURN_ANNEX_LIMIT'
+    assert not any(g['code'] == code for g in exact['coverage']['gaps'])
+    gap, = [g for g in bounded['coverage']['gaps'] if g['code'] == code]
+    assert gap['node_ids'] == [call['id']]
+    assert gap['max_bindings'] == 256 and gap['omitted_bindings'] == 2
+    assert gap['omitted_binding_ids_sha256'] == sha256(b'["binding:0743","binding:0742"]').hexdigest()
+    assert flow.finalize(bounded) == bounded
+    for format_name in ('json', 'mermaid', 'markdown'):
+        output = flow.render(bounded, format_name)
+        assert 'binding:0743' not in output and 'binding:0742' not in output
+        if format_name == 'json':
+            decoded = json.loads(output)
+            nodes = decoded['cfg']['blocks']
+        else:
+            meta, = [line for line in output.splitlines() if line.startswith('  %% flow-meta ')]
+            decoded = json.loads(meta.removeprefix('  %% flow-meta '))
+            nodes = [json.loads(line.removeprefix('  %% flow-node '))
+                     for line in output.splitlines() if line.startswith('  %% flow-node ')]
+        assert gap in decoded['coverage']['gaps']
+        assert next(node for node in nodes if node['id'] == call['id']) == call
+    assert digest(graph.to_dict()) == before
+
+
+@pytest.mark.parametrize('format_name', ['json', 'mermaid', 'markdown'])
+@pytest.mark.parametrize(('invalid', 'error', 'message'), [
+    ({'id': 'invalid-binding'}, AnalysisError, 'Invalid flow return-consumer binding'),
+    ({**return_binding(256), 'transformation': 'DIRECT', 'metric': float('nan')},
+     ValueError, 'Out of range float values'),
+])
+def test_t043_invalid_omitted_process_return_binding_preserves_last_export(
+        tmp_path, format_name, invalid, error, message):
+    report = flow.build_report(process_return_graph(256), 'method', view='process')
+    output = tmp_path / 'flow'
+    previous = flow.publish(report, format_name, output).encode()
+    call, = [node for node in report['cfg']['blocks'] if node.get('call_site_ids') == ['site']]
+    call['return_consumer_bindings'].append(invalid)
+    before = json.dumps(report, sort_keys=True)
+    with pytest.raises(error, match=message):
+        flow.publish(report, format_name, output)
+    assert output.read_bytes() == previous and list(tmp_path.iterdir()) == [output]
+    assert json.dumps(report, sort_keys=True) == before
+
+
+def test_t043_process_return_limit_keeps_invalid_cfg_diagnostic():
+    report = flow.build_report(process_return_graph(256), 'method', view='process')
+    call, = [node for node in report['cfg']['blocks'] if node.get('call_site_ids') == ['site']]
+    call['return_consumer_bindings'].append({**return_binding(256), 'transformation': 'DIRECT'})
+    del call['id']
+    with pytest.raises(AnalysisError, match='Invalid or duplicate flow node IDs'):
+        flow.finalize(report)
+
+
 @pytest.mark.parametrize('size', [31_999_999, 32_000_000, 32_000_001, 38_219_721])
 def test_original_index_byte_limit_keeps_public_catalog_or_precise_size_diagnostic(
         explicit_contract_fixture, size):

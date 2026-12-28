@@ -390,6 +390,407 @@ def test_actual_explicit_http_request_mapping_preserves_unsubscribed_boundary(re
     assert row['payload_compatibility']=='UNKNOWN'
 
 
+_POST_BODY_SENTINEL = 'kgmaker-fixture-native-post-body-canary'
+
+
+@pytest.fixture(scope='module')
+def native_typescript_post(tmp_path_factory):
+    from kgmaker import inspection
+    from kgmaker.analysis_model import digest
+    from kgmaker.worker_protocol import WorkerError
+    from kgmaker.workspace import load_workspace, qualified, snapshot_workspace
+
+    root = tmp_path_factory.mktemp('remote-typescript-post')
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    client, server, replica = (root / name for name in ('client', 'server', 'replica'))
+    source = client / 'src/submit.ts'
+    source.parent.mkdir(parents=True)
+    body = json.dumps({'id': _POST_BODY_SENTINEL})
+    source.write_text(
+        "export async function submit() {\n"
+        f"  return fetch('/orders', {{method: 'POST', body: {body!r}}});\n"
+        "}\n"
+        "export function shadowed() {\n"
+        "  const fetch = (path: string, _options: RequestInit) => path;\n"
+        f"  return fetch('/orders', {{method: 'POST', body: {body!r}}});\n"
+        "}\n"
+        "export function spread() {\n"
+        "  const options = {method: 'POST'};\n"
+        f"  return fetch('/orders', {{...options, body: {body!r}}});\n"
+        "}\n",
+        encoding='utf-8',
+    )
+    (client / 'tsconfig.json').write_text(json.dumps({
+        'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020', 'DOM']},
+        'include': ['src/**/*.ts'],
+    }))
+    jars = _http_prerequisites()
+    for repo in (server, replica):
+        controller = repo / 'src/main/java/demo/Server.java'
+        controller.parent.mkdir(parents=True)
+        controller.write_text(
+            'package demo;\n'
+            'import org.springframework.web.bind.annotation.RestController;\n'
+            'import org.springframework.web.bind.annotation.PostMapping;\n'
+            '@RestController public class Server { @PostMapping("/orders")'
+            ' public String submit(){return "ok";} }\n'
+        )
+        result = _inspect_http_repo(repo, jars)
+        assert not any('.err.' in row.get('code', '') for row in result['diagnostics'])
+    contract = server / 'openapi.json'
+    contract.write_text(json.dumps({
+        'openapi': '3.0.3', 'info': {'version': 'v1'},
+        'paths': {'/orders': {'post': {
+            'requestBody': {'content': {'application/json': {'schema': {
+                '$ref': '#/components/schemas/Order',
+            }}}},
+            'responses': {'200': {'description': 'ok'}},
+        }}},
+        'components': {'schemas': {'Order': {
+            'type': 'object', 'properties': {'id': {'type': 'string'}}, 'required': ['id'],
+        }}},
+    }))
+    try:
+        frontend = inspection.inspect_frontend(client, home=home, repo_id='local', publish=True)
+    except WorkerError as error:
+        _http_toolchain_error(error)
+    assert frontend['context']['language'] == 'typescript'
+    assert not any(
+        row.get('code', '').startswith('TS') and row['code'][2:].isdigit()
+        for row in frontend['diagnostics']
+    ), frontend['diagnostics']
+    origin, = [
+        site for site in frontend['graph']['call_sites']
+        if site['path'] == 'src/submit.ts' and site['range']['start_line'] == 2
+    ]
+    assert origin['evidence_kind'] == 'SYMBOL_RESOLVED'
+    assert origin['sha256'] == hashlib.sha256(source.read_bytes()).hexdigest()
+    context_id = qualified('client', frontend['context']['id'])
+    request_id = qualified('client', 'http-request:' + digest({
+        'context': frontend['context']['id'], 'origin': origin['id'],
+    }))
+    contract_identity = {'repo_id': 'server', 'path': 'openapi.json'}
+    manifest = root / 'workspace.json'
+    owners = [('checkout', 'client'), ('orders', 'server'), ('other', 'replica')]
+    config = {
+        'schema_version': 1, 'workspace_id': 'native-typescript-post',
+        'repositories': [
+            {'id': repo, 'path': repo, 'role': 'frontend' if repo == 'client' else 'backend'}
+            for _, repo in owners
+        ],
+        'services': [
+            {'id': 'checkout', 'backend_repo': 'server', 'frontend_repos': ['client'],
+             'contract': contract_identity},
+            {'id': 'orders', 'backend_repo': 'server', 'contract': contract_identity},
+            {'id': 'other', 'backend_repo': 'replica', 'contract': contract_identity},
+        ],
+        'service_ownership': {'schema_version': 1, 'services': [
+            {'id': service, 'roots': [{'repo_id': repo, 'path': 'src'}],
+             'modules': [], 'external_systems': []}
+            for service, repo in owners
+        ]},
+    }
+
+    def capture(config):
+        manifest.write_text(json.dumps(config))
+        workspace = load_workspace(manifest)
+        _, coverage, _, graph, _ = snapshot_workspace(manifest)
+        captured = api().capture_remote_mapping_inputs(
+            workspace, graph, scope='production', source_coverage=coverage,
+        )
+        return workspace, graph, captured
+
+    _, _, captured = capture(config)
+    providers = {
+        node['attributes']['service_id']: node
+        for document in captured['canonical_interfaces'] for node in document['nodes']
+        if node['kind'] == 'http_interface' and node['attributes']['direction'] == 'PROVIDED'
+        and node['resolution_status'] == 'RESOLVED'
+    }
+    assert set(providers) == {'orders', 'other'}
+    releases = [{
+        'id': 'consumer', 'service_id': 'checkout', 'context_id': context_id,
+        'interface_id': 'interface:http-consumer:' + digest(['checkout', request_id, None]),
+        'scope': 'production', 'release': 'v1',
+        'contract': {**contract_identity, 'sha256': hashlib.sha256(contract.read_bytes()).hexdigest(),
+                     'pointer': '#/paths/~1orders/post'},
+    }]
+    for service, node in providers.items():
+        attrs = node['attributes']
+        assert attrs['http_method'] == 'POST' and attrs['normalized_route'] == '/orders'
+        assert attrs['contract_bindings'][0]['status'] == 'BOUND_DECLARATION'
+        releases.append({
+            **releases[0], 'id': service, 'service_id': service, 'interface_id': node['id'],
+            'context_id': attrs['context_ids'][0],
+        })
+    config['remote_mapping'] = {
+        'schema_version': 1, 'releases': releases, 'compatibilities': [],
+        'mappings': [
+            {'id': 'orders', 'transport': 'HTTP',
+             'source_release_id': 'consumer', 'target_release_id': 'orders', 'compatibility_id': None},
+        ],
+    }
+    return config, capture, source, qualified('client', origin['id'])
+
+
+@pytest.mark.parametrize('case', ['exact', 'wrong-release', 'stale-source', 'ambiguous'])
+def test_native_typescript_post_requires_exact_w07_evidence(native_typescript_post, case):
+    config, capture, source, call_site = native_typescript_post
+    config = copy.deepcopy(config)
+    declaration = config['remote_mapping']
+    if case == 'wrong-release':
+        declaration['releases'][0]['release'] = 'v2'
+    if case == 'ambiguous':
+        declaration['mappings'].append({
+            'id': 'other', 'transport': 'HTTP', 'source_release_id': 'consumer',
+            'target_release_id': 'other', 'compatibility_id': None,
+        })
+    original = source.read_bytes()
+    try:
+        if case == 'stale-source':
+            source.write_bytes(original + b'// changed since compiler capture\n')
+        workspace, graph, captured = capture(config)
+        result = api().resolve_remote_mappings(
+            workspace, graph, captured['canonical_interfaces'], captured=captured, scope='production',
+        )
+    finally:
+        if case == 'stale-source':
+            source.write_bytes(original)
+    row, = result['bindings']
+    assert row['runtime_execution'] == 'NOT_OBSERVED'
+    assert row['runtime_availability'] == row['payload_compatibility'] == 'UNKNOWN'
+    if case == 'exact':
+        assert row['resolution_status'] == 'RESOLVED', row
+        target, = row['candidates']
+        assert target['target_service_id'] == 'orders'
+        assert target['context_ids'] == sorted([
+            declaration['releases'][0]['context_id'],
+            next(release['context_id'] for release in declaration['releases'] if release['id'] == 'orders'),
+        ])
+        assert target['source_contract'] == target['target_contract'] == declaration['releases'][0]['contract']
+        consumer, = [
+            node for document in captured['canonical_interfaces'] for node in document['nodes']
+            if node['kind'] == 'http_interface' and node['owner_id'] == 'service:checkout'
+            and node['attributes']['direction'] == 'CONSUMER'
+        ]
+        assert consumer['id'] == row['source_interface_id']
+        assert consumer['attributes']['origin_call_site'] == call_site
+        assert consumer['attributes']['execution_status'] == 'DEFINITION_ONLY'
+        assert consumer['attributes']['terminal_call_site'] is None
+        assert _POST_BODY_SENTINEL not in json.dumps(captured)
+        assert set(consumer['evidence_refs']) <= set(target['evidence_refs'])
+    elif case == 'ambiguous':
+        assert row['resolution_status'] == 'AMBIGUOUS'
+        assert {candidate['target_service_id'] for candidate in row['candidates']} == {'orders', 'other'}
+    else:
+        assert row['resolution_status'] == 'UNRESOLVED' and row['candidates'] == []
+        if case == 'wrong-release':
+            assert 'REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE' in row['reasons']
+
+
+def test_native_typescript_required_membership_revalidates_topology_cache(native_typescript_post, tmp_path):
+    from kgmaker.analysis_model import digest
+    from kgmaker.architecture_model import ViewDocument
+    from test_t019_add_architecture_json_cli import file_snapshot, run_cli
+
+    config, capture, source, typed_call = native_typescript_post
+    config = copy.deepcopy(config)
+    root = source.parents[2]
+    manifest, contract = root / 'workspace.json', root / 'server/openapi.json'
+    original_files = {path: (path.read_bytes(), path.stat()) for path in (manifest, contract)}
+    cache = tmp_path / 'topology-cache.json'
+    topology_args = ('topology', '--root', root, '--capture-local', '--workspace', manifest)
+    relation = 'remote_http_request_response'
+    rules = 'openapi-json-request-required-properties-1'
+    declared = {release['id']: release['interface_id'] for release in config['remote_mapping']['releases']}
+
+    def topology(*flags):
+        outcome = run_cli(*topology_args, *flags)
+        assert (outcome.returncode, outcome.stderr) == (0, '')
+        return json.loads(outcome.stdout)
+
+    def require_mapped_edge(envelope, expected_contract_hash):
+        edge, = [edge for edge in envelope['document']['edges'] if edge['relation'] == relation]
+        assert (edge['source'], edge['target']) == ('service:checkout', 'service:orders')
+        attrs = edge['attributes']
+        assert attrs['origin_mapping_ids'] == ['orders']
+        assert attrs['scope'] == 'production' and attrs['release_selectors'] == ['v1', 'v1']
+        assert {boundary['sha256'] for boundary in attrs['contract_boundary']} == {expected_contract_hash}
+        assert attrs['runtime_execution'] == 'NOT_OBSERVED'
+        assert attrs['runtime_availability'] == attrs['payload_compatibility'] == 'UNKNOWN'
+        return attrs
+
+    def require_canonical_endpoints(captured, required):
+        endpoints = [node for doc in captured['canonical_interfaces'] for node in doc['nodes']
+                     if node['kind'] == 'http_interface']
+        provider, = [node for node in endpoints if node['id'] == declared['orders']]
+        consumer, = [node for node in endpoints if node['id'] == declared['consumer']]
+        assert provider['owner_id'] == 'service:orders' and provider['attributes']['direction'] == 'PROVIDED'
+        assert consumer['owner_id'] == 'service:checkout' and consumer['attributes']['direction'] == 'CONSUMER'
+        binding, = provider['attributes']['contract_bindings']
+        assert binding['status'] == 'BOUND_DECLARATION' and binding['payload_compatibility'] == 'UNKNOWN'
+        assert binding['request_required_properties_fingerprint'] == {
+            'rules_version': rules,
+            'sha256': digest({'rules_version': rules, 'required_properties': required}),
+        }
+        attrs = consumer['attributes']
+        assert attrs['origin_call_site'] == typed_call and attrs['http_method'] == 'POST'
+        assert attrs['execution_status'] == 'DEFINITION_ONLY' and attrs['terminal_call_site'] is None
+        return {provider['id'], consumer['id']}
+
+    try:
+        _, _, captured = capture(config)
+        original_interfaces = require_canonical_endpoints(captured, ['id'])
+        old_hash = hashlib.sha256(original_files[contract][0]).hexdigest()
+        prime = topology('--view-cache', cache)
+        exact = require_mapped_edge(prime, old_hash)
+        assert set(exact['origin_interface_ids']) == original_interfaces
+        binding_ids = exact['origin_binding_ids']
+        assert len(binding_ids) == 1
+        old_view_fingerprint = ViewDocument.from_dict(prime['document']).content_fingerprint
+        cached_before = cache.read_bytes(), cache.stat().st_mtime_ns
+
+        raw = json.loads(contract.read_bytes())
+        assert raw['components']['schemas']['Order']['required'] == ['id']
+        raw['components']['schemas']['Order']['required'] = []
+        contract.write_text(json.dumps(raw), encoding='utf-8')
+        unchanged_inputs = file_snapshot(root)
+        stale = run_cli(*topology_args, '--view-cache', cache,
+                        '--expected-fingerprint', old_view_fingerprint)
+        assert (stale.returncode, stale.stdout) == (3, '')
+        assert json.loads(stale.stderr)['code'] == 'EXPECTED_FINGERPRINT_MISMATCH'
+        assert (cache.read_bytes(), cache.stat().st_mtime_ns) == cached_before
+
+        unpinned = topology()['document']
+        assert not any(edge['relation'] == relation for edge in unpinned['edges'])
+        boundary, = [node for node in unpinned['nodes'] if node['kind'] == 'unresolved_topology_boundary'
+                     and node['attributes'].get('origin_binding_ids') == binding_ids]
+        assert boundary['attributes']['source_resolution_status'] == 'UNRESOLVED'
+        assert boundary['attributes']['scope'] == 'production'
+        assert boundary['attributes']['runtime_availability'] == 'UNKNOWN'
+        assert file_snapshot(root) == unchanged_inputs
+
+        new_hash = hashlib.sha256(contract.read_bytes()).hexdigest()
+        assert new_hash != old_hash
+        for release in config['remote_mapping']['releases']:
+            assert release['contract']['sha256'] == old_hash
+            release['contract'] = {**release['contract'], 'sha256': new_hash}
+        _, _, repinned = capture(config)
+        fresh_interfaces = require_canonical_endpoints(repinned, [])
+        read_only_inputs = file_snapshot(root)
+        uncached = topology()
+        rebuilt = topology('--view-cache', cache)
+        assert rebuilt == uncached
+        assert set(require_mapped_edge(rebuilt, new_hash)['origin_interface_ids']) == fresh_interfaces
+        assert ViewDocument.from_dict(rebuilt['document']).content_fingerprint != old_view_fingerprint
+        assert cache.read_bytes() != cached_before[0]
+        assert file_snapshot(root) == read_only_inputs
+    finally:
+        for path, (content, info) in original_files.items():
+            if path.read_bytes() != content:
+                path.write_bytes(content)
+                os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+
+@pytest.mark.parametrize(('write', 'expected'), [
+    pytest.param('', 1, id='clean'),
+    pytest.param('globalThis.fetch = replacement;', 0, id='direct-write'),
+    pytest.param("globalThis['fetch'] = replacement;", 0, id='literal-index'),
+    pytest.param("const name = 'fetch'; globalThis[name] = replacement;", 0, id='constant-index'),
+    pytest.param(
+        "export function overwrite(name: 'fetch' | 'onload') { globalThis[name] = replacement as never; }",
+        0, id='possible-fetch-index',
+    ),
+    pytest.param("const name = 'onload'; globalThis[name] = null;", 1, id='unrelated-global-index'),
+    pytest.param(
+        "const local = {fetch: replacement}; local['fetch'] = replacement;",
+        1, id='unrelated-local-index',
+    ),
+])
+def test_native_typescript_post_respects_indexed_fetch_writes(tmp_path, write, expected):
+    from kgmaker.inspection import inspect_frontend
+    from kgmaker.worker_protocol import WorkerError
+
+    source = tmp_path / 'src/submit.ts'
+    source.parent.mkdir()
+    source.write_text(
+        "const replacement: typeof fetch = async () => new Response();\n"
+        "export function submit() { return fetch('/orders', {method: 'POST', body: 'fixture-only-post'}); }\n"
+        + write + "\n",
+        encoding='utf-8',
+    )
+    (tmp_path / 'tsconfig.json').write_text(json.dumps({
+        'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020', 'DOM']},
+        'include': ['src/**/*.ts'],
+    }))
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    try:
+        frontend = inspect_frontend(tmp_path, home=home, repo_id='local', publish=False)
+    except WorkerError as error:
+        _http_toolchain_error(error)
+
+    assert frontend['context']['framework_rule_versions']['http'] == 'typescript-dom-post-1'
+    assert not any(
+        row.get('code', '').startswith('TS') and row['code'][2:].isdigit()
+        for row in frontend['diagnostics']
+    ), frontend['diagnostics']
+    graph = frontend['graph']
+    markers = [site['dom_http_request'] for site in graph['call_sites'] if 'dom_http_request' in site]
+    requests = [node for node in graph['nodes'] if node['kind'] == 'http_request_definition']
+    assert len(markers) == len(requests) == expected
+    if expected:
+        assert markers[0]['route'] == '/orders'
+        assert requests[0]['metadata']['execution_status'] == 'DEFINITION_ONLY'
+
+
+@pytest.mark.parametrize(('write', 'included', 'expected'), [
+    pytest.param(None, False, 1, id='no-setup'),
+    pytest.param("globalThis['onload'] = null;", True, 1, id='unrelated-setup'),
+    pytest.param("globalThis['fetch'] = replacement;", True, 0, id='indexed-setup'),
+    pytest.param("globalThis.fetch = replacement;", True, 0, id='direct-setup'),
+    pytest.param("globalThis['fetch'] = replacement;", False, 1, id='excluded-setup'),
+])
+def test_native_typescript_post_audits_assignment_only_project_files(tmp_path, write, included, expected):
+    from kgmaker.inspection import inspect_frontend
+    from kgmaker.worker_protocol import WorkerError
+
+    src = tmp_path / 'src'
+    src.mkdir()
+    (src / 'submit.ts').write_text(
+        "export const replacement: typeof fetch = async () => new Response();\n"
+        "export function submit() { return fetch('/orders', {method: 'POST', body: 'fixture-only-post'}); }\n"
+        "export async function read() { const response = await fetch('/orders'); return true; }\n",
+        encoding='utf-8',
+    )
+    if write is not None:
+        (src / 'setup.ts').write_text(
+            "import {replacement} from './submit';\n" + write + "\n",
+            encoding='utf-8',
+        )
+    (tmp_path / 'tsconfig.json').write_text(json.dumps({
+        'compilerOptions': {'strict': True, 'target': 'ES2020', 'lib': ['ES2020', 'DOM']},
+        'include': ['src/**/*.ts'] if included else ['src/submit.ts'],
+    }))
+    home = Path(__file__).resolve().parents[1] / 'workers'
+    try:
+        frontend = inspect_frontend(tmp_path, home=home, repo_id='local', publish=False)
+    except WorkerError as error:
+        _http_toolchain_error(error)
+
+    graph = frontend['graph']
+    context, = [row for row in graph['contexts'] if row['id'] == frontend['context']['id']]
+    assert context['framework_rule_versions']['http'] == 'typescript-dom-post-1'
+    assert ('src/setup.ts' in {row['path'] for row in context['project']['program_files']}) is included
+    assert not any(
+        row.get('code', '').startswith('TS') and row['code'][2:].isdigit()
+        for row in frontend['diagnostics']
+    ), frontend['diagnostics']
+    markers = [site['dom_http_request'] for site in graph['call_sites'] if 'dom_http_request' in site]
+    requests = [node for node in graph['nodes'] if node['kind'] == 'http_request_definition']
+    assert len(markers) == len(requests) == expected
+    assert sum(symbol.get('value_role') == 'HTTP_RESPONSE' for symbol in graph['symbols']) == 1
+
+
 @pytest.mark.parametrize('field,value',[('http_method','GET'),('route_expression','/other')])
 def test_explicit_release_does_not_override_known_http_request_operation(field,value):
     workspace,graph,docs,captured=specimen=trusted_protocol_specimen()
@@ -604,6 +1005,62 @@ def test_actual_same_url_versions_require_explicit_pair_and_keep_candidate_set(r
         assert len({c['target_contract']['sha256'] for c in declared['candidates']})==2
     else:assert declared['resolution_status']=='UNRESOLVED' and declared['candidates']==[]
     assert declared['payload_compatibility']=='UNKNOWN' and declared['runtime_execution']=='NOT_OBSERVED'
+
+
+@pytest.mark.parametrize('real_http_pair', ['java'], indirect=True)
+def test_native_http_topology_rejects_release_only_mismatch(real_http_pair, tmp_path):
+    from kgmaker.service_topology import capture_topology_inputs
+    from test_t019_add_architecture_json_cli import file_snapshot, run_cli, write
+
+    workspace, graph, coverage, _ = real_http_pair
+    original = Path(workspace['_manifest_path'])
+    positive_manifest = original.with_name('t041-http-release-positive.json')
+    positive_manifest.write_bytes(original.read_bytes())
+    _declare_real_pair({**workspace, '_manifest_path': str(positive_manifest)}, graph, coverage, 'HTTP')
+
+    declaration = json.loads(positive_manifest.read_bytes())
+    target, = [release for release in declaration['remote_mapping']['releases']
+               if release['id'] == 'target-release']
+    assert target['release'] == 'declared-v1' and target['service_id'] == 'orders'
+    target['release'] = 'declared-v2'
+    wrong_manifest = write(original.with_name('t041-http-release-mismatch.json'), declaration)
+
+    before_sources = file_snapshot(original.parent)
+    positive = capture_topology_inputs(positive_manifest)
+    rejected = capture_topology_inputs(wrong_manifest)
+    assert positive['actual_selection'] == rejected['actual_selection']
+    for captured, label in ((positive, 'declared-v1'), (rejected, 'declared-v2')):
+        release, = [row for row in captured['release_bindings'] if row['id'] == 'target-release']
+        assert release == {**target, 'release': label}
+
+    unresolved, = [row for row in rejected['remote_document']['nodes'] if row['kind'] == 'remote_binding']
+    assert unresolved['resolution_status'] == 'UNRESOLVED'
+    assert unresolved['attributes']['candidates'] == []
+    assert unresolved['attributes']['unresolved_mapping_ids'] == ['explicit-pair']
+    assert 'REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE' in unresolved['attributes']['reasons']
+
+    positive_capture = write(tmp_path / 'positive.json', positive)
+    rejected_capture = write(tmp_path / 'release-mismatch.json', rejected)
+    before_captures = file_snapshot(tmp_path)
+    documents = []
+    for path in (positive_capture, rejected_capture):
+        status = run_cli('topology', '--root', tmp_path, '--capture-snapshot', path, '--scope', 'production')
+        assert (status.returncode, status.stderr) == (0, '')
+        documents.append(json.loads(status.stdout)['document'])
+    control, negative = documents
+    confirmed, = [edge for edge in control['edges'] if edge['relation'] == 'remote_http_request_response']
+    assert (confirmed['source'], confirmed['target']) == ('service:checkout', 'service:orders')
+    assert confirmed['attributes']['origin_mapping_ids'] == ['explicit-pair']
+    assert confirmed['attributes']['runtime_execution'] == 'NOT_OBSERVED'
+    assert confirmed['attributes']['runtime_availability'] == 'UNKNOWN'
+    assert not any(edge['relation'] == 'remote_http_request_response' for edge in negative['edges'])
+    boundary, = [node for node in negative['nodes'] if node['kind'] == 'unresolved_topology_boundary'
+                 and node['attributes'].get('origin_binding_ids') == [unresolved['id']]]
+    assert boundary['attributes']['source_resolution_status'] == 'UNRESOLVED'
+    assert boundary['attributes']['scope'] == 'production'
+    assert boundary['attributes']['runtime_availability'] == 'UNKNOWN'
+    assert file_snapshot(original.parent) == before_sources
+    assert file_snapshot(tmp_path) == before_captures
 
 
 def test_non_json_capture_keys_have_fixed_error_not_raw_digest_exception():

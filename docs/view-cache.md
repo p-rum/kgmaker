@@ -60,4 +60,12 @@ the cache unchanged. Atomic replacement can fail after stdout was written,
 so check the exit code (2 on publication failure).
 See [verification](changes/121_invalidateDerivedViews.md).
 
+Local capture with `--expected-fingerprint` rejects a different current
+topology with exit 3 and preserves the previous cache. For an explicit
+HTTP mapping, changed OpenAPI content can leave the edge unresolved when
+the declared release hashes still refer to the earlier bytes. Verify the
+new contract and update those declarations explicitly. The next matching
+capture rebuilds the whole topology cache and agrees with uncached replay.
+[Scoped native regression](tasks/47_addReliableIncrementalContext.md#t047-s09--fingerprint-kontraktů-a-vysvětlitelná-hranice-dopadu).
+
 [Earlier technical notes and examples at `84e4afd7`](https://github.com/p-rum/kgmaker/blob/84e4afd7d1da2bf8dcdd37f0e6c17719629c146e/docs/view-cache.md)

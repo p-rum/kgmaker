@@ -76,14 +76,14 @@ Check the precise supported variants of upstream dependencies before starting wo
 | T029 | [Project process failures](T-029_project-process-failures.md) | T025, T028; T003-S07-W05 | See specification |
 | T030 | [Prepare process label packet](T-030_prepare-process-label-packet.md) | T024, T026 | See specification |
 | T031 | [Validate process annotations](T-031_validate-process-annotations.md) | T023, T030 | See specification |
-| T032 | [Persist process review](T-032_persist-process-review.md) | T031 | See specification |
+| T032 | [Persist process review](T-032_persist-process-review.md) | T031 | [Revision 3 read amendment](T-032_persist-process-review.md#revision-3--read-a-recorded-decision-head) |
 | T033 | [Catalog business processes](T-033_catalog-business-processes.md) | T024, T032 | See specification |
 | T034 | [Add process CLI](T-034_add-process-cli.md) | T027, T028, T029, T030, T031, T032, T033. Read-only subset T019, T023–T025 | See specification |
 | T035 | [Render business process Mermaid](T-035_render-business-process-mermaid.md) | T026, T027, T028, T029, T034 | See specification |
 | T036 | [Render business process report](T-036_render-business-process-report.md) | T033, T035 | See specification |
 | T037 | [Invalidate derived views](T-037_invalidate-derived-views.md) | T018, T032, T033 | See specification |
 | T038 | [Publish view artifacts atomically](T-038_publish-view-artifacts-atomically.md) | T022, T036, T037 | See specification |
-| T039 | [Diff architecture and processes](T-039_diff-architecture-and-processes.md) | T037, T038 | See specification |
+| T039 | [Diff architecture and processes](T-039_diff-architecture-and-processes.md) | T032, T037, T038 | [Revision 3 review evidence](T-039_diff-architecture-and-processes.md#revision-3--replay-per-side-review-evidence) |
 | T040 | [Add agent process instructions](T-040_add-agent-process-instructions.md) | T034, T036 | See specification |
 | T041 | [Verify architecture acceptance](T-041_verify-architecture-acceptance.md) | T020, T021, T022, T038 | See specification |
 | T042 | [Verify process acceptance](T-042_verify-process-acceptance.md) | T035, T036, T038, T040 | See specification |

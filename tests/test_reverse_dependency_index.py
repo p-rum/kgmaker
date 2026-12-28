@@ -4281,7 +4281,24 @@ def test_w04_cancelled_update_never_leaves_a_half_published_generation(tmp_path,
     if destination != store.GRAPH_FILE or when == 'before-replace':
         assert store.graph_revision(root) == revision
     expected = before if when != 'concurrent-output' else {**before, destination: external}
-    assert _store_bytes(root) == expected
+    if when == 'concurrent-output':
+        # The independent edit survives. Only the exact recorded staging and
+        # marker may remain alongside the original public outputs.
+        interrupted_state = _store_bytes(root)
+        record = read_json(root / store.PUBLICATION_LOCK)
+        staging = {Path(row['target']).parent / row[field]
+                   for row in record['entries'] for field in ('stage', 'backup') if row[field]}
+        assert {path: interrupted_state[path] for path in expected} == expected
+        assert set(interrupted_state) - expected.keys() == {
+            store.PUBLICATION_LOCK, *(path.relative_to(root) for path in staging if path.exists())}
+        with pytest.raises(SystemExit) as conflict:
+            update()
+        assert conflict.value.code == 3
+        assert _store_bytes(root) == interrupted_state
+        # Simulate the owner's explicit reconciliation before retrying.
+        (root / destination).write_bytes(before[destination])
+    else:
+        assert _store_bytes(root) == expected
     assert store.load_graph(root).fingerprint() == original_fingerprint
 
     # The next legal update and a genuinely independent full scan agree.
@@ -4291,6 +4308,7 @@ def test_w04_cancelled_update_never_leaves_a_half_published_generation(tmp_path,
     with pytest.raises(SystemExit) as result:
         update()
     assert result.value.code == 0
+    assert set(_store_bytes(root)) == set(before)
     assert scan(clean) == 0
     assert store.load_graph(root).fingerprint() == store.load_graph(clean).fingerprint()
 

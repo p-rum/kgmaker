@@ -13,7 +13,7 @@ import stat
 import tempfile
 import threading
 
-from .analysis_model import canonical, digest, safe_path, AnalysisError
+from .analysis_model import canonical, digest, safe_path, AnalysisError, _open_regular_file
 from .process_semantics import (ProcessLabelPacketError, _bounded, _identifier,
     prepare_process_label_packet, validate_process_annotations, ANNOTATION_VALIDATION_VERSION,
     _context_selection, _proposed_annotations, VERSION as PACKET_VERSION)
@@ -209,7 +209,7 @@ def _read(path,identity):
     try:
         if path.is_symlink(): _fail('INVALID_STORE_PATH')
         if not path.exists(): return None
-        with path.open('rb') as stream:
+        with _open_regular_file(path) as stream:
             raw=stream.read(MAX_STORE_BYTES+1)
         if len(raw)>MAX_STORE_BYTES: _fail('STORE_SIZE_LIMIT')
         return _validate_store(_json(raw),identity)
@@ -437,19 +437,27 @@ def persist_process_review(root,process,packet,candidate,*,action,reviewer,opera
         return _receipt(entry,entry['head'],status=status)
 
 
-def read_process_reviews(root,process,*,documents=(),conflicts=()):
-    """History is readable; effective approval requires the exact current snapshot."""
+def read_process_reviews(root, process, *, documents=(), conflicts=(), at_head=None):
+    """Evaluate the latest history or an explicit head against the supplied snapshot."""
+    if at_head is not None:
+        _hash(at_head)
     try:
         packet=prepare_process_label_packet(process,documents=documents,conflicts=conflicts)['packet']
     except (ProcessLabelPacketError,UnicodeError):
         _fail('INVALID_CURRENT_INPUT')
     _,path,_=_paths(root,packet['identity'])
     value=_read(path,packet['identity'])
-    if value is None:
+    history = value['history'] if value is not None else []
+    if at_head is not None:
+        prefix_length = next((index for index, entry in enumerate(history, 1) if entry['head'] == at_head), 0)
+        if not prefix_length:
+            _fail('REVIEW_HEAD_NOT_FOUND')
+        history = history[:prefix_length]
+    if not history:
         return {'schema_version':1,'history':[],'head':None,'effective_status':'EMPTY',
             'active_annotations':[],'identity_assurance':_IDENTITY_ASSURANCE}
-    latest=value['history'][-1]
-    approved=next((e for e in reversed(value['history']) if e['action']=='APPROVE'),None)
+    latest=history[-1]
+    approved=next((e for e in reversed(history) if e['action']=='APPROVE'),None)
     current_for=approved or latest
     budgets=current_for['prepared']['baseline']['budgets']
     try:
@@ -463,6 +471,6 @@ def read_process_reviews(root,process,*,documents=(),conflicts=()):
                     or current_packet['input_binding_hash'] != baseline['input_binding_hash']):
         _fail('INVALID_STORE')
     effective=('NEEDS_REVALIDATION' if not matches else 'APPROVED' if approved else 'REJECTED')
-    return {'schema_version':1,'head':value['head'],'history':deepcopy(value['history']),
+    return {'schema_version':1,'head':latest['head'],'history':deepcopy(history),
         'effective_status':effective,'active_annotations':deepcopy(approved['prepared']['annotations'])
             if approved and matches else [],'identity_assurance':_IDENTITY_ASSURANCE}

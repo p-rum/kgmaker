@@ -78,12 +78,13 @@ def _bound_source_diagnostics(report):
     return result
 
 
-def _omitted_annex_ids(rows, limit, invalid_row_message):
+def _omitted_annex_ids(rows, limit, invalid_row_message, *, required_fields=()):
     # Both producers already order their rows. Hash the omitted JSON array
     # without retaining another collection of omitted IDs or row details.
     omitted_ids = sha256(b'[')
     for index, row in enumerate(islice(rows, limit, None)):
-        if not isinstance(row, dict) or not isinstance(row.get('id'), str) or not row['id']:
+        if not isinstance(row, dict) or any(
+                not isinstance(row.get(name), str) or not row[name] for name in ('id', *required_fields)):
             raise AnalysisError(invalid_row_message)
         canonical(row).encode('utf-8')  # Omission must not hide invalid output data.
         if index:
@@ -124,6 +125,34 @@ def _bound_return_annex(report):
     coverage = report.get('coverage', {})
     return {**report, 'return_consumer_bindings': bindings[:_RETURN_ANNEX_LIMIT],
             'coverage': {**coverage, 'gaps': [*coverage.get('gaps', ()), gap]}}
+
+
+def _bound_process_return_annex(report):
+    if report.get('view') != 'process':
+        return report
+    cfg = report['cfg']
+    blocks = cfg.get('blocks')
+    if not isinstance(blocks, list):
+        return report  # The shared CFG validator handles malformed collections.
+    retained, gaps = [], []
+    for block in blocks:
+        bindings = block.get('return_consumer_bindings')
+        if isinstance(bindings, (list, tuple)) and len(bindings) > _RETURN_ANNEX_LIMIT:
+            fingerprint = _omitted_annex_ids(
+                bindings, _RETURN_ANNEX_LIMIT, 'Invalid flow return-consumer binding',
+                required_fields=('source', 'target', 'transformation'))
+            gaps.append({'code': 'FLOW_PROCESS_RETURN_ANNEX_LIMIT',
+                         'reason': 'Some return-consumer binding details exceeded the per-call limit.',
+                         'node_ids': [block.get('id')], 'max_bindings': _RETURN_ANNEX_LIMIT,
+                         'omitted_bindings': len(bindings) - _RETURN_ANNEX_LIMIT,
+                         'omitted_binding_ids_sha256': fingerprint})
+            block = {**block, 'return_consumer_bindings': bindings[:_RETURN_ANNEX_LIMIT]}
+        retained.append(block)
+    if not gaps:
+        return report
+    coverage = report.get('coverage', {})
+    return {**report, 'cfg': {**cfg, 'blocks': retained},
+            'coverage': {**coverage, 'gaps': [*coverage.get('gaps', ()), *gaps]}}
 
 
 def ordered_cfg(cfg):
@@ -171,7 +200,8 @@ def ordered_cfg(cfg):
 
 def finalize(report, graph=None):
     report = _bound_http_annex(_bound_source_diagnostics(report))
-    result = copy.deepcopy(_bound_return_annex(report))
+    report = _bound_return_annex(report)
+    result = copy.deepcopy(_bound_process_return_annex(report))
     cfg, order, unreachable = ordered_cfg(result['cfg'])
     result['cfg'] = cfg
     result['flow_model_version'] = VERSION
