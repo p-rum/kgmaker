@@ -145,6 +145,44 @@ def check_source_change_after_value_proof(root, parsed, capsys, live):
     assert json.loads(capsys.readouterr().out) == live
 
 
+def check_expiry_after_final_value_proof(root, parsed, capsys, live, run_started_at):
+    source = root / 'src/main/java/ValuePresenceApplication.java'
+    before = source.read_bytes(), outputs(root)
+    deadline = datetime.fromisoformat(run_started_at) + timedelta(hours=1)
+    now = deadline - timedelta(seconds=1)
+    checks = []
+    accepted, = live['candidate']['input_requirements']
+    evidence_id = accepted['availability_proof']['runtime_evidence_id']
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return now.astimezone(tz) if tz is not None else now.replace(tzinfo=None)
+
+    def evaluate_then_expire(root, packet, candidate, item, graph=None):
+        nonlocal now
+        checked = evaluate_proof(root, packet, candidate, item, graph)
+        assert (checked['availability'], checked['usability']) == ('PARTIAL', 'UNASSESSED')
+        assert item['availability_proof']['runtime_evidence_id'] == evidence_id
+        checks.append(graph is not None)
+        if graph is None:
+            now = deadline + timedelta(seconds=1)
+        return checked
+
+    with (
+        patch('kgmaker.availability.datetime', FixedClock),
+        patch('kgmaker.availability.evaluate_proof', side_effect=evaluate_then_expire),
+    ):
+        raw = run_feature(parsed)
+        result = json.loads(capsys.readouterr().out)
+
+    assert checks == [True, False]
+    assert now > deadline
+    assert (source.read_bytes(), outputs(root)) == before
+    assert raw == result['exit_code'] == 3 and not result['valid'], result.get('candidate')
+    assert 'candidate' not in result and 'report' not in result
+
+
 @pytest.mark.parametrize(('application', 'line_delta'), [('same-line', 0), ('adjacent-line', 1)],
                          indirect=['application'], ids=['same-line', 'adjacent-line'])
 def test_actual_java_value_presence_affects_only_matching_live_data_check(application, line_delta, monkeypatch, capsys):
@@ -278,6 +316,7 @@ def test_actual_java_value_presence_affects_only_matching_live_data_check(applic
             assert result['valid'] and result['candidate']['input_requirements'][0]['availability'] == 'UNKNOWN'
             assert VALUE not in json.dumps(result)
         check_source_change_after_value_proof(root, parsed, capsys, live)
+        check_expiry_after_final_value_proof(root, parsed, capsys, live, present['run_started_at'])
     assert {file: file.read_bytes() for file in (root / '.kgmaker/analyses/w03').rglob('*.json')} == tracked
     assert outputs(root) == before
     forbidden = (VALUE.encode(), sha256(VALUE.encode()).hexdigest().encode())

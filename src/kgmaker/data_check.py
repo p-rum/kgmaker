@@ -203,7 +203,7 @@ def data_check(root: Path, analysis_id: str, specification: dict) -> dict:
                     candidate['input_requirements'][-1]['evidence_ids'].append(prefix + f'evidence:missing-{index}')
         else:
             tool_gaps.append({'input_id': item['id'], 'kind': 'AVAILABILITY_PROOF', 'reason': reason})
-    from .availability import evaluate_proof
+    from .availability import evaluate_proof, runtime_presence_staleness
     for item in candidate['input_requirements']:
         if 'availability_proof' not in item:
             continue
@@ -232,9 +232,13 @@ def data_check(root: Path, analysis_id: str, specification: dict) -> dict:
     validation = feature.validate(root, analysis_id, candidate)
     if not validation['valid']:
         return validation
+    report = render_report(candidate, packet, [], applied=False, data_audit={'coverage_gaps': tool_gaps})
+    stale = runtime_presence_staleness(candidate, graph)
+    if stale:
+        return {**validation, 'valid': False, 'stale': stale, 'exit_code': 3}
     return {**validation, 'schema_version': DATA_SCHEMA_VERSION, 'analysis_id': analysis_id,
             'candidate': candidate, 'candidate_sources': candidate_sources,
             'ambiguity_queue': ambiguities, 'business_decisions': candidate['questions'],
             'data_delivery_gaps': [item for item in candidate['input_requirements'] if item['availability'] == 'CONFIRMED_MISSING'], 'coverage_gaps': tool_gaps,
             'interpretation': 'No delivery absence is confirmed. UNKNOWN does not mean missing business data.',
-            'report': render_report(candidate, packet, [], applied=False, data_audit={'coverage_gaps': tool_gaps})}
+            'report': report}
