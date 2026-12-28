@@ -689,6 +689,132 @@
               ]
             }
           }
+        },
+        "compiler_version_boundary": {
+          "receipt": "../changes/373_verifyPinnedKotlinK2CompilerBoundary.md",
+          "scope": "production, pinned Kotlin MVC standalone",
+          "status": "PARTIAL",
+          "kgmaker_commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+          "kgmaker_tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+          "verified_package_paths": 178,
+          "python": "3.12.14",
+          "installed_wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f",
+          "target_commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+          "target_tree": "9ca83ee0d10f5f4235261241d61ddafd9fc787c9",
+          "tracked_files_verified_by_bytes_and_mode": 108,
+          "declared_jvm_toolchain": 17,
+          "commands": {
+            "scan": "python -B -m kgmaker scan --root \"$TARGET\"",
+            "gate": "python -B -m kgmaker inspect code --scope production --kotlin-backend k2 --kotlin-version 2.5.0 --worker-home \"$MISSING_WORKER_HOME\" --root \"$TARGET\"",
+            "check": "python -B -m kgmaker check --root \"$TARGET\"",
+            "probe": "python -B -m kgmaker inspect code --scope production --strict --kotlin-backend k2 --kotlin-version 2.1.10 --worker-home \"$K2_WORKER_HOME\" --root \"$TARGET\""
+          },
+          "target_build": "NOT_RUN",
+          "target_dependency_install": "NOT_RUN",
+          "target_runtime": "NOT_RUN",
+          "output_fence_fields": [
+            "sha256",
+            "mode",
+            "mtime_ns",
+            "size"
+          ],
+          "unsupported_version": {
+            "receipt_sha256": "0a7b03b03f687c70392cd1053728f10c63ceffed531af480daec3e3356aabd88",
+            "canonical_json": "UTF-8 JSON with sorted keys, compact separators and one trailing LF",
+            "process_audit_repeat_raw_exit": 2,
+            "process_audit_repeat_stdout_equal": true,
+            "evidence": {
+              "build_file": "build.gradle.kts",
+              "build_file_sha256": "d3eb2cc7ab412be592b4e2def70ee82c8eb19cfb67a4db48c37423c50ba22f18",
+              "cli_raw_exit": 2,
+              "cli_stderr_bytes": 0,
+              "cli_stdout_bytes": 148,
+              "declared_version": "2.5.0",
+              "declared_version_rejected_before_publication": true,
+              "diagnostic_payload": {
+                "diagnostics": [
+                  "Unsupported Kotlin backend/version; supported: k1 compatibility or K2 Analysis API, compiler 2.1.10"
+                ],
+                "status": "INVALID_INPUT"
+              },
+              "graded_compiler_evidence": "NOT_RUN",
+              "postcheck_raw_exit": 0,
+              "process_audit_events": [],
+              "product_commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+              "requested_backend": "k2",
+              "saved_graph_sha256": "364642985036edb019cb6c1e2b2cb0db0edbaa1f26b57d0828711023481e0501",
+              "scan_raw_exit": 0,
+              "supported_worker_version": "2.1.10",
+              "target_commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+              "unchanged_target_files": 112,
+              "worker_started": false
+            }
+          },
+          "pinned_worker_probe": {
+            "worker_build_raw_exit": 0,
+            "worker_build_mode": "offline",
+            "worker_java": "Temurin 21.0.6",
+            "worker_backend": "k2",
+            "worker_kotlin_version": "2.1.10",
+            "worker_jar_sha256": "107b77904b0a912b86434a2cf3633ae24b8f3ed1e128064a8d8c7c82e7562291",
+            "scan_raw_exit": 0,
+            "strict": true,
+            "cli_raw_exit": 4,
+            "cli_stderr_bytes": 0,
+            "status": "PARTIAL",
+            "stdout_bytes": 1771261,
+            "stdout_sha256": "710e9ee9dfddd7276278c5cd67facda3e4996aab4dd811444fa77aacb2acf0a9",
+            "stdout_retention": "Original output emitted in the isolated Cloud executor. Digest and scoped observations retained here.",
+            "context": {
+              "mode": "BUILD_IMPORT",
+              "freshness": "CONTENT_VERIFIED",
+              "origin_trust": "LOCAL_COMPILER_INPUTS",
+              "java_release": 21,
+              "target_classpath_entries": 0,
+              "imported_target_build_manifest": false
+            },
+            "analyzed_production_inputs": 24,
+            "selected_production_inputs": 24,
+            "call_sites": {
+              "total": 16,
+              "SYMBOL_RESOLVED": 5,
+              "unresolved": 11
+            },
+            "diagnostics": {
+              "total": 118,
+              "by_code": {
+                "K2_ARGUMENT_BINDINGS_UNAVAILABLE": 12,
+                "K2_LAMBDA_UNSUPPORTED": 2,
+                "K2_PROPERTY_ACCESS_UNSUPPORTED": 24,
+                "K2_SOURCE_CFG_UNSUPPORTED": 24,
+                "K2_SOURCE_MODEL_PARTIAL": 24,
+                "K2_UNSUPPORTED_DECLARATION": 22,
+                "SOURCE_NOT_ANALYZED": 1,
+                "SPRING_DATA_DERIVED_PROPERTY_UNRESOLVED": 4,
+                "SPRING_DATA_MODEL_UNRESOLVED": 4,
+                "SPRING_PROXY_RECEIVER_UNRESOLVED": 1
+              },
+              "source_not_analyzed_resource": "src/main/resources/messages/messages_de.properties"
+            },
+            "frozen_caller": {
+              "label": "O-C1",
+              "file": "src/main/kotlin/org/springframework/samples/petclinic/owner/OwnerController.kt",
+              "lexical_symbol": "processFindForm",
+              "declaration_line": 71,
+              "call_line": 73,
+              "compiler_call_sites_in_file": 0,
+              "compiler_caller": "UNVERIFIED",
+              "caller_cli": "NOT_RUN",
+              "file_diagnostics": {
+                "K2_PROPERTY_ACCESS_UNSUPPORTED": 1,
+                "K2_SOURCE_MODEL_PARTIAL": 1,
+                "K2_UNSUPPORTED_DECLARATION": 8
+              }
+            },
+            "unchanged_target_files": 112,
+            "saved_graph_sha256": "ef04081ce629cd8fd97a892dc3d3ec5bf812f7b10e1a4dbc07e01ab8799f95e7",
+            "compiler_graph_published": false
+          }
         }
       }
     },
