@@ -16,7 +16,10 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from .analysis_model import AnalysisError, atomic_write, read_json, read_regular_prefix
+from .analysis_model import (
+    AnalysisError, _open_regular_file, atomic_write, decode_json, digest, publication_metadata,
+    read_regular_bytes, read_regular_prefix, safe_path,
+)
 from .model import Edge, KnowledgeGraph, Node
 
 CONFLUENCE_CACHE_FILE = Path(".kgmaker/confluence-index.json")
@@ -32,6 +35,10 @@ MERMAID_START = re.compile(r"^\s*(?:flowchart|graph|sequenceDiagram|classDiagram
 ARROW = re.compile(r"(?:^|\s)([\w][\w .:/-]*?)\s*(?:--+>|-+>|==+>|-+>>|-->>|->>)\s*(?:\|[^|]*\|\s*)?([\w][\w .:/-]*?)(?:\s*[:;]|\s*$)")
 PROSE_CALL = re.compile(r"\b([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\s+(calls?|invokes?|connects to|depends on)\s+([A-Z][\w.-]*(?:\s+[A-Z][\w.-]*)?)\b", re.I)
 APPROVALS_FILE = "kgmaker-approved-requirements.json"
+
+
+class ConfluenceReportPathError(AnalysisError):
+    """The requested report destination overlaps managed graph state."""
 
 
 def has_report_marker(raw: bytes) -> bool:
@@ -56,7 +63,7 @@ def _safe_rel(path: str) -> str:
 
 def _sha(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with _open_regular_file(path) as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -232,9 +239,9 @@ def _parse_mermaid(source: str) -> list[tuple[str, str, str]]:
     return relations
 
 
-def _parse_drawio(path: Path, source_file: str) -> list[tuple[str, str, str]]:
+def _parse_drawio(data: bytes, source_file: str) -> list[tuple[str, str, str]]:
     try:
-        root = ET.fromstring(path.read_text(encoding="utf-8", errors="ignore"))
+        root = ET.fromstring(data.decode("utf-8", errors="ignore"))
     except (OSError, ET.ParseError, UnicodeError):
         return []
     labels: dict[str, str] = {}
@@ -255,21 +262,21 @@ def _parse_drawio(path: Path, source_file: str) -> list[tuple[str, str, str]]:
     return relations
 
 
-def _parse_svg(path: Path) -> list[tuple[str, str, str]]:
+def _parse_svg(data: bytes) -> list[tuple[str, str, str]]:
     # Structured SVG text is useful as entity evidence; connectors without a
     # semantic marker remain intentionally unasserted.
     try:
-        root = ET.fromstring(path.read_text(encoding="utf-8", errors="ignore"))
+        root = ET.fromstring(data.decode("utf-8", errors="ignore"))
     except (OSError, ET.ParseError, UnicodeError):
         return []
     labels = [" ".join("".join(node.itertext()).split()) for node in root.iter() if node.tag.rsplit("}", 1)[-1] == "text"]
     return [] if len(labels) < 2 else []
 
 
-def _document_from_html(path: Path, export_root: Path, digest: str) -> ConfluenceDocument:
+def _document_from_html(path: Path, export_root: Path, digest: str, data: bytes) -> ConfluenceDocument:
     relative = _safe_rel(str(path.relative_to(export_root)))
     parser = _ExportHTMLParser()
-    parser.feed(path.read_text(encoding="utf-8", errors="replace"))
+    parser.feed(data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
     title = parser.title or (parser.headings[0] if parser.headings else path.stem)
     links = sorted({_resolve_local_ref(value, relative) for value in parser.links if _resolve_local_ref(value, relative)})
     attachments = sorted({_resolve_local_ref(value, relative) for value in parser.attachments if _resolve_local_ref(value, relative)})
@@ -316,7 +323,8 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
     attachments: list[dict[str, Any]] = []
     for path in discover_export(export_root):
         relative = _safe_rel(str(path.relative_to(export_root)))
-        digest = _sha(path)
+        data = read_regular_bytes(safe_path(export_root, relative))
+        digest = hashlib.sha256(data).hexdigest()
         cached = old_pages.get(relative)
         if isinstance(cached, dict) and cached.get("sha256") == digest:
             documents.append(ConfluenceDocument(**{key: cached.get(key, default) for key, default in {
@@ -325,13 +333,16 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
                 "approvals": [],
             }.items()}))
         else:
-            documents.append(_document_from_html(path, export_root, digest))
+            documents.append(_document_from_html(path, export_root, digest, data))
     for document in documents:
         document.approvals = []
     by_file = {document.file: document for document in documents}
-    approvals_path = export_root / APPROVALS_FILE
+    approvals_path = safe_path(export_root, APPROVALS_FILE)
+    approvals_hash = None
     if approvals_path.is_file():
-        approvals = read_json(approvals_path)
+        data = read_regular_bytes(approvals_path)
+        approvals_hash = hashlib.sha256(data).hexdigest()
+        approvals = decode_json(data, approvals_path.name)
         if not isinstance(approvals, dict) or approvals.get("schema_version") != 1 \
                 or not isinstance(approvals.get("requirements"), list):
             raise AnalysisError("Invalid approved-requirements sidecar")
@@ -363,14 +374,17 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
             document.approvals.append(item)
     referenced = {item for doc in documents for item in [*doc.attachments, *doc.images]}
     for relative in sorted(referenced):
-        attachment_path = export_root / relative
+        attachment_path = safe_path(export_root, relative)
         if not attachment_path.is_file():
             continue
-        digest = _sha(attachment_path)
         relations: list[tuple[str, str, str]] = []
         ext = attachment_path.suffix.casefold()
         if ext in DIAGRAM_EXTENSIONS:
-            relations = _parse_drawio(attachment_path, relative) if ext in {".drawio", ".xml"} else _parse_svg(attachment_path)
+            data = read_regular_bytes(attachment_path)
+            digest = hashlib.sha256(data).hexdigest()
+            relations = _parse_drawio(data, relative) if ext in {".drawio", ".xml"} else _parse_svg(data)
+        else:
+            digest = _sha(attachment_path)
         attachments.append({"file": relative, "sha256": digest, "kind": "DIAGRAM" if ext in DIAGRAM_EXTENSIONS else "IMAGE", "relations": relations})
         for doc in documents:
             if relative in doc.attachments:
@@ -378,15 +392,66 @@ def ingest_export(export_root: Path, repository_root: Path, *, persist_cache: bo
     # Validate exact extraction before publishing any cache generation.
     for document in documents:
         _assertions_from_document(document)
-    cache = {"approvals_sha256": _sha(approvals_path) if approvals_path.is_file() else None,
+    cache = {"approvals_sha256": approvals_hash,
              "schema_version": 1, "directory": str(export_root), "pages": {doc.file: asdict(doc) for doc in documents}, "attachments": attachments}
     if persist_cache:
         _write_cache(repository_root, cache)
     return documents, attachments, cache
 
 
-def current_documentation_assertions(cache: dict[str, Any]) -> list[dict[str, Any]]:
-    """Read-only content check; legacy index remains readable but needs refresh."""
+def verify_export_publication(export_root, documents, attachments, cache):
+    """Verify exact captured local export inputs, including absent references."""
+    from .store import GraphPublicationConflict
+
+    pages = {document.file: document.sha256 for document in documents}
+    referenced = {path for document in documents for path in (*document.attachments, *document.images)}
+    attached = {item['file']: item['sha256'] for item in attachments}
+    expected = {'pages': pages, 'approvals': cache['approvals_sha256'],
+                'attachments': {path: attached.get(path) for path in sorted(referenced)}}
+
+    def page_inventory():
+        return tuple(_safe_rel(path.relative_to(export_root).as_posix())
+                     for path in discover_export(export_root))
+
+    try:
+        root_identity = publication_metadata(export_root, identity_only=True)
+        if not export_root.is_dir():
+            raise GraphPublicationConflict("Confluence export directory unavailable before graph publication")
+        observed_pages = page_inventory()
+        paths = {relative: safe_path(export_root, relative)
+                 for relative in (*observed_pages, APPROVALS_FILE, *sorted(referenced))}
+        metadata = {relative: publication_metadata(path) for relative, path in paths.items()}
+
+        def observe(relative):
+            path = paths[relative]
+            return _sha(path) if path.is_file() else None
+
+        actual = {'pages': {relative: observe(relative) for relative in observed_pages},
+                  'approvals': observe(APPROVALS_FILE),
+                  'attachments': {path: observe(path) for path in sorted(referenced)}}
+        if (actual != expected or observed_pages != page_inventory()
+                or any(publication_metadata(safe_path(export_root, relative)) != before
+                       for relative, before in metadata.items())
+                or publication_metadata(export_root, identity_only=True) != root_identity):
+            raise GraphPublicationConflict('Confluence export inputs changed before graph publication')
+        return expected
+    except (OSError, ValueError) as error:
+        if isinstance(error, GraphPublicationConflict):
+            raise
+        raise GraphPublicationConflict('Confluence export inputs unavailable before graph publication') from error
+
+
+def _validation_graph_fingerprint(graph: KnowledgeGraph) -> str:
+    """Identify the ordered code graph used to validate an export."""
+    data = without_captured_export(graph).to_dict()
+    data.pop("generated_at")
+    return digest({"confluence_validation_graph_version": 1, "graph": data})
+
+
+def current_documentation_assertions(
+    cache: dict[str, Any], *, graph: KnowledgeGraph | None = None,
+) -> list[dict[str, Any]]:
+    """Read-only content check, with code origin required when a graph is supplied."""
     export_root = Path(cache["directory"])
     if "approvals_sha256" not in cache:
         raise AnalysisError("Confluence validation index is stale; rerun `kgmaker docs check`.")
@@ -402,6 +467,8 @@ def current_documentation_assertions(cache: dict[str, Any]) -> list[dict[str, An
         path = export_root / attachment["file"]
         if not path.is_file() or _sha(path) != attachment.get("sha256"):
             raise AnalysisError("Confluence attachment index is stale; rerun `kgmaker docs check`.")
+    if graph is not None and cache.get("validation_graph_fingerprint") != _validation_graph_fingerprint(graph):
+        raise AnalysisError("Confluence code validation graph is stale; run scan if code changed, then rerun docs check.")
     return cache.get("assertions", [])
 
 
@@ -474,6 +541,7 @@ def _missing_category(assertion: DocumentationAssertion) -> str:
 
 
 def validate_documents(documents: list[ConfluenceDocument], graph: KnowledgeGraph) -> list[DocumentationAssertion]:
+    graph = without_captured_export(graph)
     nodes = _code_nodes(graph)
     edges = [edge for edge in graph.edges if edge.kind in CALL_KINDS or edge.kind in {"produces", "consumes", "maps_to_table", "calls_endpoint"}]
     by_source: dict[str, list[Edge]] = {}
@@ -494,10 +562,10 @@ def validate_documents(documents: list[ConfluenceDocument], graph: KnowledgeGrap
             assertion.confidence = "LOW"
             continue
         source = source_matches[0]
-        source_ids = {source.id}
+        source_ids = [source.id]
         source_file = next((node for node in graph.nodes if node.kind == "file" and node.path == source.path), None)
-        if source_file:
-            source_ids.add(source_file.id)
+        if source_file is not None and source_file.id != source.id:
+            source_ids.append(source_file.id)
         outgoing = [edge for source_id in source_ids for edge in by_source.get(source_id, [])]
         exact = [edge for edge in outgoing if edge.target in {node.id for node in target_matches}]
         if exact:
@@ -654,9 +722,12 @@ def render_report(assertions: list[DocumentationAssertion], report_path: Path, e
     return report_path.as_posix()
 
 
-def validation_index_text(assertions: list[DocumentationAssertion], cache: dict[str, Any]) -> str:
+def validation_index_text(
+    assertions: list[DocumentationAssertion], cache: dict[str, Any], *, graph: KnowledgeGraph | None = None,
+) -> str:
     return _cache_text({
         **cache,
+        "validation_graph_fingerprint": _validation_graph_fingerprint(graph) if graph is not None else None,
         "assertions": [asdict(item) for item in assertions],
         "reverse_index": {
             entity_id: [item.id for item in assertions if entity_id in item.matched_code_entities]
@@ -665,10 +736,13 @@ def validation_index_text(assertions: list[DocumentationAssertion], cache: dict[
     })
 
 
-def persist_validation_index(root: Path, assertions: list[DocumentationAssertion], *, cache: dict[str, Any] | None = None) -> None:
+def persist_validation_index(
+    root: Path, assertions: list[DocumentationAssertion], *,
+    cache: dict[str, Any] | None = None, graph: KnowledgeGraph | None = None,
+) -> None:
     """Persist assertion evidence and the reverse code-entity index for revalidation."""
     cache = _load_cache(root) if cache is None else cache
-    atomic_write(root / CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache))
+    atomic_write(root / CONFLUENCE_CACHE_FILE, validation_index_text(assertions, cache, graph=graph))
 
 
 def resolve_confluence_dir(root: Path, cli_value: str | None) -> Path | None:
@@ -705,19 +779,30 @@ def resolve_confluence_dir(root: Path, cli_value: str | None) -> Path | None:
     return None
 
 
+def resolve_report_path(root: Path, report: str | None) -> Path:
+    """Resolve report overlap with graph publication state before any writes."""
+    from .store import GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD
+
+    report_path = root / (Path(report) if report else DEFAULT_REPORT_FILE)
+    report_target = report_path.resolve()
+    resolved_root = root.resolve()
+    reserved = (GRAPH_FILE, MARKDOWN_FILE, MERMAID_FILE, PUBLICATION_LOCK, PUBLICATION_GUARD, CONFLUENCE_CACHE_FILE)
+    if any(report_target.is_relative_to(path) or path.is_relative_to(report_target)
+           for path in ((resolved_root / value).resolve() for value in reserved)):
+        raise ConfluenceReportPathError("Confluence report path overlaps KGMAKER graph state")
+    return report_path
+
+
 def documentation_check(root: Path, confluence_dir: str | None = None, report: str | None = None, graph: KnowledgeGraph | None = None) -> tuple[int, int, int, Path]:
+    report_path = resolve_report_path(root, report)
     export_root = resolve_confluence_dir(root, confluence_dir)
-    report_path = Path(report) if report else DEFAULT_REPORT_FILE
-    if not report_path.is_absolute():
-        report_path = root / report_path
     if export_root is None:
         render_report([], report_path, export_root)
         return 0, 0, 0, report_path
-    if graph is None:
-        graph = KnowledgeGraph(1, str(root), "", [], [], {})
-    documents, attachments, _ = ingest_export(export_root, root)
-    assertions = validate_documents(documents, graph)
-    persist_validation_index(root, assertions)
+    documents, _, cache = ingest_export(export_root, root, persist_cache=False)
+    validation_graph = graph if graph is not None else KnowledgeGraph(1, str(root), "", [], [], {})
+    assertions = validate_documents(documents, validation_graph)
+    persist_validation_index(root, assertions, cache=cache, graph=graph)
     render_report(assertions, report_path, export_root)
     contradictions = sum(item.status in {"CONTRADICTED_BY_CODE", "DIAGRAM_CONTRADICTS_CODE"} for item in assertions)
     review = sum(item.status not in {"VERIFIED_BY_CODE", "CONTRADICTED_BY_CODE", "DIAGRAM_CONTRADICTS_CODE"} for item in assertions)
