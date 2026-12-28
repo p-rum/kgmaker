@@ -588,6 +588,110 @@ def test_native_typescript_post_requires_exact_w07_evidence(native_typescript_po
             assert 'REMOTE_CONTRACT_OR_RELEASE_INCOMPATIBLE' in row['reasons']
 
 
+def test_native_typescript_required_membership_revalidates_topology_cache(native_typescript_post, tmp_path):
+    from kgmaker.analysis_model import digest
+    from kgmaker.architecture_model import ViewDocument
+    from test_t019_add_architecture_json_cli import file_snapshot, run_cli
+
+    config, capture, source, typed_call = native_typescript_post
+    config = copy.deepcopy(config)
+    root = source.parents[2]
+    manifest, contract = root / 'workspace.json', root / 'server/openapi.json'
+    original_files = {path: (path.read_bytes(), path.stat()) for path in (manifest, contract)}
+    cache = tmp_path / 'topology-cache.json'
+    topology_args = ('topology', '--root', root, '--capture-local', '--workspace', manifest)
+    relation = 'remote_http_request_response'
+    rules = 'openapi-json-request-required-properties-1'
+    declared = {release['id']: release['interface_id'] for release in config['remote_mapping']['releases']}
+
+    def topology(*flags):
+        outcome = run_cli(*topology_args, *flags)
+        assert (outcome.returncode, outcome.stderr) == (0, '')
+        return json.loads(outcome.stdout)
+
+    def require_mapped_edge(envelope, expected_contract_hash):
+        edge, = [edge for edge in envelope['document']['edges'] if edge['relation'] == relation]
+        assert (edge['source'], edge['target']) == ('service:checkout', 'service:orders')
+        attrs = edge['attributes']
+        assert attrs['origin_mapping_ids'] == ['orders']
+        assert attrs['scope'] == 'production' and attrs['release_selectors'] == ['v1', 'v1']
+        assert {boundary['sha256'] for boundary in attrs['contract_boundary']} == {expected_contract_hash}
+        assert attrs['runtime_execution'] == 'NOT_OBSERVED'
+        assert attrs['runtime_availability'] == attrs['payload_compatibility'] == 'UNKNOWN'
+        return attrs
+
+    def require_canonical_endpoints(captured, required):
+        endpoints = [node for doc in captured['canonical_interfaces'] for node in doc['nodes']
+                     if node['kind'] == 'http_interface']
+        provider, = [node for node in endpoints if node['id'] == declared['orders']]
+        consumer, = [node for node in endpoints if node['id'] == declared['consumer']]
+        assert provider['owner_id'] == 'service:orders' and provider['attributes']['direction'] == 'PROVIDED'
+        assert consumer['owner_id'] == 'service:checkout' and consumer['attributes']['direction'] == 'CONSUMER'
+        binding, = provider['attributes']['contract_bindings']
+        assert binding['status'] == 'BOUND_DECLARATION' and binding['payload_compatibility'] == 'UNKNOWN'
+        assert binding['request_required_properties_fingerprint'] == {
+            'rules_version': rules,
+            'sha256': digest({'rules_version': rules, 'required_properties': required}),
+        }
+        attrs = consumer['attributes']
+        assert attrs['origin_call_site'] == typed_call and attrs['http_method'] == 'POST'
+        assert attrs['execution_status'] == 'DEFINITION_ONLY' and attrs['terminal_call_site'] is None
+        return {provider['id'], consumer['id']}
+
+    try:
+        _, _, captured = capture(config)
+        original_interfaces = require_canonical_endpoints(captured, ['id'])
+        old_hash = hashlib.sha256(original_files[contract][0]).hexdigest()
+        prime = topology('--view-cache', cache)
+        exact = require_mapped_edge(prime, old_hash)
+        assert set(exact['origin_interface_ids']) == original_interfaces
+        binding_ids = exact['origin_binding_ids']
+        assert len(binding_ids) == 1
+        old_view_fingerprint = ViewDocument.from_dict(prime['document']).content_fingerprint
+        cached_before = cache.read_bytes(), cache.stat().st_mtime_ns
+
+        raw = json.loads(contract.read_bytes())
+        assert raw['components']['schemas']['Order']['required'] == ['id']
+        raw['components']['schemas']['Order']['required'] = []
+        contract.write_text(json.dumps(raw), encoding='utf-8')
+        unchanged_inputs = file_snapshot(root)
+        stale = run_cli(*topology_args, '--view-cache', cache,
+                        '--expected-fingerprint', old_view_fingerprint)
+        assert (stale.returncode, stale.stdout) == (3, '')
+        assert json.loads(stale.stderr)['code'] == 'EXPECTED_FINGERPRINT_MISMATCH'
+        assert (cache.read_bytes(), cache.stat().st_mtime_ns) == cached_before
+
+        unpinned = topology()['document']
+        assert not any(edge['relation'] == relation for edge in unpinned['edges'])
+        boundary, = [node for node in unpinned['nodes'] if node['kind'] == 'unresolved_topology_boundary'
+                     and node['attributes'].get('origin_binding_ids') == binding_ids]
+        assert boundary['attributes']['source_resolution_status'] == 'UNRESOLVED'
+        assert boundary['attributes']['scope'] == 'production'
+        assert boundary['attributes']['runtime_availability'] == 'UNKNOWN'
+        assert file_snapshot(root) == unchanged_inputs
+
+        new_hash = hashlib.sha256(contract.read_bytes()).hexdigest()
+        assert new_hash != old_hash
+        for release in config['remote_mapping']['releases']:
+            assert release['contract']['sha256'] == old_hash
+            release['contract'] = {**release['contract'], 'sha256': new_hash}
+        _, _, repinned = capture(config)
+        fresh_interfaces = require_canonical_endpoints(repinned, [])
+        read_only_inputs = file_snapshot(root)
+        uncached = topology()
+        rebuilt = topology('--view-cache', cache)
+        assert rebuilt == uncached
+        assert set(require_mapped_edge(rebuilt, new_hash)['origin_interface_ids']) == fresh_interfaces
+        assert ViewDocument.from_dict(rebuilt['document']).content_fingerprint != old_view_fingerprint
+        assert cache.read_bytes() != cached_before[0]
+        assert file_snapshot(root) == read_only_inputs
+    finally:
+        for path, (content, info) in original_files.items():
+            if path.read_bytes() != content:
+                path.write_bytes(content)
+                os.utime(path, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+
 @pytest.mark.parametrize(('write', 'expected'), [
     pytest.param('', 1, id='clean'),
     pytest.param('globalThis.fetch = replacement;', 0, id='direct-write'),
