@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [393](393_compareFlywayTargetVersions.md) | Compare Flyway target versions in the scoped impact check |
 | [392](392_verifyKafkaRawReleasePin.md) | Verify Kafka raw release pin recovery |
 | [391](391_verifyKotlinCommentRangeParity.md) | Verify Kotlin comment-range publication parity |
 | [390](390_reportScopedFlywayTypeImpact.md) | Report scoped Flyway column-type impact |
