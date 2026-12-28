@@ -107,6 +107,337 @@
             "frontend_inspect": "3396038638992e131a4c7f8b0822cf44955df641e239071eb425104e005cf878",
             "post_inspection_impact": "4c48e4aeae4674683ce0e1eeada22c60352a2cba784608895a3fb224d6c5c44e"
           }
+        },
+        "source_only_resources": {
+          "receipt": "../changes/374_measureRemainingPinnedCorpusResources.md",
+          "scope": "SOURCE_ONLY production",
+          "evidence": {
+            "serialization": "UTF-8 JSON with sorted keys, two-space indentation and one final LF",
+            "sha256": "d1fc3c1aed1e7cf2e9f00db8ce0be546f7a77ddf3ec20a6bf5760989218e9cd3",
+            "data": {
+              "equal_public_graph_and_coverage": true,
+              "graph_raw_fields_changed_between_resets": [
+                "generated_at"
+              ],
+              "host": {
+                "affinity_cpu_count": 5,
+                "cgroup_cpu_max": "400000 100000",
+                "cgroup_cpuset_effective": "0-4",
+                "cgroup_memory_max": "17179869184",
+                "cpu_model": "AMD EPYC 7763 64-Core Processor",
+                "filesystem": "tmpfs",
+                "host_class": "shared Cloud Environment; no page-cache control",
+                "machine": "x86_64",
+                "memory_total": "18440076 kB",
+                "os_cpu_count": 5,
+                "python": "3.13.18",
+                "release": "6.18.64",
+                "system": "Linux"
+              },
+              "kgmaker_head": "a5cc7ed78fa3eb660b609ed8ffd9f903a0751a19",
+              "kgmaker_tree": "1bee28a8cdf12956f90e4c2f76cbec4c557e8419",
+              "resets": [
+                {
+                  "file_fence_after_5_queries_sha256": "d224c083abb0b71621c0fe064e4275cea8bf389976783bdfb20cd1e7cddce1da",
+                  "file_fence_after_scan_sha256": "d224c083abb0b71621c0fe064e4275cea8bf389976783bdfb20cd1e7cddce1da",
+                  "impact": {
+                    "diagnostic_counts": {
+                      "COMPILER_CONTEXT_UNAVAILABLE": 1,
+                      "IMPORT_ALIAS_REQUIRES_COMPILER": 149
+                    },
+                    "direct_count": 8,
+                    "direct_importers": [
+                      "src/app/owners/owner-add/owner-add.component.ts",
+                      "src/app/owners/owner-detail/owner-detail.component.ts",
+                      "src/app/owners/owner-edit/owner-edit.component.ts",
+                      "src/app/owners/owner-list/owner-list.component.ts",
+                      "src/app/pets/pet-add/pet-add.component.ts",
+                      "src/app/pets/pet-edit/pet-edit.component.ts",
+                      "src/app/visits/visit-add/visit-add.component.ts",
+                      "src/app/visits/visit-edit/visit-edit.component.ts"
+                    ],
+                    "impacted_count": 14,
+                    "ordered_impacted_paths": [
+                      "src/app/owners/owner-add/owner-add.component.ts",
+                      "src/app/owners/owner-detail/owner-detail.component.ts",
+                      "src/app/owners/owner-edit/owner-edit.component.ts",
+                      "src/app/owners/owner-list/owner-list.component.ts",
+                      "src/app/pets/pet-add/pet-add.component.ts",
+                      "src/app/pets/pet-edit/pet-edit.component.ts",
+                      "src/app/visits/visit-add/visit-add.component.ts",
+                      "src/app/visits/visit-edit/visit-edit.component.ts",
+                      "src/app/owners/owners.routes.ts",
+                      "src/app/pets/pets.routes.ts",
+                      "src/app/visits/visits.routes.ts",
+                      "src/app/app.routes.ts",
+                      "src/app/app.config.ts",
+                      "src/main.ts"
+                    ],
+                    "test_paths": 0
+                  },
+                  "observed_graph": {
+                    "call_sites": 0,
+                    "context_modes": [
+                      "SOURCE_ONLY"
+                    ],
+                    "diagnostic_counts": {
+                      "IMPORT_ALIAS_REQUIRES_COMPILER": 310,
+                      "IMPORT_TARGET_UNRESOLVED": 116,
+                      "SOURCE_NOT_ANALYZED": 1
+                    },
+                    "edges": 507,
+                    "evidence": 507,
+                    "files": 233,
+                    "generated_at": "2026-12-28T10:12:37+00:00",
+                    "graph_json_bytes": 1165796,
+                    "graph_schema_version": 2,
+                    "graph_sha256": "af36a67c2a76ec2f1b112125d29dfffba379a27f571183f99a7691b2f60354b8",
+                    "index_total_regular_bytes": 1165796,
+                    "nodes": 549,
+                    "public_graph_fingerprint": "a5f40db6607b050f5276aab3cc229f308590f08c7b0b85194d64b3613f1ba455"
+                  },
+                  "ordinal": 1,
+                  "pristine_file_fence_sha256": "335569b4917a0384ca3babd3ae5fa56ca45ab50aeee3a9fad447bf1bbb8a7a0b",
+                  "pristine_paths": 340,
+                  "pristine_source_manifest_sha256": "ab88a5a2ac97c2fd55439ac0bbacaf08325307e8d940a2a1527cb6f295b79e21",
+                  "query_max_rss_kib": 43684,
+                  "query_p50_ns": 2103038389,
+                  "query_p95_nearest_rank_ns": 2242773757,
+                  "query_samples": [
+                    {
+                      "load_1_5_15": [
+                        1.09423828125,
+                        0.73046875,
+                        0.4658203125
+                      ],
+                      "maxrss_kib": 43684,
+                      "name": "reset-1-warm-impact-1",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2242773757
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.1669921875,
+                        0.751953125,
+                        0.47412109375
+                      ],
+                      "maxrss_kib": 43556,
+                      "name": "reset-1-warm-impact-2",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2135399905
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.1669921875,
+                        0.751953125,
+                        0.47412109375
+                      ],
+                      "maxrss_kib": 43560,
+                      "name": "reset-1-warm-impact-3",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2103038389
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.23388671875,
+                        0.77294921875,
+                        0.482421875
+                      ],
+                      "maxrss_kib": 43584,
+                      "name": "reset-1-warm-impact-4",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2061420164
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.23388671875,
+                        0.77294921875,
+                        0.482421875
+                      ],
+                      "maxrss_kib": 43644,
+                      "name": "reset-1-warm-impact-5",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 1982730429
+                    }
+                  ],
+                  "scan": {
+                    "load_1_5_15": [
+                      1.09423828125,
+                      0.73046875,
+                      0.4658203125
+                    ],
+                    "maxrss_kib": 45544,
+                    "name": "reset-1-cold-scan",
+                    "raw": 0,
+                    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    "stdout_sha256": "217aa1b4d3f6798ca848e17b3b2e8fc96efc062a768831d5f4eb3e42f254d958",
+                    "wall_ns": 2426291691
+                  }
+                },
+                {
+                  "file_fence_after_5_queries_sha256": "6be0003c00606df0e9fefd5398e881d57f4729c14f4451ef07a55d7e01786603",
+                  "file_fence_after_scan_sha256": "6be0003c00606df0e9fefd5398e881d57f4729c14f4451ef07a55d7e01786603",
+                  "impact": {
+                    "diagnostic_counts": {
+                      "COMPILER_CONTEXT_UNAVAILABLE": 1,
+                      "IMPORT_ALIAS_REQUIRES_COMPILER": 149
+                    },
+                    "direct_count": 8,
+                    "direct_importers": [
+                      "src/app/owners/owner-add/owner-add.component.ts",
+                      "src/app/owners/owner-detail/owner-detail.component.ts",
+                      "src/app/owners/owner-edit/owner-edit.component.ts",
+                      "src/app/owners/owner-list/owner-list.component.ts",
+                      "src/app/pets/pet-add/pet-add.component.ts",
+                      "src/app/pets/pet-edit/pet-edit.component.ts",
+                      "src/app/visits/visit-add/visit-add.component.ts",
+                      "src/app/visits/visit-edit/visit-edit.component.ts"
+                    ],
+                    "impacted_count": 14,
+                    "ordered_impacted_paths": [
+                      "src/app/owners/owner-add/owner-add.component.ts",
+                      "src/app/owners/owner-detail/owner-detail.component.ts",
+                      "src/app/owners/owner-edit/owner-edit.component.ts",
+                      "src/app/owners/owner-list/owner-list.component.ts",
+                      "src/app/pets/pet-add/pet-add.component.ts",
+                      "src/app/pets/pet-edit/pet-edit.component.ts",
+                      "src/app/visits/visit-add/visit-add.component.ts",
+                      "src/app/visits/visit-edit/visit-edit.component.ts",
+                      "src/app/owners/owners.routes.ts",
+                      "src/app/pets/pets.routes.ts",
+                      "src/app/visits/visits.routes.ts",
+                      "src/app/app.routes.ts",
+                      "src/app/app.config.ts",
+                      "src/main.ts"
+                    ],
+                    "test_paths": 0
+                  },
+                  "observed_graph": {
+                    "call_sites": 0,
+                    "context_modes": [
+                      "SOURCE_ONLY"
+                    ],
+                    "diagnostic_counts": {
+                      "IMPORT_ALIAS_REQUIRES_COMPILER": 310,
+                      "IMPORT_TARGET_UNRESOLVED": 116,
+                      "SOURCE_NOT_ANALYZED": 1
+                    },
+                    "edges": 507,
+                    "evidence": 507,
+                    "files": 233,
+                    "generated_at": "2026-12-28T10:12:50+00:00",
+                    "graph_json_bytes": 1165796,
+                    "graph_schema_version": 2,
+                    "graph_sha256": "3c476bf9bd3b1e43197362c3f3d0ac8cfd92e2d5650609e7a646a75e9120fc0e",
+                    "index_total_regular_bytes": 1165796,
+                    "nodes": 549,
+                    "public_graph_fingerprint": "a5f40db6607b050f5276aab3cc229f308590f08c7b0b85194d64b3613f1ba455"
+                  },
+                  "ordinal": 2,
+                  "pristine_file_fence_sha256": "335569b4917a0384ca3babd3ae5fa56ca45ab50aeee3a9fad447bf1bbb8a7a0b",
+                  "pristine_paths": 340,
+                  "pristine_source_manifest_sha256": "ab88a5a2ac97c2fd55439ac0bbacaf08325307e8d940a2a1527cb6f295b79e21",
+                  "query_max_rss_kib": 43664,
+                  "query_p50_ns": 2181668081,
+                  "query_p95_nearest_rank_ns": 2804463846,
+                  "query_samples": [
+                    {
+                      "load_1_5_15": [
+                        1.29541015625,
+                        0.79345703125,
+                        0.49072265625
+                      ],
+                      "maxrss_kib": 43664,
+                      "name": "reset-2-warm-impact-1",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2042871644
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.35205078125,
+                        0.81396484375,
+                        0.4990234375
+                      ],
+                      "maxrss_kib": 43656,
+                      "name": "reset-2-warm-impact-2",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 1916984821
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.35205078125,
+                        0.81396484375,
+                        0.4990234375
+                      ],
+                      "maxrss_kib": 43664,
+                      "name": "reset-2-warm-impact-3",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2181668081
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.35205078125,
+                        0.81396484375,
+                        0.4990234375
+                      ],
+                      "maxrss_kib": 43556,
+                      "name": "reset-2-warm-impact-4",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2804463846
+                    },
+                    {
+                      "load_1_5_15": [
+                        1.404296875,
+                        0.833984375,
+                        0.50732421875
+                      ],
+                      "maxrss_kib": 43560,
+                      "name": "reset-2-warm-impact-5",
+                      "raw": 0,
+                      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                      "stdout_sha256": "2df86915f5f21d7a8f4daa94c86e140d05cad113231931e645bd7fd1c3ba5c6e",
+                      "wall_ns": 2475845238
+                    }
+                  ],
+                  "scan": {
+                    "load_1_5_15": [
+                      1.29541015625,
+                      0.79345703125,
+                      0.49072265625
+                    ],
+                    "maxrss_kib": 45544,
+                    "name": "reset-2-cold-scan",
+                    "raw": 0,
+                    "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    "stdout_sha256": "217aa1b4d3f6798ca848e17b3b2e8fc96efc062a768831d5f4eb3e42f254d958",
+                    "wall_ns": 2269525449
+                  }
+                }
+              ],
+              "scope": "SOURCE_ONLY production",
+              "target_pin": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+              "target_tree": "a7d5d5688a782b44f233f13c6c77ae9feafba6be",
+              "wheel_sha256": "5af847783494efb9b0324b00cd68067460a9130e8165265a0d0494affe5850a5"
+            }
+          }
         }
       }
     },
@@ -152,7 +483,422 @@
         "unresolved_owner_declarations": 10,
         "consumer_facts": 0,
         "consumer_diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
-        "binding": "NOT_RUN in the standalone receipt; paired_workspace records the verified paired SOURCE_ONLY unavailable-consumer boundary."
+        "binding": "NOT_RUN in the standalone receipt; paired_workspace records the verified paired SOURCE_ONLY unavailable-consumer boundary.",
+        "source_only_resources": {
+          "receipt": "../changes/374_measureRemainingPinnedCorpusResources.md",
+          "scope": "SOURCE_ONLY",
+          "evidence": {
+            "serialization": "UTF-8 JSON with sorted keys, compact separators and one final LF",
+            "sha256": "fd0e435eedb19764ada40bff1415566f0f1b99ab99d0eccc2330e41c678e5c9a",
+            "data": {
+              "commands": [
+                "scan --no-docs",
+                "architecture interfaces --catalog http-providers --capture-local --format json",
+                "architecture interfaces --catalog http-consumers --capture-local --format json"
+              ],
+              "host": {
+                "affinity": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "cpu_max": "400000 100000",
+                "filesystem": "tmpfs",
+                "fresh_no_index": true,
+                "git": "git version 2.56.1",
+                "kernel": "6.18.64",
+                "load_after": [
+                  0.84912109375,
+                  0.49365234375,
+                  0.33154296875
+                ],
+                "load_before": [
+                  0.09521484375,
+                  0.3056640625,
+                  0.2607421875
+                ],
+                "machine": "x86_64",
+                "maximum_rss_units": "KiB",
+                "measurement": "perf_counter_ns and wait4",
+                "memory_max": "17179869184",
+                "os_cache_drop": false,
+                "processor": "AMD EPYC 7763 64-Core Processor",
+                "python": "3.12.14"
+              },
+              "product": {
+                "commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+                "tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+                "verified_package_paths": 178,
+                "wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f"
+              },
+              "runs": [
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 1343,
+                    "evidence": 1343,
+                    "files": 133,
+                    "index_bytes": 3017504,
+                    "index_sha256": "ef3871889acb81ebc292baffeea3713d8b446d065811ef5f059192e0f439a8f6",
+                    "nodes": 1018,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 633,
+                      "test": 348,
+                      "unknown": 37
+                    }
+                  },
+                  "indexed_workspace_files": 156,
+                  "no_index_scan": {
+                    "elapsed_ns": 2715697951,
+                    "max_rss_kib": 88408,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "edd39cf19b41d2d1d97b57df877273dc1c2803b273459074ae20b24d700761a6"
+                  },
+                  "ordered_reads": [
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3426532159,
+                      "interfaces": 38,
+                      "max_rss_kib": 58996,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 1,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3273756622,
+                      "interfaces": 0,
+                      "max_rss_kib": 58964,
+                      "raw_exit": 0,
+                      "round": 1,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3387694656,
+                      "interfaces": 38,
+                      "max_rss_kib": 59000,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 2,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3650115506,
+                      "interfaces": 0,
+                      "max_rss_kib": 59004,
+                      "raw_exit": 0,
+                      "round": 2,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3583559449,
+                      "interfaces": 38,
+                      "max_rss_kib": 58980,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 3,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3223492633,
+                      "interfaces": 0,
+                      "max_rss_kib": 58980,
+                      "raw_exit": 0,
+                      "round": 3,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3295775352,
+                      "interfaces": 38,
+                      "max_rss_kib": 58828,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 4,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3262792885,
+                      "interfaces": 0,
+                      "max_rss_kib": 58904,
+                      "raw_exit": 0,
+                      "round": 4,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3426619047,
+                      "interfaces": 38,
+                      "max_rss_kib": 58880,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 5,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3247485858,
+                      "interfaces": 0,
+                      "max_rss_kib": 58960,
+                      "raw_exit": 0,
+                      "round": 5,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    }
+                  ],
+                  "seed": 21,
+                  "tracked_files": 153,
+                  "tracked_index_workspace_unchanged": true
+                },
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 1343,
+                    "evidence": 1343,
+                    "files": 133,
+                    "index_bytes": 3017504,
+                    "index_sha256": "9f2797ec5fb4587ba8c654baabd783e16e74b258dbae88c631ce1b9a7a73cdba",
+                    "nodes": 1018,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 633,
+                      "test": 348,
+                      "unknown": 37
+                    }
+                  },
+                  "indexed_workspace_files": 156,
+                  "no_index_scan": {
+                    "elapsed_ns": 2478913912,
+                    "max_rss_kib": 88136,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "edd39cf19b41d2d1d97b57df877273dc1c2803b273459074ae20b24d700761a6"
+                  },
+                  "ordered_reads": [
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3397350807,
+                      "interfaces": 38,
+                      "max_rss_kib": 58896,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 1,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3303352300,
+                      "interfaces": 0,
+                      "max_rss_kib": 58880,
+                      "raw_exit": 0,
+                      "round": 1,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 4306282221,
+                      "interfaces": 38,
+                      "max_rss_kib": 58888,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 2,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3422621374,
+                      "interfaces": 0,
+                      "max_rss_kib": 59012,
+                      "raw_exit": 0,
+                      "round": 2,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3500378033,
+                      "interfaces": 38,
+                      "max_rss_kib": 58872,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 3,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3469040373,
+                      "interfaces": 0,
+                      "max_rss_kib": 58836,
+                      "raw_exit": 0,
+                      "round": 3,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3398680608,
+                      "interfaces": 38,
+                      "max_rss_kib": 58972,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 4,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3382770350,
+                      "interfaces": 0,
+                      "max_rss_kib": 58908,
+                      "raw_exit": 0,
+                      "round": 4,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    },
+                    {
+                      "catalog": "http-providers",
+                      "elapsed_ns": 3336200793,
+                      "interfaces": 38,
+                      "max_rss_kib": 58844,
+                      "raw_exit": 0,
+                      "required_owner_operations": 10,
+                      "round": 5,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "f00e138fb9d9387320b881708869afb2b9da67d2a04e623424f4d63bb1033eb2"
+                    },
+                    {
+                      "catalog": "http-consumers",
+                      "diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+                      "elapsed_ns": 3835132635,
+                      "interfaces": 0,
+                      "max_rss_kib": 58780,
+                      "raw_exit": 0,
+                      "round": 5,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "30cf455d519ff8b2ee8bd14bf1ebaa16629d4dbb599ec9ec1c5109f7cd3eb4d6"
+                    }
+                  ],
+                  "seed": 22,
+                  "tracked_files": 153,
+                  "tracked_index_workspace_unchanged": true
+                }
+              ],
+              "scope": "SOURCE_ONLY",
+              "target": {
+                "commit": "476026ae8bc519b197bc70d55f936b3c6449972d",
+                "tracked_byte_mode_manifest_sha256": "11a40becf9d28fa8d2fa983698d1095fcde90625795248aacb9f2a2f1fd5d2ad",
+                "tree": "de888513debfd09deb97914e418758af63078ea4"
+              },
+              "target_build_executed": false,
+              "target_dependencies_installed": false,
+              "target_runtime_executed": false,
+              "workspace_manifest": {
+                "repositories": [
+                  {
+                    "id": "rest",
+                    "path": "rest",
+                    "role": "backend"
+                  }
+                ],
+                "schema_version": 1,
+                "service_ownership": {
+                  "schema_version": 1,
+                  "services": [
+                    {
+                      "external_systems": [],
+                      "id": "petclinic-rest",
+                      "modules": [],
+                      "roots": [
+                        {
+                          "path": "src/main/java",
+                          "repo_id": "rest"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "services": [
+                  {
+                    "backend_repo": "rest",
+                    "contract": {
+                      "path": "src/main/resources/openapi.yml",
+                      "repo_id": "rest"
+                    },
+                    "id": "petclinic-rest",
+                    "provider_path_prefix": "/api",
+                    "transport": "http"
+                  }
+                ],
+                "workspace_id": "rest-corpus-resource"
+              },
+              "workspace_manifest_sha256": "17b6595d55ad7ce0a3c8597ec26826d61bfaf44602379dec689a24ffebee2483"
+            }
+          }
+        }
       }
     },
     {
@@ -861,7 +1607,464 @@
         ],
         "precision_at_5": 1,
         "query_stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd",
-        "source_caller_scope": "Frozen locations manually verified in both checkouts. Compiler and runtime NOT_RUN."
+        "source_caller_scope": "Frozen locations manually verified in both checkouts. Compiler and runtime NOT_RUN.",
+        "source_only_resources": {
+          "receipt": "../changes/374_measureRemainingPinnedCorpusResources.md",
+          "scope": "SOURCE_ONLY",
+          "evidence": {
+            "serialization": "UTF-8 JSON with sorted keys, compact separators and one final LF",
+            "sha256": "0e90c7dfa97d8d4b0dce771e86cdb423f22e1352e7e6712755410c6b56442bfe",
+            "data": {
+              "commands": [
+                "scan",
+                "query --scope production --limit 5 KafkaTemplate"
+              ],
+              "gradle_target_executed": false,
+              "host": {
+                "affinity": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "cpu_max": "400000 100000",
+                "filesystem": "tmpfs",
+                "fresh_no_index": true,
+                "git": "git version 2.56.1",
+                "kernel": "6.18.64",
+                "load_after": [
+                  1.0546875,
+                  0.7353515625,
+                  0.5439453125
+                ],
+                "load_before": [
+                  0.0615234375,
+                  0.455078125,
+                  0.42724609375
+                ],
+                "machine": "x86_64",
+                "maximum_rss_units": "KiB",
+                "measurement": "fresh lean launcher perf_counter_ns and wait4",
+                "memory_max": "17179869184",
+                "os_cache_drop": false,
+                "processor": "AMD EPYC 7763 64-Core Processor",
+                "python": "3.12.14"
+              },
+              "product": {
+                "commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+                "tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+                "verified_package_paths": 178,
+                "wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f"
+              },
+              "runs": [
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 13820,
+                    "evidence": 13820,
+                    "files": 684,
+                    "index_bytes": 33088049,
+                    "index_sha256": "c7ffe3a65cd659f6c5fdcad3b9b2fbaa98b6a55d97042f321cda9aeededd9310",
+                    "nodes": 11594,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 5176,
+                      "test": 6368,
+                      "unknown": 50
+                    }
+                  },
+                  "indexed_target_files": 872,
+                  "no_index_scan": {
+                    "elapsed_ns": 70874154717,
+                    "launcher_rss_before_spawn_kib": 9380,
+                    "max_rss_kib": 219964,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "e5254c723ee8b956c14e017a53550e67d92eab349f382cb9334ca2aa1d0bb7c3"
+                  },
+                  "seed": 21,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 868,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 2103764662,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177808,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2208646877,
+                      "launcher_rss_before_spawn_kib": 9380,
+                      "max_rss_kib": 177860,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1615392131,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177852,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2214689982,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177612,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2111451979,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177728,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    }
+                  ]
+                },
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 13820,
+                    "evidence": 13820,
+                    "files": 684,
+                    "index_bytes": 33088049,
+                    "index_sha256": "9a9a3cc104b0f64eefb1fc9bdcde1790022e6a3fbb3b941edac05388ce96c5db",
+                    "nodes": 11594,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 5176,
+                      "test": 6368,
+                      "unknown": 50
+                    }
+                  },
+                  "indexed_target_files": 872,
+                  "no_index_scan": {
+                    "elapsed_ns": 72547097952,
+                    "launcher_rss_before_spawn_kib": 9380,
+                    "max_rss_kib": 219148,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "e5254c723ee8b956c14e017a53550e67d92eab349f382cb9334ca2aa1d0bb7c3"
+                  },
+                  "seed": 22,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 868,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 1985973443,
+                      "launcher_rss_before_spawn_kib": 9380,
+                      "max_rss_kib": 177604,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1753555018,
+                      "launcher_rss_before_spawn_kib": 9380,
+                      "max_rss_kib": 177808,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1662749780,
+                      "launcher_rss_before_spawn_kib": 9380,
+                      "max_rss_kib": 177852,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2041672952,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177648,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1839215832,
+                      "launcher_rss_before_spawn_kib": 9384,
+                      "max_rss_kib": 177816,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    }
+                  ]
+                }
+              ],
+              "scope": "SOURCE_ONLY",
+              "target": {
+                "commit": "5c9c927e187f432025df3b7158e7d02559c8b866",
+                "tracked_byte_mode_manifest_sha256": "b5133f8796bf33c3ce4640753ec83285e9ac401a9859914e4c20501e02d024a0",
+                "tree": "85ec85b4352d0c25923c80290467f476021dcf73"
+              },
+              "target_dependencies_installed": false,
+              "target_runtime_executed": false
+            }
+          },
+          "earlier_observation": {
+            "serialization": "UTF-8 JSON with sorted keys, compact separators and one final LF",
+            "sha256": "daf14cba7a73bb7e1bb37185dd0358c3b2c7f7c2cb6dc8da4d95ff9af8e9c36b",
+            "data": {
+              "commands": [
+                "scan",
+                "query --scope production --limit 5 KafkaTemplate"
+              ],
+              "gradle_target_executed": false,
+              "host": {
+                "affinity": [
+                  0,
+                  1,
+                  2,
+                  3,
+                  4
+                ],
+                "cpu_max": "400000 100000",
+                "filesystem": "tmpfs",
+                "fresh_no_index": true,
+                "git": "git version 2.56.1",
+                "kernel": "6.18.64",
+                "load_after": [
+                  1.32275390625,
+                  0.86328125,
+                  0.52734375
+                ],
+                "load_before": [
+                  0.6982421875,
+                  0.548828125,
+                  0.376953125
+                ],
+                "machine": "x86_64",
+                "maximum_rss_units": "KiB",
+                "measurement": "perf_counter_ns and wait4",
+                "memory_max": "17179869184",
+                "os_cache_drop": false,
+                "processor": "AMD EPYC 7763 64-Core Processor",
+                "python": "3.12.14"
+              },
+              "product": {
+                "commit": "f4542dc23e1a01e04762bce0f775567e09cbbbba",
+                "tree": "e1355e132066f6a05a2340db6352bd4c0c6230bf",
+                "verified_package_paths": 178,
+                "wheel_sha256": "1b0e0e4cf6b28be2272aa72ef4cea2f6640f4e05e8988488c6de7c65176a8e4f"
+              },
+              "runs": [
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 13820,
+                    "evidence": 13820,
+                    "files": 684,
+                    "index_bytes": 33088049,
+                    "index_sha256": "4b01548fb3c4d571e2783a1d69f2a5c6375df1318b4b146ecb357f8c7817546a",
+                    "nodes": 11594,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 5176,
+                      "test": 6368,
+                      "unknown": 50
+                    }
+                  },
+                  "indexed_target_files": 872,
+                  "no_index_scan": {
+                    "elapsed_ns": 69351707790,
+                    "max_rss_kib": 219948,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "e5254c723ee8b956c14e017a53550e67d92eab349f382cb9334ca2aa1d0bb7c3"
+                  },
+                  "seed": 21,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 868,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 2247365327,
+                      "max_rss_kib": 177864,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1918954098,
+                      "max_rss_kib": 177852,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1661551354,
+                      "max_rss_kib": 177960,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1952355595,
+                      "max_rss_kib": 177732,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1586320901,
+                      "max_rss_kib": 177852,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    }
+                  ]
+                },
+                {
+                  "graph": {
+                    "contexts": [
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "production"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "test"
+                      },
+                      {
+                        "coverage": "PARTIAL",
+                        "mode": "SOURCE_ONLY",
+                        "scope": "unknown"
+                      }
+                    ],
+                    "edges": 13820,
+                    "evidence": 13820,
+                    "files": 684,
+                    "index_bytes": 33088049,
+                    "index_sha256": "d4f830844a410e7a15a9bb946259066e611f6b4cfb84310b01f04e4de5d6a197",
+                    "nodes": 11594,
+                    "schema": 2,
+                    "scopes": {
+                      "production": 5176,
+                      "test": 6368,
+                      "unknown": 50
+                    }
+                  },
+                  "indexed_target_files": 872,
+                  "no_index_scan": {
+                    "elapsed_ns": 75404104714,
+                    "max_rss_kib": 219160,
+                    "raw_exit": 0,
+                    "stderr_bytes": 0,
+                    "stdout_sha256": "e5254c723ee8b956c14e017a53550e67d92eab349f382cb9334ca2aa1d0bb7c3"
+                  },
+                  "seed": 22,
+                  "tracked_and_indexed_remained_unchanged": true,
+                  "tracked_files": 868,
+                  "warm_query_reads": [
+                    {
+                      "elapsed_ns": 2191982488,
+                      "max_rss_kib": 235424,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1793035520,
+                      "max_rss_kib": 235424,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 1852438579,
+                      "max_rss_kib": 235424,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2329128845,
+                      "max_rss_kib": 235424,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    },
+                    {
+                      "elapsed_ns": 2028460613,
+                      "max_rss_kib": 235424,
+                      "raw_exit": 0,
+                      "stderr_bytes": 0,
+                      "stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd"
+                    }
+                  ]
+                }
+              ],
+              "scope": "SOURCE_ONLY",
+              "target": {
+                "commit": "5c9c927e187f432025df3b7158e7d02559c8b866",
+                "tracked_byte_mode_manifest_sha256": "b5133f8796bf33c3ce4640753ec83285e9ac401a9859914e4c20501e02d024a0",
+                "tree": "85ec85b4352d0c25923c80290467f476021dcf73"
+              },
+              "target_dependencies_installed": false,
+              "target_runtime_executed": false
+            },
+            "limitation": "Linux child wait4 ru_maxrss can include the launcher resident-memory floor before exec. The later lean-launcher run is the reported RSS profile."
+          }
+        }
       }
     }
   ],
@@ -932,6 +2135,6 @@
   ],
   "open_controls": [
     "complete compiler and unsupported-case matrix",
-    "cold/warm timing, memory, index size and coverage measurements"
+    "paired Angular/REST workspace cold/warm timing, memory, index size and coverage measurements"
   ]
 }
