@@ -245,8 +245,10 @@ See the [CLI reference](docs/cli-reference.md) for all public command paths and 
   it does not overwrite an independently changed output. For an abrupt local
   publisher process exit, the next explicit graph publication can recover the
   previous or already-committed generation from its owned staging journal.
-  Queries and derived-document checks refuse an active/interrupted publication;
-  do not remove its marker or stable guard to force a retry. Recovery that
+  An independent change to a prepared destination keeps recovery pending even
+  before the first replacement. Queries and derived-document checks refuse an
+  active or interrupted publication. Keep the marker and stable guard in place
+  during reconciliation. Recovery that
   included Confluence outputs requires the originally authorized output paths.
   [Local process recovery contract](docs/stage-content-cache.md#process-interruption-and-explicit-recovery).
   Eligible, unchanged

@@ -43,8 +43,12 @@ libraries and loader environment. A change during inspection can return STALE
 ### Local graph publication
 
 Scan and update check source snapshots before writing. A concurrent change can
-invalidate publication. Inspect status and resolve the input problem before
-retrying. Keep the last valid graph for diagnosis.
+invalidate publication. Before commit, the publisher verifies producer content
+hashes and finishes the pass by checking the input metadata and workbook
+inventory. The external Confluence export check applies this to pages,
+attachments and the approval sidecar, including missing referenced files.
+Inspect status and resolve the input problem before retrying. Keep the last
+valid graph for diagnosis.
 
 For catchable publication interruptions, the replacement temporary file's
 identity is tracked before its rename. This also covers cancellation delivered
@@ -122,9 +126,9 @@ marker or stable guard merely to force a retry. A machine-only `--no-docs`
 update does not touch an invalid unused view, but cannot recover through an
 unsafe view named by an older interrupted transaction.
 
-If another writer changes an already published side output during a caught
-interruption, rollback preserves that edit and keeps the journal and remaining
-staging files. Derived reads stay blocked. Check the original and edited versions
+If another writer changes a prepared side output during a caught interruption,
+rollback preserves that edit and keeps the journal and remaining staging files,
+even if the transaction has yet to replace that output. Derived reads stay blocked. Check the original and edited versions
 locally. After the owner restores the prior content and permissions, the same
 explicit publication can reconcile the recorded generation and retry.
 An unrecognized edit cannot trigger automatic restoration over that edit.

@@ -484,6 +484,9 @@ kgmaker status [-h] [--root ROOT] [--workspace WORKSPACE]
 kgmaker check [-h] [--root ROOT]
 ```
 
+`check` exits 2 for a stable stale Markdown or Mermaid view. It exits 3 if a
+publication interrupts verification or either view changes during the read.
+
 ## docs
 
 ```text

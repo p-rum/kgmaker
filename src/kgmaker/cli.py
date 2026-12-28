@@ -555,23 +555,26 @@ def check(root: Path) -> int:
         current = markdown_path.read_text(encoding="utf-8") if before[0] != errno.ENOENT else ""
     except (OSError, UnicodeError):
         current = ""
+    stale_view = None
     if current != expected:
-        print("Graph documentation is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.md`.")
-        return 2
-    try:
-        current_mermaid = mermaid_path.read_text(encoding="utf-8") if before[1] != errno.ENOENT else ""
-    except (OSError, UnicodeError):
-        current_mermaid = ""
-    if current_mermaid != expected_mermaid:
-        print("Graph visualization is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.mmd`.")
-        return 2
-    file_count = sum(node.kind == "file" for node in graph.nodes)
+        stale_view = "Graph documentation is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.md`."
+    else:
+        try:
+            current_mermaid = mermaid_path.read_text(encoding="utf-8") if before[1] != errno.ENOENT else ""
+        except (OSError, UnicodeError):
+            current_mermaid = ""
+        if current_mermaid != expected_mermaid:
+            stale_view = "Graph visualization is missing or stale. Run `kgmaker scan` and commit `.kgmaker/GRAPH.mmd`."
     try:
         if view_snapshot() != before:
             raise GraphPublicationConflict('Graph views changed during documentation check')
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 3
+    if stale_view is not None:
+        print(stale_view)
+        return 2
+    file_count = sum(node.kind == "file" for node in graph.nodes)
     print(f"Graph documentation is current: {file_count} files, {len(graph.nodes)} nodes, {len(graph.edges)} relationships.")
     if source is not saved:
         print("Confluence evidence is from the captured export. Run `kgmaker docs check` to revalidate the export.")

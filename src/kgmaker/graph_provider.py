@@ -213,6 +213,13 @@ class PublicationInputs:
         return {relative: observed[1] for relative, observed in self.files}
 
     def verify(self, graph=None):
+        for relative, expected in self.files:
+            try:
+                current = _producer_input(self.root, relative)
+            except (OSError, ValueError) as error:
+                raise GraphPublicationConflict('Producer input unavailable: ' + relative) from error
+            if current != expected:
+                raise GraphPublicationConflict('Producer input changed: ' + relative)
         if self.workbooks is not None:
             try:
                 current = _publication_workbooks(self.root)
@@ -222,12 +229,13 @@ class PublicationInputs:
                 raise GraphPublicationConflict('Workbook producer inventory changed')
             if graph is not None and any(graph.files.get(path) != self.hashes[path] for path in self.workbooks):
                 raise GraphPublicationConflict('Workbook producer differs from candidate graph')
-        for relative, expected in self.files:
+        # A later input read can overlap an edit to one already hashed.
+        for relative, (expected_metadata, _) in self.files:
             try:
-                current = _producer_input(self.root, relative)
+                current = publication_metadata(safe_path(self.root, relative))
             except (OSError, ValueError) as error:
                 raise GraphPublicationConflict('Producer input unavailable: ' + relative) from error
-            if current != expected:
+            if current != expected_metadata:
                 raise GraphPublicationConflict('Producer input changed: ' + relative)
         if graph is not None and any(
                 context.get('classification_fingerprint') != self.classification

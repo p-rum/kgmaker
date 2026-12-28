@@ -256,3 +256,50 @@ real Javac and Kotlin evidence through scan, docs check and scoped feature
 snapshot, one each for K1 and K2. Both passed with zero skips and raw
 pytest exit 0. The Windows standard-user pilot and customer runtime
 validation were outside these checks.
+The default Cloud suite on the first corrected source and test tree
+reported 3,805 passes, 1,468 skips and one expected failure with raw exit 0.
+This run used the default optional-toolchain selection.
+
+## Publication races during rollback and validation, 2026-12-28
+
+T047-S05 / T047-AC05. Main base `97d9c59cdf6d56ae15ca75b9fdf4648617a04bc5`,
+previous PR head `dddf6be4ff2e14f27d512ad3e9c21c6be44c3cbd`.
+Four findings concerned an independent edit before the first output rename,
+a stale-view result during an overlapping publication, and input mutations
+during export or producer verification.
+
+- The graph transaction rolls back outputs it still owns, then checks all
+  prepared destinations against their original state. It preserves any foreign
+  edit and retains recovery evidence when a destination needs reconciliation.
+  After reconciliation, retry the same explicit graph command.
+- `kgmaker check --root ./service` validates the final view and publication
+  observation before returning either current or stale. Exit 2 still means
+  stable stale documentation. Exit 3 reports interrupted verification.
+- Producer verification checks workbook inventory and each observed entry after
+  hashing. External export verification compares the page list, directory
+  identity and the final metadata of pages, approvals and attachments, including
+  previously missing references. This supplements validation against captured
+  input hashes.
+
+The change uses the existing graph recovery journal, CLI flags and action
+codes. The graph schema and worker protocol keep their existing contracts.
+Power-loss and network-filesystem recovery remain outside the local contract.
+
+On the previous product tree, the rollback and view regression selection
+returned raw pytest exit 1, with five failures and one passing control.
+Two authoritative-graph guard tests also failed at the missing recovery marker.
+The six input-verification cases on test-only tree
+`1ebc2e62483e5ea9257a636c513a08085438ec64` failed at the missing conflict
+with raw exit 1. The updated rollback tests verify refusal while foreign bytes
+remain and a successful retry after reconciliation.
+
+On exact combined source and test tree
+`7ddabf67e03168957c10859578f7d85c3b28dfa4`, the 12 race and reconciliation
+cases passed with raw pytest exit 0. Scanner, methodology conflict, feature,
+feature fixture, atomic generation, graph publication concurrency and stage
+content cache modules passed 418 tests with zero skips and raw exit 0.
+The two real Javac and Kotlin fixture cases passed with zero skips and raw
+exit 0 on the same product sources after selecting the pinned built workers.
+The first invocation used an inherited worker directory and exited 1 during
+fixture setup. The Windows standard-user pilot and customer runtime validation
+were outside these local checks.

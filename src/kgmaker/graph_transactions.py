@@ -164,6 +164,17 @@ class GraphTransaction:
                    if entry['target'] == str(path) else entry for entry in self.entries]
         self._record(entries)
 
+    def keep_if_rollback_unsettled(self):
+        """Check even targets a rejected publication never attempted to replace."""
+        if self.entries is not None:
+            try:
+                self.keep = any(
+                    not _same_content(_observe(self.allowed[entry['target']]), entry['before'])
+                    for entry in self.entries
+                )
+            except (OSError, ValueError):
+                self.keep = True
+
     def finish(self):
         if not self.keep and self.marker_bytes is not None:
             # Keep conflicting or unrecognized state for explicit inspection.

@@ -559,6 +559,77 @@ def test_caught_interruption_with_foreign_index_keeps_journal_until_repaired(tmp
     assert b'Second' in index.read_bytes()
 
 
+@pytest.mark.parametrize('foreign_bytes', [True, False], ids=['foreign', 'same-content'])
+def test_first_replacement_guard_checks_foreign_index_before_removing_journal(
+        tmp_path, monkeypatch, foreign_bytes):
+    from stat import S_IMODE
+    from kgmaker.analysis_model import read_json
+    from kgmaker.cli import check
+    from kgmaker.confluence import CONFLUENCE_CACHE_FILE
+    from kgmaker.graph_provider import QueryReadRace, _query_generation_revision
+
+    graph = tmp_path / store.GRAPH_FILE
+    marker = tmp_path / store.PUBLICATION_LOCK
+    index = tmp_path / CONFLUENCE_CACHE_FILE
+    export = tmp_path / 'export'
+    export.mkdir()
+    page = export / 'Routing.html'
+    page.write_text('<h1>First</h1>')
+    assert scan(tmp_path, confluence_dir='export', report='report.md') == 0
+    before = {path: path.read_bytes() for path in (
+        graph, index, tmp_path / store.MARKDOWN_FILE, tmp_path / store.MERMAID_FILE, tmp_path / 'report.md'
+    )}
+    page.write_text('<h1>Second</h1>')
+
+    independent = b'{"external":true}\n' if foreign_bytes else before[index]
+    external = index.with_suffix('.external')
+    external.write_bytes(independent)
+    external.chmod(S_IMODE(index.stat().st_mode))
+    real_replace = store.os.replace
+    replaced_targets = []
+    journal = None
+
+    def change_index_after_prepare(source, destination):
+        nonlocal journal
+        real_replace(source, destination)
+        if destination in before:
+            replaced_targets.append(destination)
+        if destination == marker:
+            record = read_json(marker)
+            if record['entries'] is not None:
+                journal = record
+                real_replace(external, index)
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(store.os, 'replace', change_index_after_prepare)
+        with pytest.raises(ValueError, match='Graph output changed during publication'):
+            scan(tmp_path, confluence_dir='export', report='report.md')
+
+    assert journal is not None and not replaced_targets
+    assert {path: path.read_bytes() for path in before} == {**before, index: independent}
+    entry = next(row for row in journal['entries'] if row['target'] == str(index))
+    backup = index.parent / entry['backup']
+    if foreign_bytes:
+        assert marker.is_file() and read_json(marker) == journal
+        assert backup.read_bytes() == before[index]
+        with pytest.raises(QueryReadRace):
+            _query_generation_revision(tmp_path)
+        assert check(tmp_path) == 3
+        assert any('publication in progress or interrupted' in item
+                   for item in feature.snapshot(tmp_path)[1]['limitations'])
+        assert scan(tmp_path, confluence_dir='export', report='report.md') == 3
+        assert {path: path.read_bytes() for path in before} == {**before, index: independent}
+        assert read_json(marker) == journal and backup.read_bytes() == before[index]
+        index.write_bytes(before[index])
+    else:
+        assert not marker.exists() and not backup.exists()
+        assert store.capture_publication_side(tmp_path, CONFLUENCE_CACHE_FILE)[1] == before[index]
+
+    assert scan(tmp_path, confluence_dir='export', report='report.md') == 0
+    assert not marker.exists() and not backup.exists()
+    assert b'Second' in index.read_bytes()
+
+
 def test_failed_journal_refresh_cleans_replacement_stage(tmp_path, monkeypatch):
     from dataclasses import replace
     from kgmaker.model import KnowledgeGraph, Node
@@ -594,6 +665,43 @@ def test_failed_journal_refresh_cleans_replacement_stage(tmp_path, monkeypatch):
     assert not list((tmp_path / store.STATE_DIR).rglob('.kgmaker-*'))
     store.save_graph(candidate, tmp_path)
     assert store.load_graph(tmp_path).nodes == candidate.nodes
+
+
+@pytest.mark.parametrize(('view', 'message'), [
+    (store.MARKDOWN_FILE, 'Graph documentation is missing or stale'),
+    (store.MERMAID_FILE, 'Graph visualization is missing or stale'),
+])
+@pytest.mark.parametrize('marker_remains', [True, False], ids=['interrupted', 'views-changed'])
+def test_check_validates_view_snapshot_before_reporting_stale(
+        tmp_path, monkeypatch, capsys, view, message, marker_remains):
+    from kgmaker.cli import check
+
+    (tmp_path / 'first.py').write_text('first = 1\n')
+    assert scan(tmp_path) == 0
+    capsys.readouterr()
+    view_path = tmp_path / view
+    view_path.write_text('stale view\n')
+    assert check(tmp_path) == 2
+    assert message in capsys.readouterr().out
+
+    original = Path.read_text
+
+    def read(path, *args, **kwargs):
+        value = original(path, *args, **kwargs)
+        if path == view_path:
+            if marker_remains:
+                (tmp_path / store.PUBLICATION_LOCK).touch()
+            else:
+                view_path.write_text('different stale view\n')
+        return value
+
+    monkeypatch.setattr(Path, 'read_text', read)
+    assert check(tmp_path) == 3
+    output = capsys.readouterr()
+    assert message not in output.out
+    expected = ('publication in progress or interrupted' if marker_remains
+                else 'Graph views changed during documentation check')
+    assert expected in output.err
 
 
 @pytest.mark.parametrize('reader', ['views', 'side'])
@@ -658,3 +766,74 @@ def test_readers_reject_outputs_rolled_back_during_read(tmp_path, monkeypatch, r
     assert not (tmp_path / store.PUBLICATION_LOCK).exists()
     assert store.capture_publication_side(tmp_path, side) == (revision, b'prior')
     assert check(tmp_path) == 2
+
+@pytest.mark.parametrize('change', ['classification', 'semantic-arrival', 'workbook-arrival'])
+def test_producer_verification_rechecks_inputs_after_the_last_hash(tmp_path, monkeypatch, change):
+    from kgmaker import graph_provider, workbooks
+
+    _classification(tmp_path, 'production')
+    workbook = tmp_path / 'fixture.xlsx'
+    workbook.write_bytes(b'Workbook producer fixture')
+    captured = graph_provider.capture_publication_inputs(tmp_path)
+    assert captured.verify() is None
+    original = workbooks.workbook_hash
+    changed = False
+
+    def mutate_after_read(path):
+        nonlocal changed
+        observed = original(path)
+        assert path == workbook
+        changed = True
+        if change == 'classification':
+            _classification(tmp_path, 'test')
+        elif change == 'semantic-arrival':
+            (tmp_path / '.kgmaker/semantic.json').write_text('{}\n')
+        else:
+            (tmp_path / 'late.xlsx').write_bytes(b'New workbook producer')
+        return observed
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(workbooks, 'workbook_hash', mutate_after_read)
+        with pytest.raises(store.GraphPublicationConflict, match='[Pp]roducer.*changed'):
+            captured.verify()
+    assert changed
+
+
+@pytest.mark.parametrize('change', ['page-edit', 'page-arrival', 'attachment-arrival'])
+def test_external_export_verification_rechecks_inputs_after_the_last_hash(tmp_path, monkeypatch, change):
+    from kgmaker import confluence
+
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    export = tmp_path / 'external-export'
+    export.mkdir()
+    page = export / 'routing.html'
+    page.write_text('<h1>Routing</h1><img src="a-missing.png"><img src="z-witness.png">')
+    witness = export / 'z-witness.png'
+    witness.write_bytes(b'Existing referenced image')
+    documents, attachments, cache = confluence.ingest_export(export, repo, persist_cache=False)
+    assert [doc.file for doc in documents] == ['routing.html']
+    assert [item['file'] for item in attachments] == ['z-witness.png']
+    unchanged = confluence.verify_export_publication(export, documents, attachments, cache)
+    assert unchanged['attachments']['a-missing.png'] is None
+    original = confluence._sha
+    changed = False
+
+    def mutate_after_read(path):
+        nonlocal changed
+        observed = original(path)
+        if path == witness:
+            changed = True
+            if change == 'page-edit':
+                page.write_text('<h1>Different routing</h1>')
+            elif change == 'page-arrival':
+                (export / 'late.html').write_text('<h1>New page</h1>')
+            else:
+                (export / 'a-missing.png').write_bytes(b'Previously absent image')
+        return observed
+
+    with monkeypatch.context() as invocation:
+        invocation.setattr(confluence, '_sha', mutate_after_read)
+        with pytest.raises(store.GraphPublicationConflict, match='Confluence export inputs changed'):
+            confluence.verify_export_publication(export, documents, attachments, cache)
+    assert changed

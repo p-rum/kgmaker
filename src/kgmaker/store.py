@@ -404,16 +404,13 @@ def _publish_files(targets, target_for, *, authoritative, check=None, replacemen
                 # A concurrently changed file is not ours to restore or delete.
                 current = _file_state(path)
                 if current != owned:
-                    # An attempted rename may have failed before touching the
-                    # original. Any other state needs explicit reconciliation:
-                    # readers must not consume a foreign index with the old graph.
-                    if transaction is not None and current != originals[path]:
-                        transaction.keep = True
                     continue
                 if originals[path] is None:
                     path.unlink()
                 else:
                     os.replace(backups[path], path)
+            if transaction is not None:
+                transaction.keep_if_rollback_unsettled()
         except BaseException:
             if transaction is not None:
                 transaction.keep = True

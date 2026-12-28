@@ -16,7 +16,10 @@ from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 
-from .analysis_model import AnalysisError, atomic_write, decode_json, digest, read_regular_bytes, read_regular_prefix, safe_path
+from .analysis_model import (
+    AnalysisError, _open_regular_file, atomic_write, decode_json, digest, publication_metadata,
+    read_regular_bytes, read_regular_prefix, safe_path,
+)
 from .model import Edge, KnowledgeGraph, Node
 
 CONFLUENCE_CACHE_FILE = Path(".kgmaker/confluence-index.json")
@@ -60,7 +63,7 @@ def _safe_rel(path: str) -> str:
 
 def _sha(path: Path) -> str:
     digest = hashlib.sha256()
-    with path.open("rb") as stream:
+    with _open_regular_file(path) as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
@@ -405,17 +408,31 @@ def verify_export_publication(export_root, documents, attachments, cache):
     attached = {item['file']: item['sha256'] for item in attachments}
     expected = {'pages': pages, 'approvals': cache['approvals_sha256'],
                 'attachments': {path: attached.get(path) for path in sorted(referenced)}}
+
+    def page_inventory():
+        return tuple(_safe_rel(path.relative_to(export_root).as_posix())
+                     for path in discover_export(export_root))
+
     try:
+        root_identity = publication_metadata(export_root, identity_only=True)
         if not export_root.is_dir():
             raise GraphPublicationConflict("Confluence export directory unavailable before graph publication")
+        observed_pages = page_inventory()
+        paths = {relative: safe_path(export_root, relative)
+                 for relative in (*observed_pages, APPROVALS_FILE, *sorted(referenced))}
+        metadata = {relative: publication_metadata(path) for relative, path in paths.items()}
+
         def observe(relative):
-            path = safe_path(export_root, relative)
+            path = paths[relative]
             return _sha(path) if path.is_file() else None
-        actual = {'pages': {_safe_rel(str(path.relative_to(export_root))): observe(_safe_rel(str(path.relative_to(export_root))))
-                            for path in discover_export(export_root)},
+
+        actual = {'pages': {relative: observe(relative) for relative in observed_pages},
                   'approvals': observe(APPROVALS_FILE),
                   'attachments': {path: observe(path) for path in sorted(referenced)}}
-        if actual != expected:
+        if (actual != expected or observed_pages != page_inventory()
+                or any(publication_metadata(safe_path(export_root, relative)) != before
+                       for relative, before in metadata.items())
+                or publication_metadata(export_root, identity_only=True) != root_identity):
             raise GraphPublicationConflict('Confluence export inputs changed before graph publication')
         return expected
     except (OSError, ValueError) as error:
