@@ -664,6 +664,9 @@ no state mutation and no hidden scan on an unchanged subprocess read.
 
 [Merged implementation and scoped evidence](../changes/307_validateUnchangedLocalQueries.md#actual-merge-receipt) · [actual pinned read timing observations](../validation/t047-s18-queryReadEvidence.json) · [integration receipt](../changes/308_qualifyLocalDependencyPublication.md).
 
+[Retained path projection and W06 measurements](../changes/383_reuseSelectedViewPaths.md) document the graph projection follow-up. The #364 and projection-only runs both exceeded
+the 2-second W06 warm p95 budget.
+
 ### T047-S19 — Captured npm and Vitest runs
 
 - Depends on: T047-S10, T046-S05.

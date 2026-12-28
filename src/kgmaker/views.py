@@ -1080,14 +1080,15 @@ def project(graph: KnowledgeGraph, scope: str = "production", *, view: str = "ar
             referenced_contexts.update(proof.get('context_ids', []))
             if isinstance(proof.get('context_id'), str):
                 referenced_contexts.add(proof['context_id'])
+    selected_paths = {node.path for node in nodes}
     return replace(graph, nodes=nodes, edges=edges,
-                   files={p: h for p, h in graph.files.items() if any(n.path == p for n in nodes)},
+                   files={p: h for p, h in graph.files.items() if p in selected_paths},
                    contexts=[c for c in graph.contexts if c.get("id") in referenced_contexts or
                              (scope == "all" or c.get("scope") == scope) and (not isolate or c.get("id") == context_id or source_only and c.get("id") in provenance_contexts)],
                    diagnostics=[d for d in graph.diagnostics
                                 if (not isolate or not d.get('context_id') or d['context_id'] in allowed_contexts)
                                 and (not (d.get('path') or d.get('source_file'))
-                                     or (d.get('path') or d.get('source_file')) in {n.path for n in nodes})] + boundary_diagnostics,
+                                     or (d.get('path') or d.get('source_file')) in selected_paths)] + boundary_diagnostics,
                    evidence=[e for e in graph.evidence if e.get("id") in selected_evidence],
                    symbols=selected_symbols, call_sites=sites, cfgs=selected_cfgs,
                    analysis_annotations=[a for a in graph.analysis_annotations
