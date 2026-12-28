@@ -104,3 +104,14 @@ KGMAKER_REQUIRE_WORKERS=1 PYTHONPATH=src python -B -m pytest -q -rs -p no:cachep
 The dedicated native JVM suite, Windows, customer targets and hosted CI on
 this integrated candidate are `NOT_RUN`. W01-AC01 remains `PARTIAL` and
 persistent replay remains disabled under #116.
+
+## Verified merge, 2026-12-28
+
+[#333](https://github.com/p-rum/kgmaker/pull/333) merged as
+`95936172841f67548bdc702f0c619a3cf5cfe804`. Ordered parents
+`cbc81210ab12634d80c812c30bc8b19d50ae4c83` and
+`e721a64ed0c61632ffa046ffc4fd05b892d046a4` produce the reviewed tree
+`2a8d48877dab98786935dee3bb51439bdcbab48d`. Whole standard evidence was
+3,817 passes, 1,470 skips and one expected failure, raw exit 0. The final
+focused and real TypeScript selections passed 176 and two tests respectively
+without skips. W01-AC01 remains PARTIAL. [T045 review](https://github.com/p-rum/kgmaker/pull/333#pullrequestreview-6525111699)

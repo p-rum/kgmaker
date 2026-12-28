@@ -260,7 +260,7 @@ with Node 24.22.3 and TypeScript 5.7.3 on Linux. An empty directory added to
 `LD_LIBRARY_PATH` after preflight returns exit 3 and preserves the graph and views.
 A steady launch still publishes resolved evidence with `BYPASS`.
 W01-AC01 remains `PARTIAL` pending verified persistent replay.
-[Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
+[#333](https://github.com/p-rum/kgmaker/pull/333) merged as `95936172`. [Change 348](changes/348_guardTypeScriptPreflightLaunch.md).
 
 ## T003-S10-W02 — reverse dependency indexy
 
@@ -2121,6 +2121,7 @@ T032-AC03–AC05 scoped verification on the local candidate covered exact histor
 selection, revalidation, invalid and missing heads, and a damaged later journal entry.
 The three regressions passed within a 141-case run with zero skips. See the
 [implementation and test evidence](changes/344_readHistoricalProcessReview.md).
+[#329](https://github.com/p-rum/kgmaker/pull/329) merged as `6d6ce2dc` with the scoped regular-file read correction.
 The T032-AC04 follow-up covers refusal before opening an ordinary directory
 at the journal path in both read modes. The format-v1 validation, write and
 paired-comparison scopes are tracked in the same record.
