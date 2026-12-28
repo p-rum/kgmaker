@@ -1363,3 +1363,80 @@ def test_w04_pinned_spring_kafka_one_file_update_matches_wheel_clean_scan(tmp_pa
     print(f'W04 Spring Kafka source-only: {len(updated.files)} files, {len(updated.nodes)} nodes, '
           f'{len(updated.edges)} edges, {len(updated.evidence)} evidence, {len(updated.diagnostics)} diagnostics; '
           f'fingerprint={updated.fingerprint()}')
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_s06_native_kotlin_update_refresh_matches_independent_clean_oracle(tmp_path, backend):
+    """Keep the caller while retiring the old source context and its deleted declaration."""
+    from kgmaker import store
+    from test_symbol_identity import expected_key, kotlin_file, require_worker
+
+    home = require_worker(backend)
+    active, independent, parked = (tmp_path / name for name in ('active', 'independent', 'parked'))
+    preceding = 'fun unrelated(value: Boolean): Boolean = !value'
+    surviving = 'fun score(value: Int): Int = value + 1'
+    caller_text = 'fun call(): Int = score(1)'
+    target = kotlin_file(active, 'Scoring', preceding + '\n' + surviving)
+    caller = kotlin_file(active, 'Caller', caller_text)
+    assert kotlin_file(independent, 'Scoring', surviving) == target
+    assert kotlin_file(independent, 'Caller', caller_text) == caller
+    caller_bytes = (active / caller).read_bytes()
+    model = {'source_sets': [{'module': 'api', 'id': 'main', 'scope': 'production',
+                              'files': [target, caller]}]}
+    logical_key = expected_key('backend', 'api', 'main', 'production', 'kotlin.Int')
+
+    def capture(*, deleted):
+        result = inspect_jvm(active, repo_id='backend', module='api', sources=[target, caller],
+                             project_model=model, home=home, kotlin_backend=backend)
+        assert result['exit_code'] == 0
+        identity = result['context']['id']
+        graph = store.load_graph(active)
+        selected, = [c for c in graph.contexts if c.get('id') == identity]
+        assert selected['freshness'] == 'CONTENT_VERIFIED'
+        declarations = {s['name']: s for s in graph.symbols if s.get('path') == target
+                        and s.get('name') in {'score', 'unrelated'} and s['context_id'] == identity}
+        assert set(declarations) == ({'score'} if deleted else {'score', 'unrelated'})
+        score = declarations['score']
+        assert score['logical_key'] == logical_key
+        assert (score['owner'], score['descriptor'], score['sha256']) == (
+            'fixture.ScoringKt', '(I)I', file_hash(active / target),
+        )
+        site, = [s for s in graph.call_sites if s['path'] == caller and s.get('declared_target') == score['id']]
+        assert site['context_id'] == identity and site['evidence_kind'] == 'SYMBOL_RESOLVED'
+        assert caller_bytes[site['range']['start']:site['range']['end']] == b'score(1)'
+        assert (active / caller).read_bytes() == caller_bytes
+        return graph, identity, score, site
+
+    _, original_context, original_score, original_site = capture(deleted=False)
+    (active / target).write_bytes((independent / target).read_bytes())
+    _w04_cli(active, 'update')
+    stale = store.load_graph(active)
+    retired, = [context for context in stale.contexts if context.get('id') == original_context]
+    assert retired['freshness'] == retired['status'] == 'STALE'
+    assert any(diagnostic['code'] == 'STALE_COMPILER_CONTEXT' for diagnostic in retired['diagnostics'])
+    assert all(fact['context_id'] != original_context
+               for fact in [*stale.symbols, *stale.call_sites, *stale.cfgs])
+    assert not any(original_context in edge.context_ids for edge in stale.edges)
+    assert (active / caller).read_bytes() == caller_bytes
+
+    refreshed, fresh_id, score, site = capture(deleted=True)
+    assert fresh_id != original_context and score['id'] != original_score['id']
+    assert score['range']['start_line'] + 1 == original_score['range']['start_line']
+    assert site['id'] != original_site['id']
+    assert all(context.get('id') != original_context for context in refreshed.contexts)
+    # The sources/toolchain must match at the same absolute capture path. The
+    # independent target never receives the old index or its candidate cache.
+    assert snapshot(active / 'src') == snapshot(independent / 'src')
+    assert not (independent / '.kgmaker').exists()
+    active.rename(parked)
+    independent.rename(active)
+    try:
+        _w04_cli(active, 'scan')
+        clean = store.load_graph(active)
+        assert not clean.symbols and not clean.call_sites
+        cold, cold_id, _, _ = capture(deleted=True)
+        assert cold_id == fresh_id
+        assert _w04_public(refreshed) == _w04_public(cold)
+    finally:
+        active.rename(independent)
+        parked.rename(active)
