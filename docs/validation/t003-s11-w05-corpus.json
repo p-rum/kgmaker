@@ -125,7 +125,69 @@
           "MISSING_PIN",
           "PIN_MISMATCH"
         ],
-        "compiler": "NOT_RUN"
+        "compiler": "NOT_RUN",
+        "test_data_and_membership_controls": {
+          "receipt": "../changes/369_verifyKotlinTestDataAndOracleOrder.md",
+          "scope": "SOURCE_ONLY, one explicit test-source mutation and a separate required-label membership oracle",
+          "kgmaker_commit": "e48abad433bc595465ff1b9acfed0d25d7cc6891",
+          "kgmaker_tree": "ee6b05d4ac290d9ab9a66a7509dfe3f934699059",
+          "installed_wheel_sha256": "f1a2537165c5f5313b01fa317fd2b1708d111ef5fb9a37e19395aeeb8184593d",
+          "python": "3.13.18",
+          "pristine_manifest_sha256": "28cfdf16286de3bf5bfcd0b9154112a8ab59d64f13805be068faf9b67c2a69c8",
+          "frozen_oracle_sha256": "85335863ea2d771f6eb32e84c57ee112c00717ce04b863c726a5727d1b323589",
+          "changed_test_data": {
+            "path": "src/test/kotlin/org/springframework/samples/petclinic/owner/OwnerRepositoryTest.kt",
+            "line": 16,
+            "literal_before": "Daviss",
+            "literal_after": "DavisX",
+            "changed_bytes": 1,
+            "previous_git_blob": "5c984d300d1ccd24da38621fb14608768d586f16",
+            "source_sha256_before": "fb90f0c23a4c0fd5a5d9cccf1f130005ff49430b95bff9a6fa97b4141cc463e2",
+            "source_sha256_after": "2121dfec0b5b7b1a656f3592641510f7fa82523955f1be1074bbca397071c3f9",
+            "changed_tracked_paths": 1,
+            "changed_captured_paths": 1,
+            "status_before_edit_raw": 0,
+            "status_after_edit_before_refresh_raw": 2,
+            "only_reported_changed_path": true,
+            "stale_status_preserved_saved_graph": true,
+            "explicit_update_raw": 0,
+            "status_after_refresh_raw": 0,
+            "check_after_refresh_raw": 0,
+            "queries_raw": 0,
+            "retained_explicit_test": {
+              "symbol": "shouldFindOwnersByLastName",
+              "line": 12,
+              "scope": "test",
+              "role": "executable_code",
+              "evidence": "text_only"
+            },
+            "production_stdout": {
+              "sha256": "37d28023cdc368b7b8db036d19f913d7af853dc7a97acfeda5567f938eb107fc",
+              "before_after_equal": true,
+              "required_positions": {
+                "O-D0": 1,
+                "O-C1": 2
+              },
+              "test_path_present": false
+            },
+            "test_stdout": {
+              "sha256": "b98d9605cd3cb0950c6165004853b30c8f94223597d6401daf59c80126883480",
+              "before_after_equal": true
+            }
+          },
+          "reordered_results": {
+            "source": "five actual production query_nodes rows",
+            "observed_row_count": 5,
+            "control": "reverse a separate copy of the observed rows",
+            "sequence_changed": true,
+            "original_missing_required": [],
+            "reversed_missing_required": [],
+            "reversed_without_o_c1_missing_required": [
+              "O-C1"
+            ],
+            "product_ranking_claim": false
+          }
+        }
       }
     },
     {
@@ -181,8 +243,6 @@
     "Static counts do not measure runtime coverage."
   ],
   "open_controls": [
-    "changed test data",
-    "distinct reordered-result product control",
     "combined Angular/REST capture and consumer binding",
     "complete compiler and unsupported-case matrix",
     "cold/warm timing, memory, index size and coverage measurements"
