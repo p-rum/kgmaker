@@ -11,6 +11,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | [347](347_recordIncidentRegressionMerge.md) | Record the actual incident regression merge |
 | [344](344_readHistoricalProcessReview.md) | Read a historical process review decision |
 | [342](342_boundProcessReturnBindingDetails.md) | Bound process return-consumer details per call occurrence |
+| [340](340_verifyKafkaArchitectureResources.md) | Verify static data resources in the Kafka architecture fixture |
 | [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
 | [334](334_preserveGraphGenerations.md) | Preserve graph generations across local publication conflicts |
 | [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
