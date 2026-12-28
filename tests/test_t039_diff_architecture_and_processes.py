@@ -417,18 +417,18 @@ def comparison_files(root, before, after):
     return file_snapshot(root)
 
 
-def persist_diff_review(root, view, label, action, previous, ordinal, *, documents=(),
+def persist_diff_review(root, view, label, action, previous, ordinal, *, documents=(), conflicts=(),
                         target='card', proposal_ids=('proposal:ověřit 1',)):
     from kgmaker.process_semantics import prepare_process_label_packet
     from kgmaker.process_store import prepare_process_review, persist_process_review
     from test_t031_validate_process_annotations import proposed
 
-    packet = prepare_process_label_packet(view, documents=documents)['packet']
+    packet = prepare_process_label_packet(view, documents=documents, conflicts=conflicts)['packet']
     candidate = proposed(packet, label=label, target_id=target, source_refs=[f'origin:{target}', f'ev:{target}'])
     candidate['annotations'] = [{**candidate['annotations'][0], 'id': identity} for identity in proposal_ids]
-    prepared = prepare_process_review(view, packet, candidate, documents=documents)
+    prepared = prepare_process_review(view, packet, candidate, documents=documents, conflicts=conflicts)
     receipt = persist_process_review(
-        root, view, packet, candidate, documents=documents, action=action, reviewer='local:reviewer',
+        root, view, packet, candidate, documents=documents, conflicts=conflicts, action=action, reviewer='local:reviewer',
         operation_id=f'operation:diff:{ordinal}', expected_head=previous,
         expected_payload_hash=prepared['payload_hash'], expected_baseline_hash=prepared['baseline_hash'],
     )
@@ -537,6 +537,78 @@ def test_public_effective_review_diff_keeps_incomplete_review_separate_from_tech
     assert file_snapshot(tmp_path) == saved
 
 
+def test_public_effective_review_replays_documents_and_conflicts_per_side(tmp_path):
+    from test_t030_prepare_process_label_packet import SENTINEL, document
+
+    view = snapshot(checkout())
+    before_docs = [document(ref='doc:before', text=f'Prior documentation {SENTINEL}')]
+    after_docs = [document(ref='doc:after', text=f'Later documentation {SENTINEL}')]
+    before_conflicts = [{'document_ref': 'doc:before', 'target_id': 'card',
+                         'source_refs': ['origin:card'], 'status': 'UNKNOWN'}]
+    after_conflicts = [{'document_ref': 'doc:after', 'target_id': 'card',
+                        'source_refs': ['ev:card'], 'status': 'UNKNOWN'}]
+    first = persist_diff_review(tmp_path, view, 'Earlier reviewed label', 'APPROVE', None, 1,
+                                documents=before_docs, conflicts=before_conflicts)
+    second = persist_diff_review(tmp_path, view, 'Later reviewed label', 'APPROVE', first, 2,
+                                 documents=after_docs, conflicts=after_conflicts)
+    comparison_files(tmp_path, view.to_dict(), view.to_dict())
+    for name, value in (('before-docs', before_docs), ('after-docs', after_docs),
+                        ('before-conflicts', before_conflicts), ('after-conflicts', after_conflicts)):
+        (tmp_path / f'{name}.json').write_text(json.dumps(value), encoding='utf-8')
+    saved = file_snapshot(tmp_path)
+    heads = ('--before-review-head', first, '--after-review-head', second)
+
+    def compare(*, before_conflict_path=None, exchange=False):
+        earlier, later = ('after', 'before') if exchange else ('before', 'after')
+        inputs = ['--before-review-documents', f'{earlier}-docs.json',
+                  '--after-review-documents', f'{later}-docs.json',
+                  '--after-review-conflicts', f'{later}-conflicts.json']
+        if before_conflict_path is not None:
+            inputs.extend(['--before-review-conflicts', before_conflict_path])
+        result = run_public_diff(tmp_path, *heads, *inputs)
+        assert result.returncode == 0 and not result.stderr, result.stderr
+        assert SENTINEL not in result.stdout and 'doc:before' not in result.stdout and 'doc:after' not in result.stdout
+        report = json.loads(result.stdout)
+        assert report['status'] == 'COMPARABLE' and report['changes'] == {}
+        return report['effective_review']
+
+    review = compare(before_conflict_path='before-conflicts.json')
+    assert review['status'] == 'COMPARABLE'
+    assert review['before']['effective_status'] == review['after']['effective_status'] == 'APPROVED'
+    change, = review['changes']['changed']
+    assert change['before'] == {'id': 'card', 'label': 'Earlier reviewed label'}
+    assert change['after'] == {'id': 'card', 'label': 'Later reviewed label'}
+
+    missing = compare()
+    assert missing['status'] == 'NEEDS_REVALIDATION' and missing['changes'] == {}
+    assert missing['before']['effective_status'] == 'NEEDS_REVALIDATION'
+    assert missing['after']['effective_status'] == 'APPROVED'
+    swapped = compare(before_conflict_path='after-conflicts.json', exchange=True)
+    assert swapped['status'] == 'NEEDS_REVALIDATION' and swapped['changes'] == {}
+    assert swapped['before']['effective_status'] == swapped['after']['effective_status'] == 'NEEDS_REVALIDATION'
+    assert file_snapshot(tmp_path) == saved
+
+
+@pytest.mark.parametrize('flag, payload', [
+    ('--before-review-documents', {'untrusted': 'PRIVATE_REVIEW_INPUT'}),
+    ('--after-review-conflicts', [{'untrusted': 'PRIVATE_REVIEW_INPUT'}]),
+])
+def test_public_effective_review_rejects_malformed_supplemental_inputs(tmp_path, flag, payload):
+    view = snapshot(checkout())
+    head = persist_diff_review(tmp_path, view, 'Reviewed label', 'APPROVE', None, 1)
+    comparison_files(tmp_path, view.to_dict(), view.to_dict())
+    (tmp_path / 'malformed.json').write_text(json.dumps(payload), encoding='utf-8')
+    saved = file_snapshot(tmp_path)
+
+    result = run_public_diff(tmp_path, '--before-review-head', head, '--after-review-head', head,
+                             flag, 'malformed.json')
+
+    assert result.returncode == 2 and not result.stdout
+    assert json.loads(result.stderr) == {'code': 'INVALID_INPUT', 'exit_code': 2}
+    assert 'PRIVATE_REVIEW_INPUT' not in result.stderr
+    assert file_snapshot(tmp_path) == saved
+
+
 def test_effective_review_head_validation_and_incompatible_inputs_stay_offline(tmp_path, capsys):
     from kgmaker.architecture_cli import run
     from test_t039_diff_service_topology import selected_topology_capture
@@ -552,6 +624,9 @@ def test_effective_review_head_validation_and_incompatible_inputs_stay_offline(t
         for before, after, flags, expected in (
             (same, same, (), 'COMPARABLE'),
             (same, other_scope, heads, 'INCOMPARABLE'),
+            (same, other_scope, (*heads, '--before-review-conflicts', 'unreadable.json',
+                                 '--after-review-documents', 'unreadable.json'), 'INCOMPARABLE'),
+            (same, same, ('--before-review-documents', 'unreadable.json'), 'INVALID_ARGUMENTS'),
             (topology, topology, heads, 'INVALID_INPUT'),
             (same, same, heads[:2], 'INVALID_ARGUMENTS'),
             (same, same, ('--before-review-head', 'INVALID_SENTINEL', *heads[2:]), 'INVALID_ARGUMENTS'),

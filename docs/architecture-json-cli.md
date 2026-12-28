@@ -177,17 +177,37 @@ kgmaker architecture diff --root ./snapshots --before before.json --after after.
   --before-review-head "$BEFORE_REVIEW_HEAD" --after-review-head "$AFTER_REVIEW_HEAD" --format json
 ```
 
-The usual process, scope, rules and context checks run before a journal read.
-For a comparable pair, `effective_review` reports each head, local identity
-assurance and resolved review status. Its presentation changes are grouped
-by target ID separately from the top-level `changes`.
-If either decision needs its original documentary or conflict capture, or its
-baseline differs from the supplied view, `effective_review` returns
-`NEEDS_REVALIDATION` with empty review changes. The technical report still
-describes the comparable views. On a comparable pair, an unknown head returns
-`REVIEW_HEAD_NOT_FOUND` and exit 2. A missing or malformed paired flag gives
-`INVALID_ARGUMENTS` and exit 2. Both errors leave stdout empty.
-See [verification and scope](changes/345_comparePairedProcessReviewHeads.md).
+For a document-bound decision, record its [T030 captures](tasks/T-030_prepare-process-label-packet.md)
+with the [T032 API](tasks/T-032_persist-process-review.md). Supply those same
+captures independently for each review side. Each file contains a JSON array
+of existing T030 document or captured conflict records. Omit a flag for an
+empty array. A conflict record's document and technical references must qualify in
+that same side's capture. Both exact review heads are required when supplying
+any of these four flags.
+
+```sh
+kgmaker architecture diff --root ./snapshots --before before.json --after after.json \
+  --before-review-head "$BEFORE_REVIEW_HEAD" --after-review-head "$AFTER_REVIEW_HEAD" \
+  --before-review-documents before-documents.json --before-review-conflicts before-conflicts.json \
+  --after-review-documents after-documents.json --after-review-conflicts after-conflicts.json
+```
+
+The process, scope, rules and context checks run before any supplemental file
+or journal read. For a comparable pair, `effective_review` reports each head,
+local identity assurance and review status. Its presentation changes are grouped
+by target ID separately from the top-level `changes`. The command reads the
+explicit captures and local journal without writing artifacts or fetching
+referenced material.
+
+If a side omits capture data bound to its head, supplies a different valid
+capture or presents a different review baseline, `effective_review` returns
+`NEEDS_REVALIDATION` with empty review changes. The technical comparison still
+returns. With valid captures, a comparable pair with an unknown head returns
+`REVIEW_HEAD_NOT_FOUND`.
+Missing or malformed head flags return `INVALID_ARGUMENTS`. An unavailable or
+invalid supplemental input returns an input error. These input errors exit 2
+with empty stdout. Cross-release pairing remains outside this scope.
+[Paired-head verification](changes/345_comparePairedProcessReviewHeads.md).
 
 ## Compare supplied HTTP provider catalogues (T039)
 

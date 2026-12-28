@@ -89,6 +89,11 @@ def _configure(parser):
     diff.add_argument('--after', required=True, type=Path, help='later snapshot JSON')
     diff.add_argument('--before-review-head', help='exact earlier T032 decision head for a ProcessView')
     diff.add_argument('--after-review-head', help='exact later T032 decision head for a ProcessView')
+    for side in ('before', 'after'):
+        diff.add_argument(f'--{side}-review-documents', type=Path,
+                          help=f'explicit T030 document capture JSON array for the {side} review')
+        diff.add_argument(f'--{side}-review-conflicts', type=Path,
+                          help=f'explicit T030 captured conflict JSON array for the {side} review')
     diff.add_argument('--format', choices=('json',), default='json')
     return parser
 
@@ -378,7 +383,13 @@ def _diff(args):
     )
 
     heads = (args.before_review_head, args.after_review_head)
-    compare_reviews = heads != (None, None)
+    review_paths = {
+        'before': {'documents': args.before_review_documents, 'conflicts': args.before_review_conflicts},
+        'after': {'documents': args.after_review_documents, 'conflicts': args.after_review_conflicts},
+    }
+    compare_reviews = heads != (None, None) or any(
+        path is not None for fields in review_paths.values() for path in fields.values()
+    )
     if compare_reviews and not all(head is not None and re.fullmatch('[0-9a-f]{64}', head) for head in heads):
         _fail('INVALID_ARGUMENTS')
 
@@ -390,8 +401,14 @@ def _diff(args):
         from .process_store import ProcessReviewError
 
         left, right = ProcessView.from_dict(before), ProcessView.from_dict(after)
+
+        def load_review_inputs(side):
+            return {field: _read(args, path) for field, path in review_paths[side].items() if path is not None}
+
         try:
-            return _diff_reviewed_process_views(args.root, left, right, before_head=heads[0], after_head=heads[1])
+            return _diff_reviewed_process_views(
+                args.root, left, right, before_head=heads[0], after_head=heads[1], load_review_inputs=load_review_inputs,
+            )
         except ProcessReviewError as error:
             if error.diagnostic['code'] == 'REVIEW_HEAD_NOT_FOUND':
                 _fail('REVIEW_HEAD_NOT_FOUND')

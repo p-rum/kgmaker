@@ -2294,9 +2294,13 @@ T039 zůstává `PARTIAL`. Stav celé sady a review je v change note.
 Scoped T039-AC02–AC05 on the dependent candidate. Six tests cover paired
 heads, effective label changes, rejection, partial coverage and documentary
 drift. The 150-case run and public CLI witness also preserve snapshot and
-journal inputs. Per-side documentary inputs and cross-release pairing remain
-open. The aggregate T039 status remains `PARTIAL`.
-[Candidate verification](changes/345_comparePairedProcessReviewHeads.md).
+journal inputs. [Paired-head verification](changes/345_comparePairedProcessReviewHeads.md).
+The Revision 3 follow-up exercises matching, omitted, swapped and invalid
+explicit per-side documentary and conflict inputs against recorded T032 heads.
+An incompatible pair performs no supplemental or journal read. Technical output
+and stored approvals remain separate. Cross-release pairing remains open.
+Aggregate T039 acceptance remains `PARTIAL`.
+[Revision 3 scope](tasks/T-039_diff-architecture-and-processes.md#revision-3--replay-per-side-review-evidence). [Change 354](changes/354_replayPerSideProcessReviewEvidence.md).
 
 ## T040 — instrukce pro výslovně dodaný pohled procesu
 
