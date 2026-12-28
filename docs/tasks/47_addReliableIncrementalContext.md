@@ -685,6 +685,13 @@ no state mutation and no hidden scan on an unchanged subprocess read.
 [Retained path projection and W06 measurements](../changes/383_reuseSelectedViewPaths.md) document the graph projection follow-up. The #364 and projection-only runs both exceeded
 the 2-second W06 warm p95 budget.
 
+[Change 387](../changes/387_preserveCurrentGraphReadProof.md) records the
+scoped graph migration follow-up. An already supported graph keeps its
+validated-read proof and exact stored generation. On the #367-based
+candidate, both migration modes retained zero-extraction query reads.
+The same candidate passed the v1 conversion and publication refusal
+controls, 19 focused tests, and the complete standard suite.
+
 ### T047-S19 — Captured npm and Vitest runs
 
 - Depends on: T047-S10, T046-S05.

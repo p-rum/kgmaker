@@ -256,6 +256,13 @@ kgmaker project classify [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO
 kgmaker graph migrate [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json}] [--strict]
 ```
 
+`graph migrate` converts a stored v1 graph to v2 and leaves legacy evidence
+`UNKNOWN`. On v2 or v3 it validates the current published generation and
+keeps the existing graph and read proof intact. The command reports
+`PARTIAL` with exit 0, or exit 4 with `--strict`. On v2 or v3, a changed
+generation or a publication marker returns exit 3.
+[Change 387](changes/387_preserveCurrentGraphReadProof.md).
+
 ```text
 kgmaker graph rank [-h] [--root ROOT] [--workspace WORKSPACE] [--repo REPO] [--format {json,markdown}] [--strict] [--entry ENTRY] [--scope {all,development,production,test,test_fixture,unknown}] [--profile {execution,impact}] [--explain] [--context CONTEXT]
 ```

@@ -143,15 +143,100 @@ def test_runtime_import_cannot_overwrite_generation_published_during_validation(
     assert store.load_graph(tmp_path).files == newer.files
 
 
-def test_graph_migration_cannot_overwrite_generation_published_during_conversion(tmp_path, monkeypatch, newer_graph):
+@pytest.mark.parametrize("strict", [False, True])
+def test_graph_migration_preserves_validated_source_read(tmp_path, capsys, strict):
+    import json
+    from kgmaker import project_cli
+    from kgmaker.cli import build_parser, query
+
+    source = tmp_path / "src/main/python/core.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def alpha():\n    return 1\n", encoding="utf-8")
+    assert scan(tmp_path, generate_docs=False) == 0
+    capsys.readouterr()
+    graph_path = tmp_path / store.GRAPH_FILE
+    before_bytes = graph_path.read_bytes()
+    revision = store.graph_revision(tmp_path)
+    data = json.loads(before_bytes)
+    assert data["schema_version"] == 2 and "validated_source_read" in data
+
+    assert query(tmp_path, "alpha", read_timings=True) == 0
+    before = capsys.readouterr()
+    assert "core.py:1: alpha" in before.out
+    assert json.loads(before.err)["paths"] == ["VALIDATED_SOURCE_READ"]
+
+    args = ["graph", "migrate", "--root", str(tmp_path)]
+    if strict:
+        args.append("--strict")
+    assert project_cli.run(build_parser().parse_args(args)) == (4 if strict else 0)
+    status = capsys.readouterr()
+    assert not status.err
+    assert json.loads(status.out) == {
+        "status": "PARTIAL", "schema_version": 2, "contexts": data["contexts"],
+        "diagnostics": data["diagnostics"],
+    }
+    assert query(tmp_path, "alpha", read_timings=True) == 0
+    after = capsys.readouterr()
+    assert after.out == before.out
+    trace = json.loads(after.err)
+    assert (trace["paths"], trace["full_extractions"]) == (["VALIDATED_SOURCE_READ"], 0)
+    assert store.graph_revision(tmp_path) == revision and graph_path.read_bytes() == before_bytes
+
+
+def test_graph_migration_converts_actual_v1_to_v2(tmp_path, capsys, newer_graph):
+    import json
+    from kgmaker import project_cli
+    from kgmaker.cli import build_parser
+
+    previous, _ = newer_graph
+    store.save_graph(replace(previous, schema_version=1), tmp_path, generate_docs=False)
+    legacy = store.load_graph(tmp_path)
+    assert legacy is not None and legacy.schema_version == 1
+    args = build_parser().parse_args(["graph", "migrate", "--root", str(tmp_path)])
+    assert project_cli.run(args) == 0
+    assert json.loads(capsys.readouterr().out)["schema_version"] == 2
+    migrated = store.load_graph(tmp_path)
+    assert migrated == legacy.migrate_legacy()
+    assert migrated.contexts[0]["freshness"] == "UNKNOWN"
+
+
+def test_graph_migration_keeps_v3_and_refuses_a_held_publication(tmp_path, capsys, newer_graph):
+    import json
+    from kgmaker import project_cli
+    from kgmaker.cli import build_parser
+
+    previous, _ = newer_graph
+    store.save_graph(replace(previous, schema_version=3), tmp_path, generate_docs=False)
+    graph_path = tmp_path / store.GRAPH_FILE
+    marker = tmp_path / store.PUBLICATION_LOCK
+    revision = store.graph_revision(tmp_path)
+    args = build_parser().parse_args(["graph", "migrate", "--root", str(tmp_path)])
+    with store._publication_lock(tmp_path, graph_targets=[graph_path]):
+        marker_bytes = marker.read_bytes()
+        assert project_cli.run(args) == 3
+        assert json.loads(capsys.readouterr().out)["status"] == "REJECTED_SNAPSHOT"
+        assert marker.read_bytes() == marker_bytes
+        assert store.graph_revision(tmp_path) == revision
+    assert project_cli.run(args) == 0
+    assert json.loads(capsys.readouterr().out)["schema_version"] == 3
+    assert store.graph_revision(tmp_path) == revision
+
+
+@pytest.mark.parametrize("schema_version", [1, 2])
+def test_graph_migration_cannot_overwrite_generation_published_during_conversion(
+        tmp_path, monkeypatch, newer_graph, schema_version):
     from kgmaker import project_cli
     from kgmaker.cli import build_parser
 
     previous, newer = newer_graph
+    store.save_graph(replace(previous, schema_version=schema_version), tmp_path, generate_docs=False)
+    original_migrate = type(previous).migrate_legacy
 
     def migrate(graph):
+        assert graph.schema_version == schema_version
+        result = original_migrate(graph)
         store.save_graph(newer, tmp_path)
-        return previous
+        return result
 
     monkeypatch.setattr(type(previous), "migrate_legacy", migrate)
     args = build_parser().parse_args(["graph", "migrate", "--root", str(tmp_path)])
