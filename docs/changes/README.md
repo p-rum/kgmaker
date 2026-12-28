@@ -6,6 +6,7 @@ task IDs and pull requests. Preserve gaps and published filenames.
 
 | Record | Topic |
 |---|---|
+| [362](362_verifyKotlinPublicationParity.md) | Verify published Kotlin incremental and clean graph parity |
 | [361](361_verifyNativeTopologyReleaseDiff.md) | Verify native topology diffs across incompatible releases |
 | [360](360_recordRequiredPropertyTopologyCacheMerge.md) | Record the required-property topology cache merge |
 | [356](356_replayRequiredPropertyTopologyCache.md) | Verify topology cache replay after an OpenAPI required-name edit |
