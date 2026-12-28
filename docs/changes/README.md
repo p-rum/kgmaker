@@ -7,6 +7,8 @@ task IDs and pull requests. Preserve gaps and published filenames.
 | Record | Topic |
 |---|---|
 | [342](342_boundProcessReturnBindingDetails.md) | Bound process return-consumer details per call occurrence |
+| [337](337_recordBoundedAgentContextMerge.md) | Record the actual bounded agent context merge |
+| [333](333_traceIncidentRegressions.md) | Trace incident observations to current regression evidence |
 | [332](332_boundAgentContext.md) | Bound typed task and feature paths and account for omitted safeguards |
 | [331](331_recordSelectiveFeatureRevisionMergeReceipt.md) | Record the actual merged selective feature revision checkpoint and S11-W05 readiness |
 | [330](330_implementSelectiveFeatureRevision.md) | Implement bounded selective feature revision and exact decision lineage |

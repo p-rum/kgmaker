@@ -1259,7 +1259,7 @@ def main() -> None:
         from .excel.cli import run as run_excel
         raise SystemExit(run_excel(args))
     root = args.root.resolve()
-    if args.command in {"template", "testgen", "trace", "release"}:
+    if args.command in {"template", "testgen", "trace", "release", "incident"}:
         from .delivery_cli import run
         code = run(args)
     elif args.command in {"inspect", "callgraph", "entrypoints", "flow", "runtime", "safeguards"}:

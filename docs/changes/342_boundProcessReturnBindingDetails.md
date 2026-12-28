@@ -42,3 +42,48 @@ and preserved source and stored graph bytes and timestamps.
 Aggregate report bytes, broader structural gaps, new performance measurements
 and full T043 acceptance remain `NOT_RUN` for this change. The nested CFG
 node-budget example has separate evidence.
+
+## Current-base integration, 2026-12-28
+
+T043-S02/S04/S05, scoped AC01, AC04 and AC05. Integrated PR head
+`dacbead78a16e265cd0d001f79b2b35b45413ae5` (tree
+`41420adddfb807be6e3842cc6892c6de9536cb95`) onto main
+`b4fdee5ab695995ff82b77ffef1fee6f1570e767` (tree
+`b9c38fb4ab761bd1306c6e7b638aa6036e5c045b`). The sole merge conflict was
+the change-record index. It keeps entries 342, 337, 333 and 332 in descending
+order and preserves the incident-follow-up and bounded-agent-context records.
+The integrated `flow_report.py` and T043 test blobs exactly match the published
+PR head. The accepted report contract and CLI remain compatible.
+
+- **RED**, 1 FAIL / 0 SKIP, raw exit 1. The published per-call regression
+  over test-only tree `6171d758aa3b23d93124a973ecc9d5253bfec6d1` on preceding
+  main `97d9c59c` observed 258 rows where the cap requires 256. The subsequent
+  main changes are confined to four documentation files.
+- **PASS**, 46 / 0 SKIP, raw exit 0. The historical focused selection above
+  was repeated on the first integration, before main advanced to `b4fdee5a`.
+- **PASS**, 147 / 0 SKIP, raw exit 0. The two-module suite ran on the
+  refreshed integrated source and test tree
+  `137b95dbe7f115808e836cc8ba504d2956540fef` using Python 3.13,
+  JDK 21.0.6+7 and rebuilt pinned Kotlin 2.1.10 K1. The earlier attempt with
+  an inherited worker path had 146 PASS / 1 FAIL, raw exit 1. The successful
+  runs used the worker home in the isolated fixture. Native frontend coverage
+  used Node 24.22.3, TypeScript 5.7.3 and the locked React fixture.
+- **PASS**, raw exit 0 for each JSON, Mermaid and Markdown command on the
+  public overflow fixture. The report retained 256 rows on the overflowing
+  call and one on the nested call, with two omitted rows. Source and index
+  bytes and mtimes were preserved. Locked Mermaid 11.4.1 and jsdom 26.0.0
+  parsed the result and rendered 15 nodes and 14 edges to SVG.
+- **PASS**, 1 / 0 SKIP, raw exit 0 for the exact #323 nested-node-budget case
+  on separate test-only composition
+  `1d7a6b1125ce400efca97b2ca1c4b9ab80537f5a`. The composition does not add
+  the #323 test to this PR.
+- **PASS** for the indexed diff check and product/test byte comparison.
+
+```bash
+PYTHONPATH=src KGMAKER_REQUIRE_WORKERS=1 python -B -m pytest -q -rs -p no:cacheprovider \
+  tests/test_t043_bound_view_performance.py tests/test_unified_flow_views.py
+```
+
+The full standard suite, Windows, hosted CI on this integration, aggregate
+byte and structural-gap limits and new benchmark measurements remain
+`NOT_RUN`. This record supports scoped review of the per-call annex.
