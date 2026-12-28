@@ -728,7 +728,7 @@ For deeper analysis, select the guide that matches your evidence.
 | Which declarations transfer values? | [Field mappings](docs/field-mapping.md) and [frontend consumers](docs/backend-frontend-value-flow.md) |
 | How are HTTP and Kafka boundaries represented? | [HTTP clients](docs/http-consumers.md), [remote mappings](docs/remote-contract-mapping.md) and [Kafka bindings](docs/kafka-interfaces.md) |
 | Which persistence operations are static candidates? | [Programmatic queries](docs/programmatic-queries.md) and [schema compatibility](docs/schema-compatibility.md) |
-| Which paths were observed? | [Runtime capture and import](docs/runtime-trace.md) |
+| Which paths were observed? | [Runtime capture and import](docs/runtime-trace.md), including [explicit Java executor handoffs](docs/runtime-trace.md#java-executor-handoff-t003-s13-w04) |
 | How do I compare evidence across views? | [Unified flow reports](docs/unified-flow-views.md) and [ranking](docs/evidence-ranking.md) |
 
 ## Compiler lifecycle

@@ -1,7 +1,7 @@
 # Explicit runtime capture
 
 The [Java SDK](../tooling/runtime/java/org/kgmaker/runtime/RuntimeTrace.java)
-supports synchronous, instrumented JDK 21 execution on POSIX. Compile it with
+supports explicit, instrumented JDK 21 execution on POSIX. Compile it with
 the application. It is separate from the wheel. Only `runtime produce` starts
 the supplied command. Run trusted applications only. The runner cannot undo side
 effects or isolate daemons that create their own sessions.
@@ -91,6 +91,59 @@ kgmaker runtime produce --root PROJECT --context CONTEXT_ID --runtime-id run-int
   -- java -cp classes example.DispatchApplication
 kgmaker runtime import --root PROJECT --manifest PROJECT/.kgmaker/runtime/interface.json
 ```
+
+## Java executor handoff (T003-S13-W04)
+
+Use the SDK wrapper with a direct Java method reference. Place the entry
+marker in that method. Compile the SDK and the fixture with the selected
+JDK 21 application outputs. A different Java thread must reach the marker
+inside the wrapper's submitted action. An inline execution or a submission
+that has not entered by publication leaves an incomplete observation.
+
+```java
+static void submit(Executor executor) {
+    trace.execute(executor, Example::work);
+}
+
+static void work() {
+    trace.observeExecutorStart();
+}
+```
+
+Use the existing explicit producer and offline import. The run and selected
+compiler context must match the captured sources, bytecode, build and
+configuration. The typed fact binds both exact SDK instructions and the
+declared Runnable argument's Java method reference. A second eligible
+instruction, another target or a foreign field fails validation.
+
+```sh
+kgmaker runtime produce --root PROJECT --context CONTEXT_ID --runtime-id executor-run \
+  --build-id BUILD_ID --config-fingerprint CONFIG_FINGERPRINT --service-id executor-fixture \
+  --service-version 1 --output .kgmaker/runtime/executor.json \
+  -- java -cp classes fixture.ExecutorApplication worker
+kgmaker runtime import --root PROJECT --manifest PROJECT/.kgmaker/runtime/executor.json
+kgmaker flow render --root PROJECT --scope production --context CONTEXT_ID \
+  --entry SUBMISSION_METHOD_ID --view process --format json
+```
+
+`RuntimeManifest` v5 carries the typed `executor_handoff` fact and the run
+start. Existing closed v1–v4 formats have no slot for both physical hooks
+and the captured task-entry association. The older `async` flag supplies
+no such evidence. Identical handoff observations within one run share
+one evidence ID. Preserve the JVM worker and compiler inputs for replay.
+The process reader checks the saved run and service identity and re-derives
+both selected endpoints from those physical hooks and the method reference.
+Replay accepts the exact generated record fields.
+
+The process view keeps the `JAVA_EXECUTOR` block's static `SEPARATE`,
+`NOT_OBSERVED` and `UNKNOWN` fields. Its separate `executor_handoffs` JSON
+records show the admitted runs and evidence. Other branches remain visible.
+The marker establishes entry within the submitted action. Task completion,
+global scheduling order and runtime availability stay unknown.
+
+The [scoped fixture and verification](changes/379_recordJavaExecutorHandoffs.md)
+cover Java reference callbacks under a JDK 21 executor. Other executor forms,
+coroutines, events and reflection remain open.
 
 <a id="přítomnost-hodnoty-po-přímém-přiřazení-v-javě"></a>
 

@@ -15,12 +15,13 @@ from typing import Any
 
 from .analysis_model import AnalysisError, digest, file_hash, safe_path
 from .model import Edge, KnowledgeGraph, edge_order_key
-from . import runtime_value
+from . import runtime_async, runtime_value
 
 SCHEMA_VERSION = 2
 INTERFACE_DISPATCH_VERSION = 3
 VALUE_PRESENCE_VERSION = 4
-SUPPORTED_SCHEMA_VERSIONS = {1, SCHEMA_VERSION, INTERFACE_DISPATCH_VERSION, VALUE_PRESENCE_VERSION}
+EXECUTOR_HANDOFF_VERSION = 5
+SUPPORTED_SCHEMA_VERSIONS = {1, SCHEMA_VERSION, INTERFACE_DISPATCH_VERSION, VALUE_PRESENCE_VERSION, EXECUTOR_HANDOFF_VERSION}
 MAX_FACTS = 50_000
 MAX_OUTPUT = 8 * 1024 * 1024
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:+-]{0,199}\Z")
@@ -133,7 +134,7 @@ class _InterfaceDispatch:
 
 
 def _validate_capture(graph: KnowledgeGraph, context: dict, capture: dict, *, interface_dispatch=False,
-                      value_presence=False) -> list[dict]:
+                      value_presence=False, executor_handoff=False) -> list[dict]:
     """Closed schema: no arbitrary strings, diagnostic text, URLs or payloads."""
     if set(capture) != _CAPTURE_FIELDS:
         raise AnalysisError("Runtime capture requires only facts, status and diagnostics")
@@ -162,6 +163,11 @@ def _validate_capture(graph: KnowledgeGraph, context: dict, capture: dict, *, in
     nodes = {n.id: n for n in graph.nodes}
     symbols = {s["id"]: s for s in graph.symbols if s.get("context_id") == context["id"]}
     dispatch = None
+    handoffs = None
+    seen_handoffs = set()
+    if executor_handoff and (capture["status"] != "PARTIAL" or diagnostics not in (
+            ["INSTRUMENTED_SCOPE_ONLY"], ["INSTRUMENTED_SCOPE_ONLY", "CAPTURE_INCOMPLETE"])):
+        raise AnalysisError("RUNTIME_EXECUTOR_CAPTURE: expected bounded partial instrumentation", 3)
 
     def symbol(value, kinds):
         # Node existence alone does not prove membership in the selected compiler context.
@@ -174,6 +180,15 @@ def _validate_capture(graph: KnowledgeGraph, context: dict, capture: dict, *, in
         kind = fact.get("kind") if isinstance(fact, dict) else None
         if value_presence and kind == runtime_value.FACT:
             continue  # Only the presence sample becomes a typed observation.
+        if executor_handoff and kind == runtime_async.FACT:
+            if handoffs is None:
+                handoffs = runtime_async.ExecutorHandoffs(graph, context)
+            observed = handoffs.resolve(fact)
+            key = observed["submission_site"], observed["entry_site"]
+            if key not in seen_handoffs:
+                seen_handoffs.add(key)
+                observations.append(observed)
+            continue
         if interface_dispatch and kind == "interface_dispatch":
             fact = dict(fact)
             if (set(fact) != _INTERFACE_DISPATCH_FIELDS or type(fact["kind"]) is not str
@@ -342,6 +357,8 @@ def produce_manifest(root: Path, command: list[str], *, context_id: str, runtime
             manifest.update(schema_version=VALUE_PRESENCE_VERSION, run_started_at=run_started_at)
         elif any(isinstance(fact, dict) and fact.get("kind") == "interface_dispatch" for fact in facts):
             manifest["schema_version"] = INTERFACE_DISPATCH_VERSION
+        elif any(isinstance(fact, dict) and fact.get("kind") == runtime_async.FACT for fact in facts):
+            manifest.update(schema_version=EXECUTOR_HANDOFF_VERSION, run_started_at=run_started_at)
     current = load_graph(root)
     if current is None or digest(current.to_dict()) != before:
         raise AnalysisError("STALE_RUNTIME: stored compiler graph changed during capture", 3)
@@ -353,7 +370,7 @@ def produce_manifest(root: Path, command: list[str], *, context_id: str, runtime
         from .analysis_model import atomic_write
         rendered = json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
-        def recheck_value_output():
+        def recheck_typed_output():
             from .graph_provider import validate_context_snapshot
             latest = load_graph(root)
             if latest is None or digest(latest.to_dict()) != before:
@@ -365,8 +382,8 @@ def produce_manifest(root: Path, command: list[str], *, context_id: str, runtime
             if cancel_file is not None and cancel_file.exists():
                 raise AnalysisError("RUNTIME_PRODUCER_CANCELLED: no artifact was published", 3)
 
-        if manifest["schema_version"] == VALUE_PRESENCE_VERSION:
-            atomic_write(target, rendered, before_replace=recheck_value_output)
+        if manifest["schema_version"] in {VALUE_PRESENCE_VERSION, EXECUTOR_HANDOFF_VERSION}:
+            atomic_write(target, rendered, before_replace=recheck_typed_output)
         else:
             atomic_write(target, rendered)
     return manifest
@@ -395,14 +412,15 @@ def _check_hashes(root: Path, context: dict[str, Any], manifest: dict[str, Any] 
 
 def validate_manifest(graph: KnowledgeGraph, root: Path, manifest: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     if not isinstance(manifest, dict):
-        raise AnalysisError("RuntimeManifest schema_version must be 1, 2, 3 or 4")
+        raise AnalysisError("RuntimeManifest schema_version must be 1, 2, 3, 4 or 5")
     # Bind the envelope before any preflight checks can read caller-owned values.
     manifest = dict(manifest)
     version = manifest.get("schema_version")
     if type(version) is not int or version not in SUPPORTED_SCHEMA_VERSIONS:
-        raise AnalysisError("RuntimeManifest schema_version must be 1, 2, 3 or 4")
+        raise AnalysisError("RuntimeManifest schema_version must be 1, 2, 3, 4 or 5")
     bound = version >= SCHEMA_VERSION
     value_presence = version == VALUE_PRESENCE_VERSION
+    executor_handoff = version == EXECUTOR_HANDOFF_VERSION
     for key in ("runtime_id", "context_id", "build_id", "config_fingerprint"):
         value = manifest.get(key)
         if not isinstance(value, str) or (bound and type(value) is not str) or not value:
@@ -417,7 +435,7 @@ def validate_manifest(graph: KnowledgeGraph, root: Path, manifest: dict[str, Any
         fields = {"schema_version", "runtime_id", "context_id", "build_id", "config_fingerprint", "service_id",
                   "service_version", "source_identity", "source_hashes", "worker_distribution", "facts",
                   "observations", "status", "diagnostics", "producer"}
-        if value_presence:
+        if value_presence or executor_handoff:
             fields.add("run_started_at")
         if set(manifest) != fields or any(type(key) is not str for key in manifest):
             raise AnalysisError(f"RuntimeManifest v{version} has missing or unsupported fields")
@@ -425,7 +443,7 @@ def validate_manifest(graph: KnowledgeGraph, root: Path, manifest: dict[str, Any
             _label(manifest[key], key)
         if not context.get("source_files") or not context.get("config_fingerprint"):
             raise AnalysisError(f"RuntimeManifest v{version} requires captured source/config/context identity", 3)
-        if value_presence:
+        if value_presence or executor_handoff:
             runtime_value.run_start(manifest["run_started_at"])
         source_identity = {"context_fingerprint": digest(context),
                            "source_manifest_fingerprint": digest(context["source_files"])}
@@ -441,13 +459,19 @@ def validate_manifest(graph: KnowledgeGraph, root: Path, manifest: dict[str, Any
         from .graph_provider import validate_context_snapshot
         validate_context_snapshot(root, context)
         derived = _validate_capture(graph, context, {key: manifest[key] for key in _CAPTURE_FIELDS},
-                                    interface_dispatch=version == INTERFACE_DISPATCH_VERSION, value_presence=value_presence)
+                                    interface_dispatch=version == INTERFACE_DISPATCH_VERSION, value_presence=value_presence,
+                                    executor_handoff=executor_handoff)
     observations = manifest.get("observations")
     if not isinstance(observations, list) or len(observations) > MAX_FACTS:
         raise AnalysisError("Runtime observations must be a bounded array")
     if value_presence:
         if observations:
             raise AnalysisError("RuntimeManifest v4 requires a typed value sample and no supplied observations")
+        manifest["observations"] = derived
+        return manifest, context
+    if executor_handoff:
+        if observations or not derived:
+            raise AnalysisError("RuntimeManifest v5 requires typed executor handoffs and no supplied observations")
         manifest["observations"] = derived
         return manifest, context
     if version == INTERFACE_DISPATCH_VERSION:
@@ -516,17 +540,21 @@ def import_manifest(root: Path, manifest: dict[str, Any], *, graph: KnowledgeGra
     context_ids = (context["id"],)
     imported = {}
     value_evidence_ids = []
+    handoff_evidence_ids = []
     for item in manifest["observations"]:
         is_value = item.get("kind") == runtime_value.FACT
+        is_handoff = item.get("kind") == runtime_async.FACT
         source, target = item["source" if is_value else "caller"], item["target"]
         if is_value:
             relation = runtime_value.RELATION
+        elif is_handoff:
+            relation = runtime_async.RELATION
         else:
             relation = "observed_dispatch_to" if item.get("kind", "call") in {"dispatch", "call"} else "runtime_framework_observation"
         record = {"kind": "RUNTIME_OBSERVED", "source": source, "target": target, "relation": relation,
                   "runtime_id": manifest["runtime_id"], "context_id": manifest["context_id"],
                   "build_id": manifest["build_id"]}
-        if not is_value:
+        if not (is_value or is_handoff):
             record.update({"scenario": item.get("scenario", ""), "async": bool(item.get("async", False)),
                            "observation_source": item.get("source")})
         if manifest["schema_version"] >= SCHEMA_VERSION:
@@ -538,7 +566,12 @@ def import_manifest(root: Path, manifest: dict[str, Any], *, graph: KnowledgeGra
         if is_value:
             record.update({key: item[key] for key in ("presence", "field_mapping_evidence_id", "hook_call_site")})
             record["run_started_at"] = manifest["run_started_at"]
+        if is_handoff:
+            record.update({field: value for field, value in item.items() if field not in {"kind", "caller", "target"}})
+            record["run_started_at"] = manifest["run_started_at"]
         evidence_id = "evidence:" + digest(record)
+        if is_handoff:
+            handoff_evidence_ids.append(evidence_id)
         if is_value:
             same_run = ("runtime_id", "context_id", "service_id", "service_version", "field_mapping_evidence_id")
             if any(old.get("relation") == runtime_value.RELATION and old["id"] != evidence_id
@@ -578,5 +611,6 @@ def import_manifest(root: Path, manifest: dict[str, Any], *, graph: KnowledgeGra
             "context_id": context["id"], "observations_imported": len(manifest["observations"]),
             "limitations": ["Observed calls are scoped to the supplied run; absent calls prove nothing.",
                             "Runtime observations do not establish data availability or deployment state."],
-            **({"value_evidence_ids": value_evidence_ids} if value_evidence_ids else {})}
+            **({"value_evidence_ids": value_evidence_ids} if value_evidence_ids else {}),
+            **({"executor_handoff_evidence_ids": handoff_evidence_ids} if handoff_evidence_ids else {})}
 
