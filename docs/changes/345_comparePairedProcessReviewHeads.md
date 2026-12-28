@@ -115,7 +115,8 @@ The full Cloud standard suite on tested tree
 completion and handoff passed without skips, raw exit 0. The standard
 suite ran as `python -B -m pytest -q -rs -p no:cacheprovider` with
 isolated temporary storage, a required Markdown parser and JUnit output.
-Only this receipt and the task's direct T032 dependency declaration
-change after those runs. The isolated completion plan records T032
-as a delivered direct dependency and preserves dispatch. Broader T039
+The post-test changes are this receipt and the direct T032 dependency
+declaration in the task, registry and T004 work table. The isolated
+completion plan records T032 as a delivered direct dependency and
+preserves dispatch. Broader T039
 acceptance remains partial.
