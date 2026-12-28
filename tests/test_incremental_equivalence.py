@@ -1629,3 +1629,113 @@ def test_s06_native_kotlin_target_delete_matches_independent_clean_oracle(tmp_pa
     finally:
         active.rename(independent)
         parked.rename(active)
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_s06_native_kotlin_comment_shift_matches_independent_clean_oracle(tmp_path, backend):
+    from kgmaker import store
+    from kgmaker.views import project, select_context
+    from test_symbol_identity import expected_key, kotlin_file, require_worker
+
+    home = require_worker(backend)
+    active, independent, parked = (tmp_path / name for name in ('active', 'independent', 'parked'))
+    comment = '// comment\n'
+    declaration = 'fun score(value: Int): Int = value + 1'
+    caller_text = 'fun callScore(): Int = score(1)\nfun callControl(): Int = stable(2)'
+    control_text = 'fun stable(value: Int): Int = value - 1'
+    target = 'src/main/kotlin/Scoring.kt'
+    caller = kotlin_file(active, 'Caller', caller_text)
+    control = kotlin_file(active, 'Control', control_text)
+    assert kotlin_file(independent, 'Caller', caller_text) == caller
+    assert kotlin_file(independent, 'Control', control_text) == control
+    target_bytes = f'package fixture\n{declaration}\n'.encode('ascii')
+    (active / target).write_bytes(target_bytes)
+    (independent / target).write_bytes(comment.encode('ascii') + target_bytes)
+    final_bytes = (independent / target).read_bytes()
+    assert final_bytes == comment.encode() + target_bytes
+    model = {'source_sets': [{'module': 'api', 'id': 'main', 'scope': 'production',
+                              'files': [target, caller, control]}]}
+    original_files = snapshot(active / 'src')
+    caller_bytes = (active / caller).read_bytes()
+
+    def capture():
+        result = inspect_jvm(active, repo_id='backend', module='api', sources=[target, caller, control],
+                             project_model=model, home=home, kotlin_backend=backend)
+        assert result['exit_code'] == 0
+        identity = result['context']['id']
+        graph = store.load_graph(active)
+        selected, = [c for c in graph.contexts if c.get('id') == identity]
+        assert selected['freshness'] == 'CONTENT_VERIFIED'
+        assert select_context(graph, 'production') == identity
+        view = project(graph, 'production', context_id=identity)
+        symbols = {symbol['id']: symbol for symbol in view.symbols}
+        sites = [site for site in view.call_sites if site['path'] == caller]
+        by_expression = {caller_bytes[site['range']['start']:site['range']['end']]: site for site in sites}
+        expected = ((b'score(1)', 'callScore', target, 'fixture.ScoringKt', 'score'),
+                    (b'stable(2)', 'callControl', control, 'fixture.ControlKt', 'stable'))
+        assert len(sites) == 2 and set(by_expression) == {item[0] for item in expected}
+        declarations, call_ranges = [], []
+        for expression, caller_name, path, owner, name in expected:
+            site = by_expression[expression]
+            assert site['context_id'] == identity and symbols[site['caller']]['name'] == caller_name
+            assert site['evidence_kind'] == 'SYMBOL_RESOLVED'
+            assert site['sha256'] == file_hash(active / caller)
+            bound, = [s for s in graph.symbols if s.get('name') == name and s.get('path') == path]
+            assert bound['id'] == site['declared_target'] and bound['id'] in symbols
+            assert (bound['owner'], bound['descriptor'], bound['context_id'], bound['sha256']) == (
+                owner, '(I)I', identity, file_hash(active / path),
+            )
+            assert bound['logical_key'] == expected_key(
+                'backend', 'api', 'main', 'production', 'kotlin.Int', name=name,
+            )
+            declarations.append(bound)
+            call_ranges.append(site['range'])
+        assert (active / caller).read_bytes() == caller_bytes
+        return graph, identity, declarations, call_ranges
+
+    _, original_context, (original_score, original_control), original_calls = capture()
+    (active / target).write_bytes(final_bytes)
+    _w04_cli(active, 'update')
+    stale = store.load_graph(active)
+    retired, = [c for c in stale.contexts if c.get('id') == original_context]
+    assert retired['freshness'] == retired['status'] == 'STALE'
+    assert any(d['code'] == 'STALE_COMPILER_CONTEXT' for d in retired['diagnostics'])
+    with pytest.raises(ValueError, match='^STALE_INDEX:'):
+        select_context(stale, 'production', original_context)
+    assert select_context(stale, 'production') is None
+
+    refreshed, fresh_id, (score, current_control), current_calls = capture()
+    assert fresh_id != original_context
+    for graph in (stale, refreshed):
+        assert all(fact['context_id'] != original_context
+                   for fact in [*graph.symbols, *graph.call_sites, *graph.cfgs])
+        assert not any(original_context in edge.context_ids for edge in graph.edges)
+        ids = {node.id for node in graph.nodes}
+        assert len(ids) == len(graph.nodes) and len(set(graph.edges)) == len(graph.edges)
+        assert all(edge.source in ids and edge.target in ids for edge in graph.edges)
+    assert score['id'] != original_score['id']
+    prior_range, current_range = original_score['range'], score['range']
+    assert current_range == {**prior_range, 'start': prior_range['start'] + len(comment),
+                             'end': prior_range['end'] + len(comment),
+                             'start_line': prior_range['start_line'] + 1, 'end_line': prior_range['end_line'] + 1}
+    assert final_bytes[current_range['start']:current_range['end']] == target_bytes[prior_range['start']:prior_range['end']]
+    assert current_control['range'] == original_control['range'] and current_calls == original_calls
+    final_files = snapshot(active / 'src')
+    assert final_files == snapshot(independent / 'src')
+    assert final_files.keys() == original_files.keys()
+    changed = {path for path in final_files if final_files[path] != original_files[path]}
+    assert changed == {target.removeprefix('src/')}
+
+    assert not (independent / '.kgmaker').exists()
+    active.rename(parked)
+    independent.rename(active)
+    try:
+        _w04_cli(active, 'scan')
+        clean = store.load_graph(active)
+        assert not clean.symbols and not clean.call_sites
+        cold, cold_id, _, _ = capture()
+        assert cold_id == fresh_id
+        assert _w04_public(refreshed) == _w04_public(cold)
+    finally:
+        active.rename(independent)
+        parked.rename(active)
