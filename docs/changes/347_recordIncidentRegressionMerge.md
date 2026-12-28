@@ -42,3 +42,11 @@ apply to the recorded workflow.
 - NOT_RUN for a new full suite, native replay, current installed-wheel replay
   and W07. The incident tests carry their recorded fixture and receipt scope.
   Production deployment and incident resolution have separate evidence.
+
+## Integration after the S08 ledger merge, 2026-12-28
+
+Main `b4fdee5ab695995ff82b77ffef1fee6f1570e767` merged #322. Its tree
+matches the isolated comparison above. The only conflict was the changelog
+index. Records 347, 337, 333 and 332 remain in descending order. The
+completion and handoff suite passed 63 tests with zero skips and raw exit 0
+on the combination. T047-S09 stays eligible and the planner retires T061-S02.
