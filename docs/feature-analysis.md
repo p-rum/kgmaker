@@ -575,10 +575,15 @@ preceding line. The checker uses the stored compiler hook reference to recover
 the exact hook line. It also checks the ordered physical field transfer and
 hook operands against the selected build artifacts. A fresh `PRESENT` can yield
 `PARTIAL` availability and `UNASSESSED` usability. A call-only record, `ABSENT`,
-expired proof, missing bytecode proof or mismatched mapping leaves availability
-`UNKNOWN`. Use the result live in `feature data-check`. `feature apply`
-rejects candidates carrying a runtime-presence proof before
-writing any analysis files. [Runtime capture and import](runtime-trace.md#value-presence).
+a proof already expired at input, missing bytecode proof or a mismatched mapping
+leaves availability `UNKNOWN`.
+
+Immediately before returning a live result, `feature data-check` rechecks the
+stored run start and the approved freshness duration for runtime presence proofs
+that passed validation. A proof that has expired by then yields stale exit 3
+without a candidate or report. `feature apply` rejects candidates carrying a
+runtime-presence proof before writing any analysis files.
+[Runtime capture and import](runtime-trace.md#value-presence).
 
 For a v4 capture that also contains ordinary `call` facts, use the one
 value evidence ID that `runtime import` returns in `value_evidence_ids`.

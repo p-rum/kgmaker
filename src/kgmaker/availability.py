@@ -34,8 +34,17 @@ def _freshness_seconds(value):
     return None
 
 
+def _require_current_runtime_age(record, freshness):
+    from .runtime_value import run_start
+
+    max_age = _freshness_seconds(freshness)
+    age = (datetime.now(timezone.utc) - run_start(record.get('run_started_at'))).total_seconds()
+    if max_age is None or max_age <= 0 or not 0 <= age <= max_age:
+        raise AnalysisError('Runtime presence is stale or lacks an explicit supported freshness window', 3)
+
+
 def _evaluate_runtime_presence(root, packet, item, proof, graph):
-    from .runtime_value import current_record, run_start, valid_proof_reference
+    from .runtime_value import current_record, valid_proof_reference
 
     if not valid_proof_reference(proof):
         raise AnalysisError('Unsupported runtime presence proof fields')
@@ -51,14 +60,32 @@ def _evaluate_runtime_presence(root, packet, item, proof, graph):
     requested = _approved_mapping(packet, item, target, proof['mapping_decision_id'])
     if requested['data_type'] not in ('string', 'String', 'java.lang.String'):
         raise AnalysisError('Runtime presence supports a mapped String input only')
-    max_age = _freshness_seconds(requested['freshness'])
-    age = (datetime.now(timezone.utc) - run_start(record.get('run_started_at'))).total_seconds()
-    if max_age is None or max_age <= 0 or not 0 <= age <= max_age:
-        raise AnalysisError('Runtime presence is stale or lacks an explicit supported freshness window', 3)
+    _require_current_runtime_age(record, requested['freshness'])
     scope = (f"Runtime run {record['runtime_id']} for {record['service_id']} {record['service_version']} "
              f"in context {record['context_id']} (evidence {record['id']})")
     return {'availability': 'PARTIAL', 'usability': 'UNASSESSED', 'scope': scope,
             'provenance': 'RUNTIME_PRESENCE_WITH_APPROVED_MAPPING'}
+
+
+def runtime_presence_staleness(candidate, graph) -> list[str]:
+    """Recheck age from the validated graph and approved input metadata."""
+    from .runtime_value import PROOF
+
+    checked_inputs = [
+        item for item in candidate['input_requirements']
+        if item['availability'] == 'PARTIAL' and item.get('availability_proof', {}).get('kind') == PROOF
+    ]
+    if not checked_inputs:
+        return []
+    evidence = {record['id']: record for record in graph.evidence}
+    stale = []
+    for item in checked_inputs:
+        record = evidence.get(item['availability_proof']['runtime_evidence_id'], {})
+        try:
+            _require_current_runtime_age(record, item['freshness'])
+        except AnalysisError:
+            stale.append('Runtime presence became stale before completing data check for ' + item['id'])
+    return stale
 
 
 def observation_staleness(candidate: dict) -> list[str]:
