@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "criterion": "T003-S11-W05-AC05",
+  "grade": "PARTIAL",
+  "specification": "../tasks/T003-S11-05-benchmarkCorpus.md#revision-2--independent-fixtures-and-ground-truth",
+  "setup": "../tasks/48_completeImplementationHandoff.md#real-project-audit-handoff",
+  "reset_contract": "Prepare each official revision explicitly in a separate disposable target; verify every tracked source byte and Git mode before using the existing SOURCE_ONLY CLI. A missing required label fails its scoped check.",
+  "cases": [
+    {
+      "id": "petclinic-angular",
+      "repository": "spring-petclinic/spring-petclinic-angular",
+      "commit": "6e7439f6e2b8969f7535d7ac86a2b4ba811e731b",
+      "tree": "a7d5d5688a782b44f233f13c6c77ae9feafba6be",
+      "expected": {
+        "oracle": "../changes/297_resolveScopedFileImpact.md#reproduce-and-accept-t047-ac15-on-the-audit-fixture",
+        "scope": "production",
+        "query": "impact src/app/owners/owner.service.ts",
+        "evidence": "direct source import",
+        "required_importers": [
+          "src/app/owners/owner-add/owner-add.component.ts",
+          "src/app/owners/owner-detail/owner-detail.component.ts",
+          "src/app/owners/owner-edit/owner-edit.component.ts",
+          "src/app/owners/owner-list/owner-list.component.ts",
+          "src/app/pets/pet-add/pet-add.component.ts",
+          "src/app/pets/pet-edit/pet-edit.component.ts",
+          "src/app/visits/visit-add/visit-add.component.ts",
+          "src/app/visits/visit-edit/visit-edit.component.ts"
+        ],
+        "compiler_caller": "src/app/owners/owner-list/owner-list.component.ts:48",
+        "omit": "src/app/owners/owner-add/owner-add.component.ts"
+      },
+      "observed": {
+        "receipt": "../changes/365_verifyPinnedAngularCorpusOmission.md",
+        "scope": "SOURCE_ONLY",
+        "product": "a10f1916fdf36fc9918103efccf7f1d972931968",
+        "wheel_sha256": "e6db176ca7a74931cc390789c89fa48dc598821ed811c0f37e6640491bad222f",
+        "pristine_resets": 2,
+        "matched_tracked_paths": 340,
+        "tracked_manifest_sha256": "ab88a5a2ac97c2fd55439ac0bbacaf08325307e8d940a2a1527cb6f295b79e21",
+        "pristine_direct_importers": 8,
+        "pristine_impacted_paths": 14,
+        "mutation_direct_importers": 7,
+        "mutation_impacted_paths": 13,
+        "mutation_outcome": "Frozen oracle rejected exactly the removed required importer.",
+        "compiler": "Separate TS 5.7.3 caller result in Change 297; NOT_RUN in Change 365."
+      }
+    },
+    {
+      "id": "petclinic-rest",
+      "repository": "spring-petclinic/spring-petclinic-rest",
+      "commit": "476026ae8bc519b197bc70d55f936b3c6449972d",
+      "tree": "de888513debfd09deb97914e418758af63078ea4",
+      "expected": {
+        "oracle": "../changes/367_verifyPinnedRESTOwnerDeclarations.md#exact-inputs-and-source-oracle",
+        "scope": "standalone REST, production",
+        "query": "architecture interfaces --catalog http-providers / http-consumers --capture-local",
+        "evidence": "OpenAPI owner declaration and independently checked controller method name",
+        "required_operations": [
+          "addOwner",
+          "listOwners",
+          "listOwnersPage",
+          "getOwner",
+          "updateOwner",
+          "deleteOwner",
+          "addPetToOwner",
+          "getOwnersPet",
+          "updateOwnersPet",
+          "addVisitToOwner"
+        ],
+        "comparison_paths": [
+          "GET /oops",
+          "GET /pettypes",
+          "GET /pets",
+          "GET /v2/pets"
+        ],
+        "absent": "bound consumer and resolved handler"
+      },
+      "observed": {
+        "receipt": "../changes/367_verifyPinnedRESTOwnerDeclarations.md",
+        "scope": "SOURCE_ONLY",
+        "product": "707b04f02c1cb41f4469598ec39f5ef55b5bb511",
+        "wheel_sha256": "aaf7354fdbeaf713bead88cd919c86ef124471680d0bb25ae1897fe14b69ffca",
+        "pristine_resets": 2,
+        "matched_tracked_paths": 153,
+        "tracked_manifest_sha256": "f632c33d55a00d8dd797a8854faa5c56f7094638af28d417dc646708d561847b",
+        "overall_providers": 38,
+        "unresolved_owner_declarations": 10,
+        "consumer_facts": 0,
+        "consumer_diagnostic": "HTTP_CONSUMER_FACTS_UNAVAILABLE",
+        "binding": "NOT_RUN: standalone REST catalogue; combined Angular/REST capture and binding unverified."
+      }
+    },
+    {
+      "id": "petclinic-kotlin-mvc",
+      "repository": "spring-petclinic/spring-petclinic-kotlin",
+      "commit": "c8a715b8d1f4cf03b4fee687ea61eed0f3dd26ae",
+      "tree": "9ca83ee0d10f5f4235261241d61ddafd9fc787c9",
+      "expected": {
+        "oracle": "t047-s16-frozenOracle.md#query-2--ownerrepositoryfindbylastname",
+        "scope": "separate Kotlin MVC; production and explicit test",
+        "query": "OwnerRepository.findByLastName",
+        "required": [
+          "O-D0",
+          "O-C1",
+          "OwnerRepositoryTest.shouldFindOwnersByLastName"
+        ],
+        "absent": "test paths from production results and compiler-resolved caller claims"
+      },
+      "observed": {
+        "receipt": "../changes/366_verifyPinnedKotlinCorpusResets.md",
+        "scope": "SOURCE_ONLY",
+        "product": "992f8b7f7abe2cb2f0c8ceb39f2fa2815e79d04f",
+        "wheel_sha256": "0e1d949d714d091e6f91e0567f9206c8d015e1c12ec85d26d755a644474a411f",
+        "pristine_resets": 2,
+        "matched_tracked_paths": 108,
+        "tracked_manifest_sha256": "ed1d327b0fe61831323b3274395991530fcdbe00a4c74e0f1c8b5d7b84577525",
+        "production_ranks": {
+          "O-D0": 1,
+          "O-C1": 2
+        },
+        "controller_provenance": "SYNTAX_CANDIDATE",
+        "junit_test_rank": 7,
+        "junit_provenance": "text_only",
+        "pin_preflight": [
+          "MISSING_PIN",
+          "PIN_MISMATCH"
+        ],
+        "compiler": "NOT_RUN"
+      }
+    },
+    {
+      "id": "spring-kafka",
+      "repository": "spring-projects/spring-kafka",
+      "commit": "5c9c927e187f432025df3b7158e7d02559c8b866",
+      "tree": "85ec85b4352d0c25923c80290467f476021dcf73",
+      "expected": {
+        "oracle": "t047-s16-frozenOracle.md#query-1--kafkatemplate",
+        "scope": "production core library",
+        "query": "KafkaTemplate",
+        "required_rank_one": "K-D0",
+        "exact_definitions": [
+          "K-D0",
+          "K-D1",
+          "K-D2",
+          "K-D3",
+          "K-D4"
+        ],
+        "manual_caller_labels": [
+          "K-C1",
+          "K-C2",
+          "K-C3",
+          "K-C4",
+          "K-C5"
+        ],
+        "absent": "docs, samples, test paths and compiler-resolved callers from the scored top five"
+      },
+      "observed": {
+        "receipt": "../changes/368_verifyPinnedSpringKafkaCorpus.md",
+        "scope": "SOURCE_ONLY",
+        "product": "992f8b7f7abe2cb2f0c8ceb39f2fa2815e79d04f",
+        "wheel_sha256": "0e1d949d714d091e6f91e0567f9206c8d015e1c12ec85d26d755a644474a411f",
+        "pristine_resets": 2,
+        "matched_tracked_paths": 868,
+        "tracked_manifest_sha256": "23a00c7bfc656996db967a83cfed1f43d5dd9caa9d865b53ce8d7704c488a4da",
+        "top_five": [
+          "K-D0",
+          "K-D1",
+          "K-D2",
+          "K-D3",
+          "K-D4"
+        ],
+        "precision_at_5": 1,
+        "query_stdout_sha256": "17cea54b6b1bbdb324f370f006c677adb2159480de91231515ea66e607c856cd",
+        "source_caller_scope": "Frozen locations manually verified in both checkouts. Compiler and runtime NOT_RUN."
+      }
+    }
+  ],
+  "boundaries": [
+    "Kotlin MVC is separate from the Angular/REST pair.",
+    "Record absent dependencies and keep Kotlin 2.5.0 versus worker 2.1.10, TypeScript 6.0.3 versus worker 5.7.3, TS5103 and unsupported Angular UI in the compatibility scope.",
+    "Static counts do not measure runtime coverage."
+  ],
+  "open_controls": [
+    "changed test data",
+    "distinct reordered-result product control",
+    "combined Angular/REST capture and consumer binding",
+    "complete compiler and unsupported-case matrix",
+    "cold/warm timing, memory, index size and coverage measurements"
+  ]
+}
