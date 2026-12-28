@@ -9,18 +9,35 @@ import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
-/** Opt-in, synchronous JDK 21 capture. Never records arguments, values or exceptions. */
+/** Opt-in JDK 21 capture. Never records arguments, values or exceptions. */
 public final class RuntimeTrace {
     private static final int MAX_FACTS = 50_000;
     private final boolean enabled = "1".equals(System.getenv("KGMAKER_RUNTIME_TRACE"));
     private final List<String> facts = new ArrayList<>();
-    private boolean incomplete;
+    private final ThreadLocal<ExecutorHandoff> activeHandoff = new ThreadLocal<>();
+    private int pendingHandoffs;
+    private volatile boolean incomplete;
 
-    private void record(String fact) {
+    private static final class ExecutorHandoff {
+        final String submission;
+        final Thread submittingThread = Thread.currentThread();
+        String entry;
+        boolean ambiguous;
+        boolean started;
+        boolean closed;
+
+        ExecutorHandoff(String submission) {
+            this.submission = submission;
+        }
+    }
+
+    private synchronized void record(String fact) {
         if (!enabled) return;
         if (facts.size() < MAX_FACTS) facts.add(fact);
         else incomplete = true;
@@ -43,6 +60,97 @@ public final class RuntimeTrace {
         } catch (RuntimeException | Error error) {
             record(base + ",\"outcome\":\"THREW\"}");
             throw error;
+        }
+    }
+
+    /** Submit the action through the caller's executor and keep its entry separate. */
+    public void execute(Executor executor, Runnable action) {
+        Objects.requireNonNull(action);
+        if (!enabled) {
+            executor.execute(action);
+            return;
+        }
+        var submission = StackWalker.getInstance().walk(stack -> stack.skip(1).findFirst().orElse(null));
+        ExecutorHandoff handoff = reserveHandoff(frameJson(submission));
+        try {
+            executor.execute(() -> runHandoff(handoff, action));
+        } catch (RuntimeException | Error error) {
+            finishHandoff(handoff, false);
+            throw error;
+        }
+    }
+
+    /** Explicit marker inside the Java method used as the submitted method reference. */
+    public void observeExecutorStart() {
+        if (!enabled) return;
+        ExecutorHandoff handoff = activeHandoff.get();
+        if (handoff == null) {
+            incomplete = true;
+            return;
+        }
+        var entry = StackWalker.getInstance().walk(stack -> stack.skip(1).findFirst().orElse(null));
+        String location = frameJson(entry);
+        if (location == null || handoff.entry != null) {
+            handoff.ambiguous = true;
+            return;
+        }
+        handoff.entry = location;
+    }
+
+    private synchronized ExecutorHandoff reserveHandoff(String submission) {
+        if (submission == null || pendingHandoffs >= MAX_FACTS) {
+            incomplete = true;
+            return null;
+        }
+        var handoff = new ExecutorHandoff(submission);
+        pendingHandoffs++;
+        return handoff;
+    }
+
+    private synchronized boolean claimHandoff(ExecutorHandoff handoff) {
+        if (handoff == null) return false;
+        if (handoff.started || handoff.closed) {
+            incomplete = true;
+            return false;
+        }
+        handoff.started = true;
+        return true;
+    }
+
+    private void runHandoff(ExecutorHandoff handoff, Runnable action) {
+        boolean claimed = claimHandoff(handoff);
+        boolean crossThread = claimed && Thread.currentThread() != handoff.submittingThread;
+        ExecutorHandoff previous = activeHandoff.get();
+        if (crossThread) activeHandoff.set(handoff);
+        else activeHandoff.remove();
+        try {
+            action.run();
+        } finally {
+            if (previous == null) activeHandoff.remove();
+            else activeHandoff.set(previous);
+            if (claimed) finishHandoff(handoff, crossThread);
+        }
+    }
+
+    private synchronized void finishHandoff(ExecutorHandoff handoff, boolean crossThread) {
+        if (handoff == null || handoff.closed) return;
+        handoff.closed = true;
+        pendingHandoffs--;
+        if (!crossThread || handoff.entry == null || handoff.ambiguous) {
+            incomplete = true;
+            return;
+        }
+        record("{\"kind\":\"executor_handoff\",\"submission\":" + handoff.submission
+            + ",\"entry\":" + handoff.entry + "}");
+    }
+
+    private static String frameJson(StackWalker.StackFrame frame) {
+        if (frame == null || frame.getLineNumber() <= 0) return null;
+        try {
+            return "{\"owner\":" + quote(frame.getClassName()) + ",\"name\":" + quote(frame.getMethodName())
+                + ",\"descriptor\":" + quote(frame.getDescriptor()) + ",\"line\":" + frame.getLineNumber() + "}";
+        } catch (IllegalArgumentException unsupportedFrame) {
+            return null;
         }
     }
 
@@ -142,10 +250,14 @@ public final class RuntimeTrace {
     /** Explicit publication only; no shutdown hooks, background agent or application startup. */
     public void writeTo(PrintStream output) {
         if (!enabled) return;
-        String diagnostics = "\"INSTRUMENTED_SCOPE_ONLY\"";
-        if (facts.isEmpty()) diagnostics += ",\"NO_FACTS\"";
-        if (incomplete) diagnostics += ",\"CAPTURE_INCOMPLETE\"";
-        output.println("{\"facts\":[" + String.join(",", facts)
-            + "],\"status\":\"PARTIAL\",\"diagnostics\":[" + diagnostics + "]}");
+        String capture;
+        synchronized (this) {
+            String diagnostics = "\"INSTRUMENTED_SCOPE_ONLY\"";
+            if (facts.isEmpty()) diagnostics += ",\"NO_FACTS\"";
+            if (incomplete || pendingHandoffs != 0) diagnostics += ",\"CAPTURE_INCOMPLETE\"";
+            capture = "{\"facts\":[" + String.join(",", facts)
+                + "],\"status\":\"PARTIAL\",\"diagnostics\":[" + diagnostics + "]}";
+        }
+        output.println(capture);
     }
 }

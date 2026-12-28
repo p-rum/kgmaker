@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
+from . import runtime_async
 from .analysis_model import AnalysisError, digest
 from .callgraph import strongly_connected
 from .compiler_sources import compiler_source_digest
@@ -105,6 +106,7 @@ size/depth-limited calls remain explicit boundaries with original call-site IDs.
     blocks, edges, omitted = {}, [], []
     expanded_methods = set()
     symbols = {symbol["id"]: symbol for symbol in graph.symbols}
+    executor_handoffs = runtime_async.scoped_handoffs(graph)
     graph_nodes = {node.id: node for node in graph.nodes}
     graph_edges = defaultdict(list)
     for edge in graph.edges:
@@ -152,15 +154,16 @@ size/depth-limited calls remain explicit boundaries with original call-site IDs.
             return_type = str(target_symbol.get("return_type", "")).split("<", 1)[0].rstrip("?")
             reactive = return_type in {"reactor.core.publisher.Mono", "reactor.core.publisher.Flux",
                                        "org.reactivestreams.Publisher"}
-            transition = ("SPRING_ASYNC" if spring_async else "COROUTINE" if coroutine
+            executor = runtime_async.is_submission(site, symbols)
+            transition = ("JAVA_EXECUTOR" if executor else "SPRING_ASYNC" if spring_async else "COROUTINE" if coroutine
                           else "REACTIVE_PUBLISHER" if reactive else None)
             occurrence_admission = _site_occurrence(graph, site, cfg, block)
             admission = caller_admission or occurrence_admission or _site_admission(graph, site)
-            if not admission and target in cfgs:
+            if not admission and target in cfgs and not executor:
                 callee_admission = _cfg_admission(graph, cfgs[target])
                 if callee_admission:
                     admission = "callee " + callee_admission
-            reason = admission or ("async boundary" if spring_async else "async proxy resolution unknown" if spring_async_unknown else "coroutine boundary" if coroutine else "reactive boundary" if reactive else "unresolved/opaque callee" if target not in cfgs else "dispatch candidates" if uncertain else "recursive call" if target in ancestry else "depth limit" if depth >= max_depth else "node limit" if len(blocks) + len(cfgs[target]["blocks"]) > max_nodes else None)
+            reason = admission or ("executor boundary" if executor else "async boundary" if spring_async else "async proxy resolution unknown" if spring_async_unknown else "coroutine boundary" if coroutine else "reactive boundary" if reactive else "unresolved/opaque callee" if target not in cfgs else "dispatch candidates" if uncertain else "recursive call" if target in ancestry else "depth limit" if depth >= max_depth else "node limit" if len(blocks) + len(cfgs[target]["blocks"]) > max_nodes else None)
             source_id = ids[block["id"]]
             blocks[source_id]["original_ids"].append(site["id"])
             if not admission:
@@ -191,6 +194,8 @@ size/depth-limited calls remain explicit boundaries with original call-site IDs.
                 if transition and not admission:
                     blocks[source_id].update(boundary_kind=transition, continuation="SEPARATE",
                                              execution="NOT_OBSERVED", availability="UNKNOWN")
+                    if executor and site["id"] in executor_handoffs:
+                        blocks[source_id]["executor_handoffs"] = executor_handoffs[site["id"]]
                 elif spring_async_unknown and not admission:
                     blocks[source_id].update(boundary_kind="SPRING_ASYNC_PROXY",
                                              continuation="UNKNOWN", execution="NOT_OBSERVED",

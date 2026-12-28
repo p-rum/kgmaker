@@ -48,3 +48,11 @@ Preserve asynchronous boundaries and explicitly capture supported reflective tar
 - Use a separate branch for this package only. Suggested name: `feat/t003-s13-04-runtime-async-reflection`.
 - Open a separate PR against the verified target. Link this file, `T003-S13`, parent acceptance and the new change note. Do not merge without explicit instruction.
 - Completion requires the bounded contract, passing mandatory checks, current documentation, verification in isolated targets under AGENTS.md and documented limitations.
+
+## First scoped executor slice
+
+An explicit Java SDK submission and direct method-reference entry can be
+replayed through RuntimeManifest v5 and the existing process view. The
+[scoped work record](../changes/379_recordJavaExecutorHandoffs.md) keeps W04 PARTIAL.
+The later executor, coroutine, event and reflection cases retain separate
+acceptance requirements.
