@@ -289,6 +289,14 @@ control. The ordinary full suite passes, with the two new compiler cases covered
 the separate native run. T047-AC06 remains PARTIAL.
 [Body-only verification](../changes/385_verifyKotlinBodyPublicationParity.md).
 
+The shared [mutation oracle](../../fixtures/incremental-integrity/oracle.json)
+also covers deletion of the actual String overload used by an unchanged caller.
+After offline update, the old context is stale and its call facts are unavailable.
+Explicit refresh leaves that call unresolved, retains a separately resolved
+control, and matches an independent clean capture. Both Kotlin backends passed
+this scoped fixture in the #366 preparation run.
+[Target-deletion verification](../changes/389_verifyKotlinTargetDeletionParity.md).
+
 ### T047-S07 — Model a omezená extrakce serverových ochran
 
 - Větev: `feat/t047-s07-safeguard-evidence`.

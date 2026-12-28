@@ -1534,3 +1534,98 @@ def test_s06_native_kotlin_body_change_matches_independent_clean_oracle(tmp_path
     finally:
         active.rename(independent)
         parked.rename(active)
+
+
+@pytest.mark.parametrize('backend', ['k1', 'k2'])
+def test_s06_native_kotlin_target_delete_matches_independent_clean_oracle(tmp_path, backend):
+    from kgmaker import store
+    from kgmaker.views import project, select_context
+    from test_symbol_identity import kotlin_file, require_worker
+
+    home = require_worker(backend)
+    active, independent, parked = (tmp_path / name for name in ('active', 'independent', 'parked'))
+    oracle = load_oracle(FIXTURE / 'oracle.json')
+    deletion = oracle['delete_mutation']
+    target_call = oracle['signature_mutation']['stable_call']
+    control_call = deletion['control_call']
+    target = kotlin_file(active, Path(oracle['moved_overload_path']).stem,
+                         'fun score(value: String): Int = value.length')
+    caller_text = f'fun callStringScore(): Int = {target_call}\nfun callControl(): Int = {control_call}'
+    control_text = f'fun {oracle["missing_call"]}(): Int = 0'
+    caller = kotlin_file(active, 'Caller', caller_text)
+    control = kotlin_file(active, Path(oracle['added_declaration_path']).stem, control_text)
+    assert kotlin_file(independent, 'Caller', caller_text) == caller
+    assert kotlin_file(independent, Path(control).stem, control_text) == control
+    caller_bytes = (active / caller).read_bytes()
+
+    def capture(sources):
+        model = {'source_sets': [{'module': 'api', 'id': 'main', 'scope': 'production', 'files': sources}]}
+        result = inspect_jvm(active, repo_id='backend', module='api', sources=sources,
+                             project_model=model, home=home, kotlin_backend=backend)
+        assert result['exit_code'] == 0
+        identity = result['context']['id']
+        graph = store.load_graph(active)
+        selected, = [c for c in graph.contexts if c.get('id') == identity]
+        assert selected['freshness'] == 'CONTENT_VERIFIED'
+        assert select_context(graph, 'production') == identity
+        view = project(graph, 'production', context_id=identity)
+        symbols = {symbol['id']: symbol for symbol in view.symbols}
+        sites = [site for site in view.call_sites if site['path'] == caller]
+        by_expression = {caller_bytes[site['range']['start']:site['range']['end']].decode(): site
+                         for site in sites}
+        assert len(sites) == 2 and set(by_expression) == {target_call, control_call}
+        assert all(site['context_id'] == identity and site['caller'] in symbols for site in sites)
+        stable = by_expression[control_call]
+        assert stable['evidence_kind'] == 'SYMBOL_RESOLVED'
+        bound = symbols[stable['declared_target']]
+        assert (bound['owner'], bound['name'], bound['descriptor'], bound['path']) == (
+            deletion['control_owner'], oracle['missing_call'], deletion['control_descriptor'], control,
+        )
+        assert (active / caller).read_bytes() == caller_bytes
+        return graph, identity, symbols, by_expression[target_call]
+
+    _, original_context, symbols, original_call = capture([caller, control, target])
+    assert original_call['evidence_kind'] == 'SYMBOL_RESOLVED'
+    deleted = symbols[original_call['declared_target']]
+    assert (deleted['owner'], deleted['name'], deleted['descriptor'], deleted['path']) == (
+        deletion['prior_owner'], 'score', oracle['signature_mutation']['stable_descriptor'], target,
+    )
+
+    (active / target).unlink()
+    _w04_cli(active, 'update')
+    stale = store.load_graph(active)
+    retired, = [c for c in stale.contexts if c.get('id') == original_context]
+    assert retired['freshness'] == retired['status'] == 'STALE'
+    assert any(d['code'] == 'STALE_COMPILER_CONTEXT' for d in retired['diagnostics'])
+    with pytest.raises(ValueError, match='^STALE_INDEX:'):
+        select_context(stale, 'production', original_context)
+    assert select_context(stale, 'production') is None
+    assert all(fact['context_id'] != original_context
+               for fact in [*stale.symbols, *stale.call_sites, *stale.cfgs])
+    assert not any(original_context in edge.context_ids for edge in stale.edges)
+
+    refreshed, fresh_id, symbols, current_call = capture([caller, control])
+    assert fresh_id != original_context
+    assert current_call['evidence_kind'] == 'UNRESOLVED'
+    assert current_call['declared_target'] is None and not current_call['dispatch_candidates']
+    assert deleted['id'] not in symbols
+    for graph in (stale, refreshed):
+        assert target not in graph.files and all(node.path != target for node in graph.nodes)
+        ids = {node.id for node in graph.nodes}
+        assert len(ids) == len(graph.nodes)
+        assert all(edge.source in ids and edge.target in ids for edge in graph.edges)
+
+    assert snapshot(active / 'src') == snapshot(independent / 'src')
+    assert not (independent / '.kgmaker').exists()
+    active.rename(parked)
+    independent.rename(active)
+    try:
+        _w04_cli(active, 'scan')
+        clean = store.load_graph(active)
+        assert not clean.symbols and not clean.call_sites
+        cold, cold_id, _, _ = capture([caller, control])
+        assert cold_id == fresh_id
+        assert _w04_public(refreshed) == _w04_public(cold)
+    finally:
+        active.rename(independent)
+        parked.rename(active)
