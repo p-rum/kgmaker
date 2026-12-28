@@ -50,3 +50,107 @@ def test_actual_kafka_contract_revisions_keep_realm_group_logical_identity(captu
     missing=attached(load_workspace(manifest),graph,coverage)
     assert all(b['status']!='BOUND_DECLARATION' for n in missing.nodes for b in n.attributes.get('contract_bindings',[]))
     assert any(d.get('code')=='MESSAGE_SCHEMA_BINDING_UNKNOWN' for d in missing.diagnostics)
+
+
+def test_actual_kafka_formatting_edit_requires_current_raw_release_pin(tmp_path):
+    from hashlib import sha256
+    import json
+
+    from kgmaker.remote_interfaces import project_remote_interfaces
+    from kgmaker.remote_mapping import capture_remote_mapping_inputs
+    from test_cross_service_contract_mapping import _declare_real_pair
+    from test_t012_catalog_kafka_interfaces import capture_workspace
+    from test_t019_add_architecture_json_cli import file_snapshot
+
+    checkout = tmp_path / 'kafka'
+    checkout.mkdir()
+    initial_capture = capture_workspace(checkout, 'k1')
+    schema = checkout / 'schemas/Order.json'
+    original = schema.read_bytes() + b'\n'
+    schema.write_bytes(original)
+    workspace, graph, captured = _declare_real_pair(*initial_capture, 'KAFKA')
+    manifest = Path(workspace['_manifest_path'])
+    declaration = json.loads(manifest.read_bytes())
+    releases = declaration['remote_mapping']['releases']
+    old_hash = sha256(original).hexdigest()
+    formatted = original[:-1] + b'\r\n'
+    new_hash = sha256(formatted).hexdigest()
+    assert new_hash != old_hash and json.loads(formatted) == json.loads(original)
+    qualified_schema = '@schemas/Order.json'
+    initial_record = captured['contract_capture']['files'][qualified_schema]
+    assert (initial_record['status'], initial_record['indexed']) == ('CAPTURED', True)
+    assert initial_record['raw_sha256'] == initial_record['source_sha256'] == old_hash
+    assert all(release['contract']['sha256'] == old_hash for release in releases)
+
+    def read_inputs():
+        loaded = load_workspace(manifest)
+        _, coverage, _, current_graph, _ = snapshot_workspace(manifest)
+        current = capture_remote_mapping_inputs(loaded, current_graph, source_coverage=coverage)
+        return loaded, current_graph, current
+
+    def project(loaded, current_graph, current):
+        before = file_snapshot(checkout)
+        view = project_remote_interfaces(loaded, current_graph, current['canonical_interfaces'], captured=current)
+        assert file_snapshot(checkout) == before
+        return view
+
+    def kafka_nodes(current):
+        return [node for document in current['canonical_interfaces'] for node in document['nodes']
+                if node['kind'] == 'kafka_interface']
+
+    def assert_static_edge(view, checksum):
+        edge, = view.edges
+        assert edge.relation == 'remote_kafka_publish_subscribe' and edge.resolution_status == 'RESOLVED'
+        assert (edge.source, edge.target) == tuple(release['interface_id'] for release in releases)
+        endpoints = {node.id: node for node in view.nodes}
+        for endpoint in (edge.source, edge.target):
+            attrs = endpoints[endpoint].attributes
+            assert attrs['broker_realm'] == 'cluster-a' and attrs['topics'] == ['orders-blue']
+        assert edge.attributes['consumer_group'] == endpoints[edge.target].attributes['consumer_group'] == 'group-one'
+        assert edge.attributes['source_contract']['sha256'] == edge.attributes['target_contract']['sha256'] == checksum
+        assert edge.attributes['delivery'] == edge.attributes['runtime_execution'] == 'NOT_OBSERVED'
+        assert edge.evidence_kinds == ('SOURCE_ONLY',)
+        assert edge.attributes['payload_compatibility'] == edge.attributes['deployment'] == 'UNKNOWN'
+        assert edge.attributes['runtime_availability'] == 'UNKNOWN'
+
+    assert_static_edge(project(workspace, graph, captured), old_hash)
+    prior_nodes = {node['id']: node for node in kafka_nodes(captured)}
+    schema.write_bytes(formatted)
+    _, current_graph, current = read_inputs()
+    fields = ('logical_id', 'origin_id', 'code_fact_id', 'direction', 'broker_realm', 'topics', 'consumer_group')
+    for release in releases:
+        previous = prior_nodes[release['interface_id']]['attributes']
+        node, = [node for node in kafka_nodes(current)
+                 if node['attributes'].get('logical_id') == previous['logical_id']]
+        attrs = node['attributes']
+        assert all(attrs.get(field) == previous.get(field) for field in fields)
+        assert attrs['code_binding'] == 'VERIFIED_STATIC' and node['resolution_status'] == 'RESOLVED'
+        current_contract, = [item for item in attrs['contract_bindings'] if item['status'] == 'BOUND_DECLARATION']
+        assert current_contract['raw_sha256'] == new_hash
+        fact, = [n for n in current_graph.nodes if n.id == attrs['code_fact_id']]
+        assert fact.metadata['context_id'] == release['context_id']
+        assert node['id'] != release['interface_id']
+        release['interface_id'] = node['id']
+    # The renewed selectors point at current typed endpoints. Only their raw pins are old.
+    manifest.write_text(json.dumps(declaration), encoding='utf-8')
+    before = file_snapshot(checkout)
+    workspace, graph, captured = read_inputs()
+    record = captured['contract_capture']['files'][qualified_schema]
+    assert (record['status'], record['indexed'], record['raw_sha256']) == ('CAPTURED', True, new_hash)
+    assert record['source_sha256'] == initial_record['source_sha256'] != record['raw_sha256']
+    assert all(release['contract']['sha256'] == old_hash for release in captured['remote_declarations']['releases'])
+    stale = project(workspace, graph, captured)
+    binding, = [node for node in stale.nodes if node.kind == 'remote_binding']
+    assert binding.attributes['source_interface_id'] == releases[0]['interface_id']
+    assert binding.resolution_status == 'UNRESOLVED' and binding.attributes['candidates'] == []
+    assert set(binding.attributes['reasons']) == {
+        'REMOTE_CONTRACT_UNAVAILABLE_OR_CHANGED', 'REMOTE_CANDIDATE_SET_INCOMPLETE',
+    }
+    assert not stale.edges and file_snapshot(checkout) == before
+
+    for release in releases:
+        release['contract']['sha256'] = new_hash
+    manifest.write_text(json.dumps(declaration), encoding='utf-8')
+    before = file_snapshot(checkout)
+    assert_static_edge(project(*read_inputs()), new_hash)
+    assert (schema.read_bytes(), file_snapshot(checkout)) == (formatted, before)

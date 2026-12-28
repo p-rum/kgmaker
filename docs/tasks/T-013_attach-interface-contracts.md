@@ -43,6 +43,7 @@ Non-goals include other T004 tasks, parallel stores or resolvers duplicating T00
 Test matrix: **Generated client, changed OpenAPI, missing message schema and identical DTO names.**
 
 - Suggested test file: `tests/test_t013_attach_interface_contracts.py`. If extending another test, give its name and acceptance mapping in the PR.
+- Follow-up evidence for the Kafka raw release-pin mutation is in [Change 392](../changes/392_verifyKafkaRawReleasePin.md).
 - First test each of T013-AC01–03 and a negative case, then run affected regression tests. Map each criterion to a specific test in the change note.
 - Run `python3 -m pytest -q` and `git diff --check`. Use a real supported worker fixture for compiler or framework changes and a real parser/render job for Mermaid.
 - Verify that offline paths perform no unauthorized subprocess, network, database or model API operations. Read-only Git baseline access follows the workspace contract. Never launch implicit workers or builds.
