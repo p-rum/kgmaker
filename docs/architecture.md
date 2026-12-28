@@ -71,7 +71,11 @@ compiler evidence. `check` compares the views with that same graph. The
 read commands can use a published capture when the export has moved.
 `docs check` reads the current export and updates the report and its
 validation index. Run `scan` with the export again to publish a new capture
-in the graph and views.
+in the graph and views. The graph JSON remains the sole commit point; the
+report and validation index are derived outputs. An interrupted writer's
+marker prevents current derived-view claims, and explicit graph recovery
+requires the originally authorized side destinations. See the
+[local publication and recovery contract](stage-content-cache.md#process-interruption-and-explicit-recovery).
 
 The exact versioned first-line comment on a generated report keeps it outside
 ordinary source discovery and its file cap. `docs check` uses the same comment

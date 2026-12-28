@@ -98,3 +98,37 @@ On that exact predecessor tree the whole standard Cloud suite had 3762
 passes, 1468 skips, one expected failure and raw exit 0. This later
 documentation-only join passed 111 targeted checks with zero skips, raw
 exit 0 and a clean indexed diff check.
+
+## Full standard suite after the graph-generation merge, 2026-12-28
+
+The PR head `36896fb7756de36a52a0b91f818c17265640603a` combined cleanly with
+main `fe1193b5d85b5310eaa25a89ed01ebd925d2b4e7` after
+[#320](https://github.com/p-rum/kgmaker/pull/320) merged. The tested tree was
+`7fc1ba6af9d9f945e6fba8581ac7e4f4b3e27e40`.
+
+- PASS for the complete standard suite on CPython 3.13.18 in
+  Cloud, with 3,822 passes, 1,468 skips, one expected XFAIL and raw exit 0.
+  The command was `python -B -m pytest -q -rs -p no:cacheprovider` with an
+  isolated temporary directory and JUnit output. The Markdown parser was
+  required. Optional worker and Windows cases retain their recorded skips.
+- PASS for 329 scoped product, planner and handoff cases and 36 selected
+  T034 CLI cases. Both runs had zero skips and raw exit 0. The CLI selector
+  deselected 21 other cases.
+
+Current main `cbc81210ab12634d80c812c30bc8b19d50ae4c83` also contains the
+documentation-only ledgers from [#332](https://github.com/p-rum/kgmaker/pull/332)
+and [#334](https://github.com/p-rum/kgmaker/pull/334). The change record
+index preserves descending order, and the merged T061-S02 and T047-S05
+rows retain their exact bytes. Product, test, worker, fixture, tooling and
+configuration file trees match the tree that ran the full standard suite.
+
+- PASS on the current combined tree for
+  `tests/test_t032_persist_process_review.py`, `tests/test_completion.py`
+  and `tests/test_completion_handoff.py` with 111 passes, zero skips and
+  raw exit 0.
+- PASS on the same tree for 36 explicit T034 review and apply cases with
+  zero skips and raw exit 0. The selector deselected 21 other cases.
+- PASS for the indexed diff check and exact patch replay on current main.
+- NOT_RUN for hosted checks, Windows and native compiler replay on the
+  current combined tree. The paired T039 comparison in
+  [#330](https://github.com/p-rum/kgmaker/pull/330) retains its own acceptance.
