@@ -125,6 +125,8 @@ approval against the explicit process, documents and conflicts. Drift yields
 `NEEDS_REVALIDATION`. A malformed token yields `INVALID_HASH_TOKEN` and a
 well-formed absent head yields `REVIEW_HEAD_NOT_FOUND`. Omitting `at_head`
 reads the latest head. Existing format-v1 journals support both forms.
+Both forms reject nonregular journal files within the existing byte limit and
+error contract. The directory regression covers the shared reader.
 
 Cloud verification of the candidate covered three historical-head regressions
 and a 141-case focused run with zero skips. See the [API example](../process-review-store.md#read-a-recorded-decision-head)

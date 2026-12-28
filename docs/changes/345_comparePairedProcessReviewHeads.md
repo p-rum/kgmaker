@@ -37,3 +37,34 @@ PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python -B -m pytest --assert=plain -q -
 Per-side documentary or conflict inputs, cross-release pairing and aggregate
 T039 acceptance remain open. The full standard suite, Windows and hosted
 checks are `NOT_RUN`.
+
+## Current-main integration after the T032 reader merge, 2026-12-28
+
+The T032 prerequisite [#329](https://github.com/p-rum/kgmaker/pull/329) merged
+into main at `6d6ce2dcb7feb33d114b07ca3853be13955351fc`. This integration
+combines that revision with draft head `f00152f27b5b66874a72e32f58b0a9fe22d51e54`.
+The sole conflict was the [change record index](README.md), resolved in
+descending record order. The T039 product and test files retain the draft
+bytes. The T032 reader matches main.
+
+- PASS for the complete standard suite on tested tree
+  `ec920e82657849642eae3b4069c01a82b7f32fcd` using CPython 3.13.18 in
+  Cloud. It recorded 3,828 passes, 1,470 skips, one expected XFAIL and raw
+  exit 0. The command was `python -B -m pytest -q -rs -p no:cacheprovider`
+  with an isolated temporary directory and JUnit output. The Markdown
+  parser was required. Optional worker and Windows cases retain their
+  recorded skips.
+- PASS with six paired cases, zero skips and raw exit 0 on the integration
+  with this note. The selector `-k effective_review` deselected 48 other
+  `tests/test_t039_diff_architecture_and_processes.py` cases.
+- PASS with 175 focused cases, zero skips and raw exit 0 in T032,
+  both T039 comparison modules, completion planning and handoff. This
+  selection includes the six paired cases.
+- PASS for the indexed diff check and exact patch replay against current
+  main. The files changed after the full suite are this note and the T039
+  dependency receipt in the specification.
+- NOT_RUN for Windows and hosted checks on this integration. The draft
+  awaited current-main retargeting and independent T045 review when these
+  checks finished. Per-side
+  documentary or conflict inputs, cross-release pairing and aggregate
+  T039 acceptance retain their separate scopes.

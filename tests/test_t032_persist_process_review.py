@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 import json
+import os
 import pytest
 from kgmaker.analysis_model import digest
 from kgmaker.process_model import ProcessDefinition
@@ -302,6 +303,32 @@ def test_historical_review_head_still_validates_later_entries(tmp_path):
     with pytest.raises(api().ProcessReviewError, match='INVALID_STORE'):
         api().read_process_reviews(tmp_path, process, at_head=first)
     assert (journal.read_bytes(), journal.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize('historical', [False, True], ids=['latest', 'historical'])
+def test_public_review_rejects_journal_directory_before_open(tmp_path, monkeypatch, historical):
+    process, packet, candidate = inputs()
+    recorded = write(tmp_path, process, packet, candidate)['head']
+    journal, = (tmp_path / '.kgmaker/process-reviews').glob('*.json')
+    journal.unlink()
+    journal.mkdir()
+    original_path_open, original_os_open = Path.open, os.open
+
+    def path_open(path, *args, **kwargs):
+        assert path != journal, 'opened a directory as the review journal'
+        return original_path_open(path, *args, **kwargs)
+
+    def os_open(path, *args, **kwargs):
+        assert path not in (journal, str(journal)), 'opened a directory as the review journal'
+        return original_os_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'open', path_open)
+    monkeypatch.setattr(os, 'open', os_open)
+    review_store = api()
+    options = {'at_head': recorded} if historical else {}
+    with pytest.raises(review_store.ProcessReviewError, match='^INVALID_STORE$'):
+        review_store.read_process_reviews(tmp_path, process, **options)
+    assert journal.is_dir() and not list(journal.iterdir())
 
 
 def test_operation_id_reuse_with_different_action_is_conflict(tmp_path):

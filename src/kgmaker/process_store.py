@@ -13,7 +13,7 @@ import stat
 import tempfile
 import threading
 
-from .analysis_model import canonical, digest, safe_path, AnalysisError
+from .analysis_model import canonical, digest, safe_path, AnalysisError, _open_regular_file
 from .process_semantics import (ProcessLabelPacketError, _bounded, _identifier,
     prepare_process_label_packet, validate_process_annotations, ANNOTATION_VALIDATION_VERSION,
     _context_selection, _proposed_annotations, VERSION as PACKET_VERSION)
@@ -209,7 +209,7 @@ def _read(path,identity):
     try:
         if path.is_symlink(): _fail('INVALID_STORE_PATH')
         if not path.exists(): return None
-        with path.open('rb') as stream:
+        with _open_regular_file(path) as stream:
             raw=stream.read(MAX_STORE_BYTES+1)
         if len(raw)>MAX_STORE_BYTES: _fail('STORE_SIZE_LIMIT')
         return _validate_store(_json(raw),identity)

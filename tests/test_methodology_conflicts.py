@@ -7,7 +7,7 @@ import pytest
 
 from kgmaker.analysis_model import AnalysisError
 from kgmaker.confluence import ingest_export, persist_validation_index, validate_documents
-from kgmaker.feature import prepare
+from kgmaker.feature import current_graph, prepare
 from kgmaker.scanner import scan_repository
 
 
@@ -33,8 +33,9 @@ def export_fixture(root):
 def test_stale_cached_approval_is_not_carried_into_feature(tmp_path, mutation):
     export, page, sidecar, item = export_fixture(tmp_path)
     documents, _, _ = ingest_export(export, tmp_path)
-    assertions = validate_documents(documents, scan_repository(tmp_path))
-    persist_validation_index(tmp_path, assertions)
+    graph, _, _ = current_graph(tmp_path)
+    assertions = validate_documents(documents, graph)
+    persist_validation_index(tmp_path, assertions, graph=graph)
     original = (tmp_path / '.kgmaker/confluence-index.json').read_bytes()
     if mutation == 'page':
         page.write_text(page.read_text() + '<p>Second version</p>')
@@ -76,6 +77,66 @@ def test_new_document_version_requires_new_explicit_approval(tmp_path):
     assert conflict.approved_document_sha256 == item['document_sha256']
 
 
+def test_confluence_origin_binds_order_sensitive_code_lookup(tmp_path):
+    from dataclasses import replace
+
+    from kgmaker.confluence import current_documentation_assertions, validation_index_text
+    from kgmaker.model import Edge, KnowledgeGraph, Node
+
+    export, _, _, _ = export_fixture(tmp_path)
+    documents, _, cache = ingest_export(export, tmp_path, persist_cache=False)
+    first = Node("first", "class", "PaymentService", "first.py")
+    second = Node("second", "class", "PaymentService", "second.py")
+    legacy = Node("legacy", "class", "LegacyGateway", "legacy.py")
+    fraud = Node("fraud", "class", "FraudService", "fraud.py")
+    graph = KnowledgeGraph(1, str(tmp_path), "", [first, second, legacy, fraud], [
+        Edge("first", "legacy", "calls", source_file="first.py"),
+        Edge("second", "fraud", "calls", source_file="second.py"),
+    ], {})
+    reordered = replace(graph, nodes=[second, first, legacy, fraud])
+    assert reordered.fingerprint() == graph.fingerprint()
+
+    original = validate_documents(documents, graph)
+    assert [row.status for row in original] == ["VERIFIED_BY_CODE"]
+    assert [row.status for row in validate_documents(documents, reordered)] == [
+        "IMPLEMENTATION_VS_APPROVED_REQUIREMENT",
+    ]
+    bound = json.loads(validation_index_text(original, cache, graph=graph))
+    assert [row["status"] for row in current_documentation_assertions(bound, graph=graph)] == ["VERIFIED_BY_CODE"]
+    with pytest.raises(AnalysisError, match="Confluence code validation graph"):
+        current_documentation_assertions(bound, graph=reordered)
+
+
+def test_confluence_validation_uses_declaration_before_file_fallback(tmp_path):
+    from dataclasses import replace
+
+    from kgmaker.model import Edge, KnowledgeGraph, Node
+
+    export, _, _, _ = export_fixture(tmp_path)
+    documents, _, _ = ingest_export(export, tmp_path, persist_cache=False)
+    graph = KnowledgeGraph(1, str(tmp_path), "", [
+        Node("payment-file", "file", "payment.py", "payment.py"),
+        Node("payment", "class", "PaymentService", "payment.py"),
+        Node("fraud", "class", "FraudService", "fraud.py"),
+        Node("audit", "class", "AuditService", "audit.py"),
+    ], [
+        Edge("payment-file", "audit", "calls", source_file="payment.py"),
+        Edge("payment", "fraud", "calls", source_file="payment.py"),
+    ], {})
+    assertion, = validate_documents(documents, graph)
+    assert assertion.status == "IMPLEMENTATION_VS_APPROVED_REQUIREMENT"
+    assert assertion.code_fact == "PaymentService calls FraudService"
+
+    with_exact_fallback = replace(
+        graph,
+        nodes=[*graph.nodes, Node("legacy", "class", "LegacyGateway", "legacy.py")],
+        edges=[Edge("payment-file", "legacy", "calls", source_file="payment.py"), graph.edges[1]],
+    )
+    assertion, = validate_documents(documents, with_exact_fallback)
+    assert assertion.status == "VERIFIED_BY_CODE"
+    assert assertion.code_fact == "PaymentService calls LegacyGateway"
+
+
 def test_legacy_index_is_readable_without_granting_approval():
     from kgmaker.confluence import current_documentation_assertions
     with pytest.raises(AnalysisError, match='stale'):
@@ -104,8 +165,9 @@ def test_attachment_freshness_is_checked_offline_without_mutating_index(tmp_path
     item['document_sha256'] = hashlib.sha256(page.read_bytes()).hexdigest()
     sidecar.write_text(json.dumps(dict(schema_version=1, requirements=[item])))
     documents, _, _ = ingest_export(export, tmp_path)
-    assertions = validate_documents(documents, scan_repository(tmp_path))
-    persist_validation_index(tmp_path, assertions)
+    graph, _, _ = current_graph(tmp_path)
+    assertions = validate_documents(documents, graph)
+    persist_validation_index(tmp_path, assertions, graph=graph)
     index = tmp_path / '.kgmaker/confluence-index.json'
     original = index.read_bytes()
     cache = read_json(index)
@@ -139,7 +201,8 @@ def test_prepared_packet_rejects_stale_external_documentation(tmp_path, mutation
     external = tmp_path / 'external-export'
     export.rename(external)
     documents, _, _ = ingest_export(external, root)
-    persist_validation_index(root, validate_documents(documents, scan_repository(root)))
+    graph, _, _ = current_graph(root)
+    persist_validation_index(root, validate_documents(documents, graph), graph=graph)
     packet = prepare(root, 'requirement.md', 'external-methodology')
     assert any(c['authority'] == 'APPROVED_REQUIREMENT'
                for c in packet['coverage']['documentation_conflicts'])

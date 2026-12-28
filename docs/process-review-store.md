@@ -87,7 +87,9 @@ Use the head returned by a decision receipt to read its exact history prefix.
 recorded = read_process_reviews(root, process, documents=documents, at_head=receipt["head"])
 ```
 
-The reader validates the full journal before selecting that prefix. It resolves
+Both latest and historical reads use a bounded regular-file read. A directory
+at the journal path returns `INVALID_STORE`. The reader validates the full
+journal before selecting that prefix. It resolves
 active annotations against the supplied snapshot, documents and conflicts.
 A changed baseline yields `NEEDS_REVALIDATION`. Invalid tokens yield
 `INVALID_HASH_TOKEN` and a well-formed absent head yields `REVIEW_HEAD_NOT_FOUND`.

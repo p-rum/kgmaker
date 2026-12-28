@@ -77,6 +77,10 @@ AC01–AC06, limitations and review. T039 remains PARTIAL.
 requires [T032 Revision 3](T-032_persist-process-review.md#revision-3--read-a-recorded-decision-head)
 for historical journal reads. Retarget to main after that prerequisite is integrated.
 
+2026-12-28. The T032 prerequisite merged as
+`6d6ce2dcb7feb33d114b07ca3853be13955351fc`. The current integration targets
+that main revision. The scoped evidence below records this integration.
+
 T039-S02–S05, scoped T039-AC02–AC06. Accept two explicit `ProcessView` inputs
 and both decision heads. Compare effective presentation labels by target in
 a separate `effective_review` record after the ordinary scope and context
